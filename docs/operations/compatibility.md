@@ -55,6 +55,8 @@ Upgrade Unfold and Ploeg in any order, each when it suits you ([ADR-0074](../adr
 | Newer than the one in Unfold's chart | Works. Every night a check runs against Ploeg's newest release. Unfold ignores what it does not know. |
 | Serves another major version of the contract | Unfold sends it nothing and says so on every page, with both versions. Everything Unfold itself keeps stays readable. |
 
+One Unfold can use several Ploegs, each of its own release, or none yet: see [Connect one or more Ploegs](../how-to/connect-one-or-more-ploegs.md). The table then holds for each of them apart.
+
 The chart of Unfold installs a Ploeg by default. To upgrade Ploeg on its own, set `ploeg.enabled: false`, install [Ploeg's own chart](../../apps/ploeg/docs/index.md) and point `config.ploeg.url` at it.
 
 ### Use something only a newer Ploeg has

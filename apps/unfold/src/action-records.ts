@@ -73,6 +73,7 @@ const changeable = [
   [/^\/api\/onboarding\/clickup\/(?:connections|unrecorded)\/([^/]+)/, 'connection'],
   [/^\/api\/onboarding\/clickup\/bindings\/([^/]+)/, 'list'],
   [/^\/api\/tracker-connections\/([^/]+)/, 'connection'],
+  [/^\/api\/ploegs\/(?!check$)([^/]+)/, 'ploeg'],
   [/^\/api\/links\/([^/]+)/, 'account'],
   [/^\/api\/claude-routines\/([^/]+)/, 'team'],
   [/^\/api\/linked-sessions\/([^/]+)/, 'linked-session'],

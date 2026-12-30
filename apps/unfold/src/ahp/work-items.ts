@@ -1,4 +1,5 @@
 import type { AppConfig, User } from '../types.ts';
+import { takesWork } from '../ploeg-settings.ts';
 import { PloegClient, PloegError, nowItem, reviewRead, reviewRowsRead, type PloegDetail, type PloegItem, type PloegNowItem, type PloegRun, type PloegShift, type PloegState } from '../ploeg.ts';
 import { listReason, reviewHold, sessionDriven, withdrawnReason } from '../../public/core/reasons.js';
 import { money } from '../../public/core/format.js';
@@ -523,7 +524,7 @@ export class WorkItemSessions {
   constructor(config: AppConfig, host: WorkItemHost, ploeg = new PloegClient(config)) { this.config = config; this.host = host; this.ploeg = ploeg; }
 
   /** Whether the host projects Work Items: a live Ploeg operator connection. A demo projects none, because the demo's Ploeg records are illustrative. */
-  get available(): boolean { const ploeg = this.config.ploeg; return Boolean(ploeg?.url && ploeg.tokenEnv && !ploeg.demo) && this.config.mode !== 'demo'; }
+  get available(): boolean { return takesWork(this.config.ploeg) && this.config.mode !== 'demo'; }
 
   /** The fleet poller's ascending event cursor, undefined until it first read Ploeg. */
   get eventCursor(): string | undefined { return this.cursor; }

@@ -91,7 +91,7 @@ export async function run({ page, assert, screenshot }) {
   await screenshot('connect-vscode');
 
   const subnav = page.getByRole('navigation', { name: 'Settings' });
-  assert.deepEqual(await subnav.locator('.side-nav-heading').allTextContents(), ['You', 'Workbench'], 'Settings does not name its sections');
+  assert.deepEqual(await subnav.locator('.side-nav-heading').allTextContents(), ['You', 'Connections', 'Workbench'], 'Settings does not name its sections');
   await subnav.getByRole('list', { name: 'Workbench' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Administration', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');

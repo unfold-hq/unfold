@@ -86,6 +86,7 @@ const settings = [
   { hash: 'settings/notifications', label: 'Notifications', icon: 'bell', keywords: 'ntfy web push alerts notify phone quiet hours' },
   { hash: 'settings/environment', label: 'Environment', icon: 'globe', keywords: 'health system configuration checks gateway status' },
   { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect linked own accounts github gitlab clickup claude token credentials signed-in editors apps' },
+  { hash: 'settings/ploegs', label: 'Ploegs', icon: 'link', keywords: 'connect ploeg add another second release version token address teams', admin: true },
   { hash: 'settings/editors', label: 'Connect VS Code', icon: 'code', keywords: 'editor extension agents window sign in' },
   { hash: 'settings/claude-code', label: 'Connect Claude Code', icon: 'terminal', keywords: 'plugin sessions terminal sign in' },
   { hash: 'settings/connect-clickup', label: 'Connect ClickUp', icon: 'link', keywords: 'clickup list member token tasks tracker add', admin: true, connects: 'clickup' },

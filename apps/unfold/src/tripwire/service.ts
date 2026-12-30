@@ -11,7 +11,7 @@ export type TripwireStatus = 'off' | 'no_decider' | 'flag_off' | 'active';
 export type TripwireView = { workItemId: string; status: TripwireStatus; decider: DeciderIdentity | null; screened: number; missed: number; runs: { runId: string; screened: number; missed: number; transcript: TripwireTranscript }[]; hits: (TripwireHit & { demo?: true })[]; demo: boolean };
 /** The Ploeg read the route needs; it refuses a Work Item outside the caller's Teams. */
 export interface TripwireWorkItems { detail(user: User, id: string, fresh?: boolean): Promise<PloegDetail> }
-export type TripwireServiceOptions = { demo: boolean; connected: boolean; decider: DeciderIdentity | null; enabled: (team: string) => Promise<boolean>; record?: (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => void; now?: () => Date };
+export type TripwireServiceOptions = { demo: boolean; connected: () => boolean; decider: DeciderIdentity | null; enabled: (team: string) => Promise<boolean>; record?: (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => void; now?: () => Date };
 
 const demoDecider: DeciderIdentity = { name: 'Demo', model: 'none' };
 
@@ -29,7 +29,7 @@ export class TripwireService {
   constructor(store: Store, workItems: TripwireWorkItems, options: TripwireServiceOptions) { this.store = store; this.workItems = workItems; this.options = options; }
 
   private async status(team: string): Promise<TripwireStatus> {
-    if (this.options.demo || !this.options.connected) return 'off';
+    if (this.options.demo || !this.options.connected()) return 'off';
     if (!this.options.decider) return 'no_decider';
     return await this.options.enabled(team).catch(() => false) ? 'active' : 'flag_off';
   }

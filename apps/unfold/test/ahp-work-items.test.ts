@@ -606,7 +606,8 @@ test('the Agents window lists a waiting Work Item with the reason Now gives it, 
   ]);
   const facts = (id: string) => ({ runs: [], pullRequests: pulls.has(id) ? [pulls.get(id)] : [] });
   const read: string[] = [];
-  Object.assign(f.host.workItems.client, {
+  const [connected] = (f.host.workItems.client as unknown as { members(): { client: PloegClient }[] }).members();
+  Object.assign(connected!.client, {
     factsSupported: async () => true,
     workItemFacts: async (id: string) => { read.push(id); return facts(id); },
   });

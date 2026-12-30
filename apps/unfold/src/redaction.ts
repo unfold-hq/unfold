@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { AppConfig } from './types.ts';
+import { configuredPloegs } from './ploeg-settings.ts';
 import type { SourceApp } from './task-providers/registry.ts';
 
 const maxRuntimeSecrets = 1000;
@@ -43,8 +44,7 @@ export function knownSecrets(config: AppConfig): string[] {
     config.dictation?.keyEnv ? process.env[config.dictation.keyEnv] : undefined,
     ...(config.refiner ? [config.refiner, ...config.refiner.others ?? []].map(({ keyEnv }) => process.env[keyEnv]) : []),
     config.auth.bootstrapPassword,
-    config.ploeg?.tokenEnv ? process.env[config.ploeg.tokenEnv] : undefined,
-    config.ploeg?.personTokens ? process.env[config.ploeg.personTokens.clientSecretEnv] : undefined,
+    ...configuredPloegs(config).flatMap(ploeg => [ploeg.tokenEnv, ploeg.personTokens?.clientSecretEnv].map(name => name ? process.env[name] : undefined)),
     config.knowledge ? process.env[config.knowledge.personTokens.clientSecretEnv] : undefined,
     ...[...(config.taskSources ?? []), ...(config.reports ? [config.reports.source] : [])].flatMap(source => [source.token, ...secretParts(appKey(source.app))]),
     config.errorReports?.sentryDsn,

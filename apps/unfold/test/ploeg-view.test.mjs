@@ -1061,7 +1061,7 @@ test('the files people added stand with the task, and the dialog that adds one s
 test('each Run has a closed Pod logs disclosure that shows the lines once read, newest at the bottom', () => {
   const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', runLogs: new Map([['14', { data: { available: true, live: false, pods: [{ namespace: 'ploeg', pod: 'sbx-worker-a', container: 'worker' }], grafanaUrl: 'https://grafana.test/explore?x=1' }, lines: [{ at, text: 'first <b>' }, { at: later, text: 'last' }], truncated: false, error: null }]]) }));
   assert.match(html, /<details class="disclosure" id="work-run-logs-14"><summary><span class="disclosure-summary">Pod logs<\/span>/, 'closed until opened, so nothing loads before');
-  assert.match(html, /<div class="log-lines" data-private data-run-log="14" data-wrap="true" tabindex="0" role="region" aria-label="Pod logs of Run 14">/);
+  assert.match(html, /<div class="log-lines" data-exact-numbers data-private data-run-log="14" data-wrap="true" tabindex="0" role="region" aria-label="Pod logs of Run 14">/);
   assert.ok(html.indexOf('first &lt;b&gt;') > 0 && html.indexOf('first &lt;b&gt;') < html.indexOf('>last<'), 'oldest line first, escaped');
   assert.match(html, /Pod <code>sbx-worker-a<\/code>/);
   assert.match(html, /<span class="num">2 lines<\/span>/);

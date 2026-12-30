@@ -19,10 +19,11 @@ const team = (id: string, fields: Partial<PloegTeam> = {}): PloegTeam => ({ id, 
 const operator = { id: 'op', name: 'op', role: 'operator' } as User;
 const written = { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-test-1' };
 
-function fakeClient(fields: { teams?: PloegTeam[]; repositories?: PloegConnectionRepository[]; supported?: boolean } = {}) {
+function fakeClient(fields: { teams?: PloegTeam[]; repositories?: PloegConnectionRepository[]; supported?: boolean; computers?: boolean } = {}) {
   const admitted: PloegAdmission[] = [];
   const client: StartPloeg = {
     isDemo: false,
+    runsOnComputers: () => fields.computers ?? false,
     teams: async () => fields.teams ?? [team('delivery', { spendCap: cap })],
     connections: async () => ({ demo: false, supported: fields.supported ?? true, checkedAt: null, eventWindowDays: 30, repositories: fields.repositories ?? [repository('order-service')], boards: [], unrouted: [], fetchedAt: '2026-12-24T10:00:00Z' }),
     admitWorkItem: async (_user, admission) => { admitted.push(admission); return { id: '109', team: admission.team, state: 'queued', shiftId: null, budgetUsd: 5, poolUsd: null, created: true, replayed: false }; },
@@ -34,7 +35,7 @@ const everything = { reachesWorkItem: () => true };
 const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
 const noAgents = { startable: () => [], choices: () => [] };
 const noneRegistered = async () => [];
-const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered, computers = false) => new StartWork({ computers, ploeg, tenants, projects: noProjects, agents: noAgents, placements: { standing: () => ({}), trying: () => [] }, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
+const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered) => new StartWork({ ploeg, tenants, projects: noProjects, agents: noAgents, placements: { standing: () => ({}), trying: () => [] }, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
 const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
 
 test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {
@@ -92,8 +93,8 @@ const choosing = { id: 'implementer', queueDepth: 0, agents: ['openhands', 'clau
 test('the step that changes code goes to the computer of the person who starts it, where Unfold and Ploeg both let it', async () => {
   const roles = [{ id: 'planner', round: 1, writes: false, queueDepth: 0, maxBudgetUsd: 1 }, { id: 'implementer', round: 2, writes: true, queueDepth: 0, maxBudgetUsd: 3 }].map(role => ({ ...role, skills: [], tools: [], model: 'glm-5.3-flash', models: ['glm-5.3-flash'], agents: [{ key: 'openhands', standard: true, qualified: true, ownComputer: true as const }, { key: 'claude-code', standard: false, qualified: true }] }));
   const teams = [team('delivery', { roles, roleChoices: true, maxVersions: 3 })];
-  const { client, admitted } = fakeClient({ teams });
-  const connected = starting(client, everything, noneRegistered, true), apart = starting(client);
+  const { client, admitted } = fakeClient({ teams, computers: true });
+  const connected = starting(client), apart = starting(fakeClient({ teams }).client);
   const offers = async (service: StartWork) => (await service.options(operator)).teams[0].steps!.map(({ role, harnesses }) => [role, harnesses.filter(({ ownComputer }) => ownComputer).map(({ key }) => key)]);
   assert.deepEqual(await offers(connected), [['planner', ['openhands']], ['implementer', ['openhands']]]);
   assert.deepEqual(await offers(apart), [['planner', []], ['implementer', []]], 'without a way to the gateway nothing is offered');

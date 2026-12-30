@@ -10,7 +10,7 @@ import { contextAccept, contextSize } from '../../core/context-files.js';
 import { harnessPicker, stepPickers } from './who.js';
 
 function whereFields(options, chosen, team, project) {
-  const targets = offeredTargets(options, project).map(({ key, repository }) => ({ value: key, label: repository }));
+  const targets = offeredTargets(options, project, chosen.team).map(({ key, repository }) => ({ value: key, label: repository }));
   const open = chosen.target ? [] : [{ value: '', label: 'Choose a repository', disabled: true }];
   return columns([
     field({ id: 'start-work-team', label: 'Team', name: 'team', type: 'select', required: true, value: chosen.team, options: options.teams.map(({ id }) => id), hint: `${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.` }),

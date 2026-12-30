@@ -1,3 +1,4 @@
+import type { PloegStatus } from './ploegs.ts';
 import { randomUUID } from 'node:crypto';
 import type { StatusNote, Store } from './store.ts';
 import type { AppConfig, User } from './types.ts';
@@ -34,6 +35,8 @@ export type StatusReport = {
   notes: StatusNote[];
   /** Whether the connected Ploeg serves the contract majors this Unfold requires; absent without a Ploeg to check (system ADR-0044). */
   ploegContract?: PloegCompatibility;
+  /** Every connected Ploeg with its release and whether it answers (system ADR-0074); for an administrator. */
+  ploegs?: PloegStatus[];
   /** Whether Ploeg records the reader's actions as proven by their sign-in; absent unless `ploeg.personTokens` is configured (Unfold ADR 0055). */
   personProof?: PersonProofStatus;
   /** Which models answered lately and where each part runs; it does not change `overall`. */
@@ -47,7 +50,7 @@ export function ploegProbeFailure(error: unknown): PloegProbe {
   if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
   return error.status === 403 ? 'ok' : 'down';
 }
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; models?(user: User): Promise<ModelsUsed>; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; models?(user: User): Promise<ModelsUsed>; contract?(): PloegCompatibility | undefined; ploegs?(): PloegStatus[]; reading?(admin: boolean): ReadingCheck | null };
 
 const hour = 3_600_000;
 export const resolvedNoteWindowMs = 7 * 24 * hour;
@@ -84,7 +87,7 @@ export class StatusBoard {
   async report(user: User, now = new Date()): Promise<StatusReport> {
     const admin = user.role === 'admin';
     const contract = this.probes.contract?.();
-    const [gateway, ploeg] = await Promise.all([this.gatewayCheck(admin), contract?.state === 'incompatible' ? this.mismatchCheck(contract) : this.ploegCheck(user)]);
+    const [gateway, ploeg] = await Promise.all([this.gatewayCheck(admin), this.ploegCheck(user, contract)]);
     const [tickets, broken, models] = ploeg.state === 'ok'
       ? await Promise.all([this.probes.tickets?.(user).catch(() => null) ?? null, this.probes.brokenConnections?.(user).catch(() => []) ?? [], this.probes.models?.(user).catch(() => null) ?? null])
       : [null, [], null];
@@ -103,8 +106,12 @@ export class StatusBoard {
       notes,
       residency: residencyReport({ config: this.config, admin, models }),
       ...(contract ? { ploegContract: contract } : {}),
+      ...(admin && this.probes.ploegs ? { ploegs: this.probes.ploegs() } : {}),
     };
   }
+
+  /** Reads Ploeg again at the next report, because what Unfold is connected to changed. */
+  forgetPloeg(): void { this.ploegCache = undefined; }
 
   private repair(admin: boolean, of: keyof typeof repairs): { next?: string } { return admin ? { next: repairs[of] } : {}; }
 
@@ -124,7 +131,15 @@ export class StatusBoard {
     return { id: 'ploeg', title: 'Ploeg', checkedAt: contract.checkedAt, state: 'down', summary: 'Ploeg’s version does not match this Unfold, so managed actions are paused and Unfold sends nothing to Ploeg until they match.' };
   }
 
-  private async ploegCheck(user: User): Promise<StatusCheck> {
+  private async ploegCheck(user: User, contract?: PloegCompatibility): Promise<StatusCheck> {
+    const ploegs = this.probes.ploegs?.() ?? [];
+    const silent = ploegs.filter(ploeg => ploeg.state !== 'working' && ploeg.state !== 'unchecked');
+    if (ploegs.length > 1 && silent.length && silent.length < ploegs.length) {
+      const names = user.role === 'admin' ? { detail: silent.map(ploeg => ploeg.name).join(', '), next: 'Settings says under Ploegs what is wrong with each.' } : {};
+      const [away, all] = [silent.length, ploegs.length];
+      return { id: 'ploeg', title: 'Ploeg', checkedAt: new Date().toISOString(), state: 'degraded', summary: `${away} of the ${all} connected Ploegs cannot be used now. Their work is left out until they answer again; the work of the others goes on.`, ...names };
+    }
+    if (contract?.state === 'incompatible') return this.mismatchCheck(contract);
     const base = { id: 'ploeg' as const, title: 'Ploeg', checkedAt: new Date().toISOString() };
     if (this.config.mode === 'demo' && (!this.config.ploeg || this.config.ploeg.demo === true)) return { ...base, state: 'not_used', summary: 'Ploeg shows illustrative demo data. Nothing is dispatched and no model is called.' };
     if (!this.ploegCache || Date.now() - this.ploegCache.at > probeCacheMs) this.ploegCache = { at: Date.now(), probe: await this.probes.ploeg(user).catch((): PloegProbe => 'down') };

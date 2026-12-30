@@ -14,9 +14,8 @@ import { Links } from './links.ts';
 import { Oidc } from './oidc.ts';
 import { localLoginEnabled } from './auth.ts';
 import { applicationVersion, buildServer } from './http.ts';
-import { PloegClient } from './ploeg.ts';
-import { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
-import { loadConfig, requirePloeg } from './config.ts';
+import { Ploegs } from './ploegs.ts';
+import { loadConfig } from './config.ts';
 import { knownSecrets } from './redaction.ts';
 import { TrackerConnections } from './tracker-connections.ts';
 import { ErrorReporter } from './error-reports.ts';
@@ -37,10 +36,9 @@ export async function createApplication(config: AppConfig) {
   }
   const errors = new ErrorReporter(config.errorReports, knownSecrets(config));
   const links = new Links(store, config);
-  const versionProbe = new PloegClient(config);
-  const ploegCompatibility = config.ploeg && !versionProbe.isDemo ? new PloegCompatibilityMonitor(() => versionProbe.served(), applicationVersion) : undefined;
-  const agentHost = new AgentHost(config, store, ploegCompatibility);
-  const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
+  const ploegs = new Ploegs(config, store, applicationVersion);
+  const agentHost = new AgentHost(config, store, ploegs);
+  const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, agentHost, links, new Oidc(config), errors, ploegs, connections);
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
   async function close() {
@@ -49,7 +47,7 @@ export async function createApplication(config: AppConfig) {
     agentHost.close();
     closeStreams();
     stopInsight();
-    ploegCompatibility?.stop();
+    ploegs.stop();
     await backups.stop();
     if (server.listening) await new Promise<void>((done) => {
       const sweep = setInterval(() => server.closeIdleConnections(), 50);
@@ -59,7 +57,7 @@ export async function createApplication(config: AppConfig) {
     store.close();
     await errors.flush();
   }
-  return { server, store, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegCompatibility, resumeRefinements, close };
+  return { server, store, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegs, resumeRefinements, close };
 }
 
 export const shutdownDeadlineMs = 10_000;
@@ -90,7 +88,6 @@ async function prepareDatabase(config: AppConfig) {
 
 async function main() {
   const config = loadConfig();
-  requirePloeg(config);
   await prepareDatabase(config);
   const app = await createApplication(config);
   if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
@@ -102,7 +99,7 @@ async function main() {
   app.courseAlerts.start();
   app.corrections.start();
   app.coordinator.start();
-  app.ploegCompatibility?.start();
+  app.ploegs.start();
   app.resumeRefinements();
   app.server.listen(config.port, config.host, () => {
     const address = app.server.address();

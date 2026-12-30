@@ -2,7 +2,8 @@ import { actionContext } from './action-records.ts';
 import { earlyMs, ExchangeFailure, PersonTokens, rememberSignIn, type PersonTokenSettings, type RefreshTokens, type SignInTokens, type TokenGap } from './person-tokens.ts';
 import type { Store } from './store.ts';
 import type { AppConfig } from './types.ts';
-import { ploegReason, type PloegAttribution } from './ploeg-attribution.ts';
+import type { PloegLink } from './ploegs.ts';
+import { PloegAttribution, ploegReason } from './ploeg-attribution.ts';
 
 /** The header that carries a person token next to Unfold's own operator credential (Ploeg ADR-0150). */
 export const personTokenHeader = 'X-Ploeg-Person-Token';
@@ -189,4 +190,39 @@ async function refusalOf(response: Response): Promise<{ code?: string; reason?: 
 export function personProof(config: AppConfig, store: Store, refresh?: RefreshTokens, attribution?: PloegAttribution): PersonProof | undefined {
   const settings = config.ploeg?.personTokens;
   return settings && config.auth.oidc && !config.ploeg?.demo ? new PersonProof(settings, store, { refresh, attribution }) : undefined;
+}
+
+type Proofs = { proof?: PersonProof; attribution: PloegAttribution };
+
+/** The proof of a person for every connected Ploeg: each has its own identity provider client, and its own say in what it accepts. */
+export class PersonProofs {
+  private readonly config: AppConfig;
+  private readonly store: Store;
+  private readonly refresh: RefreshTokens | undefined;
+  private readonly held = new WeakMap<PloegLink, Proofs>();
+  private readonly links: () => readonly PloegLink[];
+  constructor(config: AppConfig, store: Store, links: () => readonly PloegLink[], refresh?: RefreshTokens) { this.config = config; this.store = store; this.links = links; this.refresh = refresh; }
+
+  /** What Unfold proves a person with to one Ploeg, and what that Ploeg made of it. */
+  of(link: PloegLink): Proofs {
+    const held = this.held.get(link);
+    if (held) return held;
+    const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(link.settings.personTokens) });
+    const made = { proof: personProof({ ...this.config, ploeg: link.settings }, this.store, this.refresh, attribution), attribution };
+    this.held.set(link, made);
+    return made;
+  }
+  private get all(): Proofs[] { return this.links().map(link => this.of(link)); }
+  /** Whether a connected Ploeg gets a person's own token. */
+  get configured(): boolean { return this.all.some(({ proof }) => proof); }
+  /** Drops everything held for the login `signIn` identifies. */
+  forget(signIn: string): void {
+    for (const { proof } of this.all) proof?.forget(signIn);
+    this.store.deletePersonGrant(signIn);
+  }
+  /** The Status page's line about how Ploeg records what a person does: the first Ploeg with which something is wrong. */
+  status(userId: string, browserSignIn?: string): PersonProofStatus | undefined {
+    const lines = this.all.map(({ proof, attribution }) => attribution.status(userId, proof?.status(userId, browserSignIn)));
+    return lines.find(line => line?.state === 'degraded') ?? lines.find(line => line);
+  }
 }

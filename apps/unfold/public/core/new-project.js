@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { listPicker } from './list-picker.js';
-import { andList } from './setup.js';
+import { andList } from './format.js';
 import { button, callout, card, cluster, field, form, guidedSteps, pickList, skeleton, stack } from '../components/index.js';
 import { capWording } from '../connections.js';
 import { linkOwnButton, nameOf, ownAccountProblem } from './own-account.js';

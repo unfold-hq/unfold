@@ -88,6 +88,16 @@ test('what cannot be read is tried again that day, and the time away ends withou
   assert.equal((await notify.route(robin, 'GET', '/api/me/notifications', async () => ({})) as { body: any }).body.preferences.away, undefined);
 });
 
+test('a notice about work in the second Ploeg names it by the number people read, and still opens the right page', async () => {
+  const { person, store, clock } = fixture();
+  await person('robin');
+  const outbox = new NotifyStore(store);
+  outbox.enqueue('robin', 'ntfy', outbox.targets('robin', 'ntfy')[0].id, 'second', workItemMessage('review', { id: '1000000000109', title: 'Prices' }, 'https://unfold.example'), new Date(clock.now).toISOString());
+  const [{ message }] = outbox.recent('robin', 1);
+  assert.equal(message.body, '#2-109 Prices');
+  assert.equal(message.url, 'https://unfold.example/#work/1000000000109');
+});
+
 test('a notice that waited when a person went away is not sent, and coming back early sends the next ones', async () => {
   const { person, away, at, notify, store, clock } = fixture();
   const robin = await person('robin');

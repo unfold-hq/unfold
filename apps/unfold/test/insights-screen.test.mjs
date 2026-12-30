@@ -111,7 +111,7 @@ test('a gap in the setup reads as guidance and a real failure offers Try again, 
   const old = failed({ code: 'ploeg_unsupported', message: '' });
   assert.match(old, /This Ploeg version has no activity data yet[\s\S]*href="#work"/);
   assert.doesNotMatch(old, /role="alert"|data-action="ploeg-reload"/);
-  assert.match(failed({ code: 'ploeg_unconfigured' }), /Ploeg is not connected[\s\S]*href="#settings\/environment"/);
+  assert.match(failed({ code: 'ploeg_unconfigured' }), /Ploeg is not connected[\s\S]*href="#settings\/ploegs"/);
   assert.match(failed({ code: 'ploeg_scope' }), /Your account has no Ploeg Teams/);
   const down = failed({ code: 'ploeg_unavailable', message: 'Ploeg could not be reached <now>.' });
   assert.match(down, /role="alert"[\s\S]*Could not load Insights[\s\S]*Ploeg could not be reached &lt;now&gt;\.[\s\S]*data-action="ploeg-reload"/);

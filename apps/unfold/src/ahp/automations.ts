@@ -1,4 +1,5 @@
 import type { AppConfig, User } from '../types.ts';
+import { takesWork } from '../ploeg-settings.ts';
 import { PloegClient, PloegError, type PloegTeam } from '../ploeg.ts';
 import { assignmentEvent, assignmentEvents, handoffUnsupported, type TaskSourceConfig } from '../tasks.ts';
 import { routedTeams, type Routing } from '../task-handoff.ts';
@@ -71,8 +72,7 @@ export class TrackerAutomations {
 
   /** Whether the host advertises automations: a live Ploeg operator connection and at least one board Ploeg runs or List bound to a Team. A demo advertises none. */
   get available(): boolean {
-    const ploeg = this.config.ploeg;
-    return Boolean(ploeg?.url && ploeg.tokenEnv && !ploeg.demo) && (routedSources(this.config).length > 0 || this.bound().length > 0);
+    return takesWork(this.config.ploeg) && (routedSources(this.config).length > 0 || this.bound().length > 0);
   }
 
   /** `InitializeResult.automations`: the baseline catalogue only, without `create`, `schedules` or `runCancellation`. */

@@ -11,6 +11,19 @@ model {
 
     project = part 'Make a project' {
 
+      connect-ploeg = step 'Connect a Ploeg' {
+        description '''
+          Unfold works with none, one or several Ploegs. An administrator gives the name, the address and the token of each. Every one may be of another release.
+
+          **Watch out:** a new board or repository goes to the Ploeg that was connected first.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/ploeg-connections.ts#connect'
+          test 'unfold:apps/unfold/test/ploeg-connections.test.ts#"an administrator connects one Ploeg and then a second while Unfold runs, and disconnects the first"'
+        }
+      }
+
       choose = step 'Say where code and tasks are' {
         description '''
           New project asks one question at a time. When nothing is connected yet, it sends the administrator to connect it and back again.
@@ -258,6 +271,8 @@ model {
     }
   }
 
+  administrator -[does]-> connect.project.connect-ploeg
+  connect.project.connect-ploeg -[uses]-> product.unfold
   administrator -[does]-> connect.project.choose
   connect.project.choose -[uses]-> product.unfold
   product.unfold -[does]-> connect.project.make
@@ -310,6 +325,9 @@ views {
   dynamic view connect_project {
     title 'Make a project'
     variant sequence
+    administrator -> product.unfold 'Connect a Ploeg' {
+      notes '[[connect.project.connect-ploeg]]'
+    }
     administrator -> product.unfold 'Say where code and tasks are' {
       notes '[[connect.project.choose]]'
     }

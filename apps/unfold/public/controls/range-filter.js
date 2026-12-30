@@ -1,3 +1,5 @@
+import { cursorAbove } from '../core/ploeg-numbers.js';
+
 /** How many older pages a list loads by itself to reach the start of a time range before it asks the person. */
 export const autoPages = 20;
 
@@ -65,4 +67,4 @@ export function reachesEnd(items, until, startOf, range, more, now) {
 }
 
 /** The `before` cursor that reads the top of a list again without searching for its time. */
-export const topCursor = items => items?.length ? String(BigInt(items[0].id) + 1n) : null;
+export const topCursor = items => cursorAbove((items ?? []).map(item => item.id));

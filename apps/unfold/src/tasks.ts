@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppConfig, Repository } from './types.ts';
+import { takesWork } from './ploeg-settings.ts';
 import { descriptionMarkdown } from './rich-text.ts';
 import { configuredOwnership, describeOwnership, ownership } from './tenancy.ts';
 import { andList, appCredentialFields, findTaskProvider, handoffLabels, issueLabels, orList, taskProvider, taskProviders, type IssueFiling, type TaskHandoff } from './task-providers/index.ts';
@@ -138,7 +139,7 @@ export function handoffUnsupported(source: TaskSourceConfig, ploeg: AppConfig['p
   if (isHeld(source)) return `Ploeg holds this connection, so Unfold assigns nothing itself. In ${adapter.label}, assign the task to ${memberName(source.held)}.`;
   if (!hasCredential(source)) return 'This connection has no tracker token, so the workbench cannot assign its tasks.';
   if (ploeg?.demo) return 'Ploeg is showing illustrative demo records. Hand-off needs a live Ploeg operator connection.';
-  if (!ploeg?.url || !ploeg.tokenEnv) return 'Connect the authenticated Ploeg operator API in the server configuration to hand tasks off.';
+  if (!takesWork(ploeg)) return 'Connect the authenticated Ploeg operator API in the server configuration to hand tasks off.';
   return undefined;
 }
 

@@ -3,6 +3,7 @@ import { escape } from '../../core/dom.js';
 import * as format from '../../core/format.js';
 import { button, callout, disclosure, emptyState, ploegUnconfigured } from '../../components/index.js';
 import { administrator } from '../../core/administrators.js';
+import { state } from '../../core/state.js';
 import { moment } from './reading.js';
 
 const retryButton = id => button({ id: `now-retry-${id}`, label: 'Try again', icon: 'refresh', size: 'sm', action: 'now-retry' });
@@ -27,6 +28,13 @@ export function staleBanner(view, now) {
   const read = moment(view.data.fetchedAt);
   const when = read === null ? '' : ` Showing what Ploeg reported ${format.timeHtml(read, { now })}.`;
   return `<div role="status">${callout({ tone: 'attention', title: 'Could not refresh', body: `<p>${escape(view.error.message || 'Ploeg did not answer.')}${when}</p>`, actions: retryButton('banner') })}</div>`;
+}
+
+/** Says whose work is not on this page while one of several Ploegs is away, so that nobody reads an empty list as nothing to do. */
+export function awayBanner({ away = [] }) {
+  if (!away.length) return '';
+  const manage = state.bootstrap?.user?.role === 'admin' ? button({ id: 'now-ploegs', label: 'Open Ploegs', size: 'sm', href: '#settings/ploegs' }) : '';
+  return `<div id="now-away" role="status">${callout({ tone: 'attention', title: `The work of ${escape(format.andList(away))} is missing here`, body: '<p>Unfold cannot read it now, and shows it again as soon as it can. The agents there go on.</p>', actions: manage })}</div>`;
 }
 
 export function unsettledBanner(view, now) {

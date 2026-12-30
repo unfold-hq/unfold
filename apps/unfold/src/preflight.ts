@@ -147,7 +147,7 @@ function admissionPolicy({ clusterRights, ploeg }: PreflightValues): Finding[] {
   return [warn('ploeg.security.workerAdmission', `Ploeg's chart creates the ValidatingAdmissionPolicy ${ploeg.admissionPolicy} and its binding, and both belong to the whole cluster.`, `Ask whoever runs the cluster for the right to these two objects by name: ${sharedClusterGuide}`)];
 }
 
-const liveSetting = (setting: string): Finding => fail(setting, 'Empty. Mode live runs agent work only under Ploeg, so Unfold does not start without it and Helm refuses the installation.', `Set ${setting}; values.live.example.yaml shows how`);
+const liveSetting = (setting: string): Finding => fail(setting, 'Empty, while this release installs a Ploeg or names one. Unfold would not be connected to it, so Helm refuses the installation.', `Set ${setting}; values.live.example.yaml shows how. For an Unfold without a Ploeg, leave config.ploeg out and set ploeg.enabled: false`);
 
 /** Compares the values with the cluster and says for each what was found and, when it does not fit, what to fill in. */
 export function checkCluster(values: PreflightValues, facts: ClusterFacts): Finding[] {

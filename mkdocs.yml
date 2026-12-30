@@ -53,6 +53,7 @@ nav:
       - Review an agent pull request: how-to/review-an-agent-pr.md
       - Follow the work you handed off: how-to/follow-handed-off-work.md
       - Prepare a repository: how-to/prepare-a-repository.md
+      - Connect one or more Ploegs: how-to/connect-one-or-more-ploegs.md
       - Connect ClickUp: how-to/connect-clickup.md
       - Connect GitLab (mostly planned): how-to/connect-gitlab.md
       - Run a pilot batch: how-to/run-a-pilot-batch.md

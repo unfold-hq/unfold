@@ -16,6 +16,7 @@ import { startViews } from './views/start.js';
 import { loginFailure, outOfReach, renderLogin, renderUnreachable, takeReturnHash } from './views/login.js';
 import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, keepMenuInWindow, dismissRailTip } from './shell.js';
 import { refreshCounts, onCountsChange } from './core/counts.js';
+import { keepNumbersReadable } from './core/ploeg-numbers.js';
 import { refreshStatusSignal, onStatusSignal } from './core/status-signal.js';
 import { refreshReports, onReportUpdates } from './core/report-follow.js';
 import { linkFailure } from './core/link-failure.js';
@@ -117,6 +118,7 @@ async function readBootstrap() {
   setKnownModels(bootstrap.knownModels);
   setAdministrators(bootstrap.administrators);
   insight.configure(bootstrap.insight?.events);
+  if (bootstrap.ploegNumbers) keepNumbersReadable();
 }
 
 async function boot() {

@@ -16,10 +16,12 @@ function passed(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !ofThisHop.has(name) && !named.has(name) && !ofUnfold.test(name)));
 }
 
-/** The family and the rest of a relay's address as it was sent, or null for one the gateway has no door for. */
-function doorOf(sent: string): string | null {
-  const rest = sent.slice(relayPath.length), [path] = rest.split('?', 1);
-  return families.has(path.split('/')[1]) && path.split('/').length > 2 && !climbs.test(path) ? rest : null;
+type Door = { place: number; path: string };
+/** The Ploeg a relay's address is for, with the family and the rest as it was sent, or null for one the gateway has no door for. */
+function doorOf(sent: string): Door | null {
+  const [, place, rest = ''] = /^(?:\/ploeg-([1-9][0-9]{0,5}))?(\/.*)$/.exec(sent.slice(relayPath.length)) ?? [];
+  const [path = ''] = rest.split('?', 1), parts = path.split('/');
+  return families.has(parts[1] ?? '') && parts.length > 2 && !climbs.test(path) ? { place: Number(place ?? 0), path: rest } : null;
 }
 
 /**
@@ -28,10 +30,10 @@ function doorOf(sent: string): string | null {
  * request without a live one, and holds it to what the same Run may do on the cluster. No cookie of Unfold goes along.
  */
 export class ComputerRelay {
-  private readonly gateway: URL | null;
+  private readonly gatewayOf: (place: number) => string | undefined;
   private open = 0;
 
-  constructor(gateway: string | undefined) { this.gateway = gateway ? new URL(gateway) : null; }
+  constructor(gatewayOf: (place: number) => string | undefined) { this.gatewayOf = gatewayOf; }
 
   /** Whether a request is for the relay. */
   handles(req: IncomingMessage): boolean { return String(req.url).startsWith(`${relayPath}/`); }
@@ -39,11 +41,12 @@ export class ComputerRelay {
   /** Serves one request, and settles when its answer is through or was cut off. */
   async serve(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const door = doorOf(String(req.url));
-    if (!this.gateway || !door) return refuse(res, 404, 'relay_not_found', 'Nothing is served here.');
+    const gateway = door && this.gatewayOf(door.place);
+    if (!gateway) return refuse(res, 404, 'relay_not_found', 'Nothing is served here.');
     if (!ticketForm.test(String(req.headers[ticketHeader] ?? ''))) return refuse(res, 401, 'relay_ticket', 'This address takes the ticket of a Run on a person’s own computer.');
     if (this.open >= openAtOnce) return refuse(res, 503, 'relay_busy', 'Too many requests are open. Try again.');
     this.open += 1;
-    try { await this.pass(this.gateway, door, req, res); }
+    try { await this.pass(new URL(gateway), door.path, req, res); }
     catch { if (res.headersSent) res.destroy(); else refuse(res, 400, 'relay_request', 'This request cannot be passed on.'); }
     finally { this.open -= 1; }
   }

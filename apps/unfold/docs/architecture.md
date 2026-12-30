@@ -30,7 +30,7 @@ flowchart TD
 
 Unfold runs no agent on a task itself. It once did, in workspaces it built on the cluster, on a Docker host or beside the server; that engine is gone ([ADR 0118](adrs/0118-the-session-engine-leaves-unfold.md), which finishes [system ADR-0002](../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)). What Unfold asks a model itself is small and bounded: a chat, Refine, an estimate and the model that reads along with a Run. Each has a budget of its own and none can write to a repository.
 
-Unfold reads and commands Ploeg over the operator API only ([`src/ploeg.ts`](../src/ploeg.ts)), as the person who asks, and never its database. [Managed execution](../../../docs/workflows/managed-execution.md) covers setup and recovery. A live server refuses to start without a Ploeg address ([`requirePloeg`](../src/config.ts)); without one there is only the demo, which says it is one.
+Unfold reads and commands Ploeg over the operator API only ([`src/ploeg.ts`](../src/ploeg.ts)), as the person who asks, and never its database. [Managed execution](../../../docs/workflows/managed-execution.md) covers setup and recovery. [`src/ploegs.ts`](../src/ploegs.ts) keeps the connections to none, one or several Ploegs, and [`src/ploeg-fleet.ts`](../src/ploeg-fleet.ts) asks them as if they were one ([system ADR-0074](../../../docs/adr/adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md)). A live server that is connected to none starts, and starts no work.
 
 ## Implementation map
 

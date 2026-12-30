@@ -6,6 +6,8 @@ import type { User } from './types.ts';
 export const ownComputer = 'own-computer';
 /** The path of the relay on Unfold's own address, for the tunnel of a Run's sandbox. */
 export const relayPath = '/api/ploeg/computer';
+/** Where Unfold passes requests on to the credential gateway of the Ploeg at `place`; the first one has the path from before Unfold knew several. */
+export const relayPathOf = (place: number): string => place ? `${relayPath}/ploeg-${place}` : relayPath;
 
 /**
  * What a person's computer needs to run a Run: the pod the cluster would start, as Ploeg wrote it, and a `ticket` that
@@ -33,6 +35,7 @@ export type OwnComputerPloeg = {
   operatorCall(user: User, path: string, options?: { method?: 'POST'; body?: unknown; slow?: boolean }): Promise<Record<string, unknown> | null>;
   detail(user: User, id: string, fresh?: boolean): Promise<unknown>;
   isDemo: boolean;
+  computerRelayFor(workItemId: string): string | undefined;
 };
 
 const fail = (status: number, code: string, message: string): never => { throw new PloegError(status, code, message); };
@@ -46,9 +49,8 @@ const runPattern = /^[1-9][0-9]{0,18}$/;
  */
 export class OwnComputer {
   private readonly ploeg: OwnComputerPloeg;
-  private readonly connected: boolean;
 
-  constructor(ploeg: OwnComputerPloeg, connected: boolean) { this.ploeg = ploeg; this.connected = connected; }
+  constructor(ploeg: OwnComputerPloeg) { this.ploeg = ploeg; }
 
   private async call(user: User, id: string, step: string): Promise<Record<string, unknown>> {
     if (user.role === 'viewer') fail(403, 'forbidden', 'Viewers cannot change Ploeg work.');
@@ -65,12 +67,13 @@ export class OwnComputer {
   /** Hands the Run that waits for the caller to their computer. Asking again ends the ticket of the time before. */
   async start(user: User, id: string): Promise<ComputerRun> {
     if (actionContext.getStore()?.scope === 'mcp') fail(403, 'own_computer_only', 'A step on your own computer is started there: in the Unfold panel of your cockpit, or with /unfold:work.');
-    if (!this.connected) fail(409, 'own_computer_off', 'This Unfold has no way from your computer to Ploeg’s credential gateway. The person who runs Unfold sets ploeg.computerGateway.');
+    const relay = this.ploeg.computerRelayFor(id);
+    if (!relay) return fail(409, 'own_computer_off', 'This Unfold has no way from your computer to Ploeg’s credential gateway. The person who runs Unfold sets ploeg.computerGateway.');
     const answer = await this.call(user, id, 'computer-run'), run = object(answer.run), session = object(answer.session);
     const started: ComputerRun = {
       run: { id: text(run.id, 20), workItemId: text(run.workItemId, 20), role: text(run.role, 100), round: typeof run.round === 'number' ? run.round : 0 },
       harness: text(answer.harness, 128), model: text(answer.model, 256),
-      session: { id: text(session.id, 128), ticket: text(session.ticket, 128), claimBy: text(session.claimBy, 64) }, pod: object(answer.pod), relay: relayPath,
+      session: { id: text(session.id, 128), ticket: text(session.ticket, 128), claimBy: text(session.claimBy, 64) }, pod: object(answer.pod), relay,
     };
     if (!runPattern.test(started.run.id) || !started.session.id || !ticketForm.test(started.session.ticket) || !started.pod.spec) fail(502, 'ploeg_response', 'Ploeg answered in a form this Unfold cannot read.');
     return started;

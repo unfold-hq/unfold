@@ -16,6 +16,10 @@ export function connectedRelease(gate: PloegContractGate | undefined): string | 
   const version = gate && 'ploeg' in gate.status ? gate.status.ploeg : null;
   return version && isPloegRelease(version) ? version : undefined;
 }
+/** Why a Ploeg gave no answer when Unfold last asked, and since when. */
+export type PloegSilence = { code: string; message: string; since: string };
+/** The least time between two looks at a Ploeg that gave no answer. */
+const lookAgainMs = 10_000;
 type LogLine = { level: 'info' | 'warn' | 'error'; event: string; message: string } & Record<string, unknown>;
 
 /** The expectation set Unfold records for Ploeg's CI; Ploeg keeps it at `docs/contracts/consumers/unfold/<line>.json` (system ADR-0044). */
@@ -53,21 +57,29 @@ const writeLog = (line: LogLine) => (line.level === 'info' ? console.log : conso
 export class PloegCompatibilityMonitor implements PloegContractGate {
   private current: PloegCompatibility = { state: 'unchecked' };
   private timer: NodeJS.Timeout | undefined;
-  private unreadable = false;
+  private quiet: PloegSilence | undefined;
+  private looked = -Infinity;
+  private looking: Promise<PloegCompatibility> | undefined;
   private readonly probe: () => Promise<PloegServed>;
   private readonly unfoldVersion: string;
   private readonly log: (line: LogLine) => void;
   constructor(probe: () => Promise<PloegServed>, unfoldVersion: string, log: (line: LogLine) => void = writeLog) { this.probe = probe; this.unfoldVersion = unfoldVersion; this.log = log; }
   get status(): PloegCompatibility { return this.current; }
-  async check(): Promise<PloegCompatibility> {
+  /** Why this Ploeg did not answer the last look; undefined while it answers or was never asked. */
+  get silence(): PloegSilence | undefined { return this.quiet; }
+  /** Looks again unless it just did, and does not wait for the answer: for a caller that sees this Ploeg fail or stay silent. */
+  lookAgain(): void { if (!this.looking && performance.now() - this.looked >= lookAgainMs) void this.check(); }
+  /** Asks Ploeg now; callers at the same time share one question. */
+  check(): Promise<PloegCompatibility> { return this.looking ??= this.look().finally(() => { this.looking = undefined; this.looked = performance.now(); }); }
+  private async look(): Promise<PloegCompatibility> {
     let served: PloegServed;
     try { served = await this.probe(); }
     catch (error) {
-      if (!this.unreadable) this.log({ level: 'warn', event: 'ploeg.version_unreadable', message: `Unfold could not read which contracts Ploeg serves; it keeps its last answer (${this.current.state}). ${String((error as Error)?.message ?? error).slice(0, 200)}` });
-      this.unreadable = true;
+      if (!this.quiet) this.log({ level: 'warn', event: 'ploeg.version_unreadable', message: `Unfold could not read which contracts Ploeg serves; it keeps its last answer (${this.current.state}). ${String((error as Error)?.message ?? error).slice(0, 200)}` });
+      this.quiet = { code: String((error as { code?: unknown })?.code ?? 'ploeg_unavailable'), message: String((error as Error)?.message ?? error).slice(0, 300), since: this.quiet?.since ?? new Date().toISOString() };
       return this.current;
     }
-    this.unreadable = false;
+    this.quiet = undefined;
     const missing = missingContracts(served);
     const checkedAt = new Date().toISOString();
     const next: PloegCompatibility = missing.length ? { state: 'incompatible', unfold: this.unfoldVersion, ploeg: served.ploeg, missing, served: served.contracts, checkedAt, message: incompatibleMessage(this.unfoldVersion, served, missing) } : { state: 'compatible', ploeg: served.ploeg, checkedAt };

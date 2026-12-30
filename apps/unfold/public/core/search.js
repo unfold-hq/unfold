@@ -1,3 +1,4 @@
+import { typedNumber } from './ploeg-numbers.js';
 import { matchEntry, text } from './search-match.js';
 
 const shortQuery = 2;
@@ -80,7 +81,7 @@ export function ticketReference(query) {
   return ticketShapes.some(shape => shape.test(typed)) ? typed : '';
 }
 
-function numberQuery(typed) { return (/^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, ''))) || /^https?:\/\/[^\s#]+#work\/([1-9][0-9]{0,19})(?:\?\S*)?$/.exec(typed); }
+function numberQuery(typed) { const short = typedNumber(typed); return short ? [typed, short] : (/^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, ''))) || /^https?:\/\/[^\s#]+#work\/([1-9][0-9]{0,19})(?:\?\S*)?$/.exec(typed); }
 
 /**
  * Filters and orders `entries` for `query`. Without a query: the primary entries under Recent, Commands and Go

@@ -3,7 +3,7 @@ import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { badge, button, callout, card, cluster, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, field, form, guidedSteps, iconButton, pickList, row, rows, skeleton, stack } from '../components/index.js';
 import { administrator } from './administrators.js';
-import { andList } from './setup.js';
+import { andList } from './format.js';
 
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 

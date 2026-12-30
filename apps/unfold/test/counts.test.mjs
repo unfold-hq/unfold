@@ -39,6 +39,8 @@ test('a running agent that goes off course waits on you like the rest', () => {
 
 test('the Ploeg connection state reads the Now answer or its error', () => {
   assert.equal(ploegStatusFrom(now()), 'connected');
+  assert.equal(ploegStatusFrom(now({ away: [] })), 'connected');
+  assert.equal(ploegStatusFrom(now({ away: ['Client'] })), 'without', 'one of several Ploegs is away');
   assert.equal(ploegStatusFrom(now({ demo: true })), 'demo');
   assert.equal(ploegStatusFrom(now({ errors: { waiting: 'x' } })), 'partial');
   assert.equal(ploegStatusFrom(now({ errors: { waiting: 'x', running: 'y', recent: 'z' } })), 'unavailable');

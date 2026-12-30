@@ -463,6 +463,7 @@ paths:
                   agentHost: { type: boolean }
                   gateway: { type: string }
                   observability: { type: [object, 'null'] }
+                  ploegNumbers: { type: boolean, description: 'Whether some work has a number of two parts, such as `2-109`, because a second Ploeg was connected.' }
                   insight: { type: object, properties: { events: { type: boolean } } }
                   onboarding:
                     type: object
@@ -534,6 +535,7 @@ paths:
                       checkedAt: { type: string, format: date-time }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }
                   ploegContract: { type: object }
+                  ploegs: { type: array, description: 'Administrators only: every connected Ploeg.', items: { type: object } }
                   personProof: { type: object }
                   residency: { type: object }
                   ownSilence: { $ref: '#/components/schemas/OwnSilence' }
@@ -681,6 +683,10 @@ paths:
                     properties:
                       version: { type: [string, 'null'] }
                       testedWith: { type: string }
+                      connected:
+                        type: array
+                        description: 'Every connected Ploeg, when there is more than one. `version` is then the release of the first.'
+                        items: { type: object, required: [name, state, release], properties: { name: { type: string }, state: { type: string }, release: { type: [string, 'null'] } } }
                   releasedAt: { type: [string, 'null'], format: date-time, description: 'When this release was published; null for a build that is not a release.' }
                   startedAt: { type: string, format: date-time, description: 'When this server process started, which is when this instance was deployed or last restarted.' }
                   litellm: { type: boolean }
@@ -1813,6 +1819,131 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploegs:
+    get:
+      tags: [Ploeg]
+      operationId: listConnectedPloegs
+      summary: 'The Ploegs this Unfold works with'
+      description: 'None, one or several, the one connected first in front, each with its release and what is wrong with it. Never a token. Empty in the demo.'
+      x-unfold-role: admin
+      responses:
+        '200':
+          description: '`{ploegs}`'
+          content:
+            application/json:
+              schema: { type: object, required: [ploegs], properties: { ploegs: { type: array, items: { $ref: '#/components/schemas/ConnectedPloeg' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Ploeg]
+      operationId: connectPloeg
+      summary: 'Connect a Ploeg'
+      description: 'Stores the token encrypted, asks the Ploeg which release it is and answers with what it said. A Ploeg that gives no answer or refuses the token is connected all the same and says so in `state`. One that comes back at an address Unfold knew before is the same Ploeg, so its work keeps its numbers. 400 `ploeg_invalid`; 409 `ploeg_exists` for an address or a name that is already there, and `ploeg_demo` in the demo.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, url, token]
+              properties:
+                name: { type: string, maxLength: 60 }
+                url: { type: string, example: 'https://ploeg.example.com' }
+                token: { type: string, writeOnly: true, description: 'The operator token the Ploeg knows Unfold by.' }
+                sharedTeams: { type: array, maxItems: 50, items: { type: string }, description: 'The Teams everybody may use; none when left out.' }
+      responses:
+        '201':
+          description: '`{ploeg}`'
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { type: object, required: [ploeg], properties: { ploeg: { $ref: '#/components/schemas/ConnectedPloeg' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/ploegs/check:
+    post:
+      tags: [Ploeg]
+      operationId: checkPloegs
+      summary: 'Ask every connected Ploeg again'
+      description: 'Asks each Ploeg which release it is now, instead of within a minute, and answers with the list.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{ploegs}`'
+          content:
+            application/json:
+              schema: { type: object, required: [ploegs], properties: { ploegs: { type: array, items: { $ref: '#/components/schemas/ConnectedPloeg' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/ploegs/{ploegId}:
+    parameters:
+      - { name: ploegId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$' }, example: office }
+    patch:
+      tags: [Ploeg]
+      operationId: changePloeg
+      summary: 'Change a Ploeg that was connected on the screen'
+      description: 'What is left out stays as it is. 400 `ploeg_token_needed` for another address without a token, so a token never goes to an address nobody gave it for; 409 `ploeg_read_only` for a Ploeg from the settings.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 60 }
+                url: { type: string }
+                token: { type: string, writeOnly: true }
+                sharedTeams: { type: array, maxItems: 50, items: { type: string } }
+      responses:
+        '200':
+          description: '`{ploeg}`'
+          content:
+            application/json:
+              schema: { type: object, required: [ploeg], properties: { ploeg: { $ref: '#/components/schemas/ConnectedPloeg' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Ploeg]
+      operationId: disconnectPloeg
+      summary: 'Disconnect a Ploeg that was connected on the screen'
+      description: 'Unfold forgets the token and no longer shows the work; the agents there go on. 409 `ploeg_read_only` for a Ploeg from the settings.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{removed}`'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/repositories:
     get:
       tags: [Tasks]
@@ -6472,7 +6603,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, teams, waiting, active, refused, running, recent, offCourse, projects, runningTruncated, recentTruncated, truncatedStates, errors, fetchedAt}`'
+          description: '`{demo, teams, away, waiting, active, refused, running, recent, offCourse, projects, runningTruncated, recentTruncated, truncatedStates, errors, fetchedAt}`'
           content:
             application/json:
               schema:
@@ -6480,6 +6611,7 @@ paths:
                 properties:
                   demo: { type: boolean }
                   teams: { type: array, items: { type: string } }
+                  away: { type: array, items: { type: string }, description: 'Names of the connected Ploegs whose work is left out, because they do not answer, refuse Unfold or do not fit it' }
                   waiting: { type: array, items: { type: object } }
                   active: { type: array, items: { type: object } }
                   refused: { type: array, items: { type: object } }
@@ -7894,6 +8026,7 @@ paths:
                         id: { type: string }
                         roles: { type: array, items: { type: string } }
                         spendCap: { type: [object, 'null'], description: 'Null when Ploeg reports no cap; left out when it reports nothing.' }
+                        ploeg: { type: string, description: 'With several Ploegs connected, the id of the one that has this Team. Work for it starts only in a repository that names this Ploeg.' }
                         agents:
                           type: object
                           description: 'The agents a person can choose between; left out when the Team leaves no choice.'
@@ -7929,7 +8062,7 @@ paths:
                     items:
                       type: object
                       required: [key, repository, baseBranch]
-                      properties: { key: { type: string }, repository: { type: string }, baseBranch: { type: string } }
+                      properties: { key: { type: string }, repository: { type: string }, baseBranch: { type: string }, ploegs: { type: array, items: { type: string }, description: 'With several Ploegs connected, the ids of those that have it.' } }
                   message: { type: string, description: 'Why there is nothing to choose, or empty.' }
                   projects:
                     type: array
@@ -11801,6 +11934,28 @@ components:
         usd: { type: [number, 'null'] }
         final: { type: boolean }
         unknown: { type: integer }
+    ConnectedPloeg:
+      type: object
+      description: 'A Ploeg this Unfold works with (system ADR-0074). Never carries its token.'
+      required: [id, name, url, number, managed, sharedTeams, state, release, checkedAt, message, since, missing, hiddenTeams, teams]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        url: { type: string }
+        number: { type: integer, minimum: 1, description: 'What people read before the number of its work, such as the 2 of `2-109`. The first Ploeg''s work has only its own number.' }
+        managed: { type: string, enum: [settings, screen], description: 'Where it was connected. One from the settings is changed there.' }
+        sharedTeams: { type: array, items: { type: string }, description: 'The Teams everybody may use.' }
+        state: { type: string, enum: [unchecked, working, incompatible, refused, unreachable], description: '`refused` when it does not accept the token, `incompatible` when it does not serve a contract major this Unfold requires.' }
+        release: { type: [string, 'null'], description: 'What it answered last; null before its first answer and for a build that names none.' }
+        checkedAt: { type: [string, 'null'], format: date-time }
+        message: { type: [string, 'null'], description: 'Why Unfold cannot use it now.' }
+        since: { type: [string, 'null'], format: date-time, description: 'Since when it gives no answer.' }
+        missing:
+          type: array
+          description: 'What this Ploeg is too old for. Everything else works.'
+          items: { type: object, required: [name, since], properties: { name: { type: string }, since: { type: string, description: 'The first Ploeg release that has it.' } } }
+        hiddenTeams: { type: array, items: { type: string }, description: 'Teams that an earlier connected Ploeg has too, which Unfold leaves out here.' }
+        teams: { type: [array, 'null'], items: { type: string }, description: 'The Teams it has; null while it does not tell.' }
     TrackerConnection:
       type: object
       description: 'A tracker account Unfold acts as on one tracker API root for one Tenant. Never carries its token.'

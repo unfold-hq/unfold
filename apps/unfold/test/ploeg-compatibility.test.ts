@@ -120,7 +120,7 @@ test('while Ploeg is incompatible Unfold stays ready, shows the mismatch, keeps 
   ploeg.serve(withoutOperatorApiV1());
   const server = await application('live', config => { config.ploeg = { ...ploeg.config, userTeams: {} }; });
   t.after(() => server.close());
-  const monitor = server.app.ploegCompatibility;
+  const monitor = server.app.ploegs.links[0]?.monitor;
   assert(monitor, 'a configured Ploeg gets a compatibility monitor');
   await monitor.check();
   assert.equal(monitor.status.state, 'incompatible');
@@ -192,7 +192,7 @@ test('the linked hand-off refuses an incompatible Ploeg before sending', async t
 test('the demo without a Ploeg has no compatibility monitor', async t => {
   const server = await application('demo');
   t.after(() => server.close());
-  assert.equal(server.app.ploegCompatibility, undefined);
+  assert.deepEqual(server.app.ploegs.links, []);
 });
 
 test('the expectation set names this release line and requires only contracts Ploeg publishes', () => {
