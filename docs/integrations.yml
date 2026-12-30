@@ -236,6 +236,7 @@ ports:
       - {id: opencode, name: OpenCode 1.x, status: available, owner: unfold, mechanisms: [plugin], does: [follow], docs: [docs/how-to/link-opencode-and-codex-sessions.md]}
       - {id: mcp-apps, name: "claude.ai, ChatGPT and Copilot over MCP", label: mcpApps, status: available, owner: unfold, mechanisms: [mcp], does: [follow], docs: [docs/how-to/serve-unfold-mcp-over-https.md]}
       - {id: acp-editors, name: "JetBrains, Zed and Neovim over ACP", label: acpEditors, status: experimental, owner: unfold, mechanisms: [acp], does: [follow], docs: [docs/how-to/use-unfold-from-an-acp-editor.md]}
+      - {id: orca, name: Orca, status: experimental, owner: unfold, mechanisms: [plugin], does: [follow, notify], docs: [docs/how-to/use-unfold-in-orca.md]}
       - {id: codex-cli, name: Codex CLI, note: reporting, status: experimental, owner: unfold, mechanisms: [plugin], does: [follow], docs: [docs/how-to/link-opencode-and-codex-sessions.md]}
 
   - id: notify
