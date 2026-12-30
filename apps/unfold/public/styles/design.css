@@ -31,6 +31,17 @@
   margin: 0;
 }
 
+.design-sample :is(.side-panel, .offer, .guide) {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  max-width: 100%;
+}
+
+.design-sample .offer {
+  width: fit-content;
+}
+
 .design-sample .toast {
   position: static;
   width: auto;
