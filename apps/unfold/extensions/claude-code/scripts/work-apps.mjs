@@ -85,25 +85,45 @@ export function orca(command = orcaCommand(), agent = process.env.UNFOLD_WORK_AG
   };
 }
 
+/** The model a thread of T3 Code runs, as the options that start another thread on it; none for one of Unfold's own agent, which writes no code. */
+const sameModel = thread => thread?.providerInstanceId && thread.model && !/unfold/i.test(thread.providerInstanceId) ? ['--provider', thread.providerInstanceId, '--model', thread.model] : [];
+
 /**
  * T3 Code (https://t3.codes), over its command line: each task becomes a thread with its own worktree, and its next round
- * goes to that thread. It is asked from the clone the person stands in. `UNFOLD_T3_MODEL` (`<provider>/<model>`) is for a
- * project without a default model.
+ * goes to that thread. It is asked from the clone the person stands in. The agent is the one `UNFOLD_T3_MODEL`
+ * (`<provider>/<model>`) names, else the one of the thread this runs in, else the project's default, else the one of the
+ * project's newest thread: T3 Code sets no default model by itself.
  */
-export function t3Code(command = process.env.UNFOLD_T3_BIN || 't3', cwd = process.cwd(), model = process.env.UNFOLD_T3_MODEL ?? '') {
+export function t3Code(command = process.env.UNFOLD_T3_BIN || 't3', cwd = process.cwd(), env = process.env) {
   const call = async (path, ...args) => {
     try { return JSON.parse((await run(command, [...args, '--json'], { ...output, cwd: path, timeout: 180_000 })).stdout || 'null'); }
     catch (error) { throw new Error(`T3 Code: ${error?.code === 'ENOENT' ? 'its command t3 is not on this machine.' : refusalOf(error)}`); }
   };
-  const [, provider, slug] = /^([^/]+)\/(.+)$/.exec(model) ?? [];
+  const threadsIn = async path => await call(path, 'thread', 'list') ?? [];
+  const [, provider, slug] = /^([^/]+)\/(.+)$/.exec(env.UNFOLD_T3_MODEL ?? '') ?? [];
+  const startThread = async (path, threads, args) => {
+    const chosen = provider ? ['--provider', provider, '--model', slug] : sameModel(threads.find(({ threadId }) => threadId === env.T3CODE_THREAD_ID));
+    try { return await call(path, 'thread', 'start', path, ...args, ...chosen); }
+    catch (error) {
+      if (chosen.length || !/no default model/i.test(error.message)) throw error;
+      const newest = threads.map(sameModel).find(options => options.length);
+      if (!newest) throw new Error('T3 Code does not know which model to use in this project. Choose a default model in the project\'s settings there, or set UNFOLD_T3_MODEL to <provider>/<model>.');
+      return call(path, 'thread', 'start', path, ...args, ...newest);
+    }
+  };
   return {
     name: 'T3 Code',
-    async clone(repository) { return isCloneOf(await originOf(cwd), repository) ? { path: await git(cwd, 'rev-parse', '--show-toplevel') } : null; },
+    async clone(repository) {
+      if (!isCloneOf(await originOf(cwd), repository)) return null;
+      const path = await git(cwd, 'rev-parse', '--show-toplevel');
+      await threadsIn(path).catch(error => { throw /no T3 Code project matches/i.test(error.message) ? new Error(`T3 Code does not have ${path} yet. Add it there as a project, then run this again. Nothing was taken.`) : error; });
+      return { path };
+    },
     async start({ path }, task) {
       const start = startOf(task), mark = ` (#${task.id})`;
       await fetched(path, start);
-      const standing = await worktreeOn(path, task.branch);
-      const thread = standing && (await call(path, 'thread', 'list'))?.find(({ title }) => String(title).endsWith(mark));
+      const standing = await worktreeOn(path, task.branch), threads = await threadsIn(path);
+      const thread = standing && threads.find(({ title }) => String(title).endsWith(mark));
       if (thread) {
         task.tidy(standing);
         await call(path, 'thread', 'send', thread.threadId, task.prompt, '--fresh');
@@ -111,7 +131,7 @@ export function t3Code(command = process.env.UNFOLD_T3_BIN || 't3', cwd = proces
       }
       if (standing) throw new Error(`The branch ${task.branch} is checked out in ${standing}. Remove that worktree, or run this there with --app here.`);
       await freed(path, task.branch);
-      await call(path, 'thread', 'start', path, task.prompt, '--title', `${task.title.slice(0, 160)}${mark}`, '--worktree', `origin/${start}`, '--branch', task.branch, ...(provider ? ['--provider', provider, '--model', slug] : []));
+      await startThread(path, threads, [task.prompt, '--title', `${task.title.slice(0, 160)}${mark}`, '--worktree', `origin/${start}`, '--branch', task.branch]);
       return { path: await madeWorktree(path, task.branch), branch: task.branch };
     },
   };

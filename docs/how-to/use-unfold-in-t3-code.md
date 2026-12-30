@@ -3,12 +3,12 @@ type: how-to
 audience: [developer, owner]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Run on 2026-12-30 with T3 Code 0.1.18 (the t3 server and its web app on Linux) beside the Unfold demo: Claude Code 2.1.358, Codex 0.180.0 and OpenCode reported their threads and linked them to a Work Item the prompt named; Unfold's MCP server was added under Settings › Tools and a note was approved in a Claude thread, refused in a Codex and an OpenCode thread; unfold-acp-agent ran as a provider and asked before a note in Full access; both kinds of draft link opened a draft in the web app. The models were stand-ins that follow a script. Not tried: the desktop and mobile apps, so also the t3code:// address and the link back to a thread, a real Ploeg, and Unfold's MCP server by URL with a browser sign-in. The permission modes and the settings were read in T3 Code's own documentation and source of 2026-12-30."
+verified_by: "Run on 2026-12-30 with T3 Code 0.1.18 (the t3 server and its web app on Linux) beside the Unfold demo: Claude Code 2.1.358, Codex 0.180.0 and OpenCode reported their threads and linked them to a Work Item the prompt named; Unfold's MCP server was added under Settings › Tools and a note was approved in a Claude thread, refused in a Codex and an OpenCode thread; unfold-acp-agent ran as a provider and asked before a note in Full access; /unfold:work started a thread from inside another one and from a terminal, against a stand-in for Ploeg's answers; both kinds of draft link opened a draft in the web app. The models were stand-ins that follow a script. Not tried: the desktop and mobile apps, so also the t3code:// address and the link back to a thread, a real Ploeg, and Unfold's MCP server by URL with a browser sign-in. The permission modes and the settings were read in T3 Code's own documentation and source of 2026-12-30."
 ---
 
 # Use Unfold in T3 Code
 
-Use this when [T3 Code](https://t3.codes) is where you run your own agents. When you finish, a thread shows up on the Work Item it is about, your agent can read and act on work in Unfold, a Work Item opens in T3 Code as a draft, and Unfold itself is one of the agents you can talk to. Each step works without the others.
+Use this when [T3 Code](https://t3.codes) is where you run your own agents. When you finish, a thread shows up on the Work Item it is about, your agent can read and act on work in Unfold, a Work Item opens in T3 Code as a draft, Unfold itself is one of the agents you can talk to, and a task's building step can be yours to do there. Each step works without the others.
 
 T3 Code starts the Claude Code, Codex and OpenCode you already have, with the settings they already have. So you connect Unfold to those agents once, and it works in T3 Code, in a terminal and in any other app that starts them.
 
@@ -63,11 +63,17 @@ Choose **Open in…** on the Work Item, then **Open in T3 Code**. T3 Code opens 
 
 It asks before everything that spends or changes work, in **Full access** too.
 
+## 5. Do a task's building step here
+
+When a step waits for [your own computer](do-a-task-on-your-own-computer.md), type `/unfold:work <work item>` in a Claude Code thread of that repository's project. A new thread with a worktree of its own starts on the task, with the model of the thread you typed it in, and hands the result in. The next round, after a review, comes back to the same thread.
+
+It needs T3 Code's command line, `t3`, on this computer.
+
 ## Before you use it for a client's code
 
 T3 Code asks for less than you may expect, and none of this is Unfold's to set:
 
-* A new thread starts in **Full access**: the agent runs commands and changes files without asking. Choose **Supervised** in the thread, or set another default.
+* A new thread starts in **Full access**: the agent runs commands and changes files without asking. Choose **Supervised** in the thread, or set another default. The default also holds for the thread that `/unfold:work` starts.
 * It works in your current checkout unless you pick a worktree.
 * It has no spending limit. Work that Ploeg runs does; a thread of your own does not.
 * It sends usage data until you turn that off under **Settings › General › Privacy & telemetry**, or with `T3CODE_TELEMETRY_ENABLED=false`. Its documentation says prompts, answers and file contents are not in it.

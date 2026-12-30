@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { mentionsIn } from '../extensions/claude-code/scripts/mentions.mjs';
 import { mine } from '../extensions/claude-code/scripts/unfold-pickup.mjs';
 import { agentTask, chosenApp, parsed, toStart } from '../extensions/claude-code/scripts/unfold-work.mjs';
 import { orcaCommand, workspaceName } from '../extensions/claude-code/scripts/work-apps.mjs';
@@ -24,6 +25,8 @@ test('the command reads a step, a Work Item and its options, and refuses what it
   for (const typed of [[], ['184; rm -rf /'], ['184', '--force'], ['184', '--app'], ['184', '--app', 'emacs']]) assert.throws(() => parsed(typed), { code: 'usage', exit: 2 });
   assert.equal(chosenApp('', {}), 'orca');
   assert.equal(chosenApp('', { UNFOLD_WORK_APP: 't3-code' }), 't3-code');
+  assert.equal(chosenApp('', { T3CODE_THREAD_ID: 'mcp:1' }), 't3-code', 'a person who types it in T3 Code stays there');
+  assert.equal(chosenApp('', { T3CODE_THREAD_ID: 'mcp:1', UNFOLD_WORK_APP: 'here' }), 'here');
   assert.throws(() => chosenApp('', { UNFOLD_WORK_APP: 'emacs' }), { code: 'usage' });
 });
 
@@ -33,9 +36,10 @@ test('Orca’s command line is found inside the app on macOS, and on Linux it is
   assert.equal(orcaCommand({ UNFOLD_ORCA_BIN: '/opt/orca' }, 'darwin', () => true), '/opt/orca');
 });
 
-test('the task ends with the command that hands in, quoted for a shell and without a token', () => {
+test('the task names its Work Item, so that the agent’s session is linked to it, and ends with the command that hands in, quoted for a shell and without a token', () => {
   const task = agentTask('Do it.\n', { id: '184', url: 'https://unfold.example.org', env: { CLAUDE_PLUGIN_DATA: "/home/o'neil/data", UNFOLD_TOKEN: token }, node: '/usr/bin/node' });
   assert.ok(task.startsWith('Do it.\n\n## Hand it in\n'));
+  assert.deepEqual(mentionsIn(task, ['VIK'], 'https://unfold.example.org')?.workItems, ['184']);
   assert.ok(task.includes(`CLAUDE_PLUGIN_DATA='/home/o'\\''neil/data' UNFOLD_URL='https://unfold.example.org' '/usr/bin/node' '${script}' hand-in 184`));
   assert.ok(!task.includes(token));
 });
@@ -93,13 +97,13 @@ async function lab(t: TestContext) {
     await chmod(file, 0o755);
     return file;
   };
-  const env = { ...process.env, UNFOLD_URL: `http://127.0.0.1:${address.port}`, UNFOLD_TOKEN: token, CLAUDE_PLUGIN_DATA: join(dir, 'data') };
+  const env = { ...process.env, T3CODE_THREAD_ID: '', CLAUDE_CODE_ENTRYPOINT: '', CODEX_INTERNAL_ORIGINATOR_OVERRIDE: '', UNFOLD_URL: `http://127.0.0.1:${address.port}`, UNFOLD_TOKEN: token, CLAUDE_PLUGIN_DATA: join(dir, 'data') };
   const work = (args: string[], more: Record<string, string> = {}, cwd = clone) => run(process.execPath, [script, ...args], { cwd, env: { ...env, ...more } }).catch(error => error as { stdout: string; code?: number });
   const asked = async (name: string): Promise<string[][]> => (await readFile(join(dir, `${name}.log`), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
   return { dir, origin, clone, state, program, work, asked, url: env.UNFOLD_URL };
 }
 
-const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
+const flag = (args: string[], name: string) => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 
 test('/unfold:work starts the person’s agent in a workspace of Orca, goes on in it the next round, and hands in what was pushed', async t => {
   const { dir, clone, state, program, work, asked } = await lab(t);
@@ -119,7 +123,7 @@ if (args[1] === 'create') {
   const create = (await asked('orca')).find(args => args[1] === 'create')!;
   assert.deepEqual([flag(create, '--repo'), flag(create, '--branch'), flag(create, '--base-branch'), flag(create, '--agent')], ['id:r1', 'agent/vik-184', 'origin/main', 'claude']);
   assert.equal(flag(create, '--name'), '184-fix-the-rounding');
-  assert.match(flag(create, '--prompt'), /^Do the work; don't stop\.\n\n## Hand it in\n[\s\S]*unfold-work\.mjs' hand-in 184\n/);
+  assert.match(flag(create, '--prompt')!, /^Do the work; don't stop\.\n\n## Hand it in\n[\s\S]*unfold-work\.mjs' hand-in 184\n/);
   assert.ok(!JSON.stringify(await asked('orca')).includes(token), 'the app never gets the token');
 
   git(tree, 'commit', '-q', '--allow-empty', '-m', 'fix: round half up');
@@ -222,6 +226,34 @@ if (args[1] === 'start') { execFileSync('git', ['-C', ${JSON.stringify(clone)}, 
   git(clone, 'switch', '-q', 'main');
   assert.match((await work(['184', '--app', 't3-code'], { UNFOLD_T3_BIN })).stdout, /has a branch agent\/vik-184 with commits that are not pushed/);
   assert.match(git(clone, 'log', '-1', '--format=%s', 'agent/vik-184'), /^wip$/);
+});
+
+test('T3 Code runs the agent of the thread the person is in, else the project’s default, else the one of its newest thread that writes code', async t => {
+  const { dir, clone, state, program, work, asked } = await lab(t);
+  const t3 = (threads: object[], hasDefault = false) => program('t3', `const value = name => args[args.indexOf(name) + 1];
+if (args[1] === 'list') answer(${JSON.stringify(threads)});
+if (args[1] === 'start' && !args.includes('--model') && !${hasDefault}) { process.stderr.write('Pass modelSelection: the project has no default model.\\n'); process.exitCode = 1; }
+else if (args[1] === 'start') { execFileSync('git', ['-C', ${JSON.stringify(clone)}, 'worktree', 'add', '-q', '-b', value('--branch'), ${JSON.stringify(join(dir, 'tree'))}, value('--worktree')], { stdio: 'ignore' }); answer({}); }`);
+  const threads = [{ threadId: 'mcp:3', title: 'Ask', providerInstanceId: 'unfold', model: 'default' }, { threadId: 'mcp:2', title: 'New', providerInstanceId: 'codex', model: 'gpt' }, { threadId: 'mcp:1', title: 'Old', providerInstanceId: 'claudeAgent', model: 'sonnet' }];
+  const models = async () => (await asked('t3')).filter(args => args[1] === 'start').map(args => flag(args, '--model'));
+  const again = async () => { git(clone, 'worktree', 'remove', '--force', join(dir, 'tree')); git(clone, 'branch', '-q', '-D', 'agent/vik-184'); await rm(join(dir, 't3.log')); };
+
+  const inThread = await work(['184'], { UNFOLD_T3_BIN: await t3(threads), T3CODE_THREAD_ID: 'mcp:1' });
+  assert.match(inThread.stdout, /Started: your agent works on Work Item 184 in T3 Code/);
+  assert.deepEqual(await models(), ['sonnet']);
+  await again();
+  await work(['184', '--app', 't3-code'], { UNFOLD_T3_BIN: await t3(threads, true) });
+  assert.deepEqual(await models(), [undefined]);
+  await again();
+  await work(['184', '--app', 't3-code'], { UNFOLD_T3_BIN: await t3(threads) });
+  assert.deepEqual(await models(), [undefined, 'gpt']);
+  await again();
+  assert.match((await work(['184', '--app', 't3-code'], { UNFOLD_T3_BIN: await t3([]) })).stdout, /does not know which model to use in this project\. Choose a default model/);
+
+  state.calls.length = 0;
+  const unknown = await program('t3', "process.stderr.write(\"No T3 Code project matches '.'. Pass a project id or a path inside a project.\\n\"); process.exitCode = 1;");
+  assert.match((await work(['184', '--app', 't3-code'], { UNFOLD_T3_BIN: unknown })).stdout, /T3 Code does not have .*clone yet\. Add it there as a project, then run this again\. Nothing was taken\./);
+  assert.deepEqual(state.calls, []);
 });
 
 test('--app here checks the branch out in this checkout and prints the task for the agent that asked', async t => {
