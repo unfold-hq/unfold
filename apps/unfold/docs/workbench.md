@@ -19,7 +19,7 @@ The workbench's **Real app** tab runs Unfold itself: the real `index.html` and `
 
 | Recording | Where it comes from | Kept |
 | --- | --- | --- |
-| `demo` | The deterministic demo, recorded by `npm run replay:record` into `apps/site/replay/replay.json` | In Git |
+| `demo` | The deterministic demo, recorded by `npm run replay:record` into `apps/site/replay/replay.json` | On your computer; Git ignores it |
 | any other name | A live Unfold, recorded by `npm run workbench:record` | Only on your machine, in `workbench/recorded/` (ignored by Git) |
 
 Record live Work Items with your own session:
