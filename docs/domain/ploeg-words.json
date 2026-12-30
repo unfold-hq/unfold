@@ -1062,20 +1062,6 @@
           "mcp": "not exposed"
         },
         {
-          "value": "run.handed_in",
-          "ploegTerm": "Run",
-          "label": "Run: handed in",
-          "gap": true,
-          "mcp": "not exposed"
-        },
-        {
-          "value": "run.handed_back",
-          "ploegTerm": "Run",
-          "label": "Run: handed back",
-          "gap": true,
-          "mcp": "not exposed"
-        },
-        {
           "value": "shift.closed",
           "ploegTerm": "Shift",
           "label": "Attempt closed",
