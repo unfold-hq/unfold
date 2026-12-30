@@ -97,7 +97,17 @@ CSS does all of it. `.stage:has(… :checked)` sets `--g1` to `--g5`, one regist
 
 A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what is good to know before you start, the form with the page's own question (`ask`), and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
 
-The drawing is one object with one thing to do. What goes wrong at the top is solved in the same object after the reader's action, so the problem and the way out are one picture. It is a form of radio buttons or checkboxes and CSS reads what is chosen with `:has(:checked)`, so it works with a keyboard and without scripting; `autocomplete="off"` lets every visit begin with the problem. Only the review page has a script, `src/lib/merge-client.ts`, because the question there gives way to the answer. Without scripting that page shows both.
+The drawing is one object with one thing to do. What goes wrong at the top is solved in the same object after the reader's action, so the problem and the way out are one picture. It is a form of radio buttons or checkboxes and CSS reads what is chosen with `:has(:checked)`, so it works with a keyboard and without scripting; `autocomplete="off"` lets every visit begin with the problem. Four pages have a script, in `src/lib`: `merge-client.ts`, because the question there gives way to the answer, `night-client.ts` for the slider, `months-client.ts` for the button and `servers-client.ts` to copy the answer. Without scripting the review page shows both the question and the answer, and the other three show their first state without the control.
+
+The examples in the drawings are made up and the page says so. What they say about Unfold is not, and a test in `src/data` asks Unfold's own code:
+
+| Page                | Example                      | The test compares it with                                                                          |
+| ------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/features/results` | `src/data/opinions.ts`       | The results in Unfold's demo, and the number of tasks under which Unfold shows no result           |
+| `/features/refine`  | `src/data/client-mail.ts`    | The conversation, the story, the question and the part set apart in the demo's prototype           |
+| `/features/record`  | `src/data/record-example.ts` | Unfold's audit chain, which has to name the record that somebody changed, and the actions it keeps |
+
+`src/data/night.ts` holds the cost of the made-up night.
 
 To add one, add its id to `src/data/features.ts`, its texts to both dictionaries under `features.pages` and `scenes`, its drawing to `src/components/scenes/`, its part of the demo to `scripts/stills-route.ts`, and both addresses to `lighthouserc.json`. Then run `mise run site-film`.
 

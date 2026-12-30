@@ -43,12 +43,12 @@
     },
     "budget": {
       "wide": {
-        "width": 900,
-        "height": 336
+        "width": 626,
+        "height": 192
       },
       "narrow": {
         "width": 386,
-        "height": 502
+        "height": 230
       }
     },
     "results": {
@@ -64,7 +64,7 @@
     "switch-models": {
       "wide": {
         "width": 900,
-        "height": 176
+        "height": 338
       },
       "narrow": {
         "width": 386,
@@ -73,22 +73,32 @@
     },
     "refine": {
       "wide": {
-        "width": 900,
-        "height": 240
+        "width": 898,
+        "height": 470
       },
       "narrow": {
-        "width": 386,
-        "height": 346
+        "width": 384,
+        "height": 542
+      }
+    },
+    "your-own-servers": {
+      "wide": {
+        "width": 858,
+        "height": 294
+      },
+      "narrow": {
+        "width": 352,
+        "height": 402
       }
     },
     "record": {
       "wide": {
         "width": 900,
-        "height": 292
+        "height": 190
       },
       "narrow": {
         "width": 386,
-        "height": 536
+        "height": 271
       }
     },
     "in-your-editor": {

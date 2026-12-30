@@ -317,17 +317,17 @@ export const nl: Dictionary = {
         still: 'Unfold in VS Code: links wat er wacht, rechts een taak.',
       },
       budget: {
-        name: 'Vooraf een limiet zetten',
+        name: 'Vooraf een budget zetten',
         reader: 'Voor wie de rekening betaalt',
         title: 'De agent liep de hele nacht door.',
         description:
-          'Bij Unfold staat de limiet vast voordat een AI-agent begint. Is die op, dan stopt het werk en hoor je waarom.',
+          'Bij Unfold staat het budget vast voordat een AI-agent begint. Is het op, dan stopt het werk en hoor je waarom.',
         answer:
-          'En de rekening ook. Bij Unfold staat de limiet vast voordat een agent begint. Is die op, dan stopt het werk en hoor je waarom.',
+          'En de rekening ook. Bij Unfold staat het budget vast voordat een agent begint. Is het op, dan stopt het werk en hoor je waarom.',
         points: [
           {
             title: 'Per poging en per team',
-            text: 'Een limiet voor één poging, en één voor het hele team per dag, week of maand.',
+            text: 'Een budget voor één poging, en één voor het hele team per dag, week of maand.',
           },
           {
             title: 'Geen stille tweede ronde',
@@ -335,12 +335,14 @@ export const nl: Dictionary = {
           },
           {
             title: 'Op tijd een waarschuwing',
-            text: 'VS Code zegt het als de helft, 80 procent en alles van de limiet op is.',
+            text: 'VS Code zegt het als de helft, 80 procent en alles van het budget op is.',
           },
         ],
-        limit: 'De limiet gaat over wat de modellen kosten. Je servers betaal je zelf.',
+        limit:
+          'Het budget gaat over wat de modellen kosten, niet over je servers. Een verzoek dat al loopt wordt nog afgemaakt, dus het kan iets hoger uitkomen.',
         ask: 'Wil je slapen terwijl ze werken?',
-        still: 'Unfold stopte een taak omdat de limiet te laag was voor de volgende stap.',
+        still:
+          'Unfold biedt aan een taak te starten en zegt wat die mag kosten: hoogstens $5.00 voor één poging.',
       },
       results: {
         name: 'Je agents vergelijken',
@@ -395,7 +397,8 @@ export const nl: Dictionary = {
         limit:
           'Elk model heeft eigen toegang nodig en eigen kosten. Unfold verkoopt geen modellen.',
         ask: 'Wil je kunnen wisselen?',
-        still: 'Drie agents met verschillende modellen naast elkaar, met voorbeeldcijfers.',
+        still:
+          'De stap die bouwt in Unfold: de agent en het model, hoe vaak het werk in één keer goed was, en een knop om een andere agent ernaast te proberen.',
       },
       refine: {
         name: 'Van idee naar taken',
@@ -421,7 +424,8 @@ export const nl: Dictionary = {
         ],
         limit: 'Dit onderdeel is nieuw en nog op weinig echte projecten gebruikt.',
         ask: 'Wil je van die mail taken maken?',
-        still: 'Stories in Unfold bij een voorbeeldprototype, klaar om goed te keuren.',
+        still:
+          'Een story in Unfold: wat moet werken, en de zinnen van de klant waar hij vandaan komt.',
       },
       'your-own-servers': {
         name: 'Op je eigen servers houden',
@@ -446,15 +450,15 @@ export const nl: Dictionary = {
           },
         ],
         limit:
-          'Je hebt een Kubernetes-cluster nodig. Een versie die wij voor je draaien bestaat nog niet.',
+          'Je hebt een Kubernetes-cluster nodig. Je repositories blijven waar ze nu staan, op GitHub, GitLab of Forgejo. Een versie die wij voor je draaien bestaat nog niet.',
         ask: 'Wil je je code in huis houden?',
         still:
-          'Alles binnen de lijn draait op jouw servers. Alleen het model mag erbuiten staan, als jij dat kiest.',
+          'De keuze van een model in Unfold. Bij elk staat waar het draait: bij de leverancier of op je eigen server.',
       },
       record: {
         name: 'Terugzien wie wat deed',
         reader: 'Voor wie het later moet uitleggen',
-        title: 'Wie heeft dit goedgekeurd?',
+        title: 'Wie keurde dit goed?',
         description:
           'Unfold legt vast wie een taak weggaf, welke AI-agent de code schreef, wat de review vond en wie mergede.',
         answer:
@@ -466,16 +470,18 @@ export const nl: Dictionary = {
           },
           {
             title: 'Achteraf wijzigen valt op',
-            text: 'De regels vormen een ketting. Wie er één aanpast, breekt hem.',
+            text: 'Wat mensen in Unfold doen vormt een ketting. Wie één regel aanpast, breekt hem.',
           },
           {
             title: 'Neem het mee',
-            text: 'Download alles als CSV of JSON.',
+            text: 'Download wie wat deed als CSV of JSON.',
           },
         ],
-        limit: 'Het bewijst wie wat deed. Het bewijst niet dat de code goed is.',
+        limit:
+          'Het bewijst niet dat de code goed is. En bewaar elders een kopie: alleen die verraadt iemand die de hele ketting overschrijft.',
         ask: 'Wil je het antwoord klaar hebben?',
-        still: 'Wat agents en mensen aan een taak deden, met de tijd van elke stap.',
+        still:
+          'Een afgeronde taak in Unfold: de pull request, de controles, wie het goedkeurde en wie mergede, met de tijden.',
       },
     },
   },
@@ -493,15 +499,17 @@ export const nl: Dictionary = {
       all: 'Om twee uur begin je aan het ontwerp.',
     },
     months: {
-      label: 'Vier maanden, en elke maand heet een ander model het beste.',
-      best: 'het beste model',
-      months: ['September', 'Oktober', 'November', 'December'],
-    },
-    boundary: {
-      yours: 'Jouw servers',
-      parts: ['Je code', 'Unfold', 'De agents'],
-      model: 'Het model',
-      choice: 'Erbinnen of erbuiten: jij kiest.',
+      next: 'Volgende maand',
+      model: 'Wie bouwt',
+      best: 'Het beste model van nu',
+      tasks: 'Je taken',
+      task: 'Exporteer de orders in het nieuwe formaat',
+      agreements: 'Je afspraken',
+      agreement: 'Bij elke wijziging hoort een test',
+      results: 'Je resultaten',
+      earlier: 'Van elk model dat je eerder had',
+      now: 'Druk op ‘Volgende maand’ en zie wat er verandert.',
+      changed: 'Een ander model bouwt. De rest bleef staan.',
     },
     sprints: {
       label: 'Eén taak die sinds juli elke maand doorschuift, tot de agents hem krijgen.',
@@ -556,41 +564,94 @@ export const nl: Dictionary = {
       answer: 'Die van de winkel.',
     },
     night: {
-      label:
-        'De kosten van één nacht: zonder limiet lopen ze op tot de ochtend, met een limiet stopt het.',
-      without: 'Zonder limiet',
-      limit: 'Jouw limiet',
-      stops: 'Hier stopt het werk',
+      budget: 'Jouw budget voor deze taak',
+      stops: 'Om {at} stopt het werk.',
+      nothing: 'Geen budget, dus er begint niets.',
+      whole: 'Genoeg voor de hele nacht.',
+      bill: 'De rekening: {bill} in plaats van {whole}.',
+      agreed: 'De rekening: {whole}. Dat wist je voordat het begon.',
     },
     opinions: {
-      label: 'Vier meningen in een teamchat over welke agent de beste is.',
-      lines: [
-        'De dure is gewoon beter.',
-        'Die nieuwe kost bijna niks.',
-        'Die van mij doet het meteen goed.',
-      ],
-      question: 'Heeft iemand het geteld?',
+      question: 'Wie heeft gelijk?',
+      count: '{right} van de {tasks} in één keer goed',
+      before: 'Drie collega’s, drie agents. Kies er een.',
+      agents: {
+        expensive: {
+          says: 'De dure is gewoon beter.',
+          verdict: 'Voor jouw werk wel.',
+          why: '{right} van zijn {tasks} taken waren in één keer goed.',
+        },
+        cheap: {
+          says: 'Die nieuwe kost bijna niks.',
+          verdict: 'Dat weet je nog niet.',
+          why: 'Hij deed {tasks} taken. Unfold geeft een resultaat vanaf {fewest} taken.',
+        },
+        mine: {
+          says: 'Die van mij doet het meteen goed.',
+          verdict: 'Niet altijd.',
+          why: '{back} van zijn {tasks} taken kwamen terug. Overdoen kost ook tijd en geld.',
+        },
+      },
     },
     mail: {
-      label: 'Een mail van een klant met een prototype, notities en nog één ding.',
       subject: 'Re: Re: Re: snel vraagje',
-      files: ['prototype-def-2.zip', 'notities-overleg.docx', 'nog-een-ding.png'],
-      body: 'Volgens mij is het bijna af. Kunnen we het donderdag zien?',
+      tap: 'Tik aan wat je klant stuurt en zie wat het wordt.',
+      before: 'Elke ochtend merkt iemand te laat dat er niemand naar een klant gaat.',
+      after: 'Nu typen we ze over.',
+      parts: {
+        story: {
+          quote: 'Dat wil ik om acht uur zien.',
+          kind: 'Een story, klaar voor jouw ja',
+          title: 'Bezoeken: lijst van vandaag',
+          text: 'Een bezoek zonder monteur staat bovenaan.',
+        },
+        question: {
+          quote: 'De uren gaan elke nacht naar onze boekhouding.',
+          kind: 'Een vraag voor je klant',
+          title: 'Naar welk boekhoudpakket gaan de uren?',
+          text: 'De koppeling hangt ervan af.',
+        },
+        aside: {
+          quote: 'prototype-def-2.zip',
+          kind: 'Apart gezet',
+          title: 'Het weer',
+          text: 'Het staat op het scherm, maar niemand vroeg erom.',
+        },
+      },
     },
-    questionnaire: {
-      label: 'Een vraag uit een veiligheidsformulier met het antwoord: op onze eigen servers.',
+    servers: {
       form: 'Vragenlijst veiligheid, pagina 4 van 11',
-      question: '23. Waar wordt onze broncode verwerkt?',
-      options: ['Onbekend', 'Bij een leverancier', 'Op onze eigen servers'],
+      question: '23. Waar verwerkt AI onze broncode?',
+      map: 'Unfold, de agents en hun sleutels en gegevens staan op onze eigen servers. Het model staat erbinnen of erbuiten, wat jij kiest.',
+      ours: 'Onze eigen servers',
+      outside: 'Daarbuiten',
+      parts: ['Unfold', 'De agents', 'Sleutels en gegevens'],
+      model: 'Het model',
+      pick: 'Waar draait het model?',
+      supplier: 'Bij een leverancier',
+      own: 'Op onze eigen servers',
+      answers: {
+        supplier:
+          'Op onze eigen servers. Alleen wat een agent voor een taak leest, gaat naar een model bij een leverancier die wij kozen.',
+        own: 'Op onze eigen servers, ook het model. Geen AI-leverancier ziet onze code.',
+      },
+      copy: 'Kopieer dit antwoord',
+      copied: 'Gekopieerd',
     },
-    blame: {
-      label: 'Een regel code met wie de taak gaf, wie hem schreef, wie hem nakeek en wie mergede.',
-      rows: [
-        { who: 'Jij', did: 'gaf de taak weg' },
-        { who: 'Agent', did: 'schreef deze regel' },
-        { who: 'Tweede agent', did: 'keurde hem goed' },
-        { who: 'Jij', did: 'mergede hem' },
-      ],
+    record: {
+      wrote: 'Geschreven door een agent. Dit deden mensen.',
+      you: 'Jij',
+      nobody: 'Niemand',
+      did: {
+        gave: 'gaf de taak weg',
+        answered: 'gaf de agent antwoord',
+        approved: 'keurde het goed',
+        next: 'gaf de volgende taak weg',
+      },
+      takeOff: 'Haal mijn naam weg',
+      whole: 'Elke regel zit vast aan de vorige.',
+      broken: 'Dat valt op.',
+      which: 'De regel past niet meer bij zijn eigen zegel. Unfold zegt welke het is.',
     },
   },
   merge: {

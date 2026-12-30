@@ -315,17 +315,17 @@ export const en = {
         still: 'Unfold in VS Code: the list of what waits on the left, a task on the right.',
       },
       budget: {
-        name: 'Set the limit first',
+        name: 'Set the budget first',
         reader: 'For whoever pays the bill',
         title: 'The agent ran all night.',
         description:
-          'With Unfold the limit is fixed before an AI agent starts. When it is used up, the work stops and you hear why.',
+          'With Unfold the budget is fixed before an AI agent starts. When it is used up, the work stops and you hear why.',
         answer:
-          'And so did the bill. With Unfold the limit is fixed before an agent starts. When it is used up, the work stops and you hear why.',
+          'And so did the bill. With Unfold the budget is fixed before an agent starts. When it is used up, the work stops and you hear why.',
         points: [
           {
             title: 'Per attempt and per team',
-            text: 'A limit for one attempt, and one for the whole team per day, week or month.',
+            text: 'A budget for one attempt, and one for the whole team per day, week or month.',
           },
           {
             title: 'No silent second round',
@@ -333,12 +333,14 @@ export const en = {
           },
           {
             title: 'A warning in time',
-            text: 'VS Code tells you when half, 80 percent and all of the limit is used.',
+            text: 'VS Code tells you when half, 80 percent and all of the budget is used.',
           },
         ],
-        limit: 'The limit covers what the models cost. You pay for your servers yourself.',
+        limit:
+          'The budget covers what the models cost, not your servers. A request that is under way is still finished, so it can end a little higher.',
         ask: 'Want to sleep while they work?',
-        still: 'Unfold stopped a task because the limit was too low for the next step.',
+        still:
+          'Unfold offers to start a task and says what it can cost: at most $5.00 for one attempt.',
       },
       results: {
         name: 'Compare your agents',
@@ -392,7 +394,8 @@ export const en = {
         ],
         limit: 'Each model needs its own access, and has its own costs. Unfold sells no models.',
         ask: 'Want to be free to switch?',
-        still: 'Three agents with different models side by side, with example numbers.',
+        still:
+          'The step that builds in Unfold: its agent and model, how often the work was right the first time, and a button to try another agent beside it.',
       },
       refine: {
         name: 'From idea to tasks',
@@ -418,7 +421,8 @@ export const en = {
         ],
         limit: 'This part is new and has been used on few real projects.',
         ask: 'Want that mail turned into tasks?',
-        still: 'Stories in Unfold for an example prototype, waiting for approval.',
+        still:
+          'A story in Unfold: what has to work, and the sentences from the client that it comes from.',
       },
       'your-own-servers': {
         name: 'Keep it on your own servers',
@@ -442,10 +446,11 @@ export const en = {
             text: 'All of the code is public under Apache-2.0. We keep nothing back.',
           },
         ],
-        limit: 'You need a Kubernetes cluster. A version that we run for you does not exist yet.',
+        limit:
+          'You need a Kubernetes cluster. Your repositories stay where they are now, on GitHub, GitLab or Forgejo. A version that we run for you does not exist yet.',
         ask: 'Want to keep your code in house?',
         still:
-          'Everything inside the line runs on your servers. Only the model may stand outside it, if you choose so.',
+          'The choice of a model in Unfold. Each one says where it runs: at its supplier or on your own server.',
       },
       record: {
         name: 'Look back who did what',
@@ -462,16 +467,18 @@ export const en = {
           },
           {
             title: 'Changing it afterwards shows',
-            text: 'The records form a chain. Whoever alters one breaks it.',
+            text: 'What people do in Unfold forms a chain. Whoever alters one record breaks it.',
           },
           {
             title: 'Take it along',
-            text: 'Download everything as CSV or JSON.',
+            text: 'Download who did what as CSV or JSON.',
           },
         ],
-        limit: 'A record proves who did what. It does not prove that the code is good.',
+        limit:
+          'A record does not prove that the code is good. And keep a copy elsewhere: only that gives away somebody who rewrites the whole chain.',
         ask: 'Want to have the answer ready?',
-        still: 'What agents and people did on a task, with the time of each step.',
+        still:
+          'A finished task in Unfold: the pull request, the checks, who approved it and who merged it, with the times.',
       },
     },
   },
@@ -489,15 +496,17 @@ export const en = {
       all: 'At two o’clock you start on the design.',
     },
     months: {
-      label: 'Four months, and each month another model is called the best.',
-      best: 'the best model',
-      months: ['September', 'October', 'November', 'December'],
-    },
-    boundary: {
-      yours: 'Your servers',
-      parts: ['Your code', 'Unfold', 'The agents'],
-      model: 'The model',
-      choice: 'Inside or outside: you choose.',
+      next: 'Next month',
+      model: 'Who builds',
+      best: 'The best model right now',
+      tasks: 'Your tasks',
+      task: 'Export the orders in the new format',
+      agreements: 'Your agreements',
+      agreement: 'Every change comes with a test',
+      results: 'Your results',
+      earlier: 'Of every model you had before',
+      now: 'Press “Next month” and see what changes.',
+      changed: 'Another model builds. The rest stayed where it was.',
     },
     sprints: {
       label: 'One task that moved on every month since July, until agents got it.',
@@ -552,42 +561,94 @@ export const en = {
       answer: 'The shop’s.',
     },
     night: {
-      label:
-        'The cost of one night: without a limit it climbs until morning, with a limit it stops.',
-      without: 'Without a limit',
-      limit: 'Your limit',
-      stops: 'The work stops here',
+      budget: 'Your budget for this task',
+      stops: 'At {at} the work stops.',
+      nothing: 'No budget, so nothing starts.',
+      whole: 'Enough for the whole night.',
+      bill: 'The bill: {bill} instead of {whole}.',
+      agreed: 'The bill: {whole}. You knew that before it started.',
     },
     opinions: {
-      label: 'Four opinions in a team chat about which agent is best.',
-      lines: [
-        'The expensive one is just better.',
-        'That new one costs next to nothing.',
-        'Mine gets it right straight away.',
-      ],
-      question: 'Did anybody count?',
+      question: 'Who is right?',
+      count: '{right} of {tasks} right the first time',
+      before: 'Three colleagues, three agents. Choose one.',
+      agents: {
+        expensive: {
+          says: 'The expensive one is just better.',
+          verdict: 'For your work, yes.',
+          why: '{right} of its {tasks} tasks were right the first time.',
+        },
+        cheap: {
+          says: 'That new one costs next to nothing.',
+          verdict: 'Too soon to say.',
+          why: 'It has done {tasks} tasks. Unfold gives a result from {fewest} tasks.',
+        },
+        mine: {
+          says: 'Mine gets it right straight away.',
+          verdict: 'Not always.',
+          why: '{back} of its {tasks} tasks came back. Doing them again takes time and money too.',
+        },
+      },
     },
     mail: {
-      label: 'A mail from a client with a prototype, notes and one more thing.',
       subject: 'Re: Re: Re: quick question',
-      files: ['prototype-final-2.zip', 'notes-meeting.docx', 'one-more-thing.png'],
-      body: 'It is nearly done, I think. Can we see it on Thursday?',
+      tap: 'Tap what your client sends and see what it becomes.',
+      before: 'Every morning somebody finds out too late that nobody goes to a client.',
+      after: 'We type them over now.',
+      parts: {
+        story: {
+          quote: 'I want to see that at eight.',
+          kind: 'A story, ready for your yes',
+          title: 'Visits: list of today',
+          text: 'A visit without a technician stands at the top.',
+        },
+        question: {
+          quote: 'The hours go to our bookkeeping every night.',
+          kind: 'A question for your client',
+          title: 'Which bookkeeping package do the hours go to?',
+          text: 'The link depends on it.',
+        },
+        aside: {
+          quote: 'prototype-final-2.zip',
+          kind: 'Set apart',
+          title: 'Weather',
+          text: 'It is on the screen, but nobody asked for it.',
+        },
+      },
     },
-    questionnaire: {
-      label: 'A question from a security form with the answer: on our own servers.',
+    servers: {
       form: 'Security questions, page 4 of 11',
-      question: '23. Where is our source code processed?',
-      options: ['Not known', 'At a supplier', 'On our own servers'],
+      question: '23. Where does AI process our source code?',
+      map: 'Unfold, the agents and their keys and records are on our own servers. The model stands inside or outside, as you choose.',
+      ours: 'Our own servers',
+      outside: 'Outside',
+      parts: ['Unfold', 'The agents', 'Keys and records'],
+      model: 'The model',
+      pick: 'Where does the model run?',
+      supplier: 'At a supplier',
+      own: 'On our own servers',
+      answers: {
+        supplier:
+          'On our own servers. Only what an agent reads for a task goes to a model at a supplier we chose.',
+        own: 'On our own servers, the model included. No AI supplier sees our code.',
+      },
+      copy: 'Copy this answer',
+      copied: 'Copied',
     },
-    blame: {
-      label:
-        'A line of code with who gave the task, who wrote it, who reviewed it and who merged it.',
-      rows: [
-        { who: 'You', did: 'gave the task away' },
-        { who: 'Agent', did: 'wrote this line' },
-        { who: 'Second agent', did: 'approved it' },
-        { who: 'You', did: 'merged it' },
-      ],
+    record: {
+      wrote: 'Written by an agent. This is what people did.',
+      you: 'You',
+      nobody: 'Nobody',
+      did: {
+        gave: 'gave the task away',
+        answered: 'answered the agent’s question',
+        approved: 'approved it',
+        next: 'gave the next task away',
+      },
+      takeOff: 'Take my name off',
+      whole: 'Each record is tied to the one before.',
+      broken: 'That shows.',
+      which: 'The record no longer matches its own seal, and Unfold tells which one it is.',
     },
   },
   merge: {

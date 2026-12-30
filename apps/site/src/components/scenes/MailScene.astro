@@ -1,4 +1,5 @@
 ---
+import { MAIL_PARTS } from '../../data/client-mail.ts';
 import type { Locale } from '../../i18n/config.ts';
 import { dictionary } from '../../i18n/index.ts';
 
@@ -6,59 +7,170 @@ interface Props {
   locale: Locale;
 }
 
-const t = dictionary(Astro.props.locale).scenes.mail;
+const { locale } = Astro.props;
+const { mail: t } = dictionary(locale).scenes;
+const { example } = dictionary(locale).merge;
 ---
 
-<div class="mail" role="img" aria-label={t.label}>
-  <p class="subject">{t.subject}</p>
-  <p class="body">{t.body}</p>
-  <ul>
-    {t.files.map((file) => <li>{file}</li>)}
-  </ul>
+<div>
+  <div class="mail">
+    <fieldset class="letter">
+      <legend class="sr-only">{t.tap}</legend>
+      <p class="subject" aria-hidden="true">{t.subject}</p>
+      <div class="body">
+        <p>
+          {t.before}
+          <label>
+            <input type="radio" name="mail" value="story" checked />
+            <span>{t.parts.story.quote}</span>
+          </label>
+        </p>
+        <p>
+          <label>
+            <input type="radio" name="mail" value="question" />
+            <span>{t.parts.question.quote}</span>
+          </label>
+          {t.after}
+        </p>
+        <p>
+          <label>
+            <input type="radio" name="mail" value="aside" />
+            <span class="type-code">{t.parts.aside.quote}</span>
+          </label>
+        </p>
+      </div>
+    </fieldset>
+    <p class="tap type-small" aria-hidden="true">{t.tap}</p>
+    <div class="becomes" aria-live="polite">
+      {MAIL_PARTS.map(({ part }) => <div class="part" data-part={part}>
+        <p class="kind type-small">{t.parts[part].kind}</p>
+        <h2 class="type-heading">{t.parts[part].title}</h2>
+        <p>{t.parts[part].text}</p>
+      </div>)}
+    </div>
+  </div>
+  <p class="caption">{example}</p>
 </div>
 
-<style>
-  .mail {
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg-raised);
+<style is:global>
+  .mail:has([value='story']:checked) [data-part='story'],
+  .mail:has([value='question']:checked) [data-part='question'],
+  .mail:has([value='aside']:checked) [data-part='aside'] {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
   }
+</style>
 
-  p {
-    padding-inline: clamp(1.25rem, 3vw, 2rem);
+<style>
+  .letter {
+    margin: 0;
+    padding: 0;
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: var(--bg-raised);
   }
 
   .subject {
     max-width: none;
-    padding-block: var(--space-4);
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-3) var(--inset);
+    border-bottom: var(--border-width) solid var(--border);
     font-weight: var(--weight-semibold);
   }
 
   .body {
-    padding-block: var(--space-5);
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--inset);
     font-size: var(--text-lg);
-    line-height: 1.45;
+    line-height: 1.7;
   }
 
-  ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: 0 clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem);
-    list-style: none;
+  label {
+    position: relative;
+    cursor: pointer;
   }
 
-  li {
-    padding: 0.6rem 0.85rem;
+  input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+
+  label span {
+    padding: 0.3em 0.12em;
+    margin-inline: -0.12em 0;
     border-radius: var(--radius-sm);
-    background: var(--bg-band);
-    font: 0.8125rem/1.4 var(--font-mono);
-    overflow-wrap: anywhere;
+    box-decoration-break: clone;
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    text-decoration-color: var(--you);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
 
-  li:last-child {
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+  label:hover span {
+    text-decoration-thickness: 3px;
+  }
+
+  input:checked + span {
+    background: var(--you);
+    color: var(--on-you);
+    text-decoration-color: transparent;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .tap {
+    padding: var(--space-2) var(--inset);
+    max-width: none;
+    border-inline: var(--border-width) solid var(--border-strong);
+    background: var(--bg-raised);
+    color: var(--fg-muted);
+  }
+
+  .becomes {
+    display: grid;
+    padding: var(--space-5) var(--inset);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--bg);
+  }
+
+  .part {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      transform var(--duration-base) var(--ease-out);
+  }
+
+  .part p {
+    max-width: none;
+  }
+
+  .part * + * {
+    margin-top: var(--space-1);
+  }
+
+  .kind {
+    color: var(--fg-muted);
+    font-weight: var(--weight-semibold);
+  }
+
+  @media (forced-colors: active) {
+    input:checked + span {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
   }
 </style>

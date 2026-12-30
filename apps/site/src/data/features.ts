@@ -16,7 +16,7 @@ export const FEATURES = [
   {
     id: 'budget',
     at: '08:45',
-    demo: 'work/110',
+    demo: 'projects',
     also: ['results', 'steer'],
   },
   {
@@ -76,13 +76,13 @@ export const FEATURES = [
   {
     id: 'record',
     at: '17:00',
-    demo: 'activity',
+    demo: 'work/114',
     also: ['your-own-servers', 'review'],
   },
   {
     id: 'switch-models',
     at: '21:30',
-    demo: 'agents/results',
+    demo: 'agents/team',
     also: ['results', 'save-your-limit'],
   },
 ] as const satisfies readonly FeatureFacts[];

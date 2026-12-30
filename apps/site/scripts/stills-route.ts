@@ -12,11 +12,13 @@ interface Part {
 
 interface Stop extends Part {
   screen: string;
-  /** What a phone shows, when that differs. */
+  /** What a phone shows when that differs. */
   narrow?: Part;
-  /** What a person does on the screen before the part is there. */
+  /** What somebody does on the screen before the part is there. */
   arrange?: (page: Page) => Promise<void>;
 }
+
+const EXAMPLE_REQUEST = 'Round half-cent totals the same way in the cart and on the invoice';
 
 /** Where in Unfold's demo each feature page's picture stands. */
 export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
@@ -36,17 +38,44 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
   },
   steer: { screen: 'work/102', part: 'section.work-off-course' },
   review: { screen: 'work/105', part: '.work-look-first', until: '.work-words', closed: true },
-  budget: { screen: 'work/110', part: '#work-decision' },
+  budget: {
+    screen: 'projects',
+    arrange: async (page) => {
+      await page.locator('#main').getByText('Order service (example)').first().click();
+      await page.locator('#talk-text').fill(EXAMPLE_REQUEST);
+      await page.getByRole('button', { name: 'Send' }).click();
+    },
+    part: '.talk-offer >> nth=-1',
+  },
   results: { screen: 'agents/results', part: 'table.results' },
   'switch-models': {
     screen: 'agents/team',
-    part: 'section.team-agents',
-    narrow: { part: 'li.team-seat >> nth=1' },
+    arrange: async (page) => {
+      await page.locator('li.team-seat').first().waitFor();
+      const agent = page.locator('button.team-agent', { hasText: 'Strong builder' });
+      if (await agent.isVisible()) await agent.click();
+    },
+    part: 'li.team-seat:has(.team-trial-actions)',
+    narrow: { part: 'li.team-seat >> nth=0' },
   },
-  refine: { screen: 'refine/rf-0000000de300', part: '#epic-e-1' },
-  record: {
-    screen: 'activity',
-    part: '#activity-feed',
-    until: '#activity-feed li.activity-event >> nth=5',
+  refine: {
+    screen: 'refine/rf-0000000de300',
+    arrange: async (page) => {
+      await page.locator('#st-1 > summary').click();
+      await page.locator('#source-st-1 > summary').click();
+    },
+    part: '#st-1',
+    until: '#source-st-1',
+    closed: true,
   },
+  'your-own-servers': {
+    screen: 'agents',
+    arrange: async (page) => {
+      await page.locator('#main').getByText('House builder', { exact: true }).first().click();
+      await page.getByRole('button', { name: 'Model', exact: true }).click();
+    },
+    part: '.part-cards',
+    narrow: { part: 'button.part-card >> nth=1', until: 'button.part-card >> nth=3', closed: true },
+  },
+  record: { screen: 'work/114', part: 'section.work-delivery' },
 };
