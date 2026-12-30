@@ -49,6 +49,11 @@ function insert(html, anchor, addition, where) {
   return html.replace(anchor, where === 'before' ? `${addition}${anchor}` : `${anchor}${addition}`);
 }
 
+function without(html, line) {
+  insert(html, line, '', 'after');
+  return html.replace(line, '');
+}
+
 const manifest = JSON.parse(await readFile(join(replayDir, 'manifest.json'), 'utf8'));
 const replay = await readFile(join(replayDir, 'replay.json'));
 const stale = [];
@@ -102,6 +107,7 @@ html = insert(
   'before',
 );
 html = insert(html, '<div id="app">', `${banner}\n  `, 'before');
+html = without(html, '  <script src="core/ask-early.js"></script>\n');
 await writeFile(join(out, 'index.html'), html);
 process.stdout.write(
   `demo: Unfold ${manifest.unfoldVersion} at ${manifest.commit}, recorded ${manifest.recordedAt}, into ${relative(process.cwd(), out) || out}\n`,

@@ -34,7 +34,6 @@ async function opensWhatEachAgentWasGiven({ page, origin, assert, screenshot }) 
   assert.equal(await page.locator('#work-item [data-action="work-agent"][aria-expanded="true"]').count(), 1, 'one agent stands open at a time');
   assert.equal(await page.evaluate(() => document.activeElement?.id), `work-step-${first}`, 'the focus stays on the block');
   assert.match(await open.innerText(), /OpenHands[^]*Test first[^]*Issue tracker[^]*local-medium/);
-  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
   await screenshot('work-agents');
   await open.getByRole('button', { name: 'See what it did' }).click();
   await page.waitForFunction(id => document.getElementById(`work-run-${id}`)?.open === true, first);

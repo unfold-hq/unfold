@@ -109,6 +109,27 @@ export function createRegistry(views) {
 }
 
 /**
+ * A registry in two parts: `now` holds the tables of `first` until `complete()` has fetched every view through `rest`, and
+ * the tables of all of them from then on. `complete()` fetches once; after a failure the next call tries again.
+ * @param {ViewDescriptor[]} first
+ * @param {() => Promise<ViewDescriptor[]>} rest
+ */
+export function createArrivingRegistry(first, rest) {
+  let registry = createRegistry(first);
+  let arriving;
+  return {
+    get now() { return registry; },
+    complete() {
+      arriving ??= rest().then(views => registry = createRegistry(views)).catch(error => {
+        arriving = undefined;
+        throw new Error('Unfold could not fetch this part of the app. It may just have been upgraded: reload the page.', { cause: error });
+      });
+      return arriving;
+    },
+  };
+}
+
+/**
  * Finds the first view whose `match` accepts `hash`, with the params it returned, or null.
  * @param {Registry} registry
  * @param {string} hash

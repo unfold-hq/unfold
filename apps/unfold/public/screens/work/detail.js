@@ -20,6 +20,7 @@ import { workView } from '../../live/work-view.js';
 import { foldTranscript } from '../../core/run-transcript.js';
 import { alarmsPart } from './alarms.js';
 import { answersTask } from './answer.js';
+import { cancelResultMarkup } from './cancelled.js';
 import { alsoOffCourse, correctButton, correctionNotice, takeControlButton } from './course.js';
 import { decisionPart, nextStep, withoutPrimary } from './decision.js';
 import { tookPart } from './figures.js';
@@ -36,7 +37,7 @@ import { canStop, prLink, runAttempts, runResult, settledByItsTask, stopped, vie
 import { awaitsReviewer, canSendBack, mergeStateView, reviewPlan, sendBackButton } from './review.js';
 import { runFactsPart } from './run.js';
 import { shownPart } from './shown.js';
-import { cancelResultMarkup, historyLines, standingOf, standingPart } from './standing.js';
+import { historyLines, standingOf, standingPart } from './standing.js';
 import { stepRows } from './steps.js';
 import { talkPart } from './talk.js';
 import { versionsPart } from './versions.js';

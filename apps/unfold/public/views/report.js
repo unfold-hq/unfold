@@ -14,10 +14,11 @@ import { parseHash } from '../core/route.js';
 import { pushOffer } from '../core/push-offer.js';
 import { callout, markWaiting } from '../core/ui.js';
 import { fieldError } from './dialogs.js';
-import { followHere, pushSupported } from './notifications.js';
+import { followHere, noticesPath, pushSupported } from '../core/own-notices.js';
 import { takeShared } from '../core/shared-picture.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 import { startWorkOn } from './reports.js';
+import { closeHelp } from './help.js';
 import { joinedReport, pictureWords, pointedWords, reportWindow, sameReports, sentWithIt, windowActions } from '../screens/report/window.js';
 import { earlierReports, followList, followRow, mineWindow, reportOffer, sentWindow } from '../screens/report/follow.js';
 
@@ -580,12 +581,11 @@ export async function openMine(id = '') {
   }
 }
 
-const notificationsPath = '/api/me/notifications';
 
 async function offerToTell(holder) {
   const place = holder.querySelector('[data-report-offer]');
   if (!place) return;
-  const data = await api(notificationsPath).catch(() => null);
+  const data = await api(noticesPath).catch(() => null);
   place.innerHTML = reportOffer(pushOffer({ due: true, answered: false, data, pushReady: pushSupported(), permission: globalThis.Notification?.permission }));
 }
 
@@ -593,7 +593,7 @@ async function tellMe(control) {
   const place = control.closest('[data-report-offer]');
   busy(control, true);
   try {
-    if (!await followHere(await api(notificationsPath))) { place.innerHTML = reportOffer('settings', { refused: true }); return; }
+    if (!await followHere(await api(noticesPath))) { place.innerHTML = reportOffer('settings', { refused: true }); return; }
     place.innerHTML = reportOffer('push', { accepted: true });
   } catch (problem) { busy(control, false); notify(problem.message, true); }
 }
@@ -656,6 +656,7 @@ export default {
   enter: openFromLink,
   actions: {
     'report-open': () => openReport(),
+    'help-ask': control => { closeHelp({ refocus: false }); return openReport({ kind: 'idea', happened: `I looked in Help for “${control.dataset.typed}” and found no answer.` }); },
     'report-tool': control => chooseTool(control.dataset.id),
     'report-undo': () => undo(),
     'report-picture': () => $('#report-picture')?.click(),

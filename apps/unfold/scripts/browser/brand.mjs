@@ -1,6 +1,6 @@
 import { defaultTimeout } from './timeouts.mjs';
 
-/** The Vouwvlieger's motion at desktop, tablet and three phone sizes: the loading flight lands before the loading screen lifts and never widens the page, the brand link pops on hover (sidebar) or tap (phone drawer), the sign-in lockup pops, and reduced motion keeps every mark still. */
+/** The Vouwvlieger's motion at desktop, tablet and three phone sizes: the mark flies on the loading screen while an answer keeps the page waiting, never widens the page and never outlasts the wait, the brand link pops on hover (sidebar) or tap (phone drawer), the sign-in lockup pops, and reduced motion keeps every mark still. */
 const viewports = [
   { name: 'desktop', width: 1440, height: 1040, phone: false },
   { name: 'tablet', width: 820, height: 1180, phone: false },
@@ -42,18 +42,20 @@ export async function run({ page: shared, app, live, assert }) {
     const label = `${viewport.name} ${viewport.width}×${viewport.height}`;
     const { ctx, page, errors } = await context(browser, viewport);
     try {
+      const answer = Promise.withResolvers();
+      await page.route('**/api/bootstrap', async route => { await answer.promise; await route.continue(); });
       await page.goto(`${base}/#now`);
-      await page.locator('.boot-curtain').waitFor({ state: 'attached' });
+      await page.waitForFunction(() => document.querySelector('.boot .brand-ink')?.parentNode.hasAttribute('transform'));
       const samples = [];
       let widest = 0;
       for (let index = 0; index < 8; index++) {
-        samples.push(await markTransform(page, '.boot-curtain'));
+        samples.push(await markTransform(page, '.boot'));
         widest = Math.max(widest, await page.evaluate(() => document.documentElement.scrollWidth - innerWidth));
         await page.waitForTimeout(90);
       }
       assert.ok(new Set(samples.filter(Boolean)).size >= 3, `${label}: the loading mark did not fly (${samples.length} samples, ${new Set(samples).size} distinct)`);
       assert.ok(widest <= 0, `${label}: the loading flight widened the page by ${widest}px`);
-      await page.locator('.boot-curtain').waitFor({ state: 'detached', timeout: 4000 });
+      answer.resolve();
       await page.waitForFunction(() => document.getElementById('page-title'));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: the page scrolls sideways after loading`);
 
@@ -74,7 +76,6 @@ export async function run({ page: shared, app, live, assert }) {
 
       await page.goto(liveBase);
       await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
-      await page.locator('.boot-curtain').waitFor({ state: 'detached', timeout: 4000 });
       const lockup = page.locator('.brand-panel-lockup');
       if (viewport.phone) await lockup.tap(); else { await page.mouse.move(2, viewport.height - 2); await lockup.hover(); }
       await expectPop(page, '.brand-panel', assert, `${label} sign-in lockup`);
@@ -89,7 +90,6 @@ export async function run({ page: shared, app, live, assert }) {
   try {
     await page.goto(`${base}/#now`);
     await page.waitForFunction(() => document.getElementById('page-title'));
-    assert.equal(await page.locator('.boot-curtain').count(), 0, 'reduced motion: the loading screen was held for a flight');
     await page.locator('.app-sidebar .app-brand').hover();
     await page.waitForTimeout(200);
     assert.doesNotMatch(String(await markTransform(page, '.app-sidebar .app-brand')), /scale/, 'reduced motion: the brand link popped');
