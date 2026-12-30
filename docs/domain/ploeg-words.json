@@ -540,6 +540,13 @@
           "mcp": "another_version_merged"
         },
         {
+          "value": "another_version_chosen",
+          "ploegSource": "pkg/store/version_choice.go",
+          "label": "Another version of this task was chosen",
+          "chip": null,
+          "mcp": "another_version_chosen"
+        },
+        {
           "value": "operator_adopted",
           "ploegSource": "pkg/store/operator_source.go",
           "label": "An Unfold session took it over",
@@ -1269,6 +1276,11 @@
         {
           "value": "work_item.version_superseded",
           "label": "Its pull request was closed",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.version_chosen",
+          "label": "Chosen to go on with",
           "mcp": "not exposed"
         },
         {
