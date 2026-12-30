@@ -408,8 +408,9 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0106](../../apps/unfold/docs/adrs/0106-a-person-does-a-work-item-themselves-and-it-counts-as-any-other.md) | A person does a Work Item themselves, and it counts as any other | 2026-12-30 | unknown | — |
 | Unfold | [0107](../../apps/unfold/docs/adrs/0107-a-project-is-a-conversation-that-puts-work-ready.md) | A project is a conversation that puts work ready | 2026-12-30 | unknown | — |
 | Unfold | [0108](../../apps/unfold/docs/adrs/0108-the-menu-holds-projects-and-tasks-and-the-rest-is-under-more.md) | The menu holds projects and tasks, and the rest is under More | 2026-12-30 | unknown | — |
-| Unfold | [0109](../../apps/unfold/docs/adrs/0109-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) | A person's own computer runs the cluster's agent in closed containers | 2026-12-30 | unknown | — |
+| Unfold | [0109](../../apps/unfold/docs/adrs/0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md) | Screens arrange shared components and have no look of their own | 2026-12-30 | unknown | — |
 | Unfold | [0110](../../apps/unfold/docs/adrs/0110-every-action-of-an-agent-is-one-quiet-line.md) | Every action of an agent is one quiet line | 2026-12-30 | unknown | — |
+| Unfold | [0111](../../apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) | A person's own computer runs the cluster's agent in closed containers | 2026-12-30 | unknown | — |
 
 ## Other statuses
 
@@ -431,4 +432,4 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Ploeg | [0092](../../apps/ploeg/docs/adrs/0092-a-team-pins-its-skills-in-a-catalogue-that-ploegd-fetches-once-and-serves-by-digest.md) | A Team pins its skills in a catalogue that ploegd fetches once and serves by digest | rejected | 2026-11-27 | — |
 | Ploeg | [0094](../../apps/ploeg/docs/adrs/0094-a-person-connects-a-teams-claude-login-from-unfold-and-the-teams-worker-signs-in.md) | A person connects a team's Claude login from Unfold, and the team's own worker signs in | rejected | 2026-10-17 | — |
 | Ploeg | [0118](../../apps/ploeg/docs/adrs/0118-the-unmaintained-openhands-cli-is-retired-as-a-harness.md) | The unmaintained OpenHands CLI is retired as a Harness, for OpenCode, Qwen Code and Goose | rejected | 2026-11-27 | — |
-| Unfold | [0102](../../apps/unfold/docs/adrs/0102-a-person-can-be-the-agent-of-the-step-that-changes-code.md) | A person can be the agent of the step that changes code | superseded by ADR-0109 | 2026-12-30 | Unfold [0109](../../apps/unfold/docs/adrs/0109-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) |
+| Unfold | [0102](../../apps/unfold/docs/adrs/0102-a-person-can-be-the-agent-of-the-step-that-changes-code.md) | A person can be the agent of the step that changes code | superseded by ADR-0111 | 2026-12-30 | Unfold [0111](../../apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) |

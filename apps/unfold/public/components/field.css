@@ -1,0 +1,119 @@
+.money-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.money-input-prefix {
+  position: absolute;
+  inset-inline-start: var(--space-2-5);
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  pointer-events: none;
+}
+
+.money-input > input {
+  width: 100%;
+  padding-inline-start: var(--space-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.field-label {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.field-hint,
+.field-error {
+  margin: 0;
+}
+
+.field-hint {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.field-error {
+  color: var(--danger-fg);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field > :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea, .money-input, .field-line) {
+  width: 100%;
+}
+
+.field[data-width="xs"] > :is(input, select, textarea, .money-input, .field-line) {
+  max-width: 9rem;
+}
+
+.field[data-width="sm"] > :is(input, select, textarea, .money-input, .field-line) {
+  max-width: 16rem;
+}
+
+.field[data-width="md"] > :is(input, select, textarea, .money-input, .field-line) {
+  max-width: 26rem;
+}
+
+.field.inline > :is(input, select) {
+  width: auto;
+}
+
+.field-optional {
+  color: var(--text-subtle);
+  font-weight: var(--weight-regular);
+}
+
+.field-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field-line > .button {
+  flex: none;
+}
+
+.field-line > :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea, .money-input) {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.fieldset > .field-label {
+  float: left;
+  width: 100%;
+}
+
+.fieldset > .field-label + * {
+  clear: both;
+}
+
+.fieldset-body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}

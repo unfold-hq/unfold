@@ -1,0 +1,60 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-height: 1.25rem;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip > svg.icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  stroke-width: 2;
+}
+
+.chip[data-tone] {
+  border-color: var(--tone-border);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-weight: var(--weight-medium);
+}
+
+:is(a, button).chip {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+
+:is(a, button).chip:hover {
+  border-color: var(--border-control);
+  background: var(--bg-surface-subtle);
+  color: var(--text);
+  text-decoration: none;
+}
+
+:is(a, button).chip[data-tone]:hover {
+  border-color: var(--tone-solid);
+  background: var(--tone-bg-hover);
+  color: var(--tone-fg);
+}
+
+a.chip,
+button.chip {
+  min-height: 1.5rem;
+}

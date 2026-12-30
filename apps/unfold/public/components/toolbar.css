@@ -1,0 +1,25 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-md);
+}
+
+.toolbar-spacer {
+  flex: 1 1 0;
+}
+
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.toolbar :is(select, input:not([type="checkbox"], [type="radio"])) {
+  min-height: var(--control-sm);
+  font-size: var(--text-sm);
+}

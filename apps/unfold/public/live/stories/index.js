@@ -3,6 +3,16 @@
  * @type {Record<string, () => Promise<object>>}
  */
 export const storyFiles = {
+  'layout': () => import('../../components/stories/layout.stories.js'),
+  'rows': () => import('../../components/stories/rows.stories.js'),
+  'settings': () => import('../../components/stories/settings.stories.js'),
+  'forms': () => import('../../components/stories/forms.stories.js'),
+  'standing': () => import('../../components/stories/standing.stories.js'),
+  'evidence': () => import('../../components/stories/evidence.stories.js'),
+  'steps': () => import('../../components/stories/steps.stories.js'),
+  'dialogs': () => import('../../components/stories/dialogs.stories.js'),
+  'conversation': () => import('../../components/stories/conversation.stories.js'),
+  'signals': () => import('../../components/stories/signals.stories.js'),
   'run-health': () => import('./run-health.stories.js'),
   'clear-page': () => import('./clear-page.stories.js'),
   'agent-card': () => import('./agent-card.stories.js'),

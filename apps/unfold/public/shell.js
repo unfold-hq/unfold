@@ -1,6 +1,6 @@
 import { administrator } from './core/administrators.js';
 import { state } from './core/state.js';
-import { $, escape, announce } from './core/dom.js';
+import { $, escape, announce, notify } from './core/dom.js';
 import { icon } from './core/icons.js';
 import { relative } from './core/format.js';
 import { live } from './core/live.js';
@@ -417,9 +417,14 @@ export function closeTransientChrome() {
   setUserMenu(false);
 }
 
-/** Handles clicks the chrome cares about before actions run: outside the account menu closes it, the drawer's backdrop closes the drawer. */
+function closeMenusAround(target) {
+  for (const menu of document.querySelectorAll('details[data-menu][open]')) if (!menu.contains(target) || target.closest('.menu-items :is(button, a)')) menu.open = false;
+}
+
+/** Handles clicks the chrome cares about before actions run: outside a menu, or on something in it, closes the menu; the drawer's backdrop closes the drawer. */
 export function handleChromeClick(event) {
   if (!event.target.closest('.app-user')) setUserMenu(false);
+  closeMenusAround(event.target);
   if (event.target.id === 'nav-drawer') event.target.close();
 }
 
@@ -443,7 +448,10 @@ export function dismissRailTip(event) {
 }
 
 function closeMenuOnEscape(event) {
-  if (event.key !== 'Escape' || !document.querySelector('.app-user-menu:not([hidden])')) return false;
+  if (event.key !== 'Escape') return false;
+  const menu = document.querySelector('details[data-menu][open]');
+  if (menu) { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); return true; }
+  if (!document.querySelector('.app-user-menu:not([hidden])')) return false;
   event.preventDefault();
   setUserMenu(false, { focusTrigger: true });
   return true;
@@ -462,6 +470,11 @@ function setTheme(button) {
   announce(`${themes.find(([value]) => value === button.dataset.value)[2]} theme`);
 }
 
+async function copyText({ dataset }) {
+  try { await navigator.clipboard.writeText(dataset.copy); notify(dataset.said); }
+  catch { notify('The browser did not allow copying. Select the text and copy it yourself.', true); }
+}
+
 function toggleUserMenu(button) { setUserMenu(button.getAttribute('aria-expanded') !== 'true'); }
 
 /** The workbench chrome's own actions and keys: navigation drawer, account menu, theme, live updates and the shortcut help. */
@@ -472,6 +485,7 @@ export const chrome = {
     'nav-more': toggleMenu,
     'user-menu': toggleUserMenu,
     'theme-set': setTheme,
+    'copy-text': button => void copyText(button),
     'live-toggle': toggleLive,
     'shortcuts-open': () => { closeTransientChrome(); openShortcuts(); },
   },

@@ -44,7 +44,7 @@ test('the task chip names the tracker and the id, opens the task in a new tab an
   assert.equal(taskChip({ ...clickupTask, url: 'javascript:alert(1)' }), '<span class="task-chip"><span class="task-chip-from">ClickUp</span> <span class="task-chip-ref">#86c0abc12</span></span>', 'an unsafe address is no link');
   assert.equal(taskChip(clickupTask, { link: false }).startsWith('<span class="task-chip">'), true, 'inside a row link it is plain text');
   assert.equal(taskChip({ provider: 'clickup', externalId: '' }), '');
-  const css = readFileSync(new URL('../public/styles/components.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../public/components/task-chip.css', import.meta.url), 'utf8');
   const rule = css.slice(css.indexOf('.task-chip {'), css.indexOf('}', css.indexOf('.task-chip {')));
   assert.doesNotMatch(rule, /ellipsis|nowrap/, 'the chip wraps instead of clipping');
   assert.match(rule, /min-height: 1\.5rem/, 'the link is at least 24 px high');
