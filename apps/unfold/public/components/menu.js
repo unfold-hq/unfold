@@ -22,7 +22,7 @@ export function menuGroups(groups = []) {
  * @param {boolean} [options.iconOnly] Shows three dots and keeps the label for screen readers.
  * @param {string} [options.face] HTML the button shows in place of its label, such as an avatar; the label stays for screen readers.
  * @param {'start'|'end'} [options.align]
- * @param {string} [options.id]
+ * @param {string} [options.id] A redraw keeps an open menu open by its id, so a page that draws itself again needs one.
  * @returns {string}
  */
 export function menu({ items, groups, label = 'More', iconOnly = false, face, align = 'end', id } = {}) {
