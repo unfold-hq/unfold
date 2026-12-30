@@ -5,10 +5,9 @@ import type { TicketList } from '../extensions/orca/src/contract.ts';
 import { sourcesOf } from '../extensions/orca/src/tickets.ts';
 import { definitionOfReady } from '../public/core/ticket-ready.js';
 import type { AppConfig } from '../src/types.ts';
-import { application, login, request } from './api-support.ts';
+import { application } from './api-support.ts';
 import { fakeOrca, forgeAndClone, git, plugin } from './orca-support.ts';
-import { openTasks, ploegWithOwnWork } from './own-work-support.ts';
-import { credential } from './ploeg-actions-support.ts';
+import { atWork } from './orca-work-support.ts';
 
 const list = 'demo-tasks';
 const withTasks = (config: AppConfig) => { config.taskSources = [{ id: list, name: 'Demo fixture tasks', provider: 'demo', baseUrl: 'http://127.0.0.1/api/v1', project: '1', repositoryId: 'order-service', executionOwner: 'interactive' }]; };
@@ -20,23 +19,6 @@ async function atTheDemo(t: test.TestContext) {
   await started.ask('connect', { server: server.url });
   const shop = (await started.ask('state')).projects.find(({ name }) => name === 'Order service (example)')!;
   return { ...code, ...started, server, shop };
-}
-
-/** Unfold with a Vikunja List and a Ploeg that keeps own work, in front of a real clone. */
-async function atWork(t: test.TestContext) {
-  const filed: Record<string, unknown>[] = [];
-  const code = await forgeAndClone(t), ploeg = await ploegWithOwnWork(t), tracker = await openTasks(t, filed);
-  const server = await application('live', config => {
-    config.ploeg = ploeg.config;
-    config.taskSources = [{ id: 'board', name: 'Board', provider: 'vikunja', baseUrl: tracker, project: '42', repositoryId: 'order-service', token: 'unused', executionOwner: 'ploeg' }];
-  });
-  t.after(() => server.close());
-  const me = server.app.store.getUserByName('admin')!.id;
-  const vault = { value: JSON.stringify({ server: server.url, user: 'admin', demo: false, token: credential(server, me) }) as string | null, async read() { return this.value; }, async write(next: string) { this.value = next; }, async forget() { this.value = null; } };
-  const made = await request(server.url, '/api/client-projects', { ...await login(server.url), method: 'POST', body: { name: 'Shop', team: 'delivery', targets: ['order-service'] } });
-  const started = await plugin(t, code.orca, { vault, run: code.run }), project = String(made.body.project.id);
-  const work = async () => (await started.ask('project', { id: project })).groups.flatMap(({ rows }) => rows).map(({ id, title, holder, where }) => ({ id, title, by: holder.by, where }));
-  return { ...code, ...started, ploeg, me, project, work, filed };
 }
 
 test('a ticket is ready for agents once it says what must change and when it is done, in English or Dutch', () => {
