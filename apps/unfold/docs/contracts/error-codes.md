@@ -303,6 +303,12 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `taken_over_by_another` | 409 | Another person took this Work Item over. | Only they, or an administrator acting for them, can hand it back or restart it. |
 | `correction_note` | 400 | The correction is empty or longer than 4096 characters. | Say in a few words what the agent should do instead. |
 | `correction_pending` | 409 | A correction is already on its way to this agent. | Wait until the agent goes on, then correct it again. |
+| `cockpit_app` | 400 | The app that asked for work to open is not one Unfold opens work in. | Update the Unfold plugin in that app. |
+| `cockpit_machine` | 400 | The app that asked for work to open named its computer in a way Unfold does not take. | Update the Unfold plugin in that app. |
+| `cockpit_result` | 400 | The app did not say whether it opened the work. | Update the Unfold plugin in that app. |
+| `cockpit_not_listening` | 409 | The app on that computer no longer listens to Unfold. | Open the app on that computer, then press the button again. |
+| `cockpit_nothing_to_open` | 409 | The Work Item has no branch to open yet. | Wait until an agent pushed its first change, then open it again. |
+| `cockpit_busy` | 429 | As much of your work is already being opened as Unfold takes at once. | Wait a minute, then press the button again. |
 | `nothing_to_hand_back` | 409 | Nobody holds this Work Item after a take-over. | Reload the page to see where it stands now, then decide again. |
 | `ploeg_take_over` | 400 | The take-over named no attempt. | Take it over again from the Work Item page. |
 | `ploeg_take_over_unsupported` | 501 | The connected Ploeg version cannot hand a running Run to a person. | Ask an administrator to update Ploeg. |

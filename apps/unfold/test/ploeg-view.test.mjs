@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup } from '../public/ploeg.js';
+import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup } from '../public/ploeg.js';
 import { accountParts, changeLines, writerAccount } from '../public/core/writer-account.js';
 import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';
@@ -900,22 +900,13 @@ test('Cancel is offered to operators only, and its dialog lists what Ploeg does'
   assert.match(demo, /value="cancel" disabled>Cancel Work Item/);
 });
 
-test('the Work Item page offers its branch for checkout, in VS Code or as a git command, and never in the demo', () => {
+test('the Work Item page opens its work in an app, and never in the demo', () => {
   const live = detail();
-  assert.match(detailMarkup(live, model({ detailId: '50' })), /data-action="work-checkout" title="Check out agent\/vik-50">/);
+  assert.match(detailMarkup(live, model({ detailId: '50' })), /data-action="work-checkout" title="Open agent\/vik-50 in an app on your computer">[^]*?Open in…/);
   assert.doesNotMatch(detailMarkup(demoDetail('114'), model({ detailId: '114' })), /work-checkout/, 'demo branches exist only in the demo');
   const unrouted = detail();
   unrouted.item.target = null;
   assert.doesNotMatch(detailMarkup(unrouted, model({ detailId: '50' })), /work-checkout/);
-  const dialog = checkoutDialogMarkup(live, null, { origin: 'https://unfold.example' });
-  assert.match(dialog, /<h2 id="confirm-title">Check out this branch<\/h2>/);
-  assert.match(dialog, /href="vscode:\/\/unfold-hq\.unfold-workbench\/checkout\?workItem=50&amp;origin=https%3A%2F%2Funfold\.example"/);
-  assert.match(dialog, /<pre data-private class="work-checkout-command mono">git fetch origin agent\/vik-50 &amp;&amp; git worktree add \.\.\/shop-agent-vik-50 agent\/vik-50 &amp;&amp; cd \.\.\/shop-agent-vik-50 &amp;&amp; git merge --ff-only origin\/agent\/vik-50<\/pre>/);
-  assert.match(dialog, /Checked it out before\?[^<]*<\/p><pre data-private class="work-checkout-command mono">cd \.\.\/shop-agent-vik-50 &amp;&amp; git pull --rebase origin agent\/vik-50<\/pre>/, 'an agent replaces its commits when it corrects them');
-  assert.match(dialog, /adds a worktree for the branch beside that clone and opens it in a new window/);
-  assert.match(dialog, /data-action="work-copy-command"/);
-  assert.match(dialog, /a clone of acme\/shop open in VS Code/);
-  assert.equal(checkoutDialogMarkup(demoDetail('114'), null), '');
 });
 
 test('the cancel result reads Ploeg’s fields and never turns a missing one into zero', () => {
