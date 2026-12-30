@@ -44,10 +44,15 @@ async function toWebp(from: string, to: string, part?: Box): Promise<void> {
   ]);
 }
 
-/** Runs in the page: takes away what floats over it, such as the menu at the bottom of a phone. */
+/** Runs in the page: goes back to its top and takes away what floats over it, such as the menu at the bottom of a phone. */
 function hideFloating(): void {
-  for (const element of document.querySelectorAll<HTMLElement>('body *'))
-    if (getComputedStyle(element).position === 'fixed') element.style.display = 'none';
+  for (const element of document.querySelectorAll<HTMLElement>('body *')) {
+    const { position } = getComputedStyle(element);
+    if (position === 'fixed') element.style.display = 'none';
+    if (position === 'sticky') element.style.position = 'static';
+  }
+  (document.activeElement as HTMLElement | null)?.blur();
+  scrollTo(0, 0);
 }
 
 /** The part of the page from the top of one element to the bottom of another, with a little air around it. */
@@ -89,12 +94,16 @@ export async function walkStills(to?: string): Promise<Record<string, Still>> {
   try {
     for (const [size, viewport] of Object.entries(SCREENS)) {
       const page = await openDemo(browser, viewport);
-      for (const [id, { screen, narrow, ...wide }] of Object.entries(STILLS_ROUTE)) {
+      for (const [id, { screen, narrow, arrange, ...wide }] of Object.entries(STILLS_ROUTE)) {
         await page.goto(`${base}/?still=${id}#${screen}`);
         const { part, until, closed } = (size === 'narrow' && narrow) || wide;
         const start = page.locator(part).first();
         const end = until ? page.locator(until).first() : start;
-        await Promise.all([start.waitFor(), end.waitFor()]).catch((error: unknown) => {
+        const ready = async () => {
+          await arrange?.(page);
+          await Promise.all([start.waitFor(), end.waitFor()]);
+        };
+        await ready().catch((error: unknown) => {
           throw new Error(
             `The picture for "${id}" no longer matches Unfold. Change apps/site/scripts/stills-route.ts, and the copy under features.pages.${id} when the feature changed.`,
             { cause: error },

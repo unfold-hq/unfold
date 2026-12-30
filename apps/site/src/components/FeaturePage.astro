@@ -12,7 +12,6 @@ import SignupForm from './SignupForm.astro';
 import Still from './Still.astro';
 import TaskPicker from './TaskPicker.astro';
 import WroteAbout from './WroteAbout.astro';
-import Boundary from './scenes/Boundary.astro';
 
 interface Props {
   locale: Locale;
@@ -55,13 +54,9 @@ const proof = proofOf(feature);
         <TaskPicker locale={locale} />
       ) : (
         <figure>
-          {id === 'your-own-servers' ? (
-            <Boundary locale={locale} />
-          ) : (
-            <Still id={id} alt={page.still} />
-          )}
+          <Still id={id} alt={page.still} />
           <figcaption class="caption">
-            {id === 'your-own-servers' ? page.still : t.proof}{' '}
+            {t.proof}{' '}
             <a href={proof.href}>{proof.kind === 'demo' ? t.openDemo : t.guide}</a>
           </figcaption>
         </figure>
