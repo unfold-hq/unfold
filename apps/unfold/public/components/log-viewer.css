@@ -5,6 +5,7 @@
 }
 
 .log-volume {
+  container: log-volume / inline-size;
   display: grid;
   gap: var(--space-1);
 }
@@ -54,6 +55,12 @@
 .log-bin[aria-pressed="true"] {
   outline: 2px solid var(--accent-solid);
   outline-offset: -2px;
+}
+
+@container log-volume (max-width: 45rem) {
+  .log-volume-chart foreignObject {
+    display: none;
+  }
 }
 
 .log-axis {
@@ -165,6 +172,8 @@
   grid-template-columns: auto auto minmax(0, 1fr);
   gap: var(--space-2);
   align-items: baseline;
+  align-content: center;
+  min-height: 1.5rem;
   padding: 1px var(--space-2);
   cursor: pointer;
   list-style: none;

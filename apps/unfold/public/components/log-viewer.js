@@ -70,12 +70,12 @@ function volumeMarkup(run, slices, view) {
     const selected = view.range && view.range.from === slice.from;
     const spoken = `${stamp(new Date(slice.from).toISOString())} to ${stamp(new Date(slice.to).toISOString())}: ${plural(slice.total, 'line')}${slice.counts.error ? `, ${slice.counts.error} ${slice.counts.error === 1 ? 'error' : 'errors'}` : ''}${slice.counts.warn ? `, ${slice.counts.warn} ${slice.counts.warn === 1 ? 'warning' : 'warnings'}` : ''}`;
     const press = slice.total ? `<button type="button" class="log-bin" data-action="work-run-log-range" data-id="${escape(run.id)}" data-from="${slice.from}" data-to="${slice.to}"${index === slices.length - 1 ? ' data-last="true"' : ''} aria-pressed="${selected ? 'true' : 'false'}" title="${escape(spoken)}"><span class="sr-only">${escape(spoken)}</span></button>` : '';
-    return `<g>${rects ? `<svg x="${pct(index * width)}" y="0" width="${pct(width)}" height="100%" preserveAspectRatio="none" overflow="visible">${rects}</svg>` : ''}${press ? `<foreignObject x="${pct(index * width)}" y="0" width="${pct(width)}" height="100%">${press}</foreignObject>` : ''}</g>`;
+    return `<g>${rects ? `<svg x="${pct(index * width)}" y="0" width="${pct(width)}" height="100%" preserveAspectRatio="none" overflow="visible" aria-hidden="true">${rects}</svg>` : ''}${press ? `<foreignObject x="${pct(index * width)}" y="0" width="${pct(width)}" height="100%">${press}</foreignObject>` : ''}</g>`;
   }).join('');
   const first = slices[0];
   const last = slices.at(-1);
   const axis = `<div class="log-axis meta num" aria-hidden="true"><span>${escape(clock(first.from, { seconds: true }))}</span><span>${escape(clock(last.to, { seconds: true }))}</span></div>`;
-  return `<div class="log-volume"><svg class="log-volume-chart" width="100%" height="100%" role="group" aria-label="${escape(`Log lines over time; choose a bar to show only its lines`)}">${bars}</svg>${axis}</div>`;
+  return `<div class="log-volume"><svg class="log-volume-chart" width="100%" height="100%" role="group" aria-label="Log lines over time">${bars}</svg>${axis}</div>`;
 }
 
 /**

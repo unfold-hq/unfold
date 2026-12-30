@@ -1,5 +1,5 @@
 /** The number of bars in a Run's log volume chart. */
-export const logBins = 48;
+export const logBins = 30;
 
 /** The levels a log line can carry, most severe first, with what the page calls them. */
 export const logLevels = Object.freeze([
