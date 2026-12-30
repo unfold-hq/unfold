@@ -11,6 +11,7 @@ import Sentences from './Sentences.astro';
 import SignupForm from './SignupForm.astro';
 import Still from './Still.astro';
 import TaskPicker from './TaskPicker.astro';
+import WroteAbout from './WroteAbout.astro';
 import Boundary from './scenes/Boundary.astro';
 
 interface Props {
@@ -92,6 +93,7 @@ const proof = proofOf(feature);
       <p class="type-lede">
         <a href={routePath('features', locale)}>{dictionary(locale).home.all}</a>
       </p>
+      <WroteAbout locale={locale} id={id} />
     </div>
   </section>
 </BaseLayout>

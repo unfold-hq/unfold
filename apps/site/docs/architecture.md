@@ -22,11 +22,15 @@ The site carries Unfold's brand. The palette, the mark's construction and the ru
 
 `src/styles/tokens.css` maps semantic tokens (`--bg`, `--fg`, `--accent`, …) onto the brand values with `var()` and `color-mix()`, and components use only the semantic tokens. The mark's sheet takes `--fg` and its fold `--accent-decor`, so it switches to Vel and Baken Nacht on the dark ground. The favicon (`src/pages/favicon.svg.ts`) draws the favicon cut with colours read from `brand.css`, and switches to the night colours under `prefers-color-scheme: dark`. `BaseHead.astro` reads the `theme-color` values and the preloaded font from the same file.
 
-A shared link shows an image of 1200 × 630, one per language: `public/media/share-en.png` and `share-nl.png`. `mise run site-share-images` renders them from `meta.shareTitle` and `meta.shareText` in the dictionaries, `brand.css` and the generated geometry, and writes a digest of those inputs to `src/data/share-images.json`. `scripts/share-image.test.ts` fails when an input changed and the image did not.
-
 `src/lib/brand.test.ts` fails if any other source file names a colour, and checks that every font `brand.css` loads ships in `public/fonts` with its licence.
 
 On the light ground, accent text, links and filled buttons use Baken Diep, and Baken is for decoration. On the dark ground all of them use Baken Nacht, with Zwerk text on filled buttons. Both accents clear 4.5:1 only on their own ground, so small text on a raised or sunken surface takes the text colour and red is decoration there.
+
+## Link previews
+
+A shared link shows an image of 1200 × 630 with the words of its own page: the moment of a feature, or the title of a post with its [blocks](#the-blocks). The pages without words worth sharing, such as the privacy statement, show the home page's. `src/lib/share-cards.ts` lists the cards from the dictionaries and the articles, and the build writes them to `media/share/cards.json`. After the build `scripts/share-cards.ts` draws each one in Chromium into `dist/media/share/<locale>/`, sets the title as large as it fits, removes the list and stops when a page names an image that is not there. So a card is never older than its page, and none is committed.
+
+`pnpm build` skips this when it finds no Chromium. `build:release`, which every deploy uses, stops instead. `mise run site-share-cards` draws them again into the site that was just built.
 
 ## Light and dark
 
@@ -40,7 +44,7 @@ Copy is a typed dictionary per locale, except for the [articles](#articles). `nl
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, one file per feature under `features/`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, one file per feature under `features/`, `try.html`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
@@ -50,7 +54,7 @@ Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the sit
 
 ## The sign-up Worker
 
-[ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*`, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and limits.
+[ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*` and the film, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and limits.
 
 `POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address. What somebody tapped on the home page goes along in the hidden `interest` field, and the form names it. Without taps the form asks one question once the address is saved, what somebody would give an agent first, and a tap sends the same address again with the answer. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
 
@@ -69,9 +73,10 @@ The site says little, and what it says about Unfold is generated from Unfold or 
 | The picture of Unfold on a feature page        | `Still.astro`            | `scripts/stills.ts` takes it in Unfold's demo and writes `src/data/stills.json`                                                                               |
 | The tasks to pick from at `/features/hand-off` | `TaskPicker.astro`       | `src/data/task-examples.ts`; its test compares who does each step with the demo's own records                                                                 |
 | The change to merge at `/features/review`      | `MergeQuestion.astro`    | `src/data/merge-example.ts`; its test asks Unfold's own code what it lists for that change                                                                    |
-| The film and its chapters, at `/features`      | `Film.astro`             | `scripts/film.ts` records it in Unfold's demo and writes `src/data/film.json`; the captions come from the dictionaries                                        |
-| Try it, at `/features`                         | `TryIt.astro`            | The replay at `/demo/`, and the container image of the newest release                                                                                         |
-| Works with what you have, at `/features`       | `WorksWith.astro`        | `src/data/integrations.json`, which `mise run integrations` writes from [docs/integrations.yml](../../../docs/integrations.yml), without what is only planned |
+| The day at `/features`                         | `FeaturesPage.astro`     | `src/data/features.ts`: the moments in the order of their `at`, and the one at which the limit is gone                                                        |
+| The film and its chapters, at `/try`           | `Film.astro`             | `scripts/film.ts` records it in Unfold's demo and writes `src/data/film.json`; the captions come from the dictionaries                                        |
+| The ways to try it, at `/try`                  | `TryIt.astro`            | The replay at `/demo/`, and the container image of the newest release                                                                                         |
+| Works with what you have, at `/try`            | `WorksWith.astro`        | `src/data/integrations.json`, which `mise run integrations` writes from [docs/integrations.yml](../../../docs/integrations.yml), without what is only planned |
 | What is new, at `/changes`                     | `ChangesPage.astro`      | `scripts/write-releases.ts` reads the release tags and the release notes in `apps/unfold/changes` into `src/data/generated/releases.json`, which Git ignores  |
 | The version in the footer                      | `Footer.astro`           | The newest release in the same file                                                                                                                           |
 | The sign-up form                               | `SignupForm.astro`       | The dictionaries and `src/worker/signup.ts`                                                                                                                   |
@@ -96,6 +101,8 @@ The drawing is one object with one thing to do. What goes wrong at the top is so
 
 To add one, add its id to `src/data/features.ts`, its texts to both dictionaries under `features.pages` and `scenes`, its drawing to `src/components/scenes/`, its part of the demo to `scripts/stills-route.ts`, and both addresses to `lighthouserc.json`. Then run `mise run site-film`.
 
+`/features` tells the twelve moments as one working day. Each has a time, `at` in `src/data/features.ts`, and the bar beside them is the reader's limit, which runs out at the moment that `LIMIT_GONE` names. The bar has no scale and is hidden from screen readers, because the moments say the same. A new page needs a time of its own; the test checks their order, and that another page points to it.
+
 The home page lists four of them, `RECOGNISED` in `src/data/features.ts`.
 
 ### The pictures of Unfold
@@ -112,11 +119,13 @@ At `/features/review` the change is made up and the page says so. That Unfold wo
 
 `mise run site-film` records it: it starts Unfold's demo, walks the chapters in Chromium, saves every frame the browser paints, and lets `ffmpeg` write a WebM, an MP4 and the still picture into `public/media`. It takes about four minutes. The version it writes down is the newest release tag. The demo makes no model calls and spends nothing, and the line under the film says that its tasks are made up.
 
+The film passes through the Worker, because Cloudflare's static assets always send a whole file. `src/worker/film.ts` answers a request for a part of it, which is what lets a visitor jump to a chapter and what Safari asks for before it plays anything. `scripts/serve-dist.ts` does the same, so a local build behaves like the site.
+
 `mise run site-film-check` walks the same chapters without recording, in about twelve seconds, and is part of `mise run verify`. When Unfold no longer shows a label that a chapter uses, it fails and names the chapter. Then change the route, and the copy when the feature itself changed.
 
 To show another feature, add its id to `film-chapters.ts`, its steps to `film-route.ts` and its title and text to both dictionaries, and record.
 
-With scripting, a chapter button starts the film at that chapter, and the chapter that is playing opens. Without scripting, every chapter shows its text and its link into the demo, and the film has its own controls. The film never starts by itself.
+With scripting, the button on the film starts it, a chapter button starts it at that chapter, and the chapter that is playing opens. Without scripting, every chapter shows its text and its link into the demo, and the film has its own controls. The film never starts by itself.
 
 ## Articles
 
@@ -128,13 +137,21 @@ With scripting, a chapter button starts the film at that chapter, and the chapte
 | `description` | One sentence for the list and the search result, 200 characters max                 |
 | `published`   | The day it was written or, for our own work, the day that was done, as `YYYY-MM-DD` |
 | `updated`     | Optional: the day its facts were last checked and changed                           |
+| `moment`      | Optional: the feature page about the same thing; the two then link to each other    |
+| `counted`     | Optional: what the article counted, for its blocks: `hit`, `of` and a `caption`     |
 
-To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links or commands, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the sign-up form. An article goes live the morning after it is merged, like any other page ([deploy](deploy.md)).
+To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links, commands or what they counted, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the feature page about the same thing, the next article and the sign-up form. `/articles/feed.xml` and `/nl/articles/feed.xml` are the blog as RSS. An article goes live the morning after it is merged, like any other page ([deploy](deploy.md)).
 
 The blog is for what we learned while building Unfold: a problem we had and what solved it, something we measured, or where we think this goes. An article about somebody else's product or release does not belong there. An opinion says that it is one.
 
+### The blocks
+
+Our posts count things, so a post shows its count instead of a stock picture: one block for each thing it counted, and the ones the caption is about filled in. `src/lib/blocks.ts` draws them from `counted` in the front matter, in the list, at the top of the post and on its link preview. A post that counted nothing shows an empty frame and says that it is an opinion. Take both numbers from the post itself, and write them in the caption; the test compares them.
+
+The 404 page uses the same blocks: one for every page of the site, counted in the build, and an empty place for the one that is not there.
+
 ## Menu and layout
 
-The mobile menu uses a native disclosure. Without scripting it is in flow and the header is not sticky. With scripting it closes on section navigation or Escape. Both themes share the unchanged brand palette and geometry. Type, space, columns, colour and the shared parts are in the [design system](design-system.md).
+The mobile menu uses a native disclosure. On a phone and without scripting the header is not sticky. With scripting the menu closes on Escape, on a tap beside it and on a link to a part of the page. A page under `/features` or `/articles` marks its section in the menu. Both themes share the unchanged brand palette and geometry. Type, space, columns, colour and the shared parts are in the [design system](design-system.md).
 
 The [December 2026 design record](design/home-2026-12.md) says for whom the site is, what it leaves out and why.

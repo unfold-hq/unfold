@@ -1,0 +1,28 @@
+---
+import type { Article } from '../lib/articles.ts';
+import Counted from './Counted.astro';
+
+interface Props {
+  counted: Article['data']['counted'];
+  /** What a post without a count says instead. */
+  opinion: string;
+}
+
+const { counted, opinion } = Astro.props;
+---
+
+<figure>
+  {counted ? (
+    <Counted hit={counted.hit} of={counted.of} />
+  ) : (
+    <div class="uncounted" aria-hidden="true"></div>
+  )}
+  <figcaption class="caption">{counted?.caption ?? opinion}</figcaption>
+</figure>
+
+<style>
+  .uncounted {
+    aspect-ratio: 5 / 2;
+    border: 2px dashed var(--border-strong);
+  }
+</style>

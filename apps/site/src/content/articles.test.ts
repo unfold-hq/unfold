@@ -10,6 +10,11 @@ const filesIn = (locale: Locale) => readdirSync(folder(locale)).sort();
 const read = (locale: Locale, file: string) => readFileSync(new URL(file, folder(locale)), 'utf8');
 const field = (text: string, name: string) =>
   new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1] ?? null;
+const countedIn = (text: string) => {
+  const [, hit, of, caption] =
+    /^counted:\n {2}hit: (\d+)\n {2}of: (\d+)\n {2}caption: '(.+)'$/m.exec(text) ?? [];
+  return hit && of && caption ? { hit, of, caption } : null;
+};
 const linksIn = (text: string) =>
   [...text.matchAll(/\]\(([^)]+)\)/g)].map((match) => String(match[1])).sort();
 const articleLinksIn = (text: string) => linksIn(text).filter((link) => link.startsWith('/'));
@@ -34,6 +39,23 @@ describe('articles', () => {
       assert.equal(field(nl, 'updated'), field(en, 'updated'), file);
       assert.deepEqual(outsideLinksIn(nl), outsideLinksIn(en), file);
       assert.deepEqual(codeIn(nl), codeIn(en), file);
+    }
+  });
+
+  test('what an article counted is the same in every locale, and its caption says both numbers', () => {
+    for (const file of articles) {
+      const [en, nl] = [read('en', file), read('nl', file)];
+      assert.equal(field(nl, 'moment'), field(en, 'moment'), file);
+      const counted = countedIn(en);
+      assert.equal(en.includes('\ncounted:'), counted !== null, file);
+      assert.equal(countedIn(nl)?.hit, counted?.hit, file);
+      assert.equal(countedIn(nl)?.of, counted?.of, file);
+      for (const text of [en, nl]) {
+        const { hit, of, caption } = countedIn(text) ?? {};
+        if (!hit || !of || !caption) continue;
+        assert.ok(Number(hit) <= Number(of), file);
+        assert.deepEqual(caption.match(/\d+/g)?.slice(0, 2), [hit, of], caption);
+      }
     }
   });
 

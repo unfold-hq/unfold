@@ -3,6 +3,10 @@ title: 'cosign says “resource temporarily unavailable” when you sign several
 description: Up to version 2.5.0, cosign processes on one machine get in each other’s way. Upgrade, or give each one its own folder.
 published: 2026-12-24
 updated: 2026-12-30
+counted:
+  hit: 8
+  of: 12
+  caption: '8 of 12 cosign processes failed with version 2.4.3'
 ---
 
 Do you sign or verify several images at the same time on one machine? Then cosign 2.5.0 and older can stop with this error:

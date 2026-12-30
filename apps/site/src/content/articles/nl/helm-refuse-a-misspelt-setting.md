@@ -3,6 +3,10 @@ title: Laat Helm een verkeerd gespelde instelling weigeren
 description: Een tikfout in een Helm-waarde geeft geen foutmelding en doet niets. Met een klein schema stopt de upgrade en noemt Helm de tikfout.
 published: 2026-12-24
 updated: 2026-12-30
+counted:
+  hit: 21
+  of: 21
+  caption: '21 van de 21 verkeerd gespelde namen worden in onze eigen chart geweigerd'
 ---
 
 Spel je een Helm-waarde verkeerd, dan slaagt de upgrade en doet je instelling niets. Met een `values.schema.json` waarin elke naam staat, stopt Helm voordat er iets verandert en noemt het de tikfout. We hebben dit in onze eigen charts gezet en alles hieronder uitgevoerd met Helm 3.19.0 en 4.3.1.

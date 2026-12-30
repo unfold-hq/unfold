@@ -1,27 +1,66 @@
 ---
 import type { Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
+import { pageCount } from '../lib/pages.ts';
+import Counted from './Counted.astro';
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
-const t = dictionary(locale);
+const { notFound: t, a11y, nav } = dictionary(locale);
+const count = await pageCount(locale);
+const links = [
+  { key: 'home', label: a11y.homeLink },
+  { key: 'features', label: nav.features },
+  { key: 'try', label: nav.try },
+  { key: 'articles', label: nav.blog },
+  { key: 'changes', label: nav.changes },
+] as const;
 ---
 
-<div class="container section not-found">
-  <h1>{t.notFound.title}</h1>
-  <p class="lede">{t.notFound.text}</p>
-  <p><a class="button button--primary" href={routePath('home', locale)}>{t.notFound.home}</a></p>
-</div>
+<section class="section page-top">
+  <div class="container split">
+    <div>
+      <h1>{t.title}</h1>
+      <p class="lede">{fill(t.text, { count: String(count) })}</p>
+      <h2 class="type-heading">{t.links}</h2>
+      <ul role="list">
+        {links.map(({ key, label }) => <li>
+          <a href={routePath(key, locale)}>{label}</a>
+        </li>)}
+      </ul>
+    </div>
+    <div class="field" role="img" aria-label={t.figure}>
+      <Counted hit={count} of={count} gap />
+    </div>
+  </div>
+</section>
 
 <style>
-  .not-found {
-    display: grid;
-    gap: var(--space-5);
-    justify-items: start;
-    min-height: 50vh;
+  .split {
+    align-items: center;
+  }
+
+  h2 {
+    margin-top: var(--space-6);
+    font-size: var(--text-base);
+  }
+
+  ul {
+    margin-top: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  li a {
+    display: inline-block;
+    padding-block: var(--space-2);
+    font-size: var(--text-lg);
+    font-stretch: var(--stretch-label);
+    font-weight: var(--weight-semibold);
   }
 </style>

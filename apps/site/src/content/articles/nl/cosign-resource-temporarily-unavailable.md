@@ -3,6 +3,10 @@ title: 'cosign meldt “resource temporarily unavailable” als je meerdere imag
 description: Tot en met versie 2.5.0 zitten cosign-processen op één machine elkaar in de weg. Upgrade, of geef elk proces een eigen map.
 published: 2026-12-24
 updated: 2026-12-30
+counted:
+  hit: 8
+  of: 12
+  caption: '8 van de 12 cosign-processen faalden met versie 2.4.3'
 ---
 
 Onderteken of controleer je meerdere images tegelijk op één machine? Dan kan cosign 2.5.0 of ouder stoppen met deze fout:

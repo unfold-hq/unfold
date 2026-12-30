@@ -2,6 +2,7 @@
 title: Wat als niemand de diff nog leest?
 description: Agents schrijven meer code dan mensen kunnen lezen. Vier dingen die volgens ons gaan veranderen, en waaraan we merken dat we ernaast zitten.
 published: 2026-12-30
+moment: review
 ---
 
 In december voegden we in onze twee projecten ruim 600 pull requests samen, en bijna allemaal waren ze door agents geschreven. Zoveel code leest niemand regel voor regel. Wat wordt een review dan?

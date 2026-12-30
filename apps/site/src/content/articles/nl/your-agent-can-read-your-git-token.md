@@ -3,6 +3,11 @@ title: Je coding agent leest het token mee van elk git-commando dat je draait
 description: Op Linux leest een agent de omgeving van elk programma dat als dezelfde gebruiker draait. Het programma verbergen dat hem start, is niet genoeg.
 published: 2026-10-25
 updated: 2026-12-30
+moment: your-own-servers
+counted:
+  hit: 0
+  of: 7
+  caption: '0 van de 7 stappen van de aanval kwamen bij een echt token'
 ---
 
 Een agent die een pull request oplevert, heeft ergens een token nodig om mee te pushen. Wij wilden dat onze agent dat token nooit te zien krijgt. Onze eerste oplossing verstopte het in het programma dat de agent start, en dat bleek elke twee minuten te lekken.

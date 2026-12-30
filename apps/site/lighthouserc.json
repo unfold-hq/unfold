@@ -8,6 +8,8 @@
         "http://localhost:4173/nl",
         "http://localhost:4173/features",
         "http://localhost:4173/nl/features",
+        "http://localhost:4173/try",
+        "http://localhost:4173/nl/try",
         "http://localhost:4173/features/save-your-limit",
         "http://localhost:4173/nl/features/save-your-limit",
         "http://localhost:4173/features/hand-off",
