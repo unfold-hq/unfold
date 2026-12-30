@@ -9,7 +9,7 @@
   "architecture": {
     "64bit": {
       "url": "https://unfoldhq.dev/desktop/download/Unfold-Desktop-0.1.0-windows.exe#/installer.7z",
-      "hash": "06ac4437cf62f165a6382128565d3804cac1e5b15699b245c810707a24c0f9bf",
+      "hash": "fd0ce6bc17a161bc81d49b62802cd6efe659cce773b2ccb56093bc8172d62e86",
       "installer": {
         "script": [
           "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-64.7z\" \"$dir\"",

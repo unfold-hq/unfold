@@ -1,6 +1,6 @@
 cask "unfold-desktop" do
   version "0.1.0"
-  sha256 "dda32c2347836c89ced91952dca97933555097bcaa0034ed2b509b7f27ee3ea6"
+  sha256 "3fe34d02921fd53f28fd96872ecac676a979778b46e5a9a7b55cd4ae9a0f64c8"
 
   url "https://unfoldhq.dev/desktop/download/Unfold-Desktop-#{version}-mac-arm64.zip"
   name "Unfold Desktop"
