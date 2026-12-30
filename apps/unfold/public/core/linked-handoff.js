@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
 import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
-import { shellQuote } from './checkout.js';
+import { ownBranchCommand, shellQuote } from './checkout.js';
 import { ownWorkOf } from './own-work.js';
 import { informationOnly, latestReportLine, openQuestionsLine, plainText } from './work-brief.js';
 
@@ -49,7 +49,7 @@ export function takeOverBrief(detail) {
 export function takeOverCommand(detail) {
   const own = ownWorkOf(detail.item);
   const base = detail.item.target?.baseBranch;
-  if (own && !own.pullRequest && base) return `git fetch origin ${shellQuote(base)} && { git switch ${shellQuote(own.branch)} 2>/dev/null || git switch --no-track -c ${shellQuote(own.branch)} ${shellQuote(`origin/${base}`)}; } && ${linkedStart(detail)}`;
+  if (own && !own.pullRequest && base) return `${ownBranchCommand(own.branch, base)} && ${linkedStart(detail)}`;
   const branch = own?.branch ?? workItemBranch(detail);
   return branch ? `git fetch origin ${shellQuote(branch)} && git switch ${shellQuote(branch)} && ${linkedStart(detail)}` : linkedStart(detail);
 }

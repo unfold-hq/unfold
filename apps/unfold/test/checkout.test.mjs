@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkoutCommand, checkoutLink, checkoutTarget, checkoutableBranch, updateCommand, workItemBranch, worktreeFolder } from '../public/core/checkout.js';
+import { checkoutCommand, checkoutLink, checkoutTarget, checkoutableBranch, updateCommand, workItemBranch, worktreeFolder, ownBranchCommand } from '../public/core/checkout.js';
 
 const item = (extra = {}) => ({ id: '50', target: { forge: 'forgejo', owner: 'acme', repo: 'shop', baseBranch: 'main' }, latestShift: null, ...extra });
 
@@ -61,6 +61,21 @@ test('the second command brings the worktree to what the agent replaced since, u
   run('shop', updateCommand('agent/vik-50', 'origin', 'shop'));
   assert.equal(run('shop-agent-vik-50', 'git log --format=%s main..'), 'my own commit\nfeat: raise the price to 80\n');
   assert.equal(run('shop', 'git rev-parse --abbrev-ref HEAD'), 'main\n', 'the clone stays on its branch');
+});
+
+test('a person’s own branch starts from the base, unless an agent pushed it since the clone last looked', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'unfold-own-branch-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.org' };
+  const run = (cwd, command) => execFileSync('sh', ['-c', command], { cwd: join(dir, cwd), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  run('.', 'git init -q --bare -b main origin.git && git clone -q origin.git agent');
+  run('agent', 'git switch -q -C main && git commit -q --allow-empty -m base && git push -q origin main');
+  run('.', 'git clone -q origin.git shop');
+  run('agent', 'git switch -q -c agent/vik-50 && git commit -q --allow-empty -m "feat: raise the price" && git push -q origin agent/vik-50');
+  const standsOn = branch => { run('shop', ownBranchCommand(branch, 'main')); return run('shop', 'git log -1 --format="%D %s"').trim(); };
+  assert.match(standsOn('own/round-half-up'), /^HEAD -> own\/round-half-up.* base$/);
+  assert.match(standsOn('agent/vik-50'), /^HEAD -> agent\/vik-50, origin\/agent\/vik-50 feat: raise the price$/);
+  assert.match(standsOn('own/round-half-up'), /^HEAD -> own\/round-half-up/, 'the same command goes back to it');
 });
 
 test('a worktree folder is the clone’s name and the branch with slashes as dashes, and needs no quoting', () => {
