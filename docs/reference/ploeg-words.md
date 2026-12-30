@@ -317,6 +317,10 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `work_item.premise_checked` | [Work Item](glossary.md#work-item) | Checked the task before starting | not exposed |  |
 | `work_item.prepare_not_needed` | [Work Item](glossary.md#work-item) | Preparing the repository was not needed: it was already ready | not exposed |  |
 | `work_item.prepare_cancelled` | [Work Item](glossary.md#work-item) | Preparing the repository was cancelled | not exposed |  |
+| `work_item.own_work_started` | [Work Item](glossary.md#work-item) | A person does it themselves | not exposed |  |
+| `work_item.own_pull_request_bound` | [Work Item](glossary.md#work-item) | Found the person’s own pull request | not exposed |  |
+| `work_item.own_review_requested` | [Work Item](glossary.md#work-item) | Asked Ploeg to read their own pull request | not exposed |  |
+| `work_item.own_work_handed_over` | [Work Item](glossary.md#work-item) | Handed their own work to the agents | not exposed |  |
 | `work_item.version_superseded` | [Work Item](glossary.md#work-item) | Its pull request was closed | not exposed |  |
 | `pull_request.mergeable` | [Forge Event](glossary.md#forge-event) | The merge conflict is resolved | not exposed |  |
 | `pull_request.conflicted` | [Forge Event](glossary.md#forge-event) | The pull request has a merge conflict | not exposed |  |

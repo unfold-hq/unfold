@@ -1247,6 +1247,26 @@
           "mcp": "not exposed"
         },
         {
+          "value": "work_item.own_work_started",
+          "label": "A person does it themselves",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_pull_request_bound",
+          "label": "Found the person’s own pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_review_requested",
+          "label": "Asked Ploeg to read their own pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_work_handed_over",
+          "label": "Handed their own work to the agents",
+          "mcp": "not exposed"
+        },
+        {
           "value": "work_item.version_superseded",
           "label": "Its pull request was closed",
           "mcp": "not exposed"
