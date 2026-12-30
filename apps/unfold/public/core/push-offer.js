@@ -116,19 +116,3 @@ export function pushOfferMarkup(kind, { moment = 'phone', busy = false, administ
     actions: [accept, button({ label: 'Not now', variant: 'ghost', size: 'sm', action: 'now-push-dismiss', disabled: busy })],
   })}</section>`;
 }
-
-/**
- * The offer to somebody who follows their own reports to be told about them, so they need not come back to look: `push`
- * turns it on in this browser, `settings` opens the Notifications page. Empty when there is nothing to offer. `refused`
- * says that this browser tried and could not.
- * @param {'push' | 'settings' | null} kind
- * @param {{ refused?: boolean }} [options]
- */
-export function reportOfferMarkup(kind, { refused = false } = {}) {
-  if (!kind) return '';
-  const accept = kind === 'push'
-    ? button({ label: 'Tell me here', icon: 'bell', size: 'sm', action: 'report-tell' })
-    : button({ label: 'Choose how', icon: 'bell', size: 'sm', action: 'report-tell-settings' });
-  const offer = refused ? 'This browser cannot get messages now. Another browser, your phone or a chat app may.' : 'Get a message when your report is answered or done, also when Unfold is closed.';
-  return `<p class="report-tell"><span>${offer}</span>${accept}</p>`;
-}

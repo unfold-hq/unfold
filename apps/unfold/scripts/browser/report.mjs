@@ -21,11 +21,12 @@ export async function run({ page, app, assert, screenshot }) {
 
   const scrolledTo = await page.evaluate(() => scrollY);
   const dialog = page.getByRole('dialog', { name: 'Report a problem' });
+  const sent = page.getByRole('dialog', { name: /^Thanks/ });
   const flag = await page.locator('.app-topbar').getByRole('button', { name: 'Report a problem' }).boundingBox();
   await page.mouse.click(flag.x + flag.width / 2, flag.y + flag.height / 2);
   await dialog.waitFor();
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'report-happened', 'the cursor starts in What went wrong');
-  const canvas = dialog.locator('[data-report-canvas] canvas');
+  const canvas = dialog.locator('[data-mark-frame] canvas');
   await canvas.waitFor({ timeout: 15000 });
   await screenshot('report-dialog');
   assert.equal(await page.evaluate(() => scrollY), scrolledTo, 'opening the dialog does not scroll the page it photographs');
@@ -127,10 +128,10 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('4 marks.', { exact: false }).waitFor();
   await undo.click();
   await dialog.getByText('3 marks.', { exact: false }).waitFor();
-  const numbered = dialog.locator('.report-numbered li');
-  assert.deepEqual((await numbered.allTextContents()).map(line => line.slice(0, 3)), ['1. ', '2. ', '3. '], 'each mark that points at something has a number');
-  assert.equal(await numbered.first().textContent(), '1. button “Report a problem”');
-  assert.match(await numbered.nth(1).textContent(), /^2\. list item “Now \d+” and link “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
+  const numbered = (await dialog.locator('[data-report-pointed]').innerText()).split('\n').filter(line => /^\d\. /.test(line));
+  assert.deepEqual(numbered.map(line => line.slice(0, 3)), ['1. ', '2. ', '3. '], 'each mark that points at something has a number');
+  assert.equal(numbered[0], '1. button “Report a problem”');
+  assert.match(numbered[1], /^2\. list item “Now \d+” and link “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
   await dialog.getByRole('button', { name: 'Write a line for each number' }).click();
   assert.equal(await page.locator('#report-happened').inputValue(), '1. \n2. \n3. ');
   await page.keyboard.type('This flag is hard to find.');
@@ -142,7 +143,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.locator('#report-happened[aria-invalid="true"]').waitFor();
   await page.locator('#report-happened').fill('The waiting count did not match the rows. It said 9.');
   const pageTitle = await page.evaluate(() => `Work Item ${/^#work\/(\d+)/.exec(location.hash)[1]}`);
-  await dialog.getByText(`${pageTitle}: The waiting count did not match the rows.`).waitFor();
+  assert.equal(await dialog.getByLabel('Title').inputValue(), `${pageTitle}: The waiting count did not match the rows.`, 'the title is written from the words');
   await dialog.getByRole('button', { name: 'Add what you expected instead' }).click();
   await page.locator('#report-expected').fill('The count matches the rows.');
   await dialog.getByRole('group', { name: 'How much is it in your way?' }).getByRole('button', { name: 'Slows me down' }).click();
@@ -162,10 +163,10 @@ export async function run({ page, app, assert, screenshot }) {
   const request = await posted;
   assert.match(request.headers()['content-type'], /^multipart\/form-data; boundary=/);
   assert.equal(request.headers()['x-unfold-request'], '1');
-  await dialog.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
+  await sent.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
   await screenshot('report-filed');
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await dialog.waitFor({ state: 'hidden' });
+  await sent.getByRole('button', { name: 'Done' }).click();
+  await sent.waitFor({ state: 'hidden' });
   await page.evaluate(() => localStorage.setItem('unfold.report.draft', JSON.stringify({ by: 'somebody-else', kind: 'broken', happened: 'What another person typed', expected: '', title: '', at: Date.now() })));
   await pressReportKey(page);
   await dialog.waitFor();
@@ -200,7 +201,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.deepEqual(await canvas.evaluate(view => [view.width, view.height]), [640, 360]);
   assert.deepEqual(await dialog.locator('input[name="attach"]:checked').evaluateAll(boxes => boxes.map(box => box.value)), ['screenshot'], 'what the browser logged in Unfold says nothing about another app');
   await dialog.getByLabel('What do you expect here?').fill('A button that continues this work in my own Claude Code.');
-  assert.equal(await page.locator('[data-report-title-preview]').textContent(), 'A button that continues this work in my own Claude Code', 'the title of a picture of another app names a page of Unfold');
+  assert.equal(await dialog.getByLabel('Title').inputValue(), 'A button that continues this work in my own Claude Code', 'the title of a picture of another app names a page of Unfold');
   await page.evaluate(png => {
     const bytes = Uint8Array.from(atob(png), character => character.charCodeAt(0));
     const paste = text => { const clipboardData = new DataTransfer(); clipboardData.items.add(new File([bytes], 'pasted.png', { type: 'image/png' })); if (text) clipboardData.setData('text/plain', text); return new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }); };

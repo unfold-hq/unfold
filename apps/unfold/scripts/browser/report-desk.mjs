@@ -33,11 +33,12 @@ export async function run({ page, app, assert, screenshot }) {
   await screenshot('report-desk-now');
   await card.getByRole('link', { name: /a search box/ }).click();
   await page.waitForFunction(() => document.getElementById('page-title')?.textContent === 'Missing on Now: a search box');
-  const picture = page.locator('.desk-picture img');
+  const picture = page.locator('#report-words .picture img');
   await picture.waitFor();
-  await page.waitForFunction(() => document.querySelector('.desk-picture img')?.naturalWidth === 1200);
-  await page.getByText('Seen by Demo operator').waitFor();
-  assert.match(await page.locator('.desk-dl').textContent(), /Iris.*Now.*section “Waiting on you”/s);
+  await page.waitForFunction(() => document.querySelector('#report-words .picture img')?.naturalWidth === 1200);
+  await page.getByText('Seen by Demo operator', { exact: false }).waitFor();
+  assert.match(await page.locator('#report-standing').textContent(), /Iris waits for an answer.*Missing on Now, reported.*by Iris/s);
+  assert.match(await page.locator('#report-words').textContent(), /A search box above this list\..*section “Waiting on you”/s);
   await screenshot('report-desk-report');
 
   await page.getByRole('button', { name: 'Will not happen' }).click();
@@ -45,7 +46,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'desk-answer', 'a refusal without a reason puts the cursor where the reason goes');
   await page.locator('#desk-answer').fill('Good idea. An agent makes it.');
   await page.getByRole('button', { name: 'Send answer' }).click();
-  await page.locator('.desk-note', { hasText: 'Good idea. An agent makes it.' }).waitFor();
+  await page.locator('.message', { hasText: 'Good idea. An agent makes it.' }).waitFor();
   assert.equal(await page.locator('#desk-answer').inputValue(), '', 'a sent answer leaves an empty box');
 
   await page.getByRole('button', { name: 'Start work on this' }).click();
@@ -69,7 +70,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByText(`started Work Item ${work.id} from this.`).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Start work on this' }).count(), 0, 'work that is still going is not started twice');
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.getByText('Closed as done.').waitFor();
+  await page.getByText('Closed as done', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Open again' }).click();
   await page.locator('#desk-answer').waitFor();
   await page.evaluate(() => { location.hash = 'reports'; });
@@ -85,9 +86,9 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('combobox', { name: 'Search pages, commands and Work Items' }).fill('your reports');
   await page.getByRole('option', { name: /Your reports/ }).first().click();
   const mine = page.getByRole('dialog', { name: 'Your reports' });
-  const row = mine.locator('.report-follow', { hasText: 'Missing on Runs: a filter' });
+  const row = mine.locator('.row-fold', { hasText: 'Missing on Runs: a filter' });
   await row.getByText('Merged. Is it there now?').waitFor();
-  await page.waitForFunction(() => document.querySelector('.report-follow-picture img')?.naturalWidth === 1200);
+  await page.waitForFunction(() => document.querySelector('#report-dialog .picture img')?.naturalWidth === 1200);
   await screenshot('report-desk-is-it-there');
   await page.evaluate(() => { location.hash = 'runs'; });
   await page.waitForFunction(() => document.getElementById('page-title')?.textContent !== 'Now');
@@ -97,8 +98,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox', { name: 'Search pages, commands and Work Items' }).fill('your reports');
   await page.getByRole('option', { name: /Your reports/ }).first().click();
-  await row.getByText('Not yet').click();
-  await row.locator('textarea').fill('It filters on the Team, not on me.');
+  await row.getByLabel('Is it not there yet?').fill('It filters on the Team, not on me.');
   await page.waitForTimeout(1100);
   await row.getByRole('button', { name: 'Send' }).click();
   await row.getByText('Waits for an answer').waitFor();
@@ -106,14 +106,14 @@ export async function run({ page, app, assert, screenshot }) {
   await row.getByText('Done', { exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.evaluate(next => { location.hash = `your-reports/${next}`; }, own.id);
-  await mine.locator('.report-follow[data-chosen]', { hasText: 'Missing on Runs: a filter' }).waitFor();
-  assert.deepEqual(await page.evaluate(() => [location.hash, document.activeElement?.hasAttribute('data-chosen')]), ['#now', true], 'the link of a message opens that report on top of Now');
-  assert.equal(await page.locator('.report-tell').count(), 0, 'the demo sends nothing, so it offers no message');
+  await mine.locator('details[open]', { hasText: 'Missing on Runs: a filter' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [location.hash, document.activeElement?.parentElement.id]), ['#now', `report-follow-${own.id}`], 'the link of a message opens that report on top of Now');
+  assert.equal(await page.locator('[data-action^="report-tell"]').count(), 0, 'the demo sends nothing, so it offers no message');
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { location.hash = 'reports'; });
-  await page.locator('.desk-list').first().waitFor();
+  await page.locator('#main .row-list').first().waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the list fits a phone');
   await screenshot('report-desk-phone');
   await page.setViewportSize({ width: 1440, height: 1000 });

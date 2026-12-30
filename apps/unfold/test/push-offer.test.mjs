@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { acceptedPreferences, doneOffer, followingPreferences, momentsFor, offeredTriggers, offerMoment, offerWords, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup, reportOfferMarkup } from '../public/core/push-offer.js';
+import { acceptedPreferences, doneOffer, followingPreferences, momentsFor, offeredTriggers, offerMoment, offerWords, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
+import { reportOffer } from '../public/screens/report/follow.js';
 import { createPrefs } from '../public/core/prefs.js';
 import { ntfyAppLink, recentNotices, subscribedPreferences } from '../public/views/notifications.js';
 
@@ -155,10 +156,10 @@ test('Now asks for the browser permission only from the Turn on tap, never on lo
 });
 
 test('whoever follows a report is offered a message about it, and nothing when there is no way to send one', () => {
-  assert.match(reportOfferMarkup('push'), /when your report is answered or done.*data-action="report-tell".*Tell me here/s);
-  assert.match(reportOfferMarkup('settings'), /data-action="report-tell-settings".*Choose how/s);
-  assert.match(reportOfferMarkup('settings', { refused: true }), /This browser cannot get messages now.*Choose how/s);
-  assert.equal(reportOfferMarkup(null), '');
+  assert.match(reportOffer('push'), /When a report is answered or done.*data-action="report-tell".*Tell me here/s);
+  assert.match(reportOffer('settings'), /data-action="report-tell-settings".*Choose how/s);
+  assert.match(reportOffer('settings', { refused: true }), /This browser cannot get messages now.*Choose how/s);
+  assert.equal(reportOffer(null), '');
 });
 
 test('an administrator is offered the moment agents stop starting, and nobody else sees it', () => {

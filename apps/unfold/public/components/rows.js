@@ -105,14 +105,15 @@ export function row({ id, title = '', titleHtml, titleId, titleData, level, href
  * @param {Record<string, string|number|boolean>} [options.data] `data-*` attributes on the item that opens.
  * @param {number|null} [options.count] Shown after the title.
  * @param {2|3|4} [options.level] Makes the title a heading.
+ * @param {boolean} [options.unread] Says that it is new since the last visit.
  * @returns {string}
  */
-export function openRow({ id, title = '', titleHtml, icon, lead, tone, badge, text, textHtml, meta, time, body, open = false, remembered = false, name, data, count: total, level } = {}) {
+export function openRow({ id, title = '', titleHtml, icon, lead, tone, badge, text, textHtml, meta, time, body, open = false, remembered = false, name, data, count: total, level, unread = false } = {}) {
   const tag = [2, 3, 4].includes(level) ? `h${level}` : 'span';
   const mark = present(html(lead)) ? html(lead) : present(icon) ? draw(icon) : '';
   const sentence = present(textHtml) ? html(textHtml) : escape(text ?? '');
   const facts = [meta].flat().filter(present);
-  return `<li class="row-fold"${toneAttr(tone)}><details${idAttr(id)}${attr('name', name)}${dataAttrs(data)}${open ? ' open' : ''}><summary class="row-item"${remembered ? ` data-action="fold" data-id="${escape(id)}"` : ''}>${mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}<span class="row-main"><span class="row-head"><${tag} class="row-title">${present(titleHtml) ? html(titleHtml) : escape(title)}${count(total)}</${tag}>${html(badge)}</span>${sentence ? `<span class="row-text">${sentence}</span>` : ''}${facts.length ? `<span class="row-meta">${facts.map(fact => `<span>${fact}</span>`).join('')}</span>` : ''}</span>${present(html(time)) ? `<span class="row-time">${html(time)}</span>` : ''}<span class="row-expand" aria-hidden="true">${draw('chevron-down')}</span></summary><div class="row-fold-body">${html(body)}</div></details></li>`;
+  return `<li class="row-fold"${toneAttr(tone)}><details${idAttr(id)}${attr('name', name)}${dataAttrs(data)}${open ? ' open' : ''}><summary class="row-item"${unread ? ' data-unread' : ''}${remembered ? ` data-action="fold" data-id="${escape(id)}"` : ''}>${mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}<span class="row-main"><span class="row-head"><${tag} class="row-title">${present(titleHtml) ? html(titleHtml) : escape(title)}${count(total)}</${tag}>${html(badge)}${unread ? '<span class="sr-only">New since your last visit.</span>' : ''}</span>${sentence ? `<span class="row-text">${sentence}</span>` : ''}${facts.length ? `<span class="row-meta">${facts.map(fact => `<span>${fact}</span>`).join('')}</span>` : ''}</span>${present(html(time)) ? `<span class="row-time">${html(time)}</span>` : ''}<span class="row-expand" aria-hidden="true">${draw('chevron-down')}</span></summary><div class="row-fold-body">${html(body)}</div></details></li>`;
 }
 
 /**

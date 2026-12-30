@@ -1,0 +1,62 @@
+.report-window {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) 25rem;
+  gap: var(--space-6);
+  min-height: 0;
+}
+
+.report-words {
+  min-height: 0;
+  padding: var(--space-1);
+  overflow: hidden auto;
+}
+
+.dialog-footer > [data-action="report-next"] {
+  display: none;
+}
+
+@container dialog (width >= 58rem) {
+  .dialog-body:has(> .report-window) {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+}
+
+@container dialog (width < 58rem) {
+  .report-window {
+    grid-template: auto / minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .report-words {
+    overflow: visible;
+  }
+
+  [data-step="mark"] > .dialog-body,
+  [data-step="mark"] .report-window {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  [data-step="mark"] :is(.report-words, .dialog-footer > :not([data-action="close-dialog"], [data-action="report-next"])),
+  .dialog-footer:has(> [data-action="report-next"]) .kbd-group,
+  [data-step="say"] :is(.mark-tools, .mark-hint) {
+    display: none;
+  }
+
+  [data-step="mark"] > .dialog-footer > [data-action="report-next"] {
+    display: inline-flex;
+  }
+
+  [data-step="say"] .mark-stage {
+    grid-template-rows: 26dvh;
+  }
+
+  [data-step="say"] .mark-frame {
+    grid-area: 1 / 1;
+  }
+
+  [data-step="say"] .mark-again {
+    display: grid;
+  }
+}
