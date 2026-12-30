@@ -40,8 +40,11 @@ function sideMarkup() {
 
 function previewMarkup() {
   const { theme = 'system', density = 'comfortable' } = document.documentElement.dataset;
-  const choose = (label, action, now, items) => segmented({ label, action, items: items.map(([id, name]) => ({ id, label: name, selected: id === now })) });
-  return cluster([choose('Preview theme', 'design-theme', theme, [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]), choose('Preview density', 'design-density', density, [['comfortable', 'Comfortable'], ['compact', 'Compact']])], { gap: 'md' });
+  const items = (now, choices) => choices.map(([id, label]) => ({ id, label, selected: id === now }));
+  return cluster([
+    segmented({ label: 'Preview theme', action: 'design-theme', items: items(theme, [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) }),
+    segmented({ label: 'Preview density', action: 'design-density', items: items(density, [['comfortable', 'Comfortable'], ['compact', 'Compact']]) }),
+  ], { gap: 'md' });
 }
 
 function bodyMarkup(foundation) {
