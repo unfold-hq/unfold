@@ -307,9 +307,8 @@ test('stopped work offers the buttons its reason names, and an infrastructure fa
     ],
     recent: [failed('72', '60', 'infra_node', 'pod evicted: the node ran out of memory. Kubelet said more.\nstack'), failed('71', '60', 'lease_lost', ''), failed('73', '61', 'agent_error', 'exit status 1')],
   };
-  const sessions = [{ id: 's-1', createdAt: '2026-10-27T06:00:00Z', execution: { workItemId: '63' } }];
   const read = (entry, extra = {}) => {
-    const context = { retryHere: true, canCancel: true, sessions, lastFailure: failures(data.recent), now: at, ...extra };
+    const context = { retryHere: true, canCancel: true, lastFailure: failures(data.recent), now: at, ...extra };
     const reason = retryHere(listReason(entry), context);
     const { primary, more } = waitingButtons(entry, context, reason);
     return { primary, links: more.join(''), all: `${lastRunLine(entry, context)}${infraLine(entry, context, reason)}${primary}${more.join('')}` };
@@ -342,9 +341,8 @@ test('stopped work offers the buttons its reason names, and an infrastructure fa
   assert.doesNotMatch(row('64'), /loop-retry|>Answer</, 'a merged pull request leaves nothing to try again');
   assert.match(links('64'), /href="https:\/\/tracker\.test\/tasks\/64"[^>]*>[\s\S]*?Close in Vikunja/, 'closing the task finishes merged work');
 
-  assert.match(primary('63'), /href="#session\/s-1"[\s\S]*Open session/, 'a session-driven Work Item opens its session');
-  assert.doesNotMatch(row('63'), /loop-retry|now-cancel/, 'its session, not Now, retries or cancels it');
-  assert.match(read(byId('63'), { sessions: [] }).primary, /id="now-session-63" aria-label="Open Sessions[^"]*">[\s\S]*?Open Sessions</, 'without the session it opens Sessions');
+  assert.match(primary('63'), /data-action="now-cancel" data-id="63"/, 'what a session left behind can only be cancelled');
+  assert.doesNotMatch(row('63'), /loop-retry/);
 
   const viewer = data.waiting.map(entry => read(entry, { retryHere: false, canCancel: false }).all).join('');
   assert.doesNotMatch(viewer, /data-action="now-cancel"|data-action="loop-retry"/, 'a viewer cannot cancel or retry');

@@ -12,7 +12,7 @@ test('the shortcut table is unique, routes every g chord to a registered page an
   assert.equal(new Set(combos).size, combos.length, 'two shortcuts share keys');
   assert.equal(new Set(shortcuts.map(entry => entry.id)).size, shortcuts.length);
   const chords = shortcuts.filter(entry => entry.keys[0] === 'g');
-  assert.deepEqual(chords.map(entry => entry.keys[1]), ['n', 'w', 'p', 'r', 'a', 'i', 't', 's']);
+  assert.deepEqual(chords.map(entry => entry.keys[1]), ['n', 'w', 'p', 'r', 'a', 'i', 't']);
   for (const entry of chords) {
     assert.equal(entry.single, true);
     assert(findRoute(registry, entry.route), `g ${entry.keys[1]} goes to ${entry.route}, which no view serves`);

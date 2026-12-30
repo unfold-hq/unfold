@@ -12,6 +12,7 @@ import { silenceFrom, silentNoticesMarkup } from '../core/silent-notices.js';
 import { applyStatusReport } from '../core/status-signal.js';
 import { language } from '../core/language.js';
 
+const notNow = 'Not right now.';
 const ticketQuestion = 'Do agents pick up tickets?';
 const agentQuestion = 'Can agents work?';
 const linksShown = 3;
@@ -42,8 +43,8 @@ export function answer(value) {
   const noted = severity => value.notes.some(entry => !entry.resolvedAt && entry.severity === severity);
   if (checks.every(check => check.state === 'not_used')) return { tone: 'neutral', verdict: 'This is a demo.', reason: 'No agent runs, no model is called and nothing is spent.' };
   const down = checks.find(check => check.state === 'down');
-  if (down) return { tone: 'danger', verdict: 'Not right now.', reason: down.summary };
-  if (noted('outage')) return { tone: 'danger', verdict: 'Not right now.', reason: 'An administrator reported an outage. Their note is right below.' };
+  if (down) return { tone: 'danger', verdict: notNow, reason: down.summary };
+  if (noted('outage')) return { tone: 'danger', verdict: notNow, reason: 'An administrator reported an outage. Their note is right below.' };
   const shaky = checks.find(check => check.state === 'degraded');
   if (shaky) return { tone: 'attention', verdict: 'Yes, but not reliably.', reason: shaky.summary };
   if (noted('degraded')) return { tone: 'attention', verdict: 'Yes, but expect problems.', reason: 'An administrator reported a problem. Their note is right below.' };
@@ -147,7 +148,12 @@ export function readingMarkup(value) {
 const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
 const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
 
-function ticketTeams(tickets) {
+/**
+ * One row per Team: whether its agents start, why not, what an administrator checks and the Work Items it holds up.
+ * @param {{ teams: { team: string, state: string, reason: string, next: string, last: { event: string, at: string }|null, items: { id: string, title: string }[] }[] }} tickets
+ * @returns {string}
+ */
+export function ticketTeams(tickets) {
   const team = entry => {
     const look = ticketLooks[entry.state] ?? ticketLooks.idle;
     const glyph = ['down', 'degraded', 'budget'].includes(entry.state) ? 'alert' : entry.state === 'ok' ? 'check-circle' : 'clock';

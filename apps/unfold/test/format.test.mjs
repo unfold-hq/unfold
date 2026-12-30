@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ago, amountText, clock, configureFormat, count, date, dateTime, dayKey, dayLabel, duration, formatLocale, money, moneyExact, moneyHtml, namedDate, notReported, parseAmount, percent, plural, relative, relativeWords, seconds, time, timeHtml } from '../public/core/format.js';
+import { ago, amountText, clock, configureFormat, count, date, dateTime, dayKey, dayLabel, duration, formatLocale, money, namedDate, notReported, parseAmount, percent, plural, relative, relativeWords, seconds, time, timeHtml } from '../public/core/format.js';
 
 const space = ' ';
 const local = new Date(2026, 8, 30, 21, 30, 5);
@@ -15,17 +15,10 @@ test('money is US dollars in nl-NL with two decimals, and unknown is never zero'
   assert.equal(notReported, 'Not reported');
 });
 
-test('a positive amount under one cent reads as less than a cent, with the exact value up to five decimals', () => {
+test('a positive amount under one cent reads as less than a cent', () => {
   assert.equal(money(0.004), `<${space}US$${space}0,01`);
   assert.equal(money(0.00001), `<${space}US$${space}0,01`);
   assert.equal(money(0.01), `US$${space}0,01`);
-  assert.equal(moneyExact(0.00123), `US$${space}0,00123`);
-  assert.equal(moneyExact(0.0000049), `US$${space}0,00`);
-  assert.equal(moneyExact(2.5), `US$${space}2,50`);
-  assert.equal(moneyExact(null), 'Not reported');
-  assert.equal(moneyHtml(0.004), `<span class="num money" title="US$${space}0,004">&lt;${space}US$${space}0,01</span>`);
-  assert.equal(moneyHtml(2.5), `<span class="num money">US$${space}2,50</span>`);
-  assert.equal(moneyHtml(null), '<span class="num money unknown">Not reported</span>');
 });
 
 test('counts group thousands and plurals follow the count', () => {

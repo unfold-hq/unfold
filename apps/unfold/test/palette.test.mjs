@@ -17,12 +17,11 @@ const source = {
 const index = workItemIndex(source, [{ waiting: [{ id: '110', title: 'Summarise payment-provider fees', team: 'research', state: 'needs_human' }] }]);
 
 const context = (extra = {}) => ({
-  counts: { waiting: 9, review: 1, needsYou: 6, proposed: 2, running: 1, sessions: 0 },
+  counts: { waiting: 9, review: 1, needsYou: 6, proposed: 2, running: 1 },
   items: index,
-  sessions: [{ id: 'a1b2', title: 'Fix order total rounding', status: 'completed' }],
   recent: [{ kind: 'work', id: '108', title: '', at: '2026-09-30T10:00:00Z' }, { kind: 'work', id: '105', title: 'Round half-cent totals consistently', at: '2026-09-30T09:00:00Z' }],
   current: { kind: 'work', id: '105' },
-  sessionsShown: true, canCreate: true, demo: true, view: 'now', theme: 'system', dark: false, density: 'comfortable', paused: false, singleKeys: true, mac: false, notifications: 'off',
+  canStartWork: true, demo: true, view: 'now', theme: 'system', dark: false, density: 'comfortable', paused: false, singleKeys: true, mac: false, notifications: 'off',
   ...extra,
 });
 const labels = group => group.results.map(result => result.entry.label);
@@ -112,11 +111,10 @@ test('a query that names a task is looked up, and what comes back is listed even
   assert.deepEqual(hashes({ found: [] }), ['work']);
 });
 
-test('recent Work Items and sessions come from the hash, move to the front and keep at most eight', () => {
+test('recent Work Items come from the hash, move to the front and keep at most eight', () => {
   assert.deepEqual(recentFromHash('#work/105'), { kind: 'work', id: '105' });
   assert.deepEqual(recentFromHash('#work/105?lane=queued'), { kind: 'work', id: '105' });
-  assert.deepEqual(recentFromHash('#session/0f1e-22'), { kind: 'session', id: '0f1e-22' });
-  for (const hash of ['#work', '#work/0', '#work/abc', '#now', '#session/<b>', '']) assert.equal(recentFromHash(hash), null, hash);
+  for (const hash of ['#work', '#work/0', '#work/abc', '#now', '#session/0f1e-22', '']) assert.equal(recentFromHash(hash), null, hash);
   let list = rememberRecent([], { kind: 'work', id: '105' }, '2026-09-30T10:00:00Z');
   list = rememberRecent(list, { kind: 'work', id: '108', title: 'Show VAT' }, '2026-09-30T10:01:00Z');
   list = rememberRecent(list, { kind: 'work', id: '105', title: 'Round' }, '2026-09-30T10:02:00Z');
@@ -141,8 +139,8 @@ test('the recent list belongs to the user who opened those pages', () => {
 
 test('a user switch in the same tab hides every list the previous user loaded', () => {
   const scope = createScope();
-  const app = { bootstrap: { user: { id: 'u1' } }, now: { data: { waiting: [] } }, ploegRuns: { runs: [] }, ploegFeed: { events: [] }, ploegProposed: { items: [] }, ploeg: { lanes: {} }, ploegDetail: { item: {} }, sessions: [] };
-  const before = { now: app.now.data, runs: app.ploegRuns, feed: app.ploegFeed, proposed: app.ploegProposed, ploeg: app.ploeg, detail: app.ploegDetail, sessions: app.sessions };
+  const app = { bootstrap: { user: { id: 'u1' } }, now: { data: { waiting: [] } }, ploegRuns: { runs: [] }, ploegFeed: { events: [] }, ploegProposed: { items: [] }, ploeg: { lanes: {} }, ploegDetail: { item: {} } };
+  const before = { now: app.now.data, runs: app.ploegRuns, feed: app.ploegFeed, proposed: app.ploegProposed, ploeg: app.ploeg, detail: app.ploegDetail };
   assert.equal(scope.observe(app), true, 'the first user to appear is a change');
   assert.equal(scope.user, 'u1');
   assert.equal(scope.observe(app), false);
@@ -191,16 +189,15 @@ test('before anything is typed the palette offers recent items, commands and des
   assert.deepEqual(labels(groups[0]), ['Show VAT per line on the order confirmation'], 'the page on screen is not offered again and titles come from loaded data');
   const recent = groups[0].results[0].entry;
   assert.deepEqual([recent.icon, recent.tone, recent.standing.label, recent.facts], ['alert', 'attention', 'Needs you', ['#108', 'DEMO-8', 'delivery']], 'a recent Work Item shows its state as a glyph and a label, and the same facts as in search');
-  assert.deepEqual(labels(groups[1]), ['Switch to dark theme', 'Pause auto-refresh', 'Refresh this page', 'New session', 'Show keyboard shortcuts', 'Open preferences']);
-  assert.deepEqual(labels(searchPalette('', paletteEntries(context({ demo: false }))).find(group => group.id === 'commands')), ['Switch to dark theme', 'Pause auto-refresh', 'Refresh this page', 'New session', 'Show keyboard shortcuts', 'Open preferences', 'Sign out'], 'every command the brief names fits');
+  assert.deepEqual(labels(groups[1]), ['Switch to dark theme', 'Pause auto-refresh', 'Refresh this page', 'Start work', 'Show keyboard shortcuts', 'Open preferences']);
+  assert.deepEqual(labels(searchPalette('', paletteEntries(context({ demo: false }))).find(group => group.id === 'commands')), ['Switch to dark theme', 'Pause auto-refresh', 'Refresh this page', 'Start work', 'Show keyboard shortcuts', 'Open preferences', 'Sign out'], 'every command the brief names fits');
   assert.deepEqual(labels(groups[2]), ['Now', 'Work', 'Proposed', 'Runs', 'Activity', 'Insights']);
   const now = groups[2].results[0].entry;
   assert.deepEqual([now.hash, now.keys, now.count], ['now', ['g', 'n'], { value: 9, tone: 'attention', label: '9 waiting on you' }]);
   const all = paletteEntries(context());
   assert(!all.some(entry => entry.label === 'Sign out'), 'the demo has no sign-out');
   assert(paletteEntries(context({ demo: false })).some(entry => entry.label === 'Sign out' && entry.action === 'logout'));
-  assert(!paletteEntries(context({ canCreate: false })).some(entry => entry.id === 'new-session'), 'viewers cannot start sessions');
-  assert(!paletteEntries(context({ sessionsShown: false })).some(entry => entry.group === 'sessions' || entry.id === 'go-sessions'));
+  assert(!paletteEntries(context({ canStartWork: false })).some(entry => entry.id === 'start-work'), 'viewers cannot start work');
   assert.deepEqual([all.find(entry => entry.id === 'theme').run, all.find(entry => entry.id === 'theme').value], ['theme', 'dark']);
   assert.equal(all.find(entry => entry.id === 'live').run, 'live', 'theme and live updates run through the palette, which redraws Preferences');
   assert.equal(paletteEntries(context({ dark: true, theme: 'dark' })).find(entry => entry.id === 'theme').label, 'Switch to light theme');
@@ -210,7 +207,7 @@ test('before anything is typed the palette offers recent items, commands and des
   assert.deepEqual([unknown.icon, unknown.standing, unknown.facts], ['work', undefined, ['#4']], 'an unknown state shows the neutral glyph and no label');
 });
 
-test('typing searches destinations, commands, loaded Work Items and sessions, best group first', () => {
+test('typing searches destinations, commands and loaded Work Items, best group first', () => {
   const entries = paletteEntries(context());
   const blocked = searchPalette('blocked', entries);
   assert.equal(blocked[0].id, 'go');
@@ -220,7 +217,6 @@ test('typing searches destinations, commands, loaded Work Items and sessions, be
   assert.deepEqual(labels(vat[0]), ['Show VAT per line on the order confirmation']);
   assert.deepEqual(vat[0].results[0].match.label, [[5, 8]]);
   assert.equal(searchPalette('dark', entries)[0].results[0].entry.label, 'Switch to dark theme');
-  assert.equal(searchPalette('rounding', entries).find(group => group.id === 'sessions').results[0].entry.hash, 'session/a1b2');
   assert(!searchPalette('rou', entries).some(group => group.results.some(result => result.entry.label === 'Insights')), 'hidden keywords match only at the start of a word (not "throughput")');
   assert.equal(searchPalette('run-53', entries).some(group => group.id === 'items'), false, 'a hidden Ploeg-internal id is not searchable');
   assert.equal(searchPalette('ru', entries).some(group => group.results.some(result => result.entry.itemId === '106')), false, 'nor is the "by a Run" origin, so "ru" does not find every proposal');

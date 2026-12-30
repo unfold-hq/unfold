@@ -17,7 +17,7 @@ const at = (hour, minute = 0) => new Date(2026, 9, 17, hour, minute).toISOString
 const records = [
   { id: 12, at: at(11, 30), userId: 'u-ryan', userName: 'ryan', role: 'admin', channel: 'unfold-mcp on ryan-pc-mint (Claude Code 2.1.296)', action: 'POST /api/ploeg/work-items/:id/approve', method: 'POST', target: { kind: 'work-item', id: '106' }, inputs: { reason: 'Looks right', token: '[redacted]' }, confirmation, status: 200, outcome: 'done' },
   { id: 11, at: at(10, 0), userId: 'u-sam', userName: 'sam', role: 'operator', channel: 'browser', action: 'POST /api/ploeg/work-items/:id/cancel', method: 'POST', target: { kind: 'work-item', id: '106' }, inputs: {}, confirmation: null, status: 409, outcome: 'refused' },
-  { id: 10, at: at(9, 0), userId: 'u-ryan', userName: 'ryan', role: 'admin', channel: 'browser', action: 'POST /api/sessions/:id/messages', method: 'POST', target: { kind: 'session', id: '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' }, inputs: { text: '=HYPERLINK("x")' }, confirmation: null, status: 502, outcome: 'failed' },
+  { id: 10, at: at(9, 0), userId: 'u-ryan', userName: 'ryan', role: 'admin', channel: 'browser', action: 'POST /api/chats/:id/messages', method: 'POST', target: { kind: 'chat', id: '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' }, inputs: { text: '=HYPERLINK("x")' }, confirmation: null, status: 502, outcome: 'failed' },
 ];
 const events = [
   { id: 'e1', at: at(11, 30), actor: 'operator:ploeg-mcp:u-ryan', action: 'work_item.approved', detail: { attribution: { consumer: 'ploeg-mcp', actor: 'operator:ploeg-mcp:u-ryan', actingUser: 'ryan', via: 'mcp:Claude Code 2.1.296', confirmation } } },
@@ -29,8 +29,7 @@ test('a route template reads as a short phrase, and an unknown route falls back 
   assert.equal(actionPhrase('POST /api/ploeg/work-items/:id/reject'), 'rejected');
   assert.equal(actionPhrase('POST /api/ploeg/work-items/:id/cancel'), 'stopped');
   assert.equal(actionPhrase('POST /api/ploeg/work-items/:id/retry'), 'retried');
-  assert.equal(actionPhrase('POST /api/sessions/:id/retry'), 'retried');
-  assert.equal(actionPhrase('POST /api/sessions/:id/messages'), 'sent a message');
+  assert.equal(actionPhrase('POST /api/sessions/:id/messages'), 'sent a message', 'what was done before sessions were removed keeps its words');
   assert.equal(actionPhrase('POST /api/task-sources/board/tasks/:id/handoff'), 'handed to a Team');
   assert.equal(actionPhrase('DELETE /api/task-sources/board/tasks/:id/handoff'), 'took back from a Team');
   assert.equal(actionPhrase('POST /api/ploeg/work-items/:id/asks'), 'asked a question');
@@ -45,7 +44,7 @@ test('a row says who, what, through which channel, whether confirmed and the out
   assert.equal(outcomeText(failed), 'Failed · 502');
   assert.equal(confirmationText({ channel: 'editor', confirmation: null }), 'No confirmation');
   assert.deepEqual(targetLink(mcp.target), { href: '#work/106', label: 'Work Item #106' });
-  assert.deepEqual(targetLink(failed.target), { href: '#session/3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', label: 'Session 3b1f2c4d' });
+  assert.deepEqual(targetLink({ kind: 'session', id: '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' }), { href: '', label: 'Session 3b1f2c4d' }, 'an old record keeps its name, without a page to open');
 });
 
 test('Ploeg events that name their person join the list as from the engine, in time order', () => {
@@ -105,7 +104,6 @@ test('Who did what offers administrators a person picker and everyone outcome an
   assert.match(admin, /<select id="actions-outcome"/);
   assert.match(admin, /<option value="browser">browser<\/option>/);
   assert.match(admin, /href="#work\/106">Work Item #106<\/a>/);
-  assert.match(admin, /href="#session\/3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d">/);
   assert.match(admin, /data-action="actions-older"/);
   assert.match(admin, /href="#activity\/actions" aria-current="page"/);
   assert.match(activityTabs('events'), /href="#activity" aria-current="page"/);

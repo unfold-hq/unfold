@@ -177,7 +177,7 @@ export function releasedAt(value: string | undefined): string | null {
 }
 const applicationReleasedAt = releasedAt(process.env.UNFOLD_RELEASED_AT);
 
-/** The addresses of the sessions Unfold ran itself until ADR 0116, which answer 410 with where work starts now. */
+/** The addresses of the sessions Unfold ran itself until ADR 0117, which answer 410 with where work starts now. */
 const removedSessionRoute = /^\/api\/(?:sessions|task-imports)(?:\/|$)/;
 /** The paths of browser modules the server serves from `public/` besides its named assets; anything else is a 404. */
 export const browserModule = /^\/(?:(?:core|views|components|styles|live|controls|screens\/[a-z0-9][a-z0-9-]*)\/[a-z0-9][a-z0-9-]*\.(?:js|css)|components\/stories\/[a-z0-9][a-z0-9-]*(?:\.stories)?\.js|vendor\/html-to-image\/[a-z0-9][a-z0-9-]*\.js)$/;

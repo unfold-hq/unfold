@@ -472,50 +472,6 @@ test('plan_exhausted tells no pull request apart from unresolved changes and nev
   assert.match(unresolved.sentence, /the last reviewer still asked for changes/);
 });
 
-const failedSession = extra => {
-  const failed = demoDetail('108');
-  failed.item = { ...failed.item, provider: 'manual', externalId: '', ...extra };
-  failed.shifts.at(-1).closeReason = 'operator_failed';
-  if (failed.item.latestShift) failed.item.latestShift.closeReason = 'operator_failed';
-  return failed;
-};
-
-test('a failed driving session sends the person to that session, never to a tracker', () => {
-  const failed = failedSession({ url: 'https://forge.test/acme/app.git' });
-  const sessions = [{ id: 'old-run', createdAt: '2026-09-19T10:00:00Z', execution: { workItemId: '108' } }, { id: 'new-run', createdAt: '2026-09-20T10:00:00Z', execution: { workItemId: '108' } }];
-  const plan = decisionPlan(failed, model({ sessions }), detailReason(failed));
-  assert.equal(plan.entries.length, 1, 'one step: open the session');
-  assert.match(plan.primary, /class="button primary" href="#session\/new-run"[^]*Open the session/, 'the newest driving session');
-  const html = detailMarkup(failed, model({ detailId: '108', sessions }));
-  assert.doesNotMatch(`${byId(html, 'work-standing')}${byId(html, 'work-decision')}`, /tracker|forge\.test/i, 'a manual Work Item has no task to open and no tracker to re-assign in');
-  assert.match(decisionPlan(failed, model(), detailReason(failed)).primary, /href="#sessions"[^]*Open Sessions/, 'without the session at hand it opens Sessions');
-});
-
-test('a failed session Ploeg ran is duplicated or closed from the Work Item page, never tried again', () => {
-  const failed = failedSession({ url: '' });
-  const session = { id: 's1', status: 'failed', costStatus: 'settled', failure: { message: 'The agent runtime rejected a request or reported a failure.' }, execution: { workItemId: '108' } };
-  const plan = extra => decisionPlan(failed, model({ sessions: [session], ...extra }), detailReason(failed));
-  const loaded = plan({ session: { decision: '<div id="session-decision" tabindex="-1">failed</div>' } });
-  const [step] = loaded.entries;
-  assert.match(step.text, /^The agent runtime rejected a request or reported a failure\. Start a new session for the same work, or close this Work Item/);
-  assert.match(step.actions[0], /class="button primary" data-action="duplicate"[^]*Duplicate as a new session/);
-  assert.match(step.actions[1], /class="button secondary" data-action="work-session-close" data-id="s1"[^]*Close this Work Item/);
-  assert.match(step.actions[2], /data-action="work-section" data-id="session-decision"[^]*Why it failed/, 'it jumps to the session failure shown on this page');
-  assert.match(loaded.primary, /data-action="duplicate"/);
-  assert.match(step.note, /^A session Ploeg ran cannot start again\. Duplicate as a new session/);
-
-  const summaryOnly = plan({});
-  assert.doesNotMatch(summaryOnly.entries[0].actions.join(''), /Why it failed|data-action="duplicate"|href="#session\//, 'without the session loaded there is nothing to duplicate or jump to, so no dead control');
-  assert.equal(summaryOnly.entries[0].note, 'A session Ploeg ran cannot start again.', 'and nothing names a button that is not there');
-  assert.match(summaryOnly.primary, /class="button primary" data-action="work-session-close"/);
-
-  for (const each of [loaded, summaryOnly, plan({ sessions: [{ ...session, costStatus: 'unknown' }] })]) {
-    assert.doesNotMatch(`${each.entries.map(entry => `${entry.text} ${entry.actions.join('')} ${entry.note ?? ''}`).join('')}${each.primary}`, /Try again|work-session-retry|runs the same brief/, 'the server refuses to restart a session Ploeg ran, so the page never offers it');
-  }
-  assert.doesNotMatch(plan({ sessions: [{ ...session, workItemClosedAt: '2026-09-20T12:00:00Z' }] }).entries[0].actions.join(''), /work-session-close/);
-  assert.match(plan({ canCancel: false }).primary, /href="#session\/s1"[^]*Open the session/, 'someone who cannot operate only gets the link');
-});
-
 test('a budget stop shows its meter where a person decides and never zero money in the demo', () => {
   const html = detailMarkup(demoDetail('110'), model({ detailId: '110' }));
   const box = byId(html, 'work-decision');
@@ -1211,9 +1167,9 @@ test('a stopped Work Item offers Try again where the tracker sentence was, unles
   assert.doesNotMatch(question, /data-action="work-retry"/, 'answering restarts it with the answer');
 
   const session = demoDetail('110');
-  session.shifts[0].closeReason = 'operator_failed';
+  Object.assign(session.shifts[0], { closeReason: 'operator_failed', branch: 'operator/2c9a3315' });
   session.item.latestShift = session.shifts[0];
-  assert.doesNotMatch(detailMarkup(session, model({ detailId: '110', canWrite: true })), /data-action="work-retry"/, 'the session retries it');
+  assert.doesNotMatch(detailMarkup(session, model({ detailId: '110', canWrite: true })), /data-action="work-retry"/, 'nothing works on what a session left behind');
 
   const approved = demoDetail('110');
   approved.shifts[0].closeReason = 'review_approved';

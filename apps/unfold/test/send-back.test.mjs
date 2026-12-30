@@ -7,8 +7,8 @@ import { sendBackMarkup, sendBackNotice } from '../public/screens/now/again.js';
 const at = '2026-09-20T10:00:00Z';
 const pullRequestUrl = 'https://forge.test/acme/shop/pulls/9';
 
-function reviewed({ state = 'awaiting_review', closedAt = at, links = [pullRequestUrl] } = {}) {
-  const shift = { id: '7', workItemId: '50', team: 'delivery', branch: 'agent/50', round: 2, budgetUsd: 2.5, spentUsd: 1, reservedUsd: 0, openedAt: at, closedAt, closeReason: 'review_approved' };
+function reviewed({ state = 'awaiting_review', closedAt = at, links = [pullRequestUrl], branch = 'agent/50' } = {}) {
+  const shift = { id: '7', workItemId: '50', team: 'delivery', branch, round: 2, budgetUsd: 2.5, spentUsd: 1, reservedUsd: 0, openedAt: at, closedAt, closeReason: 'review_approved' };
   const item = { id: '50', provider: 'clickup', externalId: '86abc', revision: 'r1', team: 'delivery', state, title: 'Fix rounding', description: '', descriptionMarkdown: '', url: '', priority: 1, attempts: 1, infraFailures: 0, nextEligibleAt: null, target: { forge: 'gitlab', owner: 'acme', repo: 'shop', baseBranch: 'main' }, createdAt: at, updatedAt: at, latestShift: shift };
   const run = { id: '13', shiftId: '7', workItemId: '50', team: 'delivery', role: 'builder', round: 1, writes: true, state: 'finished', outcome: 'pr_opened', links, startedAt: at, finishedAt: at, expiresAt: null, summary: '', stuckReason: '', findings: '', verdict: '', failureReason: null, authorizedUsd: 1, usage: null, costStatus: 'unknown' };
   return { item, shifts: [shift], runs: [run], checkpoints: [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false }, demo: false };
@@ -29,7 +29,7 @@ test('Send back is offered only where Ploeg takes the work back', () => {
   assert.equal(canSendBack(reviewed({ closedAt: null }), writer), false, 'an attempt is still open');
   assert.equal(canSendBack(reviewed({ state: 'done' }), writer), false, 'the pull request is merged');
   assert.equal(canSendBack(reviewed({ links: [] }), writer), false, 'there is no pull request to continue on');
-  assert.equal(canSendBack(reviewed(), { ...writer, sessions: [{ id: 's1', execution: { workItemId: '50' } }] }), false, 'an Unfold session drives it');
+  assert.equal(canSendBack(reviewed({ branch: 'operator/2c9a3315' }), writer), false, 'a session of the removed agent engine left it behind');
 });
 
 test('work the agents approved and handed back for the merge can be sent back too', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyNowCounts, countsFromNow, onCountsChange, ploegStatusFrom, projectsWaiting, refreshCounts, sessionsNeedingYou, unknownCounts } from '../public/core/counts.js';
+import { applyNowCounts, countsFromNow, onCountsChange, ploegStatusFrom, projectsWaiting, refreshCounts, unknownCounts } from '../public/core/counts.js';
 import { state, forgetUserData, onForget } from '../public/core/state.js';
 import { documentTitle } from '../public/shell.js';
 import { rememberReturnHash, takeReturnHash } from '../public/views/login.js';
@@ -22,7 +22,7 @@ test('the navigation counts come from the Now aggregate, and a failed group coun
   assert.deepEqual(countsFromNow(now({ errors: { waiting: 'Ploeg could not be read.' } })), { waiting: null, review: null, needsYou: null, proposed: null, refused: null, offCourse: null, running: 1 });
   assert.deepEqual(countsFromNow(now({ errors: { running: 'no' } })).running, null);
   assert.deepEqual(countsFromNow(null), { waiting: null, review: null, needsYou: null, proposed: null, refused: null, offCourse: null, running: null });
-  assert.deepEqual(Object.values(unknownCounts), [null, null, null, null, null, null, null, null]);
+  assert.deepEqual(Object.values(unknownCounts), [null, null, null, null, null, null, null]);
 });
 
 test('the menu counts per project what waits on you there, without what you set aside', () => {
@@ -35,13 +35,6 @@ test('a running agent that goes off course waits on you like the rest', () => {
   const straying = { runId: '9', workItemId: '5', problems: [{ problem: 'repeat', title: 'Runs the same command again and again' }] };
   assert.deepEqual([countsFromNow(now({ offCourse: [straying] })).waiting, countsFromNow(now({ offCourse: [straying] })).offCourse], [5, 1]);
   assert.equal(countsFromNow(now({ offCourse: [] })).waiting, 4);
-});
-
-test('sessions that need you are the ones waiting for input, failed, interrupted or completed without a review', () => {
-  const sessions = [{ status: 'waiting_input' }, { status: 'failed' }, { status: 'interrupted' }, { status: 'completed' }, { status: 'completed', review: { decision: 'accepted' } }, { status: 'running' }, { status: 'queued' }];
-  assert.equal(sessionsNeedingYou(sessions), 4);
-  assert.equal(sessionsNeedingYou([]), 0);
-  assert.equal(sessionsNeedingYou(undefined), null);
 });
 
 test('the Ploeg connection state reads the Now answer or its error', () => {
@@ -59,17 +52,16 @@ test('the Ploeg connection state reads the Now answer or its error', () => {
 });
 
 test('applying a Now answer stores the counts and the status and tells the listeners', () => {
-  const saved = { counts: state.counts, ploegStatus: state.ploegStatus, sessions: state.sessions };
+  const saved = { counts: state.counts, ploegStatus: state.ploegStatus };
   let heard = 0;
   const stop = onCountsChange(() => { heard++; });
   try {
-    state.sessions = [{ status: 'failed' }];
     applyNowCounts(now());
-    assert.deepEqual(state.counts, { waiting: 4, review: 1, needsYou: 2, proposed: 1, refused: null, offCourse: null, running: 1, sessions: 1, reports: null });
+    assert.deepEqual(state.counts, { waiting: 4, review: 1, needsYou: 2, proposed: 1, refused: null, offCourse: null, running: 1, reports: null });
     assert.deepEqual([...state.stoppedWork], ['2', '3'], 'the Work Items Ploeg stopped, so a Run left running on one can be told apart');
     assert.equal(state.ploegStatus, 'connected');
     applyNowCounts(null, { code: 'ploeg_unavailable' });
-    assert.deepEqual(state.counts, { ...unknownCounts, sessions: 1, reports: null });
+    assert.deepEqual(state.counts, { ...unknownCounts, reports: null });
     assert.equal(state.ploegStatus, 'unavailable');
     assert.equal(heard, 2);
   } finally { stop(); Object.assign(state, saved); }
@@ -107,7 +99,7 @@ test('single sign-on keeps the deep link across the round trip, and a bad stored
 test('signing out forgets the person in place, makes reads in flight stale and resets what views keep themselves', () => {
   const now = state.now;
   Object.assign(state.now, { data: { waiting: [{ id: '901', title: 'SECRET' }] }, error: null, request: 3, summaryRequest: 2, summary: { data: { totals: {} }, error: null }, shown: { waiting: new Set(['901']), recent: new Set() } });
-  Object.assign(state, { links: [{ provider: 'gitlab', linked: true }], models: [{ id: 'm' }], delivery: { candidate: {} }, deliveryError: 'x', ploegLane: 'needs_human' });
+  Object.assign(state, { links: [{ provider: 'gitlab', linked: true }], ploegLane: 'needs_human' });
   const epoch = state.epoch;
   let resets = 0;
   const off = onForget(() => { resets++; });
@@ -117,7 +109,7 @@ test('signing out forgets the person in place, makes reads in flight stale and r
   assert.deepEqual([state.now.data, state.now.error, state.now.shown, state.now.summary.data], [null, null, null, null]);
   assert.equal(state.now.request, 4);
   assert.equal(state.now.summaryRequest, 3);
-  assert.deepEqual([state.links, state.models, state.delivery, state.deliveryError, state.ploegLane], [null, null, null, '', null]);
+  assert.deepEqual([state.links, state.ploegLane], [null, null]);
   assert.equal(state.epoch, epoch + 1);
   assert.equal(resets, 1);
   forgetUserData();

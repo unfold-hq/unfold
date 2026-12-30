@@ -48,13 +48,6 @@ test('only the last three questions stand open, the older ones behind a line tha
   assert.doesNotMatch(html, /<details[^>]* open/);
 });
 
-test('the Session steering box points to Ask on its Work Item', async () => {
-  const { askPointer } = await import('../public/screens/session/steer.js');
-  assert.match(askPointer({ execution: { workItemId: '184' } }), /href="#work\/184">Ask about this work<\/a> on its Work Item\. The agents never see a question asked there\./);
-  assert.equal(askPointer({}), '');
-  assert.equal(askPointer({ execution: { workItemId: 'x"><script>' } }), '');
-});
-
 test('the field says what is left of the allowance, and that the record stays free once it is used up', () => {
   assert.match(words(talk({ allowance })), /What the record cannot answer comes out of the US\$\s1,97 left of your Team’s US\$\s2,00 this month\./);
   assert.match(words(talk({ allowance: { ...allowance, remainingUsd: 0.01 } })), /Your Team’s Ask Allowance is used up until 1 Nov 2026; what the record answers is free/);

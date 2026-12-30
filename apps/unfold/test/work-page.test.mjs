@@ -8,7 +8,7 @@ import { logText } from '../public/live/work-log.js';
 import { actionLines } from '../public/core/action-lines.js';
 import { stepRows } from '../public/screens/work/steps.js';
 import { costWords } from '../public/screens/work/figures.js';
-import { byId, elements, words } from './markup-support.mjs';
+import { elements, words } from './markup-support.mjs';
 
 const day = '2026-09-20';
 const at = clock => `${day}T${clock}:00Z`;
@@ -141,18 +141,6 @@ test('the log as text says what each action was, with its whole command, its fil
 test('a title or a role from outside is written as text', () => {
   const html = page(work({ item: { title: '<img src=x onerror=alert(1)>' }, last: { role: '<b>x</b>' } }));
   assert.doesNotMatch(html, /<img src=x|<b>x<\/b>/);
-});
-
-test('a Work Item that an Unfold session runs shows that session, its Roles and what Ploeg still says about it', () => {
-  const session = {
-    id: 's1', status: 'interrupted', updatedAt: at('10:20'), execution: { workItemId: '50', team: 'delivery' }, costStatus: 'observed', usage: { costUsd: 0.1 }, artifacts: [],
-    runs: [{ id: 'r1', roleName: 'builder', mode: 'write', status: 'completed', startedAt: at('10:00'), finishedAt: at('10:10') }, { id: 'r2', roleName: 'reviewer', mode: 'read', status: 'running', startedAt: at('10:10') }],
-  };
-  const list = page(work({ state: 'needs_human' }), { sessions: [session, { ...session, id: 's2', execution: { workItemId: '51' } }] }).match(/<ul class="row-list" data-framed aria-label="Unfold sessions">[\s\S]*?Open the session/)?.[0] ?? '';
-  assert.match(words(list), /The Unfold session that runs this Stopped Builder finished/);
-  assert.match(words(list), /Reviewer reader Interrupted/, 'a reader that was cut off never reads as running');
-  assert.match(list, /href="#session\/s1"/);
-  assert.doesNotMatch(page(work()), /Unfold sessions/, 'a Work Item without a session shows no part for it');
 });
 
 test('what agents, people and the tracker wrote is marked, so a screenshot of a report blurs it', () => {
