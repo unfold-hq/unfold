@@ -58,13 +58,27 @@ export type StartForm = {
 /** What the person filled in to start work. An empty `agent` leaves the choice to the project or the Team. With `mine` they do it themselves in `target`, and `read` asks for a review of their pull request once it is open. */
 export type StartInput = { project: string; repository: string; team: string; agent: string; title: string; brief: string; mine: boolean; target: string; read: boolean };
 
+/** A project in the list. */
+export type ProjectRow = { id: string; name: string; waiting: number };
+/** One piece of a project's work, with what it waits for when a person has to do something. */
+export type ProjectWorkRow = { id: string; title: string; waitsFor: string; where: string; at: number };
+/** The work of a project that needs the same thing, what waits for a person first. */
+export type ProjectWorkGroup = { key: 'waiting' | 'review' | 'working' | 'done'; title: string; tone: Tone; rows: ProjectWorkRow[] };
+/** A change Unfold put ready in the conversation. `text` is the whole of what a person agrees to, and `title` is empty for a change that starts no work. */
+export type ProjectOffer = { kind: 'offer'; id: string; label: string; title: string; brief: string; facts: string; text: string; state: 'open' | 'doing' | 'done' | 'left' | 'failed'; said: string; workItemId: string };
+export type ProjectPart = { kind: 'said'; text: string } | { kind: 'problem'; text: string } | { kind: 'news'; id: string; title: string; chip: string; tone: Tone; waitsFor: string } | ProjectOffer;
+/** One message with what came of it, or, with an empty `text`, news about work. `doing` is empty once it was answered. */
+export type ProjectTurn = { id: string; text: string; stopped: boolean; doing: string; parts: ProjectPart[] };
+/** A project as a person works in it: their conversation, all its work by what it needs, and what every agent there reads. */
+export type ProjectView = { id: string; name: string; page: string; goal: string; notes: string[]; problem: string; groups: ProjectWorkGroup[]; turns: ProjectTurn[]; older: boolean; answering: boolean; mayTalk: boolean };
+
 /** What Unfold says an app should open for a Work Item. `branchExists` is false for a branch the person starts; `slug` is `owner/repo`. */
 export type Change = { workItem: { id: string; title: string; url: string }; repository: { url: string; slug: string }; branch: string; baseBranch: string; branchExists: boolean; pullRequest: { number: number; url: string } | null; prompt: string };
 
 /** What the panel should show next, when a command, the status bar, Unfold itself or a new workspace asked for it. `id` is a Work Item, or empty. `started` says the start form made that Work Item, so the form is empty again. */
 export type Asked = { view: 'board' | 'start' | 'work'; id: string; started: boolean; at: number };
 /** Everything the panel shows before a person opens a Work Item. `problem` says what could not be read just now. */
-export type PanelState = { connection: ConnectionView; suggestedServer: string; board: Board | null; problem: string; asked: Asked | null };
+export type PanelState = { connection: ConnectionView; suggestedServer: string; board: Board | null; projects: ProjectRow[]; problem: string; asked: Asked | null };
 
 /** Every request the panel makes of the worker, by name. */
 export type Requests = {
@@ -82,6 +96,10 @@ export type Requests = {
   'open-workspace': { input: { id: string }; output: { said: string } };
   'agent-preview': { input: { id: string }; output: Preview };
   take: { input: { id: string }; output: Preview };
+  project: { input: { id: string }; output: ProjectView };
+  'project-say': { input: { id: string; text: string }; output: ProjectView };
+  'project-stop': { input: { id: string }; output: ProjectView };
+  'project-decide': { input: { id: string; offer: string; yes: boolean; agreed: string }; output: ProjectView };
 };
 /** What the worker tells an open panel. */
-export type PanelEvents = { state: PanelState };
+export type PanelEvents = { state: PanelState; project: ProjectView };

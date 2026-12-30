@@ -130,7 +130,7 @@ export async function run({ page, app, assert, screenshot }) {
   const numbered = dialog.locator('.report-numbered li');
   assert.deepEqual((await numbered.allTextContents()).map(line => line.slice(0, 3)), ['1. ', '2. ', '3. '], 'each mark that points at something has a number');
   assert.equal(await numbered.first().textContent(), '1. button “Report a problem”');
-  assert.match(await numbered.nth(1).textContent(), /^2\. list item “Now \d+” and list item “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
+  assert.match(await numbered.nth(1).textContent(), /^2\. list item “Now \d+” and link “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
   await dialog.getByRole('button', { name: 'Write a line for each number' }).click();
   assert.equal(await page.locator('#report-happened').inputValue(), '1. \n2. \n3. ');
   await page.keyboard.type('This flag is hard to find.');

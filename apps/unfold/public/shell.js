@@ -6,7 +6,7 @@ import { relative } from './core/format.js';
 import { live } from './core/live.js';
 import { prefs, applyAppearance } from './core/prefs.js';
 import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
-import { sessionsNeedingYou } from './core/counts.js';
+import { projectsWaiting, sessionsNeedingYou } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
 import { avatar } from './core/ui.js';
 import { readsReports } from './core/report-follow.js';
@@ -19,19 +19,19 @@ const lockup = lockupSvg({ className: 'app-lockup' });
 const mark = markSvg({ className: 'app-mark' });
 
 const groups = [
-  { id: 'home', items: [{ id: 'now', href: '#now', glyph: 'inbox', label: 'Now', count: 'waiting', describe: n => `${n} waiting on you`, tone: 'attention' }] },
-  { id: 'work', items: [
+  { id: 'home', items: [
+    { id: 'now', href: '#now', glyph: 'inbox', label: 'Now', count: 'waiting', describe: n => `${n} waiting on you`, tone: 'attention' },
     { id: 'projects', href: '#projects', glyph: 'folder', label: 'Projects' },
-    { id: 'agents', href: '#agents', glyph: 'bot', label: 'Agents' },
-    { id: 'refine', href: '#refine', glyph: 'spark', label: 'Refine' },
-    { id: 'work', href: '#work', glyph: 'work', label: 'Work' },
-    { id: 'proposed', href: '#proposed', glyph: 'proposed', label: 'Proposed', count: 'proposed', describe: n => `${n} proposed`, tone: 'neutral' },
-    { id: 'reports', href: '#reports', glyph: 'flag', label: 'Reports', count: 'reports', describe: n => `${n} waiting for an answer`, tone: 'attention', shown: readsReports },
-    { id: 'take-on', href: '#take-on', glyph: 'check-circle', label: 'Take on' },
     { id: 'tasks', href: '#tasks', glyph: 'tasks', label: 'Tasks' },
+    { id: 'refine', href: '#refine', glyph: 'spark', label: 'Refine' },
+    { id: 'reports', href: '#reports', glyph: 'flag', label: 'Reports', count: 'reports', describe: n => `${n} waiting for an answer`, tone: 'attention', shown: readsReports },
   ] },
-  { id: 'follow', items: [
+  { id: 'more', items: [
+    { id: 'work', href: '#work', glyph: 'work', label: 'Work' },
+    { id: 'take-on', href: '#take-on', glyph: 'check-circle', label: 'Take on' },
+    { id: 'proposed', href: '#proposed', glyph: 'proposed', label: 'Proposed', count: 'proposed', describe: n => `${n} proposed`, tone: 'neutral' },
     { id: 'runs', href: '#runs', glyph: 'runs', label: 'Runs' },
+    { id: 'agents', href: '#agents', glyph: 'bot', label: 'Agents' },
     { id: 'activity', href: '#activity', glyph: 'activity', label: 'Activity' },
     { id: 'insights', href: '#insights', glyph: 'insights', label: 'Insights' },
     { id: 'status', href: '#status', glyph: 'monitor', label: 'Status', signal: true },
@@ -40,7 +40,8 @@ const groups = [
   { id: 'settings', items: [{ id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
 ];
 const cardPages = [['binder', '#binder', 'cards', 'Binder'], ['packs', '#packs', 'pack', 'Packs'], ['season', '#season', 'calendar', 'Season']];
-const quick = ['now', 'take-on', 'work', 'runs'];
+const rare = groups.find(({ id }) => id === 'more').items;
+const quick = ['now', 'projects', 'tasks', 'take-on'];
 const settingsSections = [
   { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: ['card-identity', 'designer'] },
   { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
@@ -95,22 +96,78 @@ function signalMarkup(item, where) {
   return `<span class="app-signal" data-signal data-tone="${value === 'down' ? 'danger' : 'attention'}" aria-hidden="true" ${value ? '' : 'hidden'}></span><span class="app-hidden-description" id="${where}-signal-${item.id}" data-signal-describe hidden>${value ? escape(signals[value]) : ''}</span>`;
 }
 
+let closedOn = '';
+const menuOpen = () => prefs.get('moreMenu') === 'open' || (rare.some(({ id }) => id === area()) && closedOn !== area());
+
+function menuNews() {
+  const counted = rare.filter(item => item.tone === 'attention' && countValue(item.count) && (!item.when || item.when())).map(item => `${item.label}: ${item.describe(countValue(item.count))}`);
+  return [...counted, ...(state.statusSignal ? [`Status: ${signals[state.statusSignal]}`] : [])].join('. ');
+}
+
+function moreMarkup(where, list) {
+  const news = menuNews();
+  return `<button type="button" class="app-nav-item app-nav-more" data-action="nav-more" aria-expanded="${menuOpen()}" aria-controls="${where}-more" aria-label="More" data-tip="More" aria-describedby="${where}-more-news">${icon('more')}<span class="app-nav-label" aria-hidden="true">More</span><span class="app-signal" data-menu-news data-tone="attention" aria-hidden="true" ${news && !menuOpen() ? '' : 'hidden'}></span>${icon('chevron-down')}<span class="app-hidden-description" id="${where}-more-news" data-menu-news-text hidden>${escape(news)}</span></button><ul class="app-nav-list" id="${where}-more" data-menu-more ${menuOpen() ? '' : 'hidden'}>${list}</ul>`;
+}
+
+function toggleMenu() {
+  const open = !menuOpen();
+  closedOn = open ? '' : area();
+  prefs.set('moreMenu', open ? 'open' : 'closed');
+  updateMenu();
+}
+
+const openProject = () => /^#projects\/(cp-[0-9a-f]{12})/.exec(globalThis.location?.hash ?? '')?.[1] ?? '';
+const listed = () => state.latestNow?.projects ?? [];
+const isCurrent = id => area() === id && !(id === 'projects' && listed().some(project => project.id === openProject()));
+
+function projectRows() {
+  const waits = projectsWaiting(state.latestNow);
+  return listed().map(({ id, name }) => ({ id, name, waiting: waits.get(id) ?? 0, current: area() === 'projects' && openProject() === id }));
+}
+
+const projectsKey = rows => rows.map(row => Object.values(row).join(' ')).join('\n');
+
+function projectsMarkup(rows) {
+  return rows.map(({ id, name, waiting, current }) => `<li><a class="app-nav-item app-nav-project" href="#projects/${escape(id)}" aria-label="${escape(name)}${waiting ? `, ${waiting} waiting on you` : ''}" ${current ? 'aria-current="page"' : ''}><span class="app-nav-label" aria-hidden="true" data-private>${escape(name)}</span>${waiting ? `<span class="app-count" data-tone="attention" aria-hidden="true">${waiting}</span>` : ''}</a></li>`).join('');
+}
+
+function projectList() {
+  const rows = projectRows();
+  return `<ul class="app-nav-list app-nav-projects" aria-label="Your projects" data-menu-projects="${escape(projectsKey(rows))}" ${rows.length ? '' : 'hidden'}>${projectsMarkup(rows)}</ul>`;
+}
+
+function updateMenu() {
+  const open = menuOpen(), news = menuNews(), rows = projectRows(), key = projectsKey(rows);
+  for (const button of document.querySelectorAll('[data-action="nav-more"]')) button.setAttribute('aria-expanded', String(open));
+  for (const list of document.querySelectorAll('[data-menu-more]')) list.hidden = !open;
+  for (const dot of document.querySelectorAll('[data-menu-news]')) dot.hidden = !news || open;
+  for (const text of document.querySelectorAll('[data-menu-news-text]')) text.textContent = news;
+  for (const link of document.querySelectorAll('.app-nav a[href="#projects"]')) isCurrent('projects') ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');
+  for (const list of document.querySelectorAll('[data-menu-projects]')) {
+    if (list.dataset.menuProjects === key) continue;
+    const focused = list.contains(document.activeElement) ? document.activeElement.getAttribute('href') : '';
+    list.dataset.menuProjects = key;
+    list.innerHTML = projectsMarkup(rows);
+    list.hidden = !rows.length;
+    if (focused) list.querySelector(`[href="${focused}"]`)?.focus();
+  }
+}
+
 function hrefOf(item) {
   return item.id === 'settings' && state.bootstrap?.user?.role === 'admin' ? '#settings/environment' : item.href;
 }
 
 function itemMarkup(item, where) {
-  const current = area() === item.id;
-  return `<li${item.shown ? ` data-nav-shown="${item.id}"${item.shown() ? '' : ' hidden'}` : ''}><a class="app-nav-item" href="${hrefOf(item)}" aria-label="${escape(item.label)}" data-tip="${escape(item.label)}" ${item.count ? `aria-describedby="${where}-count-${item.id}"` : item.signal ? `aria-describedby="${where}-signal-${item.id}"` : ''} ${current ? 'aria-current="page"' : ''}>${icon(item.glyph)}<span class="app-nav-label" aria-hidden="true">${escape(item.label)}</span>${countMarkup(item, where)}${signalMarkup(item, where)}</a></li>`;
+  const current = isCurrent(item.id);
+  return `<li${item.shown ? ` data-nav-shown="${item.id}"${item.shown() ? '' : ' hidden'}` : ''}><a class="app-nav-item" href="${hrefOf(item)}" aria-label="${escape(item.label)}" data-tip="${escape(item.label)}" ${item.count ? `aria-describedby="${where}-count-${item.id}"` : item.signal ? `aria-describedby="${where}-signal-${item.id}"` : ''} ${current ? 'aria-current="page"' : ''}>${icon(item.glyph)}<span class="app-nav-label" aria-hidden="true">${escape(item.label)}</span>${countMarkup(item, where)}${signalMarkup(item, where)}</a>${item.id === 'projects' ? projectList() : ''}</li>`;
 }
 
 function navMarkup(where) {
   return `<nav class="app-nav" aria-label="Primary navigation">${groups.map(group => {
     const items = group.items.filter(item => !item.when || item.when());
     if (!items.length) return '';
-    const offline = group.id === 'ploeg' && state.ploegStatus === 'unconfigured';
-    const heading = group.label ? `<p class="app-nav-group" id="${where}-group-${group.id}">${escape(group.label)}${offline ? '<span class="app-nav-hint"> · Not connected</span>' : ''}</p>` : '';
-    return `<div class="app-nav-section" data-group="${group.id}"${offline ? ' data-unconfigured' : ''}>${heading}<ul class="app-nav-list" ${group.label ? `aria-labelledby="${where}-group-${group.id}"` : ''}>${items.map(item => itemMarkup(item, where)).join('')}</ul></div>`;
+    const list = items.map(item => itemMarkup(item, where)).join('');
+    return `<div class="app-nav-section" data-group="${group.id}">${group.id === 'more' ? moreMarkup(where, list) : `<ul class="app-nav-list">${list}</ul>`}</div>`;
   }).join('')}</nav>`;
 }
 
@@ -313,7 +370,7 @@ export function updateChrome() {
   for (const dot of document.querySelectorAll('[data-whats-new]')) dot.hidden = !unreadReleases();
   for (const description of document.querySelectorAll('[data-whats-new-describe]')) description.textContent = whatsNewDescription();
   for (const flag of document.querySelectorAll('[data-report-flag]')) { flag.setAttribute('aria-label', reportLabel()); flag.title = reportLabel(); }
-  for (const section of document.querySelectorAll('.app-nav-section[data-group="ploeg"]')) section.toggleAttribute('data-unconfigured', state.ploegStatus === 'unconfigured');
+  updateMenu();
   updateContractBanner();
   updateLiveState();
   const theme = prefs.get('theme');
@@ -412,6 +469,7 @@ export const chrome = {
   id: 'chrome',
   actions: {
     'nav-open': button => openNavDrawer(button),
+    'nav-more': toggleMenu,
     'user-menu': toggleUserMenu,
     'theme-set': setTheme,
     'live-toggle': toggleLive,

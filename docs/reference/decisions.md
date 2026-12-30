@@ -405,6 +405,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0105](../../apps/unfold/docs/adrs/0105-a-chat-in-an-editor-starts-and-decides-work-after-a-yes-to-the-whole-text.md) | A chat in an editor starts and decides work after a yes to the whole text | 2026-12-30 | unknown | — |
 | Unfold | [0106](../../apps/unfold/docs/adrs/0106-a-person-does-a-work-item-themselves-and-it-counts-as-any-other.md) | A person does a Work Item themselves, and it counts as any other | 2026-12-30 | unknown | — |
 | Unfold | [0107](../../apps/unfold/docs/adrs/0107-a-project-is-a-conversation-that-puts-work-ready.md) | A project is a conversation that puts work ready | 2026-12-30 | unknown | — |
+| Unfold | [0108](../../apps/unfold/docs/adrs/0108-the-menu-holds-projects-and-tasks-and-the-rest-is-under-more.md) | The menu holds projects and tasks, and the rest is under More | 2026-12-30 | unknown | — |
 
 ## Other statuses
 

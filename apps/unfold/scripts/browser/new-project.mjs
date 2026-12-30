@@ -1,3 +1,5 @@
+import { projectSettings } from './navigate.mjs';
+
 const id = 'cp-0123456789ab';
 const cap = { usd: 20, period: 'day' };
 const at = '2026-12-24T10:00:00Z';
@@ -14,7 +16,7 @@ const tool = (kind, name, href, connected, account) => ({ kind, name, href, stat
 async function standIn(page) {
   const held = { gitlab: false, clickup: false, made: null, repository: 'needs_guide', list: 'waiting', refuseOnce: true, sessionLinks: false };
   const sent = [];
-  const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Sam', updatedAt: at, updatedBy: 'Sam', name: held.made.name, targets: ['webshop'], team: held.made.team });
+  const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], notes: [], budgetUsd: null, createdAt: at, createdBy: 'Sam', updatedAt: at, updatedBy: 'Sam', name: held.made.name, targets: ['webshop'], team: held.made.team });
   const links = () => ({ manage: true, unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: held.repository, reason: '', pullRequestUrl: held.repository === 'review' ? 'https://git.example.test/pulls/4' : '', workItemId: held.repository === 'preparing' ? '41' : '', sessionLinks: held.sessionLinks }], lists: [{ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state: held.list, reason: '', fix: '' }] });
   const options = () => ({
     demo: false, manage: true, tenants: ['default'], home: 'default', repositories: [], lists: [], teams: [{ id: 'docs', spendCap: cap, lists: 0, projects: [] }, { id: 'silver', spendCap: cap, lists: 2, projects: ['Customer portal', 'Shop'] }],
@@ -42,6 +44,7 @@ async function standIn(page) {
     'onboarding/gitlab/connections/g1/repositories': () => ({ connection: 'g1', repositories: [{ repository: 'acme/webshop', canWrite: true }, { repository: 'acme/handbook', canWrite: false }] }),
     [`client-projects/${id}`]: () => ({ project: project(), mayEdit: true, gives: '', work: [], started: 0, workError: '' }),
     [`client-projects/${id}/links`]: links,
+    [`client-projects/${id}/conversation`]: () => ({ turns: [], older: false, answering: false, mayTalk: true, demo: false }),
     'client-projects/unfinished': () => ({ projects: held.made ? [{ project: project(), mayEdit: true, started: 0, links: links() }] : [] }),
   };
   const pattern = /\/api\/(client-projects|onboarding\/(gitlab|clickup))(\/|\?|$)/;
@@ -67,7 +70,7 @@ async function standInForMaintainer(page) {
   const sent = [];
   const you = () => ({ provider: 'gitlab', oauth: false, state: held.state, text: held.state === 'relink' ? 'GitLab no longer accepts your linked account. Link it again under Settings › Connections.' : '' });
   const linked = () => held.state === 'linked';
-  const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Dana', updatedAt: at, updatedBy: 'Dana', name: 'Webshop', targets: ['webshop'], team: 'silver' });
+  const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], notes: [], budgetUsd: null, createdAt: at, createdBy: 'Dana', updatedAt: at, updatedBy: 'Dana', name: 'Webshop', targets: ['webshop'], team: 'silver' });
   const links = () => ({ manage: linked(), own: linked() ? null : you(), unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: 'needs_guide', reason: '', pullRequestUrl: '', workItemId: '' }], lists: [{ id: 'waiting:777', name: 'Sprint 12', member: 'Unfold Bot', state: 'waiting', text: '', action: null }] });
   const reads = {
     'client-projects/options': () => ({
@@ -80,6 +83,7 @@ async function standInForMaintainer(page) {
     'onboarding/gitlab/connections/g1/repositories': () => ({ connection: 'g1', repositories: [{ repository: 'acme/webshop', canWrite: true }] }),
     [`client-projects/${id}`]: () => ({ project: project(), mayEdit: true, gives: '', work: [], started: 0, workError: '' }),
     [`client-projects/${id}/links`]: links,
+    [`client-projects/${id}/conversation`]: () => ({ turns: [], older: false, answering: false, mayTalk: true, demo: false }),
   };
   const pattern = /\/api\/(client-projects|links|onboarding\/(gitlab|clickup))(\/|\?|$)/;
   await page.route(pattern, async route => {
@@ -170,8 +174,10 @@ export async function run({ app, page, assert, screenshot }) {
       await page.getByRole('link', { name: 'Continue with Web shop: Start taking tasks from Sprint 12', exact: true }).click();
       await heading('Start taking tasks from Sprint 12').waitFor();
       await press('Start taking tasks');
-      await heading('Hand over the first task').waitFor();
+      await page.getByText('Agents now take their tasks from the List.').first().waitFor();
+      await heading('What should change?').waitFor();
       await shown('running');
+      await projectSettings(page);
       const linking = page.getByLabel('Link commits to Unfold', { exact: true });
       assert.equal(await linking.isChecked(), false, 'commits link to Unfold before anybody chose that');
       await linking.check();

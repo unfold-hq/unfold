@@ -1,3 +1,4 @@
+import { projectSettings } from './navigate.mjs';
 import { startPermissionText } from '../../public/core/start-permission.js';
 
 const offer = { project: 'Order service (example)', team: 'delivery', repositories: ['example/order-service'], budgetUsd: 5 };
@@ -36,7 +37,8 @@ export async function run({ app, page, assert, screenshot }) {
   const sheet = page.locator('dialog.sheet-dialog[open]');
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#projects`);
-  await page.getByRole('link', { name: /Order service \(example\)/ }).click();
+  await page.locator('main').getByRole('link', { name: /Order service \(example\)/ }).click();
+  await projectSettings(page);
   const card = page.locator('.project-side section, .project-side .card').filter({ has: page.getByRole('heading', { name: 'AI clients' }) }).first();
   await card.getByText(/asks you to confirm each job it starts here\./).waitFor();
   await card.getByText(/^Kim: at most 2 jobs a day, each at most \D*1[.,]00 for one attempt/).waitFor();

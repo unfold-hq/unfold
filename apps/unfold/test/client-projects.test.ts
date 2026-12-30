@@ -269,6 +269,26 @@ test('the page of a project shows what waits for a person first, however much ne
   assert.deepEqual([shown.work.map((entry: any) => entry.id), shown.waitingShown, shown.started], [[old.id], true, newer.length + 13], 'the twelve newest are gone from Ploeg, and the old one that waits is still here');
 });
 
+test('Now names the projects at hand, the newest work first, and the project of what waits there', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'] }));
+  t.after(() => app.close());
+  const cookie = await person(app, 'op', 'operator');
+  const made = async (name: string) => (await call(app, cookie)('POST', '', { name })).body.project.id as string;
+  const quiet = await made('Quiet'), busy = await made('Busy');
+  const projects = new ClientProjects(app.app.store.db, app.config);
+  const waits = ploegDemo.items.find(entry => entry.team === 'delivery' && entry.state === 'needs_human')!;
+  projects.recordWork(busy, waits.id, { by: 'op', at: '2099-01-01T00:00:00.000Z' });
+  const now = async () => (await request(app.url, '/api/ploeg/now?refresh=1', { cookie })).body as any;
+
+  const shown = await now();
+  assert.deepEqual(shown.projects, [{ id: busy, name: 'Busy' }, { id: quiet, name: 'Quiet' }]);
+  assert.deepEqual(shown.waiting.filter((row: any) => row.project).map((row: any) => [row.id, row.project]), [[waits.id, busy]]);
+
+  Array.from({ length: 6 }, (_, index) => projects.create('default', `Newer ${index}`, {}, 'op', `2100-01-0${index + 1}T00:00:00.000Z`));
+  assert.deepEqual((await now()).projects.map((project: any) => project.name), ['Newer 5', 'Newer 4', 'Newer 3', 'Newer 2', 'Newer 1', 'Newer 0', 'Busy'], 'a project where something waits is never left out');
+});
+
 test('whoever may edit a project reads who hears that its work waits, of the Teams they share', async t => {
   const ploeg = await fakePloeg(t);
   const app = await application('live', config => { ploeg.connect(config, { op: ['delivery'], sam: ['delivery'], kim: ['research'], guest: ['delivery'] }); config.notifications = notificationSettings({ ntfy: { server: 'https://ntfy.example.org' } }); });

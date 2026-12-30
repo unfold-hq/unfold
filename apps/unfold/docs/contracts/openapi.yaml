@@ -7103,7 +7103,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, teams, waiting, active, refused, running, recent, offCourse, runningTruncated, recentTruncated, truncatedStates, errors, fetchedAt}`'
+          description: '`{demo, teams, waiting, active, refused, running, recent, offCourse, projects, runningTruncated, recentTruncated, truncatedStates, errors, fetchedAt}`'
           content:
             application/json:
               schema:
@@ -7116,6 +7116,7 @@ paths:
                   refused: { type: array, items: { type: object } }
                   running: { type: array, items: { type: object } }
                   recent: { type: array, items: { type: object } }
+                  projects: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
                   offCourse:
                     type: array
                     items:
