@@ -36,7 +36,7 @@ export async function openTasks(t: TestContext, made: Json[] = []): Promise<stri
   return `${await listening(t, tracker)}/api/v1`;
 }
 
-/** A Ploeg that keeps own work on its Work Items as the real one does (Ploeg ADR-0227), without agents. Work Item 109 is one agents stopped on; `keep` puts own work of `by` on any of them. */
+/** A Ploeg that keeps own work on its Work Items as the real one does (Ploeg ADR-0227), without agents. Work Item 109 is one agents stopped on; `keep` puts own work of `by` on any of them. `works` puts an agent to work on one, whose transcript is what `transcripts` holds for its Run, and `parks` stops it for the person who took it over. */
 export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
   const env = `UNFOLD_OWN_WORK_${randomBytes(6).toString('hex').toUpperCase()}`, bearer = randomBytes(24).toString('hex');
   process.env[env] = bearer;
@@ -46,6 +46,36 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
   const refusals: Record<string, { status: number; code: string }> = {};
   const keep = (id: string, by: string, fields: Json = {}) => { details[id].item.ownWork = standing(by, fields); };
   const answer = (id: string, created = false) => { const { item } = details[id]; return { ownWork: { ...item.ownWork, workItemId: id, team: item.team, state: item.state, target }, created, replayed: false }; };
+
+  const transcripts: Record<string, Json[]> = {};
+  let attempt = 500;
+  const works = (id: string, fields: Json = {}): string => {
+    const detail = details[id], number = String(attempt++), round = detail.shifts.length + 1, startedAt = new Date().toISOString();
+    const shift = { ...structuredClone(ploegDemo.details['102'].shifts[0]), id: number, workItemId: id, round, branch: detail.item.latestShift?.branch || `agent/${id}`, openedAt: startedAt };
+    for (const earlier of detail.shifts) earlier.closedAt ??= startedAt;
+    detail.shifts.push(shift);
+    detail.runs.push({ ...structuredClone(ploegDemo.details['102'].runs[0]), id: number, workItemId: id, shiftId: number, round, startedAt, harness: 'acp', ...fields });
+    Object.assign(detail.item, { state: 'active', latestShift: shift });
+    transcripts[number] = [];
+    return number;
+  };
+  const parks = (id: string) => {
+    const detail = details[id], at = new Date().toISOString();
+    for (const run of detail.runs) if (run.state === 'running') Object.assign(run, { state: 'finished', outcome: 'cancelled', finishedAt: at });
+    Object.assign(detail.shifts.at(-1), { closedAt: at });
+    detail.item.state = 'needs_human';
+    detail.takeOver.state = 'taken_over';
+  };
+  function takeOver(id: string, by: string, body: Json) {
+    const { shifts, runs } = details[id], shift = shifts.at(-1);
+    details[id].takeOver = { id: '1', state: 'yielding', by, shiftId: shift.id, round: shift.round, branch: shift.branch, requestedAt: new Date().toISOString() };
+    return { takeOver: { ...details[id].takeOver, workItemId: id, runs: runs.filter((run: Json) => run.state === 'running'), cancelledPendingRuns: 0, commandId: body.commandId, replayed: false } };
+  }
+  function requeue(id: string, body: Json) {
+    if (details[id].takeOver) details[id].takeOver.state = 'handed_back';
+    works(id);
+    return { requeue: { workItemId: id, team: details[id].item.team, state: 'active', fromRound: details[id].shifts.at(-1).round, poolUsd: 3, commandId: body.commandId, replayed: false } };
+  }
 
   let started = 900;
   const nextId = () => String(started++);
@@ -95,6 +125,24 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
       calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body });
       return send(200, { note: { id: '1', workItemId: noted, commandId: body.commandId, shiftId: null, replayed: false } });
     }
+    const [, agentsOf, ask] = /^work-items\/(\d+)\/(take-over|requeue)$/.exec(path) ?? [];
+    if (agentsOf && details[agentsOf] && req.method === 'POST') {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')), by = String(req.headers['x-ploeg-actor']);
+      calls.push({ path, actor: by, confirmation: req.headers['x-ploeg-confirmation'], body });
+      return send(ask === 'requeue' ? 200 : 202, ask === 'requeue' ? requeue(agentsOf, body) : takeOver(agentsOf, by, body));
+    }
+    const [, asked, questionId] = /^work-items\/(\d+)\/questions\/([a-z0-9-]+)\/answer$/.exec(path) ?? [];
+    if (asked && details[asked] && req.method === 'POST') {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')), by = String(req.headers['x-ploeg-actor']);
+      calls.push({ path, actor: by, confirmation: req.headers['x-ploeg-confirmation'], body });
+      Object.assign(details[asked].questions.find((entry: Json) => entry.id === questionId), { answer: body.answer, answeredBy: by, waitingForPerson: false });
+      return send(200, { answer: { workItemId: asked, questionId, commandId: body.commandId, replayed: false } });
+    }
+    const read = /^runs\/(\d+)\/transcript$/.exec(path)?.[1];
+    if (read && transcripts[read]) {
+      const after = Number(url.searchParams.get('after')), entries = transcripts[read].filter(({ seq }) => seq > after);
+      return send(200, { runId: read, entries, nextAfter: entries.at(-1)?.seq ?? after, hasMore: false, truncated: false, complete: false });
+    }
     const stopped = /^work-items\/(\d+)\/cancel$/.exec(path)?.[1];
     if (stopped && details[stopped] && req.method === 'POST') {
       calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body: {} });
@@ -107,5 +155,5 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
   });
   const config: NonNullable<AppConfig['ploeg']> = { url: await listening(t, server), tokenEnv: env };
   t.after(() => { delete process.env[env]; });
-  return { config, details, calls, refusals, keep };
+  return { config, details, calls, refusals, keep, transcripts, works, parks };
 }

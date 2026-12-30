@@ -125,21 +125,37 @@ export function notePlan(detail: Json, text: string, demo: boolean): WorkPlan {
   } };
 }
 
-/** Asks the running Runs to stop at a safe point, so the person can finish the work. */
-export function takeOverPlan(detail: Json, demo: boolean): WorkPlan {
-  const { item } = detail;
+/** The Runs a person can stop at a safe point, or a refusal. */
+function runningOf(detail: Json): { runs: Json[]; runId: string } {
   const held = takeOverOf(detail);
   if (held && ['yielding', 'taken_over'].includes(String(held.state))) refuse(takeOverRefusal('take_over_pending'), 'take_over_pending');
   const runs: Json[] = runningRuns(detail);
-  if (!['leased', 'active'].includes(item.state) || !runs.length) refuse(takeOverRefusal('nothing_running'), 'nothing_running');
+  if (!['leased', 'active'].includes(detail.item.state) || !runs.length) refuse(takeOverRefusal('nothing_running'), 'nothing_running');
   const harness = harnessRefusal(runs.map(run => run.harness));
   if (harness) refuse(harness, 'yield_unsupported');
+  return { runs, runId: String(runs[0]!.id) };
+}
+
+/** Asks the running Runs to stop at a safe point, so the person can finish the work. */
+export function takeOverPlan(detail: Json, demo: boolean): WorkPlan {
+  const { item } = detail;
+  const { runs } = runningOf(detail);
   const open = openShift(detail);
   const branch = clip(open?.branch || item.latestShift?.branch || 'its branch', 200);
   const roles = runs.map(run => `the ${clip(run.role || 'agent', 40)} Run`).join(', ');
   return { message: `${demoSays(demo)}Take control of ${quoted(item)}? Ploeg asks ${roles} to stop at its next safe point, commits what the agent left uncommitted to ${branch} and pushes it without forcing, which updates an open pull request. The Work Item then waits for you and nothing more is spent until you hand it back.`, async perform(send, confirmation, commandId) {
     const result = await send(route(item.id, 'take-over'), { commandId, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmation);
     return { said: result.takeOver?.replayed ? `Ploeg had already asked Work Item ${item.id}'s Runs to stop.` : `Asked Work Item ${item.id}'s Runs to stop at their next safe point.`, result };
+  } };
+}
+
+/** Stops the running agent at a safe point and lets a fresh one go on with what the person says. */
+export function correctPlan(detail: Json, text: string, demo: boolean): WorkPlan {
+  const { item } = detail;
+  const { runId } = runningOf(detail);
+  return { message: `${demoSays(demo)}Tell the agent of ${quoted(item)} this? It stops at its next safe point, keeps what it did on its branch, and a fresh agent goes on with your words, spending from the same budget. Your words: ${clip(text, 300)}`, async perform(send, confirmation) {
+    const result = await send(route(item.id, 'correction'), { note: text, runId }, confirmation);
+    return { said: result.demo ? 'The demo runs no agents, so nothing was told.' : `The agent of Work Item ${item.id} stops at a safe point and goes on with that.`, result };
   } };
 }
 

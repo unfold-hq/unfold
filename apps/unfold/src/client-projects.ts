@@ -176,7 +176,9 @@ export class ProjectDesk {
   private readonly permissions: (user: User, projectId: string) => ShownPermission[] | null;
   private readonly audience: ProjectAudience;
   private readonly read: (user: User, detail: ProjectDetail) => void;
-  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, read = () => {}, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; read?: (user: User, detail: ProjectDetail) => void; now?: () => string }) {
+  /** The Work Items whose agent stopped only to go on with what a person said: they wait for Unfold, not for a person. */
+  private readonly corrected: () => ReadonlySet<string>;
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, read = () => {}, corrected = () => new Set(), now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; read?: (user: User, detail: ProjectDetail) => void; corrected?: () => ReadonlySet<string>; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
@@ -187,6 +189,7 @@ export class ProjectDesk {
     this.permissions = permissions;
     this.audience = audience;
     this.read = read;
+    this.corrected = corrected;
   }
 
   /** Whether the person may add and change what belongs to a Tenant. */
@@ -276,13 +279,14 @@ export class ProjectDesk {
   async detail(user: User, id: string): Promise<ProjectDetail> {
     const project = this.found(user, id);
     await this.arrivals(user, project).catch(() => undefined);
-    const waiting = await this.waitingForAPerson(user);
+    const waiting = await this.waitingForAPerson(user), corrected = this.corrected();
     const { items, total } = this.projects.work(id, workShown, waiting.ids);
     const read = await Promise.allSettled(items.map(async entry => {
       const found = await this.ploeg.detail(user, entry.workItemId);
       const { item, versions = [] } = found;
       for (const version of versions) if (version.trial) this.projects.recordWork(id, version.workItemId, { by: entry.startedBy, list: entry.list, at: entry.startedAt });
-      return { id: item.id, title: item.title, state: displayState(item) === 'own_work' ? 'own_work' : item.state, waitsFor: whyWaiting(found), team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
+      const goesOn = item.state === 'needs_human' && corrected.has(item.id);
+      return { id: item.id, title: item.title, state: goesOn ? 'active' : displayState(item) === 'own_work' ? 'own_work' : item.state, waitsFor: goesOn ? '' : whyWaiting(found), team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
     const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
