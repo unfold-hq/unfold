@@ -17,8 +17,8 @@ import { changedFiles, changesBeside, sameDestination, type WaitingChange } from
 
 /** A point with, for every file it names, the address of that file in the pull request's changes. */
 export type LinkedPoint = Omit<LookPoint, 'paths'> & { paths: { path: string; url: string | null }[] };
-/** That a pull request fits beside every open change in the same files, tried `at` on its newest commit. `beside` counts them. */
-export type FitsBeside = { beside: number; at: string };
+/** That a pull request fits beside every open change in the same files, tried `at` on its newest commit. `beside` counts them, and `changedFor` names those it conflicted with until its agent changed its own work. */
+export type FitsBeside = { beside: number; at: string; changedFor: number[] };
 /** What to look at first in a Work Item's open pull request. `files` is null while Ploeg does not know which files it changes at its newest commit, or whether there is one. `fits` is null when it conflicts with an open change or when that is not known. */
 export type WorkLookFirst = { workItemId: string; points: LinkedPoint[]; fits: FitsBeside | null; files: number | null; truncated: boolean; headSha: string; capturedAt: string | null; demo: boolean };
 /** The courses of a Work Item's Runs, with the alerts on them. */
@@ -79,7 +79,7 @@ const linked = (points: LookPoint[], pullRequest: FactsPullRequest | null): Link
 /** That a pull request fits beside all the open changes `beside` it, or null when it conflicts with one or when nothing is known of one. */
 export function fitsBeside(pullRequest: FactsPullRequest, tried: PullRequestFit | null | undefined, beside: readonly ChangeBeside[]): FitsBeside | null {
   const fit = fitNow({ headSha: pullRequest.headSha, fit: tried });
-  return fit && !fit.untried && beside.every(({ order }) => order === 'fits') ? { beside: fit.beside.length, at: fit.checkedAt } : null;
+  return fit && !fit.untried && beside.every(({ order }) => order === 'fits') ? { beside: fit.beside.length, at: fit.checkedAt, changedFor: fit.asked ?? [] } : null;
 }
 
 /** When the agents last finished writing in this Work Item, or null while no writer did. */

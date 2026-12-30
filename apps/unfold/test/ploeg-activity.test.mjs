@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activityMarkup, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, costFileNote, insightsWindow, canDecide, courseAlertsSection, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
+import { activityMarkup, fitSection, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, costFileNote, insightsWindow, canDecide, courseAlertsSection, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
 import { modelName, tokens } from '../public/core/format.js';
 import { liveRefresh, track } from '../public/views/ploeg-common.js';
 import { auditActor } from '../public/core/states.js';
@@ -224,6 +224,20 @@ test('Insights shows tiles and per-Team tables for the window and for right now,
   const noTeams = overviewMarkup({ window: '7d', data: { ...summary('7d'), teams: [], totals: summaryTotals([]) }, loading: false, error: null }, helpers, now);
   assert.match(noTeams, /No Teams are visible to your account/);
   assert.doesNotMatch(noTeams, /class="stat"|Teams your account|insights-window/);
+});
+
+test('Insights says how often pull requests got in each other’s way, once Ploeg counts it', () => {
+  const none = { tried: 0, fits: 0, fitsAfterTurn: 0, conflicts: 0, conflictsAfterTurn: 0, conflictedInReview: 0 };
+  assert.equal(fitSection(undefined, '7 days', helpers), '', 'an older Ploeg does not count it');
+  assert.equal(fitSection(none, '7 days', helpers), '');
+  const values = fits => [...fitSection({ ...none, ...fits }, '7 days', helpers).matchAll(/<\/i>([^<]+)<\/span>[\s\S]*?<strong class="stat-value"[^>]*>([^<]+)<\/strong><span class="stat-detail">([^<]+)</g)].map(([, label, value, detail]) => [label, value, detail]);
+  assert.deepEqual(values({ tried: 12, fits: 3, fitsAfterTurn: 2, conflicts: 1, conflictsAfterTurn: 1, conflictedInReview: 1 }), [
+    ['Shared a file', '7', 'Of 12 times an agent delivered'], ['Solved by the agent', '2', 'Of 3 times it was asked to'],
+    ['Go in one by one', '2', 'The review says which one goes first'], ['Conflicted in review', '1', 'Something else went in first'],
+  ]);
+  assert.deepEqual(values({ conflictedInReview: 4 }).map(([label, value]) => [label, value]), [['Conflicted in review', '4']], 'a Team that tries nothing still sees what it costs');
+  const data = { ...summary('7d'), totals: { ...summary('7d').totals, fits: { ...none, tried: 1, fits: 1 } } };
+  assert.match(overviewMarkup({ window: '7d', data, loading: false, error: null }, helpers, now), /id="insights-fits-title">Work in the same files</);
 });
 
 test('Insights leads with the merge rate, then cost per merged Work Item and the clean-merge rate for the window', () => {

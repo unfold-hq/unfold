@@ -51,9 +51,10 @@ test('a change fits beside the open ones only when every one of them was tried',
   const mine = open(5, 'src/cart.ts');
   const read = (tried: PullRequestFit | undefined, others: WaitingChange[]) => fitsBeside(mine, tried, changesBeside(mine, others, rules, tried));
   const tried = fit(5, [beside(1)]);
-  assert.deepEqual(read(tried, [waiting(1, ['src/cart.ts'])]), { beside: 1, at: tried.checkedAt });
-  assert.deepEqual(read(fit(5, []), []), { beside: 0, at: tried.checkedAt });
+  assert.deepEqual(read(tried, [waiting(1, ['src/cart.ts'])]), { beside: 1, at: tried.checkedAt, changedFor: [] });
+  assert.deepEqual(read(fit(5, []), []), { beside: 0, at: tried.checkedAt, changedFor: [] });
   assert.equal(read(tried, [waiting(1, ['src/cart.ts']), waiting(2, ['src/cart.ts'])]), null, 'one more waits that nobody tried');
+  assert.deepEqual(read(fit(5, [beside(1)], { asked: [1] }), [])?.changedFor, [1], 'its agent changed its own work for that one');
   assert.equal(read(fit(5, [beside(1)], { untried: 1 }), []), null);
   assert.equal(read(fit(5, [beside(1, { conflicts })]), []), null);
   assert.equal(read(tried, [waiting(1, ['src/cart.ts']), waiting(6, ['src/cart.ts'], fit(6, [beside(5, { conflicts, goesFirst: true })]))]), null, 'a later one found the conflict');
@@ -86,5 +87,7 @@ test('the short proof says that another change goes first, or that it fits', () 
   assert.equal(row({ data: { points: [], fits: { beside: 2, at: '2026-12-30T08:00:00Z' } } }).evidence, 'No conflicts with main. Fits with the other open changes.');
   assert.equal(row({ data: { points: [], fits: null } }).evidence, 'No conflicts with main.');
   assert.match(fitsWords({ data: { fits: { beside: 0, at: '' } } })!.detail, /no other open change was in the same files/);
+  assert.match(fitsWords({ data: { fits: { beside: 1, at: '', changedFor: [4] } } })!.detail, /It first conflicted with #4, and the agent changed its own work until both fit\.$/);
+  assert.match(fitsWords({ data: { fits: { beside: 2, at: '', changedFor: [4, 6] } } })!.detail, /with #4, #6, and the agent changed its own work until all of them fit\.$/);
   assert.equal(fitsWords(null), null);
 });

@@ -95,17 +95,18 @@ async function setup(t: TestContext, { linked = true, on = true, reader = true }
   const answers: Answer[] = [];
   const asked: string[] = [];
   const state = { now: Date.parse('2026-12-30T09:00:00Z') };
+  const recorded: [user: string, name: string, props: Record<string, number>][] = [];
   const add = (id: string, name: string, more: Partial<Held> = {}) => { board.tasks.push({ id, name, dependencies: [], ...more }); };
   const links = { token: async (user: string) => linked ? { token: `pk_${user}`, type: 'private' } : undefined, describe: () => ({ provider: 'clickup', oauth: true, approval: false, linked }) } as unknown as Links;
   const desk = new TaskOrderDesk({
-    config: { links: { clickup: { apiUrl: board.url } } } as unknown as AppConfig, links, enabled: () => on, now: () => new Date(state.now), log: () => undefined,
+    config: { links: { clickup: { apiUrl: board.url } } } as unknown as AppConfig, links, enabled: () => on, now: () => new Date(state.now), log: () => undefined, record: (user, name, props) => { recorded.push([user.id, name, props]); },
     projects: { held: () => project, editableProject: () => project, mayEdit: () => true },
     lists: () => [{ id: 'shop-list', name: 'Shop', provider: 'clickup', project: '777' }, { id: 'code', name: 'Issues', provider: 'gitlab', project: '9' }],
     work: async () => work as PloegItem[],
     ...(reader ? { reader: { name: 'Reader', goesTo: 'Stays in the office.', readChars: 90_000, model: { ask: async question => { asked.push((question.parts[0] as { text: string }).text); const answer = answers.shift() ?? { groups: [] }; if (answer instanceof Error) throw answer; return { value: answer, use: { inputTokens: 1, outputTokens: 1 } }; } } } } : {}),
   });
   const compared = async (user = ann): Promise<ShownOrder> => { await desk.check(user, project.id, { list: 'shop-list' }); for (let tries = 0; tries < 200; tries += 1) { const shown = desk.shown(user, project.id); if (shown.checks[0]?.state !== 'reading') return shown; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error('It never finished.'); };
-  return { board, work, answers, asked, state, add, desk, compared };
+  return { board, work, answers, asked, state, add, desk, compared, recorded };
 }
 
 test('one click puts two tasks that change the same part after each other in the tracker', async t => {
@@ -125,6 +126,7 @@ test('one click puts two tasks that change the same part after each other in the
   assert.ok(set.groups[0].waits.every(wait => wait.set));
   await f.desk.wait(ann, project.id, { list: 'shop-list', group: check.groups[0].id });
   assert.deepEqual(f.board.tasks[1].dependencies, ['86aaa1'], 'a second click sets nothing twice');
+  assert.deepEqual(f.recorded, [['ann', 'task_order.compared', { tasks: 2, groups: 1 }], ['ann', 'task_order.waits_set', { waits: 1 }]], 'what was done is counted once');
   assert.deepEqual([...new Set(f.board.state.tokens)], ['pk_ann'], 'everything goes with the account of the person');
 });
 

@@ -420,10 +420,11 @@ test('history names the colleague behind an account id and leaves an unknown one
 });
 
 test('summary, Runs and events are scoped to the caller’s teams, and events gain Work Item titles', async t => {
+  const fits = { tried: 5, fits: 2, fitsAfterTurn: 1, conflicts: 0, conflictsAfterTurn: 1, conflictedInReview: 3 };
   const upstreamApi = await upstream(t);
   upstreamApi.intercept((req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid');
-    if (url.pathname.endsWith('/summary')) return reply(res, 200, { generatedAt: '2026-09-10T09:00:00Z', window: url.searchParams.get('window'), teams: [summaryTeam('delivery', 2), summaryTeam('research', 3)], totals: {} });
+    if (url.pathname.endsWith('/summary')) return reply(res, 200, { generatedAt: '2026-09-10T09:00:00Z', window: url.searchParams.get('window'), teams: [{ ...summaryTeam('delivery', 2), fits }, { ...summaryTeam('research', 3), fits }], totals: {} });
     if (url.pathname.endsWith('/runs')) return reply(res, 200, { runs: [listRun('31', '105', 'delivery'), listRun('30', '104', 'research')], nextBefore: '30' });
     if (url.pathname.endsWith('/events')) return reply(res, 200, { events: [{ id: '501', at: '2026-09-10T08:00:00Z', actor: 'ploegd', action: 'shift.closed', workItemId: '105', team: 'delivery', detail: { reason: 'plan_exhausted' } }, { id: '499', at: '2026-09-10T07:30:00Z', actor: 'ploegd', action: 'run.claimed', workItemId: '101', team: 'delivery', detail: {} }, { id: '500', at: '2026-09-10T07:00:00Z', actor: 'ploegd', action: 'run.claimed', workItemId: '104', team: 'research', detail: {} }], nextCursor: '500', lastCursor: '501', hasMore: true, consistency: 'snapshot' });
     return false;
@@ -439,7 +440,10 @@ test('summary, Runs and events are scoped to the caller’s teams, and events ga
   assert.equal(scoped.status, 200, scoped.text);
   assert.deepEqual(scoped.body.teams.map((team: { team: string }) => team.team), ['delivery']);
   assert.equal(scoped.body.totals.workItems.awaitingReview, 2, 'totals cover only the teams the caller can see');
-  assert.equal((await request(server.url, '/api/ploeg/summary?window=30d', administrator)).body.totals.workItems.awaitingReview, 5);
+  assert.deepEqual([scoped.body.teams[0].fits, scoped.body.totals.fits], [fits, fits]);
+  const everything = (await request(server.url, '/api/ploeg/summary?window=30d', administrator)).body.totals;
+  assert.equal(everything.workItems.awaitingReview, 5);
+  assert.deepEqual(everything.fits, { tried: 10, fits: 4, fitsAfterTurn: 2, conflicts: 0, conflictsAfterTurn: 2, conflictedInReview: 6 });
   assert.equal((await request(server.url, '/api/ploeg/summary?window=1y', reader)).status, 400);
 
   const runs = await request(server.url, '/api/ploeg/runs?state=finished&outcome=failed&before=40', reader);

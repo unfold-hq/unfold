@@ -167,6 +167,18 @@ model {
           source 'ploeg:docs/how-to/let-pull-requests-fit-beside-each-other.md#"keep the merge queue or CI on the merged result"'
         }
       }
+      count = step 'See how often it goes wrong' {
+        description '''
+          Insights counts the pull requests that shared a file, that an agent made fit, that have to go in one by one and that conflicted in review.
+
+          **Watch out:** Ploeg counts it from version 0.2.0-rc.297.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/public/ploeg-activity.js#fitSection'
+          test 'unfold:apps/unfold/test/ploeg-activity.test.mjs'
+        }
+      }
     }
   }
 
@@ -196,6 +208,8 @@ model {
   parallel.merge.keep-current -[uses]-> forge
   forge -[does]-> parallel.merge.test-together
   parallel.merge.test-together -[uses]-> ci
+  product-owner -[does]-> parallel.merge.count
+  parallel.merge.count -[uses]-> product.unfold
 }
 
 views {
@@ -255,6 +269,9 @@ views {
     }
     forge -> ci 'Test the merged result' {
       notes '[[parallel.merge.test-together]]'
+    }
+    product-owner -> product.unfold 'See how often it goes wrong' {
+      notes '[[parallel.merge.count]]'
     }
   }
 }

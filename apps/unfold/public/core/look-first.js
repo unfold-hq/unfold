@@ -64,7 +64,9 @@ function readNote({ points, files, truncated }, byPerson) {
 export function fitsWords(entry) {
   const fits = entry?.data?.fits;
   if (!fits) return null;
-  return { title: 'Fits with the other open changes', detail: fits.beside ? `Ploeg merged it on trial with ${fits.beside === 1 ? 'the other one' : `the ${fits.beside} others`} in the same files: they go in in any order.` : 'When it was delivered, no other open change was in the same files.' };
+  const changedFor = fits.changedFor ?? [];
+  const changed = changedFor.length ? ` It first conflicted with ${changedFor.map(number => `#${number}`).join(', ')}, and the agent changed its own work until ${changedFor.length === 1 ? 'both' : 'all of them'} fit.` : '';
+  return { title: 'Fits with the other open changes', detail: (fits.beside ? `Ploeg merged it on trial with ${fits.beside === 1 ? 'the other one' : `the ${fits.beside} others`} in the same files: they go in in any order.` : 'When it was delivered, no other open change was in the same files.') + changed };
 }
 
 /** Whether another open change has to go in before this one, because the two conflict. */

@@ -443,6 +443,25 @@ export function courseAlertsSection(summary, windowName, helpers, now = Date.now
   return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${untoldCallout(summary, windowName, helpers)}${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
 }
 
+/**
+ * How often pull requests got in each other's way in the window, from the counts Ploeg keeps (Ploeg ADR-0226): nothing
+ * while no pull request was merged on trial and none came to conflict in review.
+ */
+export function fitSection(fits, windowName, helpers) {
+  if (!fits?.tried && !fits?.conflictedInReview) return '';
+  const asked = fits.fitsAfterTurn + fits.conflictsAfterTurn;
+  const left = fits.conflicts + fits.conflictsAfterTurn;
+  const tiles = [
+    ...(fits.tried ? [
+      tile({ label: 'Shared a file', value: count(fits.fits + asked + fits.conflicts), detail: `Of ${plural(fits.tried, 'time')} an agent delivered`, glyph: 'branch' }, helpers),
+      tile({ label: 'Solved by the agent', value: count(fits.fitsAfterTurn), detail: asked ? `Of ${plural(asked, 'time')} it was asked to` : 'No agent was asked to', glyph: 'check' }, helpers),
+      tile({ label: 'Go in one by one', value: count(left), detail: 'The review says which one goes first', glyph: 'layers' }, helpers),
+    ] : []),
+    tile({ label: 'Conflicted in review', value: count(fits.conflictedInReview), detail: 'Something else went in first', tone: fits.conflictedInReview ? 'attention' : undefined, glyph: 'alert' }, helpers),
+  ].join('');
+  return insightsSection('insights-fits', 'Work in the same files', `Last ${windowName} · pull requests that were open at the same time`, `<div class="stat-row insights-stats">${tiles}</div>`, helpers);
+}
+
 /** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
 export function onboardingSection(clocks, helpers, now = Date.now()) {
   if (!clocks?.started) return '';
@@ -535,7 +554,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, `${costFileNote(view.costFile, helpers)}${deliveriesMarkup(view, windowName, data.demo, helpers)}`, helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}${data.demo ? '' : usedSection(view.uptake, windowName, helpers)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${fitSection(data.totals.fits, windowName, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, `${costFileNote(view.costFile, helpers)}${deliveriesMarkup(view, windowName, data.demo, helpers)}`, helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}${data.demo ? '' : usedSection(view.uptake, windowName, helpers)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {
