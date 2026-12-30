@@ -723,6 +723,7 @@
       {"entries": "protect-data-at-rest-and-in-transit.md", "step": "operate.install.helm-install"},
       {"entries": "review-an-agent-pr.md", "step": "decide.judge.evidence"},
       {"entries": "run-a-pilot-batch.md", "step": "learn.look-back.pilot"},
+      {"entries": "measure-agents-on-the-same-files.md", "outside": "Measuring two settings on an invented shop, for people who work on Unfold itself"},
       {"entries": "run-agent-code-in-a-sandbox-runtime.md", "step": "operate.prepare.settings"},
       {"entries": "self-host-the-whole-stack.md", "step": "operate.install.helm-install"},
       {"entries": "serve-unfold-mcp-over-https.md", "step": "access.tools.ask-code"},
