@@ -28,6 +28,7 @@ function factsOf(entry, context, reason) {
     title: entry.title || `Work Item ${entry.id}`, stopped, asked, session, pr, request: changeRequest(pr),
     retry: Boolean(context.retryHere && stopped && !asked && reason?.requeue && !session),
     infra: stopped && !asked ? infraFault(reason, lastFailureOf(entry, context)) : null,
+    answered: stopped && !asked && reason?.code === 'nothing_changed',
   };
 }
 
@@ -44,12 +45,13 @@ const choosesVersion = (entry, { pr }, reason) => Boolean(pr) && entry.state ===
 
 /** The one button that moves a waiting Work Item on, '' when only its page helps. */
 function firstChoice(entry, context, reason, facts) {
-  const { title, asked, session, pr, retry, infra } = facts;
+  const { title, asked, session, pr, retry, infra, answered } = facts;
   const variant = context.leads ? 'primary' : 'secondary';
   const lead = options => button({ variant, size: 'sm', ...options });
   const target = asksItsPerson(entry) ? openTarget(entry) : null;
   if (target?.label === 'pull request') return lead({ id: `now-pr-${entry.id}`, label: `Open ${noun(facts)}`, href: target.href, external: true, ariaLabel: `Open the ${noun(facts)} for “${title}” (opens in a new tab)` });
   if (retry && infra) return lead({ id: `now-status-${entry.id}`, label: 'Check Status', href: '#status', ariaLabel: `Check Status before you try “${title}” again` });
+  if (answered) return lead({ id: `now-read-${entry.id}`, label: 'Read the answer', href: `#work/${encodeURIComponent(entry.id)}`, ariaLabel: `Read the answer to “${title}”` });
   if (retry) return retryButton(entry, title, variant);
   if (session && !asked) return sessionButton(entry, facts, context, lead);
   if (entry.state === 'proposed') return lead({ id: `now-decide-${entry.id}`, label: 'Approve or reject', href: `#proposed?id=${encodeURIComponent(entry.id)}`, ariaLabel: `Approve or reject “${title}” on Proposed` });
@@ -74,12 +76,12 @@ function trackerButton(entry, title, closes) {
 
 /** The other ways on, for the open row. */
 function otherWays(entry, context, reason, facts) {
-  const { title, stopped, session, pr, retry, infra } = facts;
+  const { title, stopped, session, pr, retry, infra, answered } = facts;
   const closing = reason?.code === 'pull_request_closed' || reason?.code === 'merged_untracked';
   const live = Boolean(entry.latestShift && !entry.latestShift.closedAt) || Boolean(context.leftover?.has(String(entry.id)));
   const grafana = infraFault(reason) || infra ? grafanaTeam(entry.team, context.grafanaUrl) : null;
   return [
-    retry && infra ? retryButton(entry, title, 'secondary') : '',
+    retry && (infra || answered) ? retryButton(entry, title, 'secondary') : '',
     (stopped && pr && pullRequestCodes.has(reason?.code)) || choosesVersion(entry, facts, reason) ? secondary({ id: `now-pr-${entry.id}`, label: `Open ${noun(facts)}`, href: pr, external: true, ariaLabel: `Open the ${noun(facts)} for “${title}” (opens in a new tab)` }) : '',
     stopped && context.canCancel && !session && (live || !heldByTracker(entry)) ? secondary({ id: `now-cancel-${entry.id}`, label: closing ? 'Close Work Item' : 'Cancel', action: 'now-cancel', data: { id: entry.id }, ariaLabel: `${closing ? 'Close' : 'Cancel'} “${title}”: withdraw it from Ploeg` }) : '',
     trackerButton(entry, title, stopped && closing && !live && !session),

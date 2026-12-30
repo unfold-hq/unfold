@@ -3,7 +3,7 @@ import type { User } from './types.ts';
 import { PloegError, type PloegClient } from './ploeg.ts';
 import { plainRedactedText } from './redaction.ts';
 import { ploegTrackerReference } from './task-providers/index.ts';
-import { openInAppName, openInApps, workToOpen, type WorkToOpen } from '../public/core/open-in.js';
+import { openInApps, workToOpen, type WorkToOpen } from '../public/core/open-in.js';
 
 /**
  * The bounds of opening work in an app on a person's computer: how long the app's poll is held, how long the button
@@ -86,7 +86,7 @@ export class Cockpits {
   async open(user: User, at: Listening, work: WorkToOpen): Promise<OpeningOutcome> {
     this.prune();
     const key = this.key(user.id, at);
-    if (!this.heard.has(key)) return fail(409, 'cockpit_not_listening', `${openInAppName(at.app)} on ${at.machine} no longer listens to Unfold.`);
+    if (!this.heard.has(key)) return fail(409, 'cockpit_not_listening', `The app on ${at.machine} no longer listens to Unfold.`);
     if ([...this.openings.values()].filter(opening => opening.ownerId === user.id).length >= cockpitLimits.waitingPerPerson) return fail(429, 'cockpit_busy', 'As much of your work is already being opened as Unfold takes at once.');
     return new Promise<OpeningOutcome>(resolve => {
       const opening: Opening = { ...at, id: randomUUID(), ownerId: user.id, work, askedAt: this.clock(), state: 'waiting', settle: outcome => { clearTimeout(timer); resolve(outcome); } };

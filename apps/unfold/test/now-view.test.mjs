@@ -358,7 +358,9 @@ test('a row says which waiting changes touch the same file, why the agents stopp
   assert.match(ordered('fits'), /Fits with “Update <express> 7” \(merge request !7\) in the same file\./);
   assert.match(said({ ...change, sameFiles: [{ workItemId: '', title: '', number: 12, url: 'https://git.example/acme/shop/-/merge_requests/12', order: 'after' }] }, '105'), /Goes in after merge request !12/);
   const parked = (id, closeReason, extra) => ({ ...nowData().waiting[2], id, question: undefined, closeReason, latestShift: shift(closeReason), ...extra });
-  assert.match(said(parked('21', 'nothing_changed', { change: 'The shop does not use lodash.' }), '21'), /“The shop does not use lodash\.”/);
+  const answered = parked('21', 'nothing_changed', { change: 'The shop does not use lodash.' });
+  assert.match(said(answered, '21'), /“The shop does not use lodash\.”/);
+  assert.match(opened('21', { waiting: [answered], recent: [] }), /href="#work\/21"[^>]*id="now-read-21"|id="now-read-21"[^>]*href="#work\/21"/, 'the button leads to the answer, not to another attempt');
   const stopped = said(parked('22', 'run stuck: builder round 2', { stopped: 'The builder opened a pull request in Round 2 without a change in it.' }), '22');
   assert.match(stopped, /The builder opened a pull request in Round 2 without a change in it\./);
   assert.doesNotMatch(stopped, /Read the stuck reason on that Run/);

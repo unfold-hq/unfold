@@ -66,7 +66,7 @@ Open a Work Item to answer its question, approve or reject a proposal, leave a n
 
 **Open with my agent** starts your own agent there. You first read the message it starts with, because that holds text from the tracker and from other agents, and Orca lets agents run without asking unless you changed that. Set which agent under **Settings › Plugins › Unfold**.
 
-You can also start in Unfold: **Open in…** on a Work Item has a button for every computer on which Orca is open and signed in. The work opens there with the panel beside it, and Unfold says how it went ([Open work in your own app](open-work-in-your-own-app.md)).
+You can also start in Unfold: **Go on yourself** on a Work Item has a button for every computer on which Orca is open and signed in. The work opens there with the panel beside it, and Unfold says how it went ([Open work in your own app](open-work-in-your-own-app.md)).
 
 When the agents push more, **Show workspace** brings your copy along, but never over your own commits or edits.
 
@@ -122,7 +122,7 @@ In a version of Orca newer than 1.4.327 you can also [chat with Unfold itself](u
 | "This Unfold is too old to talk about a project here" | Ask whoever runs your Unfold for a newer version. The rest of the panel works. |
 | "It holds commits of your own" or "edits you did not commit" | The agents pushed more than your copy has. Push or put away your own work, then choose **Show workspace**. |
 | "It got a branch name of its own" | The branch is checked out in a folder Orca does not list. Close it there, or add that folder to Orca. |
-| **Open in…** in Unfold has no button for Orca | Open Orca on that computer and look whether the panel is signed in. The button is there while Orca is open, and for a minute after. |
+| **Go on yourself** in Unfold has no button for Orca | Open Orca on that computer and look whether the panel is signed in. The button is there while Orca is open, and for a minute after. |
 | "This confirmation is too old" | Look at the change again. A yes counts for ten minutes. |
 | The panel or the status bar item is missing | Run `orca plugin list`, and `orca plugin logs unfold-hq.unfold` to see why it stopped. |
 

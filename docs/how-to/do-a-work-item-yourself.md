@@ -20,13 +20,13 @@ To let the Team's own agent do the building step on your computer, read [Run a s
 | --- | --- |
 | A ticket on your board | On the ticket, on **Tasks** |
 | Something nobody wrote a ticket for | In **Start work**, below what you typed |
-| Work that agents stopped on | On its Work Item |
+| Work that agents stopped on | On its Work Item, under **Go on yourself** |
 
 Unfold gives you a branch and says that you are on it, on the Work Item and on **Now**. When agents worked on it before, you go on with their branch. Type a branch name of your own if you already have one.
 
 In [Orca](use-unfold-in-orca.md#8-do-a-whole-task-yourself) you do all of this in Unfold's panel, and the branch opens there by itself. In a chat with [Unfold as an agent](use-unfold-from-an-acp-editor.md#do-work-yourself), in T3 Code or an editor, it is `/myself`.
 
-**Open in…** on the page opens the branch in the app you work in. See [Open work in your own app](open-work-in-your-own-app.md).
+**Go on yourself** on the page opens the branch in the app you work in. See [Open work in your own app](open-work-in-your-own-app.md).
 
 ## Open a pull request
 

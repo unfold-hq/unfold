@@ -51,7 +51,7 @@ const asked = (parts, { choose, chosen }) => parts.map(({ entry, ask }, index) =
 function whatWasWritten(question, parts, because) {
   const written = parts.flatMap(({ entry, whole }) => [whole ? '' : entry.text, entry.background ?? '']).concat(because).filter(Boolean);
   const jump = question.runId ? runJump({ id: question.runId }) : '';
-  if (!written.length) return jump;
+  if (!written.length) return cluster([jump]);
   return disclosure({ summary: 'Read what the agent wrote', plain: true, id: `work-question-written-${question.id || question.runId || 'start'}`, body: stack([`<div class="prose" data-private>${written.map(text => `<p>${escape(text)}</p>`).join('')}</div>`, cluster([jump])]) });
 }
 
