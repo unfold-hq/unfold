@@ -79,7 +79,7 @@ test('viewers, people of another Team and an AI client never get a Run', async t
   assert.equal((await watcher('computer-run')).status, 403);
   assert.equal((await stranger('computer-run')).status, 404);
   assert.equal((await op('computer-run', 'GET')).status, 405);
-  const service = new OwnComputer({ isDemo: false, detail: async () => ({}), operatorCall: async () => { throw new Error('Ploeg was asked'); } }, true);
+  const service = new OwnComputer({ isDemo: false, detail: async () => ({}), operatorCall: async () => { throw new Error('Ploeg was asked'); }, computerRelayFor: () => '/api/ploeg/computer' });
   await assert.rejects(actionContext.run({ via: 'mcp:Claude 1.0', confirmation: null, scope: 'mcp' }, () => service.start({ id: 'op', name: 'op', role: 'operator' } as User, '109')), (error: any) => error.code === 'own_computer_only');
   assert.deepEqual(calls, []);
 });

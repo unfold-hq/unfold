@@ -40,7 +40,10 @@ export type AppConfig = {
   /** `unfold-mcp` served over Streamable HTTP on its own path, from `UNFOLD_MCP_*`; off when absent. */
   mcp?: McpHttpSettings;
   maxBudgetUsd: number;
-  ploeg?: { url: string; /** The computer listener of Ploeg's credential gateway, for Runs on a person's own computer (Ploeg ADR-0232). */ computerGateway?: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings; models?: KnownModel[] };
+  /** The Ploeg Unfold is connected to, or what holds for all of them together when `ploegs` names several. */
+  ploeg?: { url: string; /** The computer listener of Ploeg's credential gateway, for Runs on a person's own computer (Ploeg ADR-0232). */ computerGateway?: string; tokenEnv?: string; /** An administrator connected it on the screen, so its token is in Unfold's own database. */ stored?: boolean; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings; models?: KnownModel[] };
+  /** Every connected Ploeg, when the settings use the list; the first is the one Unfold was connected to first. */
+  ploegs?: (NonNullable<AppConfig['ploeg']> & { id: string; name: string })[];
   links?: { gitlab?: { baseUrl: string; clientId?: string; scopes: string[] }; clickup?: { clientId?: string; clientSecret?: string; apiUrl: string; appUrl: string } };
   cards?: { rules?: CardRuleSettings };
   /** The Run health judge's gateway models, in order of preference (RFC-0007). */

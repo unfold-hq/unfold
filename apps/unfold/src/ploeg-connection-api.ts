@@ -49,14 +49,14 @@ export type PloegBindResult = { binding: PloegBinding | null; created: boolean; 
 export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string>; harness?: string; versions?: string[]; roles?: RoleChoice[]; rolesByLabel?: LabelChoice[] };
 
 /** A Work Target as Ploeg's targets read reports it (Ploeg ADR-0193): from the configuration, or registered at runtime, which Ploeg's connections read leaves out. */
-export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; invalidReason?: string | null; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };
+export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; invalidReason?: string | null; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean; /** With several Ploegs connected, the ids of those that have it (system ADR-0074). */ ploegs?: string[] };
 
 /** The active Work Targets registered at runtime, as the repositories Ploeg's connections read would report, without the ones it did report. */
 export function runtimeRepositories(targets: PloegWorkTarget[], reported: PloegConnectionRepository[]): PloegConnectionRepository[] {
   const known = new Set(reported.map(repository => repository.key));
   return targets.filter(target => target.source === 'runtime' && target.state === 'active' && !known.has(target.key)).map(target => {
     const [owner = '', ...rest] = target.repository.split('/');
-    return { key: target.key, label: target.key, forge: target.forge, owner, repo: rest.join('/'), baseBranch: target.branch, readiness: target.readiness, reason: target.reason, lastForgeEventAt: null, boards: [], prepareAvailable: target.prepareAvailable };
+    return { key: target.key, label: target.key, forge: target.forge, owner, repo: rest.join('/'), baseBranch: target.branch, readiness: target.readiness, reason: target.reason, lastForgeEventAt: null, boards: [], prepareAvailable: target.prepareAvailable, ...(target.ploegs ? { ploegs: target.ploegs } : {}) };
   });
 }
 
@@ -70,7 +70,9 @@ export type RegisteredTargets = (user: User) => Promise<PloegWorkTarget[]>;
  */
 export async function connectedRepositories<Read extends { repositories: PloegConnectionRepository[] }>(user: User, reading: Promise<Read>, targets: RegisteredTargets): Promise<{ connections: Read; registered: PloegConnectionRepository[] }> {
   const [connections, registered] = await Promise.all([reading, targets(user).catch(() => [])]);
-  return { connections, registered: runtimeRepositories(registered, connections.repositories) };
+  const elsewhere = new Map(registered.filter(target => target.source === 'runtime' && target.state === 'active').map(target => [target.key, target.ploegs ?? []]));
+  const repositories = connections.repositories.map(repository => repository.ploegs ? { ...repository, ploegs: [...new Set([...repository.ploegs, ...elsewhere.get(repository.key) ?? []])] } : repository);
+  return { connections: { ...connections, repositories }, registered: runtimeRepositories(registered, connections.repositories) };
 }
 
 /**
@@ -231,5 +233,6 @@ export function workTarget(value: unknown): PloegWorkTarget {
     key: optional(data.key, 128) ?? '', source: oneOf(data.source, ['runtime', 'static'] as const, 'runtime'), state: optional(data.state, 64) ?? '', invalidReason: optional(data.invalidReason, 64), forge: optional(data.forge, 128) ?? '',
     repository: optional(data.repository, 300) ?? '', branch: optional(data.branch, 255) ?? '',
     readiness: oneOf(readiness.state, ['ready', 'not_ready'] as const, 'unknown'), reason: optional(readiness.reason, 2000) ?? '', prepareAvailable: readiness.prepareAvailable === true,
+    ...(Array.isArray(data.ploegs) ? { ploegs: data.ploegs.filter(id => typeof id === 'string') } : {}),
   };
 }

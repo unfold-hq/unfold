@@ -40,7 +40,6 @@ const readerKeys = ['id', 'serviceAccount', 'audience', 'tenant', 'teams'];
 export function costExportReaderSettings(raw: unknown, config: Pick<AppConfig, 'mode' | 'ploeg'>): CostExportReader[] {
   if (!Array.isArray(raw) || raw.length > maxReaders) throw new Error(`costExportReaders must list at most ${maxReaders} readers`);
   if (raw.length && config.mode !== 'live') throw new Error('costExportReaders needs mode live: the demo has no cost to read');
-  if (raw.length && (!config.ploeg || config.ploeg.demo)) throw new Error('costExportReaders needs a real Ploeg connection: the export reads cost from Ploeg');
   const readers = raw.map((entry, index): CostExportReader => {
     const label = `costExportReaders[${index}]`;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).some(key => !readerKeys.includes(key))) throw new Error(`${label} takes only ${readerKeys.join(', ')}`);
@@ -73,11 +72,10 @@ export function readerPrincipal(reader: Pick<CostExportReader, 'id' | 'tenant'>)
   return { id: `reader:${reader.id}`, name: `reader:${reader.id}`, role: 'viewer', memberships: [{ kind: 'tenant', tenant: reader.tenant, role: 'viewer' }] };
 }
 
-/** `config` with each reader's Teams granted to its principal in Ploeg, so every Ploeg read is limited to them. */
-export function withReaderTeams(config: AppConfig): AppConfig {
-  if (!config.ploeg || !config.costExportReaders?.length) return config;
-  const readerTeams = Object.fromEntries(config.costExportReaders.map(reader => [readerPrincipal(reader).id, [...reader.teams]]));
-  return { ...config, ploeg: { ...config.ploeg, userTeams: { ...config.ploeg.userTeams, ...readerTeams } } };
+/** Grants each reader's Teams to its principal in a Ploeg's settings, so every Ploeg read is limited to them. */
+export function readerTeams(config: Pick<AppConfig, 'costExportReaders'>): (ploeg: NonNullable<AppConfig['ploeg']>) => NonNullable<AppConfig['ploeg']> {
+  const granted = Object.fromEntries((config.costExportReaders ?? []).map(reader => [readerPrincipal(reader).id, [...reader.teams]]));
+  return ploeg => ({ ...ploeg, userTeams: { ...ploeg.userTeams, ...granted } });
 }
 
 /** Reviews tokens with the API server's TokenReview, as the workbench's own service account. */

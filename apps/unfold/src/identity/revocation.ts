@@ -1,6 +1,6 @@
 import type { Auth } from '../auth.ts';
 import type { Store } from '../store.ts';
-import type { PersonProof } from '../person-proof.ts';
+import type { PersonProofs } from '../person-proof.ts';
 
 /** How many credentials of each kind one revocation ended. */
 export type RevocationCounts = { browserSessions: number; editorCredentials: number; agentsWindowTokens: number; delegatedCredentials: number; personGrants: number };
@@ -23,9 +23,9 @@ export class Revocation {
   private readonly store: Store;
   private readonly auth: Pick<Auth, 'forgetPerson'>;
   private readonly agentHost: AgentsWindowTokens | undefined;
-  private readonly proof: PersonProof | undefined;
+  private readonly proof: Pick<PersonProofs, 'forget'> | undefined;
 
-  constructor(store: Store, auth: Pick<Auth, 'forgetPerson'>, agentHost?: AgentsWindowTokens, proof?: PersonProof) {
+  constructor(store: Store, auth: Pick<Auth, 'forgetPerson'>, agentHost?: AgentsWindowTokens, proof?: Pick<PersonProofs, 'forget'>) {
     this.store = store;
     this.auth = auth;
     this.agentHost = agentHost;

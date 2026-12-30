@@ -139,6 +139,12 @@ test('a list Ploeg could not give shows its error with a retry and never reads a
   assert.match(draw({ errors: { running: 'x' } }), /Could not load what is running[\s\S]*id="now-retry-running"/);
 });
 
+test('while one of several Ploegs is away the page says whose work is missing', () => {
+  assert.doesNotMatch(draw({ away: [] }), /now-away/);
+  assert.match(words(draw({ away: ['Client'] })), /The work of Client is missing here Unfold cannot read it now, and shows it again as soon as it can\./);
+  assert.match(words(draw({ away: ['Client', 'Lab'] })), /The work of Client and Lab is missing here/);
+});
+
 test('the page-level failure names the cause and offers the ways forward', () => {
   const page = error => nowPage({ data: null, error }, options, nowAt);
   const failure = page({ message: 'Ploeg could not be reached.' });
@@ -148,7 +154,7 @@ test('the page-level failure names the cause and offers the ways forward', () =>
   const refused = page({ message: 'x', code: 'ploeg_credential_refused' });
   assert.match(refused, /Ploeg refuses Unfold/);
   assert.doesNotMatch(refused, /Could not reach Ploeg/);
-  assert.match(page({ message: 'x', code: 'ploeg_unconfigured' }), /Ploeg is not connected[\s\S]*href="#settings\/environment"/);
+  assert.match(page({ message: 'x', code: 'ploeg_unconfigured' }), /Ploeg is not connected[\s\S]*href="#settings\/ploegs"/);
   assert.match(page({ message: 'x', code: 'ploeg_scope' }), /Your account has no Ploeg Teams/);
   assert.match(page(null), /Loading…/);
   const stale = draw({}, {}, { error: { message: 'Ploeg did not answer.' } });

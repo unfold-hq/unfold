@@ -287,7 +287,7 @@ async function service({ flag = true, decider: identity = { name: 'Hetzner Qwen'
   await t.tripwire.tick();
   const events: { name: string; props: Record<string, unknown> }[] = [];
   const workItems = { async detail(user: User, id: string) { if (id !== '190') throw new PloegError(404, 'ploeg_not_found', 'not found'); return detailOf([{ id: '305' }], demo); } };
-  return { store: t.store, events, view: new TripwireService(t.store, workItems, { demo, connected, decider: identity, enabled: async () => flag, record: (_user, name, _id, props) => events.push({ name, props }) }) };
+  return { store: t.store, events, view: new TripwireService(t.store, workItems, { demo, connected: () => connected, decider: identity, enabled: async () => flag, record: (_user, name, _id, props) => events.push({ name, props }) }) };
 }
 
 test('the route view lists the Work Item\'s hits with counts, the decider and why it is on or off', async () => {

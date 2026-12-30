@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readerPrincipal, withReaderTeams } from '../src/cost-export-readers.ts';
+import { readerPrincipal, readerTeams } from '../src/cost-export-readers.ts';
 import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { teamsGiven } from '../src/ploeg-teams.ts';
 import type { AppConfig, User } from '../src/types.ts';
@@ -29,7 +29,8 @@ test('a person named in userTeams gets those Teams instead of the shared ones', 
 
 test('a cost export reader never gets a shared Team', () => {
   const reader = { id: 'billing', serviceAccount: 'billing/export', audience: 'unfold-cost-export', tenant: 'default', teams: ['research'] };
-  const client = new PloegClient(withReaderTeams({ ...configured({ sharedTeams: ['delivery'] }), costExportReaders: [reader] }));
+  const config = configured({ sharedTeams: ['delivery'] });
+  const client = new PloegClient({ ...config, ploeg: readerTeams({ costExportReaders: [reader] })(config.ploeg!) });
   assert.deepEqual(['delivery', 'research'].map(team => client.allows(readerPrincipal(reader), team)), [false, true]);
 });
 

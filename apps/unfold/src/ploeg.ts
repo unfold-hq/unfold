@@ -1,3 +1,4 @@
+import { relayPathOf } from './own-computer.ts';
 import { ploegAttribution } from './action-records.ts';
 import type { PersonProof } from './person-proof.ts';
 import { personTokenSettings } from './person-tokens.ts';
@@ -12,6 +13,8 @@ import { readPloegFile } from './ploeg-file.ts';
 import { connectKinds } from './connect-kinds.ts';
 import { knownModels } from './known-models.ts';
 import { teamsGiven } from './ploeg-teams.ts';
+import { addressOf, areTeamNames, isPloegName } from './ploeg-settings.ts';
+import { firstOf, inward, outward, outwardPath } from './ploeg-ids.ts';
 import { runEquipment, type RunEquipment } from './ploeg-equipment.ts';
 import { chosenRoles, roleFacts, runMadeAgent, type ChosenRole, type MadeAgent, type RoleChoice, type RoleFacts } from './ploeg-role-choices.ts';
 import { takeOverRefusal } from '../public/core/take-over.js';
@@ -47,7 +50,7 @@ import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
 export type PloegState = 'ingested' | 'queued' | 'leased' | 'done' | 'needs_human' | 'awaiting_review' | 'stale' | 'withdrawn' | 'proposed';
 /** An agent a Role may work with (Ploeg ADR-0098): the `key` an admission names it by, and whether the Role uses it when nobody chooses. */
 export type PloegRoleAgent = { key: string; standard: boolean; qualified: boolean; /** That the Role may run on a person's own computer with it (Ploeg ADR-0232). */ ownComputer?: true };
-export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: ({ id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] } & RoleFacts)[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number; /** How many versions of one task Ploeg takes, the first included; absent from a Ploeg that knows no versions. */ maxVersions?: number; /** That Ploeg takes a choice per Role for work of this Team (Ploeg ADR-0216). */ roleChoices?: true; /** That a choice can name who goes on with a stuck Role (Ploeg ADR-0222). */ handOver?: true; /** That a List can name other agents for tasks with a label (Ploeg ADR-0223). */ rolesByLabel?: true; /** That a choice can name an agent to try next to the one it is for (Ploeg ADR-0224). */ trials?: true };
+export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: ({ id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] } & RoleFacts)[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number; /** How many versions of one task Ploeg takes, the first included; absent from a Ploeg that knows no versions. */ maxVersions?: number; /** That Ploeg takes a choice per Role for work of this Team (Ploeg ADR-0216). */ roleChoices?: true; /** That a choice can name who goes on with a stuck Role (Ploeg ADR-0222). */ handOver?: true; /** That a List can name other agents for tasks with a label (Ploeg ADR-0223). */ rolesByLabel?: true; /** That a choice can name an agent to try next to the one it is for (Ploeg ADR-0224). */ trials?: true; /** The Ploeg it is in, when Unfold is connected to several. */ ploeg?: { id: string; name: string } };
 export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; message?: string };
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
 /** The Runs of one Team and Role that work while another Work Item's Run of that Role waits, the longest working first. */
@@ -155,7 +158,7 @@ export type PloegRefusalCode = 'label_missing' | 'label_not_allowed' | 'label_un
 /** A tracker task Ploeg could not start because routing refused it. It is not a Work Item: none exists. `board` names the task source whose provider and project match the task, or is empty; `link` says whether `url` is the task itself, the tracker's root or absent. */
 export type PloegRefusal = { provider: string; externalId: string; externalScope: string; team: string; title: string; labels: string[]; code: PloegRefusalCode; reason: string; allowedLabels: string[]; refusedAt: string; board: string; url: string; link: 'task' | 'tracker' | 'none' };
 /** A repository Ploeg can route work to (Ploeg ADR-0129): a registered target keyed by its target key, or one a board names directly, keyed `owner/name@branch`. `lastForgeEventAt` is when its forge last sent Ploeg an event in the last `eventWindowDays`. */
-export type PloegConnectionRepository = { key: string; label: string | null; forge: string; owner: string; repo: string; baseBranch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; lastForgeEventAt: string | null; boards: string[]; prepareAvailable?: boolean };
+export type PloegConnectionRepository = { key: string; label: string | null; forge: string; owner: string; repo: string; baseBranch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; lastForgeEventAt: string | null; boards: string[]; prepareAvailable?: boolean; /** With several Ploegs connected, the ids of those that have it registered (system ADR-0074). */ ploegs?: string[] };
 /** An Unfold task source that shows a board's tasks, and whether its Ploeg target is one the board routes to. */
 export type PloegConnectionSource = { id: string; name: string; target: string; routed: boolean };
 /** A tracker board Ploeg routes (Ploeg ADR-0129), with its tracker webhook, whether each Team's tracker user can see it, and the Unfold task sources that show it. */
@@ -604,14 +607,14 @@ function startOfList({ until, before }: { until?: string; before?: string }): nu
  * after `until`. `newestBefore` reads the newest entries before a cursor. An entry without a time, such as a Run that
  * never started, says nothing about the ids around it and is passed over.
  */
-export async function cursorAt(until: number, newestBefore: (cursor?: string) => Promise<Dated[]>): Promise<string | undefined> {
+export async function cursorAt(until: number, newestBefore: (cursor?: string) => Promise<Dated[]>, first = 0n): Promise<string | undefined> {
   const newestAfter = async (cursor?: string) => {
     const dated = (await newestBefore(cursor)).find(entry => entry.at !== null);
     return dated && Date.parse(dated.at!) > until ? BigInt(dated.id) : undefined;
   };
   let after = await newestAfter();
   if (after === undefined) return undefined;
-  for (let older = 0n; after - older > 1n;) {
+  for (let older = first; after - older > 1n;) {
     const middle: bigint = (older + after) / 2n;
     const found = await newestAfter(String(middle + 1n));
     if (found === undefined) older = middle; else after = found;
@@ -1034,14 +1037,13 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   if (data.demo !== undefined && (data.demo !== true || mode !== 'demo')) throw new Error('ploeg.demo requires explicit application demo mode');
   if (mode === 'demo' && data.demo !== true) throw new Error(demoRefusesRealPloeg);
   if (mode === 'demo' && data.tokenEnv !== undefined) throw new Error('Demo mode gives every visitor admin; it cannot hold ploeg.tokenEnv, and the demo Ploeg needs no credential. Remove ploeg.tokenEnv, or set mode: live');
-  let url: URL;
-  try { url = new URL(field(data.url, 2048)); } catch { throw new Error('ploeg.url must be an HTTP(S) origin or base path'); }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || /[%\\]/.test(url.pathname)) throw new Error('ploeg.url must use HTTP(S) without credentials, query or fragment');
+  const url = addressOf(data.url);
+  if (!url) throw new Error('ploeg.url must be an HTTP(S) address without credentials, query or fragment');
   if (data.tokenEnv !== undefined && (typeof data.tokenEnv !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(data.tokenEnv))) throw new Error('ploeg.tokenEnv must name an environment variable');
   if (!data.demo && !data.tokenEnv) throw new Error('ploeg.tokenEnv is required for the authenticated operator API');
   const computerGateway = data.computerGateway === undefined ? undefined : gatewayOrigin(data.computerGateway);
   if (computerGateway && data.demo) throw new Error('ploeg.computerGateway needs a real Ploeg; the demo runs no work');
-  const parseTeams = (value: unknown) => { if (!Array.isArray(value) || value.length > 50 || value.some(team => typeof team !== 'string' || !team.trim() || team.length > 100 || /[\u0000-\u001f\u007f]/.test(team))) throw new Error('ploeg.teams, userTeams and sharedTeams must list at most 50 team names'); return [...new Set(value as string[])]; };
+  const parseTeams = (value: unknown) => { if (!areTeamNames(value)) throw new Error('ploeg.teams, userTeams and sharedTeams must list at most 50 team names'); return [...new Set(value)]; };
   const userTeams = data.userTeams === undefined ? undefined : record(data.userTeams);
   if (userTeams && (Object.keys(userTeams).length > 1000 || Object.keys(userTeams).some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id)))) throw new Error('ploeg.userTeams must map user IDs to team names');
   const teams = data.teams === undefined ? undefined : parseTeams(data.teams);
@@ -1054,7 +1056,28 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   if (data.personTokens !== undefined && data.demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
   const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, 'ploeg.personTokens');
   const models = data.models === undefined ? undefined : knownModels(data.models);
-  return { url: url.href.replace(/\/+$/, ''), ...(computerGateway ? { computerGateway } : {}), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+  return { url, ...(computerGateway ? { computerGateway } : {}), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+}
+
+const ploegId = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+
+/** Checks the list of Ploegs in the settings: each what `ploeg` takes, with an id that stays the same and a name people read. */
+export function validatePloegs(raw: unknown, mode: AppConfig['mode']): AppConfig['ploegs'] {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > 20) throw new Error('ploegs must list at most 20 Ploegs');
+  if (raw.length && mode === 'demo') throw new Error(demoRefusesRealPloeg);
+  const ploegs = raw.map((entry, index) => {
+    const { id, name, ...settings } = record(entry);
+    if (typeof id !== 'string' || !ploegId.test(id)) throw new Error(`ploegs[${index}].id must be lowercase letters, digits and inner hyphens, at most 40 characters`);
+    if (name !== undefined && !isPloegName(name)) throw new Error(`ploegs[${index}].name must be at most 60 characters on one line`);
+    try { return { id, name: name?.trim() ?? id, ...validatePloeg(settings, mode)! }; }
+    catch (error) { throw new Error(String((error as Error).message).replaceAll('ploeg.', `ploegs[${index}].`)); }
+  });
+  for (const key of ['id', 'url'] as const) {
+    const twice = ploegs.find((ploeg, index) => ploegs.findIndex(other => other[key] === ploeg[key]) !== index);
+    if (twice) throw new Error(`ploegs names the ${key} ${twice[key]} twice`);
+  }
+  return ploegs;
 }
 
 type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; ownWork?: boolean; choice?: boolean; answerTaken?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
@@ -1110,7 +1133,32 @@ class HttpPloegPort implements PloegPort {
   }
 }
 
+const waitingStates: Record<string, number> = { awaiting_review: 0, needs_human: 1, proposed: 2 };
+const activeStates: Record<string, number> = { leased: 0, queued: 1 };
+const oldestFirst = (a: PloegNowItem, b: PloegNowItem): number => a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1);
+/** The order of what waits on people on Now: reviews, then what is stuck, then proposals, the oldest first. */
+export const waitingOrder = (a: PloegNowItem, b: PloegNowItem): number => (waitingStates[a.state] ?? 9) - (waitingStates[b.state] ?? 9) || oldestFirst(a, b);
+/** The order of what an agent has or waits for on Now: work that runs, then the line in the order it starts. */
+export const activeOrder = (a: PloegNowItem, b: PloegNowItem): number => (activeStates[a.state] ?? 9) - (activeStates[b.state] ?? 9) || lineOrder(a, b) || oldestFirst(a, b);
+
+const notConnected = () => new PloegError(503, 'ploeg_unconfigured', 'No Ploeg is connected to this Unfold yet. An administrator connects one in its settings.');
+
 const cacheMs = 5000;
+const answerLimit = 16_777_216;
+
+async function boundedText(body: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      size += chunk.value.byteLength;
+      if (size > answerLimit) throw new PloegError(502, 'ploeg_response_size', 'Ploeg returned a snapshot larger than the 16 MiB operator limit.');
+      chunks.push(chunk.value);
+    }
+  } finally { await reader.cancel().catch(() => undefined); }
+  return Buffer.concat(chunks).toString('utf8');
+}
 const workItemCacheMs = 2000;
 /** How long Now keeps what it read of one row's pull request and of its Runs while the Work Item itself did not change. */
 const nowRowKeepMs = 30_000;
@@ -1119,6 +1167,16 @@ function roleWait(role: string, item: { id: string; team: string }, running: Plo
   const busy = running.filter(run => run.team === item.team && run.role === role && run.workItemId !== item.id).sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
   return busy.length ? { role, runs: busy.map(run => ({ workItemId: run.workItemId, title: run.workItemTitle, startedAt: run.startedAt })) } : null;
 }
+
+/** Where a client stands among the Ploegs Unfold is connected to (system ADR-0074). Without it, it is the only one. */
+export type PloegPlace = {
+  /** Its place in the order Ploegs were first connected, which its ids carry. */
+  place: number;
+  /** The credential, for a Ploeg whose token no environment variable holds. */
+  token?: () => string | undefined;
+  /** Whether a Team of this name belongs to another Ploeg, so this one's is left out. */
+  elsewhere?: (team: string) => boolean;
+};
 
 export class PloegClient {
   private readonly config?: AppConfig['ploeg'];
@@ -1145,6 +1203,7 @@ export class PloegClient {
   private cancelGuard: boolean | undefined;
   private readonly notes = new PersonNotesReader(runId => this.briefing(runId));
   private readonly contract: PloegContractGate | undefined;
+  private readonly at: PloegPlace;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
   refuseWhenIncompatible(): void { const refusal = contractRefusal(this.contract); if (refusal) throw refusal; }
   private refuseWhenOlder(method: string, path: string, body: unknown): void {
@@ -1173,8 +1232,9 @@ export class PloegClient {
   }
   /** Reads one page of Ploeg's facts list, newest activity first. */
   factsPage(query: FactsQuery, fresh = false): Promise<FactsPage> { return this.port.factsPage(query, fresh); }
-  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.cardRules = resolveCardRules(config.cards?.rules ?? {}); this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), path => this.requestFile(path), Boolean(this.config)); }
-  private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
+  constructor(config: AppConfig, contract?: PloegContractGate, at: PloegPlace = { place: 0 }) { this.contract = contract; this.at = at; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.cardRules = resolveCardRules(config.cards?.rules ?? {}); this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), path => this.requestFile(path), Boolean(this.config)); }
+  private scoped(team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && !this.at.elsewhere?.(team); }
+  private allowed(user: User, team: string): boolean { return this.scoped(team) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
   /**
    * Sends each operator change made for a person with that person's token when one can be had (RFC-0011, Unfold ADR
    * 0055), and notes in `attribution` each change Ploeg refuses for want of that proof (Ploeg ADR-0171).
@@ -1183,18 +1243,30 @@ export class PloegClient {
   /** Lets own work say who does it by the name `nameOf` gives an account; without one it says the id Ploeg recorded. */
   usePeople(nameOf: (id: string) => string | undefined): void { this.nameOf = nameOf; }
   private seen<T extends PloegItem>(user: User, entry: T): T { return entry.ownWork ? { ...entry, ownWork: seenBy(entry.ownWork, user.id, this.nameOf) } : entry; }
+  /** The address of the Ploeg that has this Work Item, for a caller that reaches it without this client. */
+  addressFor(_workItemId: string): string | undefined { return this.demo ? undefined : this.config?.url; }
+  /** The path under which Unfold passes on what the sandbox of a Run of this Work Item sends from a person's own computer; undefined where nothing is passed on. */
+  computerRelayFor(_workItemId: string): string | undefined { return this.config?.computerGateway ? relayPathOf(this.at.place) : undefined; }
+  /** Whether a step of this Team can run on a person's own computer. */
+  runsOnComputers(_team: string): boolean { return Boolean(this.config?.computerGateway); }
   /** Whether this client answers from the deterministic demo instead of a Ploeg. */
   get isDemo(): boolean { return this.demo; }
-  private connected(user: User): void { if (!this.config && !this.demo) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.'); this.authorize(user); }
+  /** Whether there is a real Ploeg to ask. */
+  get isConnected(): boolean { return Boolean(this.config) && !this.demo; }
+  /** Whether what a list of running work leaves out has really ended, instead of being in a Ploeg that gives no answer now. */
+  follows(_workItemId: string): boolean { return true; }
+  private connected(user: User): void { if (!this.config && !this.demo) throw notConnected(); this.authorize(user); }
   private authorize(user: User): void { if (this.readsNoTeam(user)) throw new PloegError(403, 'ploeg_scope', 'Your account has access to no Team in Ploeg. Ask an administrator to give you access to one.'); }
+  private heldToken(): string | undefined { return this.at.token ? this.at.token() : this.config?.tokenEnv ? process.env[this.config.tokenEnv] : undefined; }
   private operatorToken(): string {
-    const token = this.config?.tokenEnv ? process.env[this.config.tokenEnv] : undefined;
+    if (!this.config) throw notConnected();
+    const token = this.heldToken();
     if (!token || token.length > 4096 || /[^\x21-\x7e]/.test(token)) throw new PloegError(503, 'ploeg_credential', 'The Ploeg operator credential is unavailable. An administrator must check the connection.');
     return token;
   }
   private async requestFile(path: string): Promise<PloegProofFile> {
     this.refuseWhenIncompatible();
-    return readPloegFile(`${this.config!.url}/api/v1/operator/${path}`, this.operatorToken());
+    return readPloegFile(`${this.config!.url}/api/v1/operator/${this.at.place ? outwardPath(path, this.at.place) : path}`, this.operatorToken());
   }
   private forgetReads(): void { this.cache.clear(); this.underway.clear(); this.readRowsAgain(); }
   /** Has the next read of Now, or of one of its rows, ask Ploeg again for every row's pull request and questions. */
@@ -1227,7 +1299,7 @@ export class PloegClient {
     const started = Date.now();
     try {
       const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}`, ...(post ? { 'X-Ploeg-Actor': options.actor!, 'X-Ploeg-Acting-User': options.actingUser ?? options.actor!, ...ploegAttribution() } : {}), ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(options.raw !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...(options.ifMatch !== undefined ? { 'if-match': options.ifMatch } : {}) };
-      const send = (extra: Record<string, string>) => fetch(`${this.config!.url}/api/v1/operator/${path}`, { method: options.method ?? (post ? 'POST' : 'GET'), headers: { ...headers, ...extra }, ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}), ...(options.raw !== undefined ? { body: new Uint8Array(options.raw) } : {}), signal: AbortSignal.timeout(options.raw !== undefined ? 60_000 : options.slow || options.ownWork || options.choice ? 45_000 : 5000), redirect: 'manual' });
+      const send = (extra: Record<string, string>) => this.translated(fetch(`${this.config!.url}/api/v1/operator/${this.at.place ? outwardPath(path, this.at.place) : path}`, { method: options.method ?? (post ? 'POST' : 'GET'), headers: { ...headers, ...extra }, ...(options.body !== undefined ? { body: JSON.stringify(this.at.place ? outward(options.body, this.at.place) : options.body) } : {}), ...(options.raw !== undefined ? { body: new Uint8Array(options.raw) } : {}), signal: AbortSignal.timeout(options.raw !== undefined ? 60_000 : options.slow || options.ownWork || options.choice ? 45_000 : 5000), redirect: 'manual' }));
       const response = options.proven ? await this.provenSend(options.actor!, send) : post && this.proof ? await this.proof.send(options.actor!, options.actingUser, send) : await send({});
       if (post) this.forgetReads();
       logPloegWarning(response, path.split('?')[0]);
@@ -1250,20 +1322,27 @@ export class PloegClient {
         throw response.status === 404 ? new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.') : new PloegError(503, 'ploeg_unavailable', 'Ploeg could not provide its operator data. Check the connection and consumer access.');
       }
       if (options.answer) options.answer.status = response.status;
-      if (!(response.headers.get('content-type') ?? '').includes('application/json') || Number(response.headers.get('content-length')) > 16_777_216 || !response.body) { await response.body?.cancel(); throw new PloegError(502, 'ploeg_response_size', 'Ploeg returned an unsupported response type or a snapshot larger than 16 MiB.'); }
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try { while (true) { const chunk = await reader.read(); if (chunk.done) break; size += chunk.value.byteLength; if (size > 16_777_216) throw new PloegError(502, 'ploeg_response_size', 'Ploeg returned a snapshot larger than the 16 MiB operator limit.'); chunks.push(chunk.value); } } finally { await reader.cancel().catch(() => undefined); }
-      const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8').split(token).join('[redacted]'));
+      if (!(response.headers.get('content-type') ?? '').includes('application/json') || Number(response.headers.get('content-length')) > answerLimit || !response.body) { await response.body?.cancel(); throw new PloegError(502, 'ploeg_response_size', 'Ploeg returned an unsupported response type or a snapshot larger than 16 MiB.'); }
+      const data: unknown = JSON.parse((await boundedText(response.body)).split(token).join('[redacted]'));
       envelope(data, options.versions);
-      if (process.env[this.config!.tokenEnv!] !== token) throw new PloegError(503, 'ploeg_credential_changed', 'The Ploeg operator credential changed while reading this snapshot. Refresh to use the current access.');
+      if (this.heldToken() !== token) throw new PloegError(503, 'ploeg_credential_changed', 'The Ploeg operator credential changed while reading this snapshot. Refresh to use the current access.');
       return data;
     } catch (error) {
       if (error instanceof PloegError) throw error;
       logUnreachable(path, options.method ?? (post ? 'POST' : 'GET'), error, Date.now() - started);
       throw new PloegError(503, 'ploeg_unavailable', 'Ploeg could not be reached or returned incomplete data. Refresh to try again.');
     }
+  }
+  /** The answer with ids that are unique in Unfold; the first Ploeg's pass as they come. */
+  private async translated(sent: Promise<Response>): Promise<Response> {
+    const response = await sent;
+    if (!this.at.place || !response.body || !(response.headers.get('content-type') ?? '').includes('application/json') || Number(response.headers.get('content-length')) > answerLimit) return response;
+    const headers = new Headers(response.headers);
+    for (const name of ['content-length', 'content-encoding']) headers.delete(name);
+    const text = await boundedText(response.body);
+    let answer: unknown;
+    try { answer = JSON.parse(text); } catch { return new Response(text, { status: response.status, headers }); }
+    return new Response(JSON.stringify(inward(answer, this.at.place)), { status: response.status, headers });
   }
   private async provenSend(person: string, send: (headers: Record<string, string>) => Promise<Response>): Promise<Response> {
     const response = this.proof ? await this.proof.sendProven(person, send) : null;
@@ -1272,13 +1351,14 @@ export class PloegClient {
     return response;
   }
   async teams(user: User, fresh = false): Promise<PloegTeam[]> { return (await this.routing(user, fresh)).teams; }
-  /** Lists the caller's teams and whether this Ploeg reports the tracker users that route work to each team. */
+  /** The names of the Teams this Ploeg has for Unfold, whoever asks. */
+  async teamNames(): Promise<string[]> { return this.demo ? ploegDemo.teams.map(entry => entry.id) : array(envelope(await this.request('teams')).teams, team, 500).map(entry => entry.id).filter(id => !this.config?.teams || this.config.teams.includes(id)); }
   /** Reads Ploeg's team routing: `teams` the caller may use, and `all` teams the consumer sees, for safety checks that must not depend on the caller's scope. */
   async routing(user: User, fresh = false): Promise<{ teams: PloegTeam[]; all: PloegTeam[]; reported: boolean }> {
     this.authorize(user);
     if (this.demo) return { teams: ploegDemo.teams.filter(team => this.allowed(user, team.id)), all: ploegDemo.teams, reported: false };
     const data = envelope(await this.request('teams', fresh));
-    const all = array(data.teams, team, 500).filter(entry => !this.config?.teams || this.config.teams.includes(entry.id));
+    const all = array(data.teams, team, 500).filter(entry => this.scoped(entry.id));
     return { teams: all.filter(team => this.allowed(user, team.id)), all, reported: (data.teams as unknown[]).some(entry => Array.isArray(record(entry).assignees)) };
   }
   allows(user: User, team: string): boolean { return this.allowed(user, team); }
@@ -1489,7 +1569,7 @@ export class PloegClient {
     return { card, demo: this.demo, fetchedAt: new Date().toISOString() };
   }
   private async assembledCard(id: string, fresh: boolean): Promise<RunCard> {
-    if (!this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (!this.config) throw notConnected();
     if (!(await this.factsSupported(fresh).catch(() => false))) throw new PloegError(503, 'cards_facts_unavailable', cardsFactsUnavailable);
     return assembleCard(await this.workItemFacts(id, fresh), this.cardRules);
   }
@@ -1527,7 +1607,7 @@ export class PloegClient {
     this.connected(user);
     if (filter.team && !this.allowed(user, filter.team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     if ((filter.before && !/^[1-9][0-9]{0,19}$/.test(filter.before)) || (filter.state && !['pending', 'running', 'finished'].includes(filter.state)) || (filter.outcome && filter.state && filter.state !== 'finished') || (filter.outcome && !/^[a-z_]{1,32}$/.test(filter.outcome))) throw new PloegError(400, 'ploeg_filter', 'Choose a valid Team, state, outcome and page cursor.');
-    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.runPage({ ...filter, state: filter.state || 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })));
+    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.runPage({ ...filter, state: filter.state || 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })), firstOf(this.at.place));
     const { runs: listed, nextBefore } = await this.runPage({ ...filter, before }, before ? olderPageSize : pageSize, fresh);
     const runs = listed.filter(entry => entry.role !== askRole);
     for (const run of runs) if (run.workItemTitle) this.remember(run.workItemId, run.workItemTitle);
@@ -1542,7 +1622,7 @@ export class PloegClient {
     this.connected(user);
     const startedLongBefore = since - 24 * 3_600_000;
     const runs: PloegRunRow[] = [];
-    let before = await cursorAt(until, async cursor => (await this.runPage({ state: 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })));
+    let before = await cursorAt(until, async cursor => (await this.runPage({ state: 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })), firstOf(this.at.place));
     let truncated = true;
     for (let page = 0; page < maxPages; page += 1) {
       const { runs: listed, nextBefore } = await this.runPage({ state: 'finished', before }, runsPerRead, fresh);
@@ -1577,7 +1657,7 @@ export class PloegClient {
     if (filter.team && !this.allowed(user, filter.team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     if ((filter.before && !/^[1-9][0-9]{0,19}$/.test(filter.before)) || (filter.after && !/^(0|[1-9][0-9]{0,19})$/.test(filter.after)) || (filter.before && filter.after)) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
     if (filter.after && filter.until !== undefined) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
-    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.eventRows({ team: filter.team, before: cursor }, probeSize)).events);
+    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.eventRows({ team: filter.team, before: cursor }, probeSize)).events, firstOf(this.at.place));
     const { events, nextCursor } = await this.eventRows({ team: filter.team, before, after: filter.after }, before ? olderPageSize : pageSize, fresh);
     const allowed = events.filter(entry => this.allowed(user, entry.team));
     const reached = await this.reachedIds(user, allowed.map(entry => entry.workItemId), fresh);
@@ -1614,17 +1694,17 @@ export class PloegClient {
    * separately. `lastCursor` is the `after` of the next call.
    */
   async followEvents(after: string): Promise<{ events: PloegEvent[]; lastCursor: string; more: boolean }> {
-    if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (this.demo || !this.config) throw notConnected();
     if (!/^(0|[1-9][0-9]{0,19})$/.test(after)) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
     const page = await this.eventPage({ after, limit: 200 }, true);
-    return { events: page.events.filter(entry => !this.config?.teams || this.config.teams.includes(entry.team)), lastCursor: page.lastCursor, more: page.nextCursor !== null };
+    return { events: page.events.filter(entry => this.scoped(entry.team)), lastCursor: page.lastCursor, more: page.nextCursor !== null };
   }
   /** Ploeg's audit events newest first, before `before` when given, in the same scope as {@link PloegClient.followEvents}; `lastCursor` is the newest event id Ploeg holds in that page, `0` when it holds none. */
   async latestEvents(before?: string): Promise<{ events: PloegEvent[]; lastCursor: string; nextCursor: string | null }> {
-    if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (this.demo || !this.config) throw notConnected();
     if (before !== undefined && !/^[1-9][0-9]{0,19}$/.test(before)) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
     const page = await this.eventPage({ before, limit: 200 }, true);
-    return { events: page.events.filter(entry => !this.config?.teams || this.config.teams.includes(entry.team)), lastCursor: page.lastCursor, nextCursor: page.nextCursor };
+    return { events: page.events.filter(entry => this.scoped(entry.team)), lastCursor: page.lastCursor, nextCursor: page.nextCursor };
   }
   /**
    * Lists the running Runs across every team of the consumer's scope that Unfold reads, newest first, at most `pages`
@@ -1632,7 +1712,7 @@ export class PloegClient {
    * shown what the reader stored is authorized separately.
    */
   async followRunning(pages = 5): Promise<PloegRunRow[]> {
-    if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (this.demo || !this.config) throw notConnected();
     const found: PloegRunRow[] = [];
     let before: string | null = null;
     for (let page = 0; page < pages; page += 1) {
@@ -1644,7 +1724,7 @@ export class PloegClient {
       before = nullable(data.nextBefore ?? null, identifier);
       if (!before) break;
     }
-    return found.filter(run => !this.config?.teams || this.config.teams.includes(run.team));
+    return found.filter(run => this.scoped(run.team));
   }
   /**
    * Reads one page of a Run's agent transcript after the seq `after`, for the tripwire reader, in the same scope and
@@ -1652,7 +1732,7 @@ export class PloegClient {
    * transcript endpoint answers `available: false` with reason `unsupported`.
    */
   async followTranscript(workItemId: string, runId: string, after: number): Promise<RunTranscript> {
-    if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (this.demo || !this.config) throw notConnected();
     if (!/^[1-9][0-9]{0,18}$/.test(runId) || !/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
     const cursor = transcriptCursor(String(after));
     if (cursor === null) throw new PloegError(400, 'transcript_cursor', 'Use a cursor from an earlier read of this transcript.');
@@ -1660,7 +1740,7 @@ export class PloegClient {
   }
   /** Reads one Work Item with its Runs for the course watch, in the same scope as {@link PloegClient.followRunning} and for no viewer. */
   async followWorkItem(workItemId: string): Promise<PloegDetail> {
-    if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (this.demo || !this.config) throw notConnected();
     if (!/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
     return { ...structuredClone(detail(await this.request(`work-items/${workItemId}`))), demo: false, fetchedAt: new Date().toISOString() };
   }
@@ -1917,10 +1997,9 @@ export class PloegClient {
   private async activeItems(user: User, teams: PloegTeam[], fresh: boolean): Promise<{ rows: PloegNowItem[]; truncated: PloegNowTruncatedState[] }> {
     const states = ['leased', 'queued'] as const;
     const reads = await Promise.all(teams.flatMap(entry => states.map(async state => ({ state, ...await this.stateItems(user, entry.id, state, fresh) }))));
-    const order: Record<string, number> = { leased: 0, queued: 1 };
     const rows = reads.flatMap(read => read.items).map(nowItem);
     await this.addQueuePlaces(user, rows);
-    rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || lineOrder(a, b) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    rows.sort(activeOrder);
     return { rows, truncated: states.filter(state => reads.some(read => read.state === state && read.truncated)) };
   }
 
@@ -1931,7 +2010,6 @@ export class PloegClient {
       this.proposed(user, fresh),
       this.demo ? false : this.factsSupported(),
     ]);
-    const order: Record<string, number> = { awaiting_review: 0, needs_human: 1, proposed: 2 };
     const found = [...reads.flatMap(read => read.items), ...proposed.items].map(nowItem);
     const rows = found.filter(waitsOnReader);
     const own = found.filter(row => ownWorkOf(row) && !rows.includes(row));
@@ -1955,7 +2033,7 @@ export class PloegClient {
     }));
     this.nameSameFiles(readyForReview, opened);
     const truncated: PloegNowTruncatedState[] = [...states.filter(state => reads.some(read => read.state === state && read.truncated)), ...(proposed.truncated ? ['proposed' as const] : [])];
-    return { rows: rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), own, truncated };
+    return { rows: rows.sort(waitingOrder), own, truncated };
   }
   private nameSameFiles(rows: PloegNowItem[], opened: ReadonlyMap<string, FactsPullRequest>): void {
     const others = (row: PloegNowItem) => rows.filter(other => taskOf(other) !== taskOf(row)).flatMap(other => { const pullRequest = opened.get(other.id); return pullRequest ? [waitingChange(other, pullRequest)] : []; });

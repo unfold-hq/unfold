@@ -12,6 +12,8 @@ import type { RunHealthWorkItems } from './service.ts';
 /** The Ploeg reads the watch needs, all for no viewer and none of them a write. */
 export interface CourseWatchSource {
   followRunning(): Promise<Pick<PloegRunRow, 'id' | 'workItemId' | 'team'>[]>;
+  /** Whether work that `followRunning` leaves out has really ended, instead of being in a Ploeg that gives no answer now. */
+  follows(workItemId: string): boolean;
   followWorkItem(workItemId: string): Promise<PloegDetail>;
   followTranscript(workItemId: string, runId: string, after: number): Promise<RunTranscript>;
 }
@@ -89,7 +91,7 @@ export class CourseAlerts {
     for (let index = 0; index < running.length; index += watchLimits.together) await Promise.all(running.slice(index, index + watchLimits.together).map(run => this.look(run)));
     const flying = new Set(running.map(run => run.id));
     for (const id of this.bearings.keys()) if (!flying.has(id)) this.bearings.delete(id);
-    for (const alert of this.store.open()) if (!flying.has(alert.runId)) this.store.end(alert.id, 'run', this.at());
+    for (const alert of this.store.open()) if (!flying.has(alert.runId) && this.source.follows(alert.workItemId)) this.store.end(alert.id, 'run', this.at());
   }
 
   private async look(row: Pick<PloegRunRow, 'id' | 'workItemId'>): Promise<void> {

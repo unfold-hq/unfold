@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { readableNumbers } from '../../public/core/ploeg-numbers.js';
 import type { Store } from '../store.ts';
 import { followsHandedOff, followsReports, noPreferences, type Preferences } from './preferences.ts';
 import type { NotificationMessage } from './triggers.ts';
@@ -137,10 +138,10 @@ export class NotifyStore {
     for (const row of this.db.prepare('SELECT id FROM notify_targets WHERE channel=?').all(channel) as { id: string }[]) this.deleteTarget(row.id);
   }
 
-  /** Queues a notice once: a second call with the same person, channel, target and key changes nothing. Answers whether it was queued. */
+  /** Queues a notice once, with its Work Item numbers as people read them: a second call with the same person, channel, target and key changes nothing. Answers whether it was queued. */
   enqueue(userId: string, channel: string, targetId: string, dedupeKey: string, message: NotificationMessage, at: string): boolean {
     const added = this.db.prepare("INSERT OR IGNORE INTO notify_outbox(user_id,channel,target_id,dedupe_key,message,state,attempts,next_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)")
-      .run(userId, channel, targetId, dedupeKey, JSON.stringify(message), at, at, at);
+      .run(userId, channel, targetId, dedupeKey, JSON.stringify({ ...message, title: readableNumbers(message.title), body: readableNumbers(message.body) }), at, at, at);
     if (Number(added.changes) !== 1) return false;
     const id = Number(added.lastInsertRowid);
     this.jobs.enqueue(noticeJob, String(id), { noticeId: id }, Date.parse(at), { maxAttempts: noticeJobAttempts });

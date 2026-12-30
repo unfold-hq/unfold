@@ -82,6 +82,11 @@ const rows: Record<ErrorArea, readonly Row[]> = {
   'Ploeg and Work Items': [
     ['budget_exhausted', [409], 'The attempt spent all the budget it was given.', 'Add budget if an administrator allows it, or start again with a larger budget.'],
     ['ploeg_unconfigured', [503], 'This workbench is not connected to Ploeg.', admin],
+    ['ploeg_invalid', [400], 'The name, the address, the token or the Teams of a Ploeg do not have the right form.', 'Follow the message, which says which one and what it takes.'],
+    ['ploeg_exists', [409], 'Unfold is already connected to a Ploeg at this address or with this name.', 'Change that one under Settings, Ploegs, or choose another name.'],
+    ['ploeg_read_only', [409], 'This Ploeg is in the settings of the installation, so the screen cannot change it.', 'Change or remove it in the settings, then restart Unfold.'],
+    ['ploeg_token_needed', [400], 'The address of a Ploeg changed without its token.', 'Paste the token again together with the new address.'],
+    ['ploeg_unknown', [404], 'Unfold is not connected to this Ploeg.', 'Reload Settings, Ploegs to see the ones it is connected to.'],
     ['ploeg_unavailable', [503], 'Ploeg could not be reached or sent incomplete data, so nothing was changed.', 'Try again in a minute.'],
     ['ploeg_credential', [503], 'Unfold\'s credential for Ploeg is missing.', admin],
     ['ploeg_credential_refused', [503], 'Ploeg answered, but refuses Unfold\'s operator credential, so nothing was changed.', 'An administrator must give Unfold and Ploeg the same token, then restart both.'],

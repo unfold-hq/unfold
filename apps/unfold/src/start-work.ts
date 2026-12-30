@@ -6,7 +6,7 @@ import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
 import { ownComputer, ownComputerRefusals } from './own-computer.ts';
 import { ownComputerStep } from '../public/core/own-computer-rules.js';
-import { admissionTargets, startInput } from './linked-handoff.ts';
+import { admissionTargets, startInput, type AdmissionTarget } from './linked-handoff.ts';
 import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
 import type { PlacementDesk, StandingAgents } from './agent-placements.ts';
@@ -19,9 +19,9 @@ import type { TenantScope } from './tenant-scope.ts';
 import type { User } from './types.ts';
 
 /** The Ploeg calls starting work without a tracker task needs. */
-export type StartPloeg = Pick<PloegClient, 'teams' | 'connections' | 'admitWorkItem' | 'isDemo'>;
+export type StartPloeg = Pick<PloegClient, 'teams' | 'connections' | 'admitWorkItem' | 'isDemo' | 'runsOnComputers'>;
 /** A Team a person can start work with: its Roles by name, which is not the order they work in, and its `spendCap` as Ploeg reports it, left out when Ploeg reports none of that. `agents` is there when the person can choose which agent does the work, and `steps` when they can put an agent people made on each step. */
-export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap | null; agents?: StartAgents; steps?: StartStep[] };
+export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap | null; agents?: StartAgents; steps?: StartStep[]; /** With several Ploegs connected, the id of the one that has this Team: work starts only in a repository that one has too. */ ploeg?: string };
 /** A step of the work of a Team, with what it works with when nobody puts an agent on it. */
 export type StartStep = Pick<AgentStep, 'role' | 'name' | 'writes' | 'harness' | 'model' | 'harnesses' | 'models'>;
 /** A project work can start from, with the agents that stand on the steps there. */
@@ -29,7 +29,7 @@ export type OfferedProject = StartProject & { standing: StandingAgents; trying: 
 /** The agents that are tried next to who stands on the steps, by Team: they work on what a person starts too, while their trial takes tasks. */
 export type TriedAgents = Record<string, TriedAgent[]>;
 /** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from and `agents` the ones people made, to put on steps. `standing` names the agents that stand on the steps of work outside any project, and `trying` the ones that are tried next to them. */
-export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: OfferedProject[]; agents: StartableAgent[]; standing: StandingAgents; trying: TriedAgents };
+export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: AdmissionTarget[]; message: string; projects: OfferedProject[]; agents: StartableAgent[]; standing: StandingAgents; trying: TriedAgents };
 /** The admitted Work Item, and for work started from a project which of its files went along. */
 type Started = { workItem: PloegAdmitted; projectFiles?: SentFiles };
 /** Another version of the started task: the agent that makes it with its Work Item, or in `error` why Ploeg did not take it. */
@@ -63,8 +63,7 @@ export class StartWork {
   private readonly registered: RegisteredTargets;
   private readonly permissions: StartPermissions;
   private readonly prepared: Pick<PreparedStarts, 'started'>;
-  private readonly computers: boolean;
-  constructor({ ploeg, tenants, projects, agents, placements, registered, permissions, prepared, computers = false }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; agents: StepAgents; placements: StepStanding; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'>; computers?: boolean }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.agents = agents; this.placements = placements; this.registered = registered; this.permissions = permissions; this.prepared = prepared; this.computers = computers; }
+  constructor({ ploeg, tenants, projects, agents, placements, registered, permissions, prepared }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; agents: StepAgents; placements: StepStanding; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'> }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.agents = agents; this.placements = placements; this.registered = registered; this.permissions = permissions; this.prepared = prepared; }
 
   private refuseViewer(user: User): void {
     if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot start work.');
@@ -81,7 +80,7 @@ export class StartWork {
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'
       : !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.'
       : !targets.length ? 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.' : '';
-    return { demo: this.ploeg.isDemo, teams: teams.map(team => startTeam(team, this.computers)), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps), trying: this.tried('', steps) };
+    return { demo: this.ploeg.isDemo, teams: teams.map(team => startTeam(team, this.ploeg.runsOnComputers(team.id))), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps), trying: this.tried('', steps) };
   }
 
   private tried(project: string, steps: AgentStep[]): TriedAgents {
@@ -167,7 +166,7 @@ export class StartWork {
     if (runsOn !== ownComputer) throw new PloegError(400, 'start_input', `runsOn is ${ownComputer}, or left out for the cluster.`);
     if (shared) throw new PloegError(409, 'own_computer_versions', 'Several agents build this, and your own computer runs one. Choose one agent, or leave the work to the cluster.');
     const steps = roles.flatMap(({ role, agent }) => agent ? [{ role, agent: agent.ref.split('@')[0] }] : []);
-    const step = this.computers ? ownComputerStep(team, { builders: [harness ?? ''], steps, agents }) : null;
+    const step = team && this.ploeg.runsOnComputers(team.id) ? ownComputerStep(team, { builders: [harness ?? ''], steps, agents }) : null;
     if (!step) throw new PloegError(409, 'own_computer_not_offered', ownComputerRefusals.own_computer_not_offered);
     return roles.some(({ role }) => role === step.role) ? roles.map(choice => choice.role === step.role ? { ...choice, runsOn: ownComputer } : choice) : [...roles, { role: step.role, runsOn: ownComputer }];
   }
@@ -222,7 +221,7 @@ export class StartWork {
 function startTeam(team: PloegTeam, computers: boolean): StartTeam {
   const agents = startAgents(team);
   const steps = agentSteps(team).map(({ role, name, writes, harness, model, harnesses, models }) => ({ role, name, writes, harness, model, harnesses: computers ? harnesses : harnesses.map(({ key, name }) => ({ key, name })), models }));
-  return { id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(agents ? { agents } : {}), ...(steps.length ? { steps } : {}) };
+  return { id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(agents ? { agents } : {}), ...(steps.length ? { steps } : {}), ...(team.ploeg ? { ploeg: team.ploeg.id } : {}) };
 }
 
 function chosenAgent(team: StartTeam | undefined, agent: unknown): Chosen {

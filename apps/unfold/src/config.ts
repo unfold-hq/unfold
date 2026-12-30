@@ -9,7 +9,8 @@ import { validateTaskSources } from './tasks.ts';
 import { appCredentialFields } from './task-providers/index.ts';
 import { reportSettings } from './reports.ts';
 import { sentryTarget } from './error-reports.ts';
-import { demoRefusesRealPloeg, validatePloeg } from './ploeg.ts';
+import { demoRefusesRealPloeg, validatePloeg, validatePloegs } from './ploeg.ts';
+import { configuredPloegs, together } from './ploeg-settings.ts';
 import { validateCardRules } from './cards/settings.ts';
 import { expectationKinds, expectationSettings } from '../public/core/expectations.js';
 import { notificationSettings } from './notify/settings.ts';
@@ -324,19 +325,6 @@ export function productEventsSetting(): boolean {
   return value === 'on';
 }
 
-export const managedExecutionGuide = 'https://github.com/unfold-hq/unfold/blob/development/docs/workflows/managed-execution.md';
-
-/** Refuses to start a live Unfold without Ploeg, which authorizes, budgets and executes every agent Run (system ADR-0002). */
-export function requirePloeg(config: Pick<AppConfig, 'mode' | 'ploeg'>): void {
-  if (config.mode !== 'live') return;
-  const missing = [
-    ...(!config.ploeg || config.ploeg.demo ? ['ploeg.url'] : []),
-    ...(!config.ploeg?.tokenEnv ? ['ploeg.tokenEnv'] : []),
-  ];
-  if (!missing.length) return;
-  throw new Error(`Live mode needs Ploeg, which runs the agents. Configure ${missing.join(' and ')} (see config/live.example.json) and set the variable ploeg.tokenEnv names to Unfold's Ploeg consumer token. ${managedExecutionGuide}`);
-}
-
 const demoRefusal = (what: string, instead = 'Set mode: live') => new Error(`Demo mode gives every visitor admin; it cannot use ${what}. ${instead}`);
 const plain = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -379,6 +367,14 @@ export function validateRepositoryOwners(repositories: Repository[]): void {
     if (first && !sameOwnership(first.owner, owner)) throw new Error(`repositories[${first.index}] (${first.id}) and repositories[${index}] (${repo.id}) register the same repository ${key} for different owners (${describeOwnership(first.owner)}; ${describeOwnership(owner)}). A repository belongs to exactly one Tenant and Client.`);
     if (!first) held.set(key, { index, id: repo.id, owner });
   });
+}
+
+/** The Ploegs the settings name: the list `ploegs`, or `ploeg` for a single one. None is fine: Unfold starts and says that nothing is connected. */
+function connectedPloegs(raw: { ploeg?: unknown; ploegs?: unknown }, mode: AppConfig['mode']): Pick<AppConfig, 'ploeg' | 'ploegs'> {
+  if (raw.ploegs === undefined) return { ploeg: validatePloeg(raw.ploeg, mode) };
+  if (raw.ploeg !== undefined) throw new Error('Name your Ploegs in ploeg or in ploegs, not in both. To add one, move ploeg into ploegs as its first entry.');
+  const ploegs = validatePloegs(raw.ploegs, mode)!;
+  return { ploegs, ploeg: together(ploegs) };
 }
 
 export function loadConfig(argv = process.argv.slice(2)): AppConfig {
@@ -455,7 +451,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     taskSources: validateTaskSources(raw.taskSources, repositories, mode),
     auth: { secureCookies: baseUrl?.startsWith('https://') ?? false, sessionHours: 12, bootstrapName: process.env.UNFOLD_ADMIN_NAME || 'admin', ...raw.auth, bootstrapPassword: process.env.UNFOLD_ADMIN_PASSWORD },
     maxBudgetUsd: number(raw.maxBudgetUsd, 25, 0.01, 10000, 'maxBudgetUsd'),
-    ploeg: validatePloeg(raw.ploeg, mode),
+    ...connectedPloegs(raw, mode),
     links,
     observability,
     insight: insightSettings(),
@@ -499,7 +495,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   } else delete (config.auth as { oidc?: unknown }).oidc;
   config.auth.localLogin = localLoginSetting(raw.auth?.localLogin);
   if (!config.auth.localLogin && !config.auth.oidc) throw new Error('Local password sign-in is turned off (auth.localLogin or UNFOLD_LOCAL_LOGIN is false) and auth.oidc is not configured, so nobody could sign in. Configure auth.oidc, or turn local sign-in back on.');
-  for (const [at, exchange] of [['ploeg.personTokens', config.ploeg?.personTokens], ['knowledge.personTokens', config.knowledge?.personTokens]] as const) {
+  for (const [at, exchange] of [...configuredPloegs(config).map(ploeg => [config.ploegs ? `ploegs.${ploeg.id}.personTokens` : 'ploeg.personTokens', ploeg.personTokens] as const), ['knowledge.personTokens', config.knowledge?.personTokens] as const]) {
     if (!exchange) continue;
     if (!config.auth.oidc) throw new Error(`${at} needs auth.oidc: Unfold exchanges the token a person signed in with`);
     if (!process.env[exchange.clientSecretEnv]) throw new Error(`${at}.clientSecretEnv names ${exchange.clientSecretEnv}, which is not set`);
@@ -513,7 +509,6 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   }
   if (!existsSync(config.publicDir)) throw new Error('Browser application directory is missing');
   if (config.browserDir && !existsSync(`${config.browserDir}/index.html`)) throw new Error('UNFOLD_BROWSER_DIR holds no index.html; npm run browser:build writes one to dist');
-  if (config.taskSources?.some(source => source.ploeg) && (!config.ploeg || config.ploeg.demo)) throw new Error('taskSources[].ploeg names a Ploeg target, so ploeg.url must connect a real Ploeg');
   config.reports = reportSettings(raw.reports, config.taskSources, mode);
   if (raw.notifications !== undefined) config.notifications = notificationSettings(raw.notifications);
 

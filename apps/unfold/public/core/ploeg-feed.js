@@ -1,5 +1,6 @@
 import { dayKey, dayLabel } from './format.js';
 import { auditEvent } from './states.js';
+import { idByPlace, isNewer, newestFirst } from './ploeg-numbers.js';
 
 /** The Activity kinds a person can filter on, as `[id, label]`. */
 export const eventGroups = [['work', 'Work Items'], ['runs', 'Runs and attempts'], ['review', 'Review and delivery'], ['spend', 'Spend'], ['other', 'Other']];
@@ -8,8 +9,7 @@ export const kindNouns = Object.freeze({ work: 'Work Item', runs: 'Run and attem
 
 const groupPrefixes = { work_item: 'work', created_work_item: 'work', follow_up: 'work', run: 'runs', round: 'runs', shift: 'runs', lease: 'runs', infra_cap: 'runs', operator: 'runs', outcome: 'runs', checkpoint: 'runs', review: 'review', delivery: 'review', llm: 'spend' };
 
-const newestFirst = (a, b) => { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; };
-function unique(events) { const seen = new Set(); return events.filter(entry => !seen.has(entry.id) && seen.add(entry.id)).sort(newestFirst); }
+function unique(events) { const seen = new Set(); return events.filter(entry => !seen.has(entry.id) && seen.add(entry.id)).sort(newestFirst(events, entry => entry.at)); }
 
 /**
  * Names an audit action in plain words, with its filter group, tone and glyph. The words come from the one audit
@@ -39,11 +39,11 @@ export function eventStory(entry) {
 export function mergeFeed(feed, page, mode) {
   if (!feed?.events?.length) return { events: unique(page.events), nextCursor: page.nextCursor, added: 0 };
   if (mode === 'older') return { events: unique([...feed.events, ...page.events]), nextCursor: page.nextCursor, added: 0 };
-  const newest = BigInt(feed.events[0].id);
-  const reaches = page.events.some(entry => BigInt(entry.id) <= newest);
+  const known = idByPlace(feed.events.map(entry => entry.id));
+  const reaches = page.events.some(entry => !isNewer(entry.id, known));
   if (!reaches && page.nextCursor) return { events: unique(page.events), nextCursor: page.nextCursor, added: page.events.length, reset: true };
   const events = unique([...page.events, ...feed.events]);
-  return { events, nextCursor: feed.nextCursor, added: page.events.filter(entry => BigInt(entry.id) > newest).length };
+  return { events, nextCursor: feed.nextCursor, added: page.events.filter(entry => isNewer(entry.id, known)).length };
 }
 
 /**
@@ -54,8 +54,8 @@ export function mergeFeed(feed, page, mode) {
 export function newerEvents(feed, page) {
   const events = unique(page?.events || []);
   if (!feed?.events?.length) return { events, gap: false };
-  const newest = BigInt(feed.events[0].id);
-  return { events: events.filter(entry => BigInt(entry.id) > newest), gap: Boolean(page.nextCursor) && !events.some(entry => BigInt(entry.id) <= newest) };
+  const known = idByPlace(feed.events.map(entry => entry.id));
+  return { events: events.filter(entry => isNewer(entry.id, known)), gap: Boolean(page.nextCursor) && events.every(entry => isNewer(entry.id, known)) };
 }
 
 /** Groups events (newest first) by local calendar day, keeping their order: `[{ key, label, events }]`. */

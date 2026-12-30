@@ -1,4 +1,5 @@
 import type { ModelsUsed } from './models-used.ts';
+import { configuredPloegs } from './ploeg-settings.ts';
 import type { AppConfig } from './types.ts';
 
 export type ResidencyState = 'idle' | 'named' | 'unknown' | 'not_used';
@@ -26,7 +27,7 @@ export function residencyPlaces(config: AppConfig, admin: boolean): ResidencyPla
   const places: ResidencyPlace[] = [{ id: 'unfold', title: 'Unfold', where: config.mode === 'demo' ? 'This machine, as a demo' : 'The machine or cluster that runs this workbench', region: null, detail: unknown }];
   if (!config.ploeg) places.push({ id: 'ploeg', title: 'Ploeg', where: 'Not connected', region: null });
   else if (config.ploeg.demo) places.push({ id: 'ploeg', title: 'Ploeg', where: 'Illustrative demo data inside Unfold', region: null });
-  else places.push({ id: 'ploeg', title: 'Ploeg', where: admin ? `The Ploeg API at ${host(config.ploeg.url)}` : 'The connected Ploeg API', region: null, detail: unknown });
+  for (const ploeg of configuredPloegs(config)) places.push({ id: 'ploeg', title: ploeg.name, where: admin ? `The Ploeg API at ${host(ploeg.url)}` : 'The connected Ploeg API', region: null, detail: unknown });
   if (config.ploeg && !config.ploeg.demo) places.push({ id: 'workspaces', title: 'Agent workspaces', where: 'Where Ploeg starts each Run', region: null, detail: unknown });
   if (config.backup) places.push({ id: 'backups', title: 'Backups of Unfold', where: admin ? `The bucket at ${host(config.backup.bucket.url)}` : 'A bucket', region: backupRegion(config.backup.bucket.region), detail: `Encrypted with Unfold’s own key before they leave, and kept for ${config.backup.keepDays} days.` });
   return places;
