@@ -1,10 +1,8 @@
 import type { FeatureId } from './features.ts';
 import taken from './stills.json' with { type: 'json' };
 
-/** Pages that prove themselves without a picture of Unfold: one lets you pick a task, the other draws the boundary. */
-type WithoutStill = 'hand-off' | 'your-own-servers';
-
-export type StillId = Exclude<FeatureId, WithoutStill>;
+/** Every page but the one that lets you pick a task and shows its course instead. */
+export type StillId = Exclude<FeatureId, 'hand-off'>;
 
 /** The stills that `scripts/stills.ts` takes in Unfold's demo; the editor's is a picture of a real VS Code. */
 export type DemoStillId = Exclude<StillId, 'in-your-editor'>;

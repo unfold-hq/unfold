@@ -85,12 +85,16 @@ export async function walkStills(to?: string): Promise<Record<string, Still>> {
   try {
     for (const [size, viewport] of Object.entries(SCREENS)) {
       const page = await openDemo(browser, viewport);
-      for (const [id, { screen, narrow, ...wide }] of Object.entries(STILLS_ROUTE)) {
+      for (const [id, { screen, narrow, arrange, ...wide }] of Object.entries(STILLS_ROUTE)) {
         await page.goto(`${base}/?still=${id}#${screen}`);
         const { part, until } = (size === 'narrow' && narrow) || wide;
         const start = page.locator(part).first();
         const end = until ? page.locator(until).first() : start;
-        await Promise.all([start.waitFor(), end.waitFor()]).catch((error: unknown) => {
+        const ready = async () => {
+          await arrange?.(page);
+          await Promise.all([start.waitFor(), end.waitFor()]);
+        };
+        await ready().catch((error: unknown) => {
           throw new Error(
             `The picture for "${id}" no longer matches Unfold. Change apps/site/scripts/stills-route.ts, and the copy under features.pages.${id} when the feature changed.`,
             { cause: error },

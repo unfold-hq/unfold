@@ -54,7 +54,7 @@ export const FEATURES = [
   {
     id: 'budget',
     group: 'leading',
-    demo: 'work/110',
+    demo: 'projects',
     also: ['results', 'steer'],
   },
   {
@@ -66,7 +66,7 @@ export const FEATURES = [
   {
     id: 'switch-models',
     group: 'leading',
-    demo: 'agents/results',
+    demo: 'agents/team',
     also: ['results', 'save-your-limit'],
   },
   {
@@ -84,7 +84,7 @@ export const FEATURES = [
   {
     id: 'record',
     group: 'answering',
-    demo: 'activity',
+    demo: 'work/114',
     also: ['your-own-servers', 'review'],
   },
 ] as const satisfies readonly FeatureFacts[];

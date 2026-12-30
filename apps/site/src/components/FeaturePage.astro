@@ -10,7 +10,6 @@ import MergeQuestion from './MergeQuestion.astro';
 import SignupForm from './SignupForm.astro';
 import Still from './Still.astro';
 import TaskPicker from './TaskPicker.astro';
-import Boundary from './scenes/Boundary.astro';
 
 interface Props {
   locale: Locale;
@@ -51,13 +50,9 @@ const proof = proofOf(feature);
         <TaskPicker locale={locale} />
       ) : (
         <figure class="proof">
-          {id === 'your-own-servers' ? (
-            <Boundary locale={locale} />
-          ) : (
-            <Still id={id} alt={page.still} />
-          )}
+          {id !== 'your-own-servers' && <Still id={id} alt={page.still} />}
           <figcaption>
-            {id === 'your-own-servers' ? page.still : t.proof}{' '}
+            {t.proof}{' '}
             <a href={proof.href}>{proof.kind === 'demo' ? t.openDemo : t.guide}</a>
           </figcaption>
         </figure>
