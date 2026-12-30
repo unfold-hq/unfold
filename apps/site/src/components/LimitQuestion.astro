@@ -275,7 +275,8 @@ const t = dictionary(Astro.props.locale).home;
     --flat: calc(1 - var(--fold));
     --drop: calc((1 - var(--in)) * (1 - var(--in)));
     z-index: calc(1 + 40 * var(--given) * var(--gone) + 20 * var(--drop));
-    width: calc(var(--gone) * var(--limit) + var(--given) * var(--slot));
+    --width: calc(var(--gone) * var(--limit) + var(--given) * var(--slot));
+    width: var(--width);
     height: calc(var(--gone) * var(--row) + var(--given) * (var(--plane) + 1.5rem));
     translate: calc(
         var(--ahead) * (var(--limit) + var(--gap) + (4 - var(--nth)) * var(--spread)) +
@@ -345,7 +346,7 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   .flight {
-    --tip: calc(var(--gone) * (100% - var(--plane)) - var(--given) * 0.15 * var(--plane));
+    --tip: calc(var(--gone) * (var(--width) - var(--plane)) - var(--given) * 0.15 * var(--plane));
     position: absolute;
     inset: 0;
     rotate: calc(var(--given) * var(--gone) * -70deg);
@@ -373,7 +374,7 @@ const t = dictionary(Astro.props.locale).home;
 
   .plane {
     position: absolute;
-    inset: 0;
+    inset: 0 auto auto 0;
     translate: var(--tip);
     opacity: clamp(0, var(--given) * 8 - 3.6, 1);
   }
