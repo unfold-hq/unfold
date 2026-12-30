@@ -1,7 +1,10 @@
-import { button, field, form, menu, stack, standing, statusLine } from '../index.js';
+import { button, field, form, stack, standing, statusLine } from '../index.js';
 import { meta, story, words } from './shared.js';
 
-export default meta('Standing');
+export default meta('Where something stands', {
+  about: 'One sentence says how it is, one button what a person can do about it. It opens a page and is the only place on it for a strong colour.',
+  uses: ['standing', 'statusLine'],
+});
 
 const more = [button({ label: 'Pause' }), button({ label: 'Hand it to another agent' }), button({ label: 'Cancel this work', variant: 'danger-ghost' })];
 
@@ -17,9 +20,3 @@ export const Lines = story(() => stack([
   statusLine({ icon: 'alert', tone: 'attention', text: 'Unfold could not reach GitLab', detail: 'The figures below are from 09:12.' }),
   statusLine({ text: 'Nothing runs now.' }),
 ]));
-
-export const MoreMenu = {
-  args: { draw: () => `${menu({ items: more, align: 'start' })}` },
-  play: ({ canvasElement }) => { canvasElement.querySelector('.menu').open = true; },
-};
-export const DotsMenu = story(() => menu({ items: more, label: 'More about Storefront', iconOnly: true, align: 'start' }));

@@ -79,33 +79,6 @@
   }
 }
 
-.loading-line {
-  position: relative;
-  height: var(--border-width-strong);
-  overflow: hidden;
-}
-
-.loading-line::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 30%;
-  background: var(--accent-graphic);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .loading-line::after {
-    animation: loading-slide 1.2s var(--ease-standard) infinite;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-line::after {
-    width: 100%;
-    opacity: 0.5;
-  }
-}
-
 @keyframes shimmer {
   from {
     background-position: 100% 0;
@@ -113,15 +86,5 @@
 
   to {
     background-position: -100% 0;
-  }
-}
-
-@keyframes loading-slide {
-  from {
-    translate: -100% 0;
-  }
-
-  to {
-    translate: 340% 0;
   }
 }

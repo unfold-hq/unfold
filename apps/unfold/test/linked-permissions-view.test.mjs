@@ -10,7 +10,7 @@ const prompt = (fields = {}) => ({ id: '7d1f0c2a-3b4c-4d5e-8f60-718293a4b5c6', s
 
 test('a waiting prompt shows its tool and the agent’s summary as text, how long it still waits here, and Approve and Deny', () => {
   const html = permissionPrompt(prompt(), { now });
-  assert.match(html, /<span class="chip" data-tone="attention">Bash<\/span>/);
+  assert.match(html, /<p class="row-text">Bash · Runs rm<\/p>/);
   assert.match(html, /Remove &lt;b&gt;node_modules&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>/, 'the summary is data from the agent, never markup');
   assert.match(html, /Waits for an answer here for 1 min more, until \d\d:\d\d;/);

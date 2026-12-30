@@ -1,49 +1,53 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify, announce } from '../core/dom.js';
-import { button, chip, skeleton } from '../core/ui.js';
-import { icon } from '../core/icons.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { notify, announce } from '../core/dom.js';
+import { button, card, chip, cluster, field, form, note, stack } from '../components/index.js';
+import { failureOf } from '../core/failure.js';
+import { notReadYet, renderSettings } from './settings-page.js';
 
-const view = { identity: null, suggestions: [], error: null, loading: false };
-onForget(() => Object.assign(view, { identity: null, suggestions: [], error: null, loading: false }));
+const view = { identity: null, suggestions: [], error: null };
+onForget(() => Object.assign(view, { identity: null, suggestions: [], error: null }));
 
 /** Splits what a person typed into logins: commas, spaces and new lines separate them. */
 export function parseLogins(text) {
   return [...new Set(String(text ?? '').split(/[\s,]+/).map(login => login.trim()).filter(Boolean))];
 }
 
-function body() {
-  if (view.loading && !view.identity) return skeleton({ rows: 3 });
-  if (view.error && !view.identity) return `<div class="settings-row">${failureCallout({ title: 'Could not read your card logins', failure: view.error, action: 'card-logins-retry' })}</div>`;
-  const identity = view.identity ?? { logins: [], declared: [], mapped: null, source: 'none' };
-  const demoMode = state.bootstrap?.mode === 'demo';
-  const mapped = identity.mapped ? `<li>${chip({ label: identity.mapped, icon: 'shield', title: demoMode ? 'The demo login' : 'Mapped to you by an administrator' })}</li>` : '';
-  const current = identity.logins.length ? `<ul class="identity-logins" aria-label="Your logins">${mapped}${identity.declared.filter(login => login !== identity.mapped).map(login => `<li>${chip({ label: login, icon: 'user' })}</li>`).join('')}</ul>` : '<p class="identity-empty">No logins yet, so your binder is empty.</p>';
-  const note = identity.mapped ? `<p class="settings-row-hint"><strong>${escape(identity.mapped)}</strong> is ${demoMode ? 'the demo\'s login' : 'mapped to you by an administrator'}. Only that login can name you as a card's steward. The logins you add here only find cards to collect: they never attribute a card to you or give you any say over it.</p>` : '<p class="settings-row-hint">These logins only find cards to collect. They never attribute a card to you or give you any say over it; an administrator maps the login that does.</p>';
+function whoNames(identity) {
+  if (!identity.mapped) return 'These logins only find cards to collect. They never attribute a card to you or give you any say over it; an administrator maps the login that does.';
+  const source = state.bootstrap?.mode === 'demo' ? 'the demo’s login' : 'mapped to you by an administrator';
+  return `${identity.mapped} is ${source}. Only that login can name you as a card’s steward. The logins you add here only find cards to collect: they never attribute a card to you or give you any say over it.`;
+}
+
+function loginsCard(identity) {
+  const added = identity.declared.filter(login => login !== identity.mapped);
+  const chips = [identity.mapped ? chip({ label: identity.mapped, icon: 'shield', title: 'Names you as a card’s steward' }) : '', ...added.map(login => chip({ label: login, icon: 'user' }))].filter(Boolean);
   const suggestions = view.suggestions.filter(login => !identity.logins.includes(login.toLowerCase()));
-  const suggest = suggestions.length ? `<p class="settings-row-hint">From your linked accounts: ${suggestions.map(login => `<button type="button" class="identity-suggest" data-action="card-login-add" data-login="${escape(login)}">${icon('plus')}<span>${escape(login)}</span></button>`).join(' ')}</p>` : '';
-  return `<div class="settings-row identity-row"><div class="settings-row-text"><p class="settings-row-label">Your logins</p>${current}${note}${suggest}</div></div>
-  <form class="settings-row identity-form" data-form="card-identity"><div class="field"><label class="field-label" for="card-logins">Your other forge and tracker logins</label><input id="card-logins" name="logins" type="text" autocomplete="off" spellcheck="false" value="${escape(identity.declared.join(', '))}" aria-describedby="card-logins-hint"><p class="field-hint" id="card-logins-hint">Separate them with commas or spaces, up to 10. Use the names a card's roster shows: who merged, reviewed or carried the ticket.</p></div>${button({ type: 'submit', label: 'Save logins', variant: 'primary' })}</form>`;
+  return card({ id: 'identity', title: 'Card logins', subtitle: 'Unfold finds your copies of Run cards by these logins on each card’s roster.', body: stack([
+    chips.length ? cluster(chips) : '<p>No logins yet, so your binder is empty.</p>',
+    form({ name: 'card-identity', fields: field({ id: 'card-logins', name: 'logins', label: 'Your other forge and tracker logins', autocomplete: 'off', spellcheck: false, value: identity.declared.join(', '), hint: 'Separate them with commas or spaces, up to 10. Use the names a card’s roster shows: who merged, reviewed or carried the ticket.' }), actions: [
+      button({ type: 'submit', label: 'Save logins', variant: 'primary' }),
+      ...suggestions.map(login => button({ label: `Add ${login}`, icon: 'plus', variant: 'ghost', action: 'card-login-add', data: { login }, title: 'From your linked accounts' })),
+    ] }),
+    note({ icon: 'info', text: whoNames(identity) }),
+  ]) });
 }
 
 function renderIdentity() {
-  const privacy = `<p class="settings-footnote">${icon('lock')}<span>Your binder and packs are private: they are read with your own sign-in, and no one else, an administrator included, can open them. Team pages show Team totals only.</span></p>`;
-  const content = `<div class="settings-page"><section class="card settings-card" aria-labelledby="identity-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="identity-title">Card logins</h2><p class="card-subtitle">Unfold finds your copies of Run cards by these logins on each card's roster.</p></div></header><div class="settings-rows">${body()}</div></section>${privacy}</div>`;
-  renderHtml(shell(content, { title: 'Card logins', subtitle: 'Which forge and tracker accounts are yours, for your binder and packs.' }));
+  const content = view.identity ? loginsCard(view.identity) : notReadYet({ error: view.error, title: 'Could not read your card logins', retry: 'card-logins-retry' });
+  const privacy = note({ icon: 'lock', text: 'Your binder and packs are private: they are read with your own sign-in, and no one else, an administrator included, can open them. Team pages show Team totals only.' });
+  renderSettings([content, privacy], { title: 'Card logins', subtitle: 'Which forge and tracker accounts are yours, for your binder and packs.' });
 }
 
 async function enterIdentity() {
   disconnect(); state.session = null; state.view = 'card-identity';
-  view.loading = true; view.error = null;
+  view.error = null;
   renderIdentity();
   try {
     const [identity, links] = await Promise.all([api('/api/me/card-identity'), api('/api/links').catch(() => ({ links: [] }))]);
     view.identity = identity;
     view.suggestions = [...new Set((links.links ?? []).map(link => link.login).filter(login => typeof login === 'string' && login))];
   } catch (error) { if (error.status !== 401) view.error = failureOf(error); }
-  view.loading = false;
   if (state.view === 'card-identity') renderIdentity();
 }
 

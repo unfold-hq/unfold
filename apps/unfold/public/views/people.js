@@ -1,19 +1,17 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { $, escape, renderHtml, notify } from '../core/dom.js';
-import { badge, button, callout, skeleton } from '../core/ui.js';
-import { count, date, dateTime, dayLabel, plural, time } from '../core/format.js';
-import { icon } from '../core/icons.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { $, escape, notify } from '../core/dom.js';
+import { avatar, badge, button, callout, card, cluster, field, row, rows, stack } from '../components/index.js';
+import { date, dateTime, dayLabel, plural, time } from '../core/format.js';
+import { failureOf } from '../core/failure.js';
 import { confirmAction } from './dialogs.js';
+import { administers, forAdministrators, notReadYet, renderSettings } from './settings-page.js';
 
 const fresh = () => ({ data: null, error: null, asked: '' });
 const view = fresh();
 onForget(() => Object.assign(view, fresh()));
 
 const roleLabels = { admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' };
-const isAdmin = () => state.bootstrap?.user?.role === 'admin';
 const listed = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 
 function until(value, now) {
@@ -42,7 +40,7 @@ function personRow(person) {
   const change = person.you ? ''
     : !person.off ? button({ label: 'Turn off', size: 'sm', variant: 'danger-ghost', action: 'person-off', data: { id: person.id }, ariaLabel: `Turn off ${person.name}` })
     : person.off.by === 'administrator' ? button({ label: 'Turn on', size: 'sm', action: 'person-on', data: { id: person.id }, ariaLabel: `Turn on ${person.name}` }) : '';
-  return `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('user')}</span><div class="settings-item-main"><p class="settings-item-title">${escape(person.name)} ${marks}</p><p class="settings-item-text">${escape(personLine(person))}</p>${change ? `<div class="settings-item-meta">${change}</div>` : ''}</div></li>`;
+  return row({ lead: avatar({ name: person.name, size: 'sm' }), title: person.name, badge: marks, text: personLine(person), controls: change });
 }
 
 function removal(person) {
@@ -56,8 +54,9 @@ function askedCard(people, asked) {
   const person = people.find(entry => entry.id === asked) ?? people.find(entry => entry.off && !entry.removed) ?? people[0];
   if (!person) return '';
   const { hint, button: remove = '' } = removal(person);
-  const options = people.map(entry => `<option value="${escape(entry.id)}"${entry.id === person.id ? ' selected' : ''}>${escape(entry.name)}</option>`).join('');
-  return `<section class="card settings-card" aria-labelledby="people-asked-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="people-asked-title">Somebody asks what you keep about them</h2><p class="card-subtitle">Give them a copy of everything in Unfold that names them, or remove them after they left.</p></div></header><div class="card-body settings-form"><div class="field"><label class="field-label" for="people-asked">Person</label><select id="people-asked">${options}</select><p class="field-hint">${escape(hint)}</p></div><div class="settings-item-meta"><a class="button secondary sm" href="/api/admin/people/${encodeURIComponent(person.id)}/data" download aria-label="${escape(`Download the copy for ${person.name}`)}">${icon('download')}<span>Download their copy</span></a>${remove}</div></div></section>`;
+  const who = field({ id: 'people-asked', label: 'Person', type: 'select', width: 'md', value: person.id, options: people.map(entry => ({ value: entry.id, label: entry.name })), hint });
+  const copy = button({ label: 'Download their copy', icon: 'download', size: 'sm', href: `/api/admin/people/${encodeURIComponent(person.id)}/data`, download: true, ariaLabel: `Download the copy for ${person.name}` });
+  return card({ id: 'people-asked-card', title: 'Somebody asks what you keep about them', subtitle: 'Give them a copy of everything in Unfold that names them, or remove them after they left.', body: stack([who, cluster([copy, remove])]) });
 }
 
 /** The whole page for what `GET /api/admin/people` answered; `asked` is the person chosen under "Somebody asks what you keep about them". */
@@ -65,19 +64,17 @@ export function peopleContent(data, asked = '') {
   const on = data.people.filter(person => !person.off);
   const off = data.people.filter(person => person.off);
   const unheard = data.alerted === 0 ? callout({ tone: 'attention', title: 'No administrator hears when the platform stops', body: '<p>Nobody whose account is on chose that notice. An outage then shows only to somebody who has Unfold open.</p>', actions: button({ label: 'Choose your notices', size: 'sm', href: '#settings/notifications' }) }) : '';
-  const card = (id, title, subtitle, people) => people.length ? `<section class="card settings-card" aria-labelledby="${id}"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="${id}">${escape(title)} <span class="num meta">${escape(count(people.length))}</span></h2><p class="card-subtitle">${escape(subtitle)}</p></div></header><ul class="settings-items">${people.map(personRow).join('')}</ul></section>` : '';
-  return `${unheard}${leavingCallout(data)}${card('people-on', 'Can sign in', 'Everybody who signed in at least once or got an account.', on)}${card('people-off', 'Turned off', 'What they made stays, and nobody can sign in as them.', off)}${askedCard(data.people, asked)}`;
+  const list = (id, title, subtitle, people) => people.length ? card({ id, title, count: people.length, subtitle, flush: true, body: rows(people.map(personRow)) }) : '';
+  return `${unheard}${leavingCallout(data)}${list('people-on', 'Can sign in', 'Everybody who signed in at least once or got an account.', on)}${list('people-off', 'Turned off', 'What they made stays, and nobody can sign in as them.', off)}${askedCard(data.people, asked)}`;
 }
 
 function content() {
-  if (!isAdmin()) return callout({ tone: 'neutral', title: 'Administrators manage people', body: '<p>Ask an administrator to turn an account on or off.</p>' });
-  if (view.error && !view.data) return failureCallout({ title: 'Could not read the people of this Unfold', failure: view.error, action: 'people-retry' });
-  if (!view.data) return `<div aria-busy="true">${skeleton({ rows: 3 })}</div>`;
-  return peopleContent(view.data, view.asked);
+  if (!administers()) return forAdministrators('Administrators manage people', 'Ask an administrator to turn an account on or off.');
+  return view.data ? peopleContent(view.data, view.asked) : notReadYet({ error: view.error, title: 'Could not read the people of this Unfold', retry: 'people-retry' });
 }
 
 function render() {
-  renderHtml(shell(`<div class="settings-page">${content()}</div>`, { title: 'People', subtitle: 'Who can use this Unfold, and what stops when somebody leaves.' }));
+  renderSettings(content(), { title: 'People', subtitle: 'Who can use this Unfold, and what stops when somebody leaves.' });
 }
 
 async function load() {
@@ -90,7 +87,7 @@ async function load() {
 async function enter() {
   disconnect(); state.session = null; state.view = 'people';
   render();
-  if (isAdmin()) await load();
+  if (administers()) await load();
 }
 
 const named = id => view.data?.people.find(person => person.id === id);

@@ -43,16 +43,21 @@ const lines = (items, isWorking = false) => actionLines(items, isWorking ? now :
 
 export default {
   title: 'Components/Action list',
-  render: ({ items, isWorking = false, end = [], withPlan = false }) => `${withPlan ? actionPlan(plan, { id: 'story-plan' }) : ''}${actionList([...lines(items, isWorking), ...end], { id: 'story', now })}`,
-  args: { items: worked },
+  render: ({ id, items, isWorking = false, end = [], withPlan = false }) => `${withPlan ? actionPlan(plan, { id: `${id}-plan` }) : ''}${actionList([...lines(items, isWorking), ...end], { id, now })}`,
+  args: { id: 'finished', items: worked },
   argTypes: {},
   decorators: [story => `<div class="lv lv-story"><section class="lv-panel"><div>${story()}</div></section></div>`],
-  parameters: { layout: 'padded', frame: 'panel' },
+  parameters: {
+    layout: 'padded',
+    frame: 'panel',
+    about: 'What an agent did, one line for each action. The line says it in words; the command, the output and the change open under it.',
+    uses: ['actionList', 'actionPlan', 'actionNow'],
+  },
 };
 
 export const Finished = {};
-export const Working = { args: { items: working, isWorking: true, withPlan: true } };
-export const Stopped = { args: { items: worked.slice(0, 9), end: [cut] } };
-export const LongAndNarrow = { args: { items: long } };
-export const Incomplete = { args: { items: kept } };
+export const Working = { args: { id: 'working', items: working, isWorking: true, withPlan: true } };
+export const Stopped = { args: { id: 'stopped', items: worked.slice(0, 9), end: [cut] } };
+export const LongAndNarrow = { args: { items: long }, parameters: { guide: false } };
+export const Incomplete = { args: { id: 'incomplete', items: kept } };
 export const Now = { render: () => `${actionNow({ role: 'Builder', doing: 'Running tests npm test', actions: 14, since: start, now })}${actionNow({ role: 'Reviewer', since: start + 90_000, now })}${actionNow({ role: 'Builder', doing: 'Changing web/modules/custom/shop_invoice/src/Controller/InvoiceLineController.php and two more files', actions: 1, since: start, now })}` };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barList, card, checks, choices, composer, controlRow, copyButton, copyLine, dialogFrame, field, fieldset, figures, form, guidedSteps, iconButton, menu, message, messageList, note, openRow, page, row, rows, section, shareBar, split, standing, statusLine, switchRow, toggle, trend } from '../public/components/index.js';
+import { barList, card, checks, choices, codeChange, composer, controlRow, copyButton, copyLine, dialogFrame, field, fieldset, figures, form, guidedSteps, iconButton, menu, message, messageList, note, openRow, page, row, rows, section, shareBar, split, standing, statusLine, switchRow, toggle, trend } from '../public/components/index.js';
 
 const nasty = '<img src=x onerror="a">&\'';
 const clean = markup => { assert.ok(!markup.includes('<img src=x'), markup); assert.ok(!markup.includes('undefined'), markup); return markup; };
@@ -139,4 +139,9 @@ test('the parts of a page skip what is empty, and a split says whether an item i
 test('a copy button carries its text and what it says afterwards', () => {
   assert.match(copyButton({ text: 'npm i', said: 'Command copied' }), /data-action="copy-text" data-copy="npm i" data-said="Command copied"/);
   assert.match(copyLine({ text: 'npm i', label: 'command' }), /aria-label="Copy command"/);
+});
+
+test('a change says how many lines it adds and takes away, and says nothing when it does not know', () => {
+  assert.match(codeChange({ name: 'a.js', lines: [{ kind: 'add', text: 'x' }, { kind: 'add', text: 'y' }, { kind: 'del', text: 'z' }] }), /change-count-add[^]*?2<[^]*?change-count-del[^]*?1</);
+  assert.doesNotMatch(codeChange({ name: 'a.js', lines: [{ kind: 'note', text: 'This file is too long to show.' }] }), /change-count/);
 });

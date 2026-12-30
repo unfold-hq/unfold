@@ -1,6 +1,6 @@
-import { escape, safeUrl } from './core/dom.js';
+import { safeUrl } from './core/dom.js';
 import { icon } from './core/icons.js';
-import { button, skeleton } from './core/ui.js';
+import { button, card, cluster, emptyState, field, openRow, page, row, rows, section, sidePanel, skeleton, stack } from './components/index.js';
 import { money, plural } from './core/format.js';
 import { answerText, findGuide, guideTitle, guidesFor, richText } from './core/guides.js';
 import { nothingYet } from './core/first-steps.js';
@@ -340,9 +340,11 @@ function actionMarkup(guide, action, id, title = '') {
   });
 }
 
-function rowMarkup(guide, row, spot) {
-  const actions = row.actions.map((action, index) => actionMarkup(guide, action, `help-${spot}-${guide.id}-${row.id}-${index}`, row.title)).join('');
-  return `<li class="help-row"><div class="help-row-text" data-private><p class="help-row-title">${escape(row.title)}</p>${row.detail ? `<p class="help-row-detail">${escape(smaller(row.detail, 240))}</p>` : ''}</div>${actions ? `<div class="help-row-actions">${actions}</div>` : ''}</li>`;
+function ownRow(guide, entry, spot) {
+  return row({
+    title: entry.title, text: smaller(entry.detail, 240), data: { private: '' },
+    controls: entry.actions.map((action, index) => actionMarkup(guide, action, `help-${spot}-${guide.id}-${entry.id}-${index}`, entry.title)),
+  });
 }
 
 /**
@@ -351,24 +353,39 @@ function rowMarkup(guide, row, spot) {
  * @param {{ context: import('./core/guides.js').GuideContext, facts: HelpFacts, on?: (selector: string) => boolean, open?: boolean, spot: string }} view `spot` names the place, so the same guide can be on screen twice.
  */
 export function guideEntry(guide, { context, facts, on, open = false, spot }) {
-  const { note = '', rows = [], more = null, actions, count = 0 } = helpAnswer(guide.id, facts, on);
-  const list = rows.length ? `<ul class="help-rows" aria-label="${escape(guideTitle(guide))}: yours now">${rows.map(row => rowMarkup(guide, row, spot)).join('')}</ul>` : '';
+  const { note: own = '', rows: entries = [], more = null, actions, count = 0 } = helpAnswer(guide.id, facts, on);
+  const title = guideTitle(guide);
   const rest = more ? button({ label: more.label, variant: 'ghost', size: 'sm', href: more.href, data: { guide: guide.id }, id: `help-${spot}-${guide.id}-more` }) : '';
   const show = button({ label: 'Show me where', icon: 'arrow', variant: 'ghost', size: 'sm', action: 'guide-start', data: { id: guide.id, guide: guide.id }, ariaLabel: `Show me where to ${guide.title}`, id: `help-${spot}-${guide.id}-show` });
-  const badge = count ? `<span class="help-count num" aria-label="${escape(`${count} now`)}">${count}</span>` : '';
-  return `<details class="disclosure help-entry" id="${spot}-${escape(guide.id)}" data-guide="${escape(guide.id)}" name="${spot}"${open ? ' open' : ''}><summary id="${spot}-${escape(guide.id)}-summary"><span class="disclosure-summary">${escape(guideTitle(guide))}</span>${badge}${icon('chevron-down')}</summary><div class="disclosure-body"><p class="help-answer">${richText(answerText(guide, context))}</p>${note ? `<p class="help-note" data-private>${richText(note)}</p>` : ''}${list}<div class="help-actions">${actions.map((action, index) => actionMarkup(guide, action, `help-${spot}-${guide.id}-${index}`)).join('')}${rest}${show}</div></div></details>`;
+  return openRow({
+    id: `${spot}-${guide.id}`, title, count: count || undefined, name: spot, open, data: { guide: guide.id },
+    body: stack([
+      `<p>${richText(answerText(guide, context))}</p>`,
+      own && `<p data-private>${richText(own)}</p>`,
+      entries.length && rows(entries.map(entry => ownRow(guide, entry, spot)), { label: `${title}: yours now` }),
+      cluster([...actions.map((action, index) => actionMarkup(guide, action, `help-${spot}-${guide.id}-${index}`)), rest, show]),
+    ], { gap: 'sm' }),
+  });
 }
 
-const searchField = (id, value) => `<div class="help-search">${icon('search')}<input id="${id}" class="input" type="search" data-help-search value="${escape(value)}" placeholder="What do you want to do?" aria-label="What do you want to do?" autocomplete="off" spellcheck="false" enterkeyhint="search"></div>`;
+const searchField = (id, value) => field({ id, name: id, type: 'search', label: 'What do you want to do?', labelHidden: true, value, placeholder: 'What do you want to do?', autocomplete: 'off', spellcheck: false, lead: icon('search'), width: 'full', attrs: { enterkeyhint: 'search' } });
 
 /** What Help says when nothing fits: the closest thing to do is to tell the people who can add it. */
 function missedMarkup(typed) {
-  return `<div class="help-missed"><p>There is no answer for “${escape(smaller(typed.trim(), 80))}” yet.</p>${button({ label: 'Ask for it', icon: 'flag', size: 'sm', action: 'help-ask', data: { typed: smaller(typed.trim(), 200) }, id: 'help-ask' })}</div>`;
+  return emptyState({ icon: 'search', title: `There is no answer for “${smaller(typed.trim(), 80)}” yet.`, actions: button({ label: 'Ask for it', icon: 'flag', action: 'help-ask', data: { typed: smaller(typed.trim(), 200) }, id: 'help-ask' }) });
 }
 
 /** The frame of the Help panel. Its answers are drawn into `#help-body` with {@link helpBody}, so the search field keeps what is typed; until then it shows that they are on their way. */
 export function helpPanelMarkup() {
-  return `<header class="help-head"><h2 class="help-title" id="help-title">Help</h2>${button({ icon: 'x', variant: 'ghost', size: 'sm', action: 'help-close', id: 'help-close', ariaLabel: 'Close Help', title: 'Close Help' })}</header>${searchField('help-search', '')}<div id="help-body" class="help-body" aria-live="polite">${skeleton({ rows: 3 })}</div><footer class="help-foot">${button({ label: 'All questions', icon: 'list', variant: 'ghost', size: 'sm', href: '#guides', id: 'help-all' })}${button({ label: 'Practice', icon: 'play', variant: 'ghost', size: 'sm', href: '#practice', id: 'help-practice' })}${button({ label: 'Report', icon: 'flag', variant: 'ghost', size: 'sm', action: 'report-open', id: 'help-report', ariaLabel: 'Report a problem' })}</footer>`;
+  return sidePanel({
+    title: 'Help', titleId: 'help-title', closeAction: 'help-close', closeId: 'help-close',
+    top: searchField('help-search', ''), body: skeleton({ rows: 3 }), bodyId: 'help-body',
+    foot: [
+      button({ label: 'All questions', icon: 'list', variant: 'ghost', size: 'sm', href: '#guides', id: 'help-all' }),
+      button({ label: 'Practice', icon: 'play', variant: 'ghost', size: 'sm', href: '#practice', id: 'help-practice' }),
+      button({ label: 'Report', icon: 'flag', variant: 'ghost', size: 'sm', action: 'report-open', id: 'help-report', ariaLabel: 'Report a problem' }),
+    ],
+  });
 }
 
 /**
@@ -381,13 +398,13 @@ export function helpBody({ typed, path, asked = null, open, context, facts, on }
   const guides = searching ? searchGuides(typed, context) : suggestGuides(path, facts, context, asked);
   if (searching && !guides.length) return { html: missedMarkup(typed), guides: [] };
   const chosen = open === null ? guides[0]?.id : open;
-  const entries = guides.map(guide => guideEntry(guide, { context, facts, on, open: guide.id === chosen, spot: 'help' })).join('');
-  return { html: `<p class="overline">${searching ? 'Answers' : likely(path, facts).about}</p><div class="help-list">${entries}</div>`, guides: guides.map(guide => guide.id) };
+  const entries = guides.map(guide => guideEntry(guide, { context, facts, on, open: guide.id === chosen, spot: 'help' }));
+  return { html: section({ title: searching ? 'Answers' : likely(path, facts).about, level: 3, body: rows(entries) }), guides: guides.map(guide => guide.id) };
 }
 
 /** The search field of the Help page. Its answers are drawn into `#guides-body` with {@link guidesMarkup}. */
 export function guidesPageMarkup(typed, body) {
-  return `<div class="guides"><div class="guides-top">${searchField('guides-search', typed)}${button({ label: 'Practice', icon: 'play', href: '#practice' })}</div><div id="guides-body" class="guides-body">${body}</div></div>`;
+  return page([searchField('guides-search', typed), `<div id="guides-body">${body}</div>`], { width: 'reading' });
 }
 
 /**
@@ -395,10 +412,10 @@ export function guidesPageMarkup(typed, body) {
  * @param {{ typed?: string, open?: string, context: object, facts: HelpFacts }} view
  */
 export function guidesMarkup({ typed = '', open = '', context, facts }) {
-  const entry = guide => guideEntry(guide, { context, facts, open: guide.id === open, spot: 'how' });
+  const answersTo = guides => card({ flush: true, body: rows(guides.map(guide => guideEntry(guide, { context, facts, open: guide.id === open, spot: 'how' }))) });
   if (typed.trim()) {
     const found = searchGuides(typed, context);
-    return found.length ? `<div class="help-list">${found.map(entry).join('')}</div>` : missedMarkup(typed);
+    return found.length ? answersTo(found) : missedMarkup(typed);
   }
-  return guidesFor(context).map(group => `<section class="guide-group" aria-labelledby="guide-group-${group.id}"><h2 class="section-title" id="guide-group-${group.id}">${escape(group.label)}</h2><div class="help-list">${group.guides.map(entry).join('')}</div></section>`).join('');
+  return stack(guidesFor(context).map(group => section({ id: `guide-group-${group.id}`, title: group.label, body: answersTo(group.guides) })), { gap: 'lg' });
 }

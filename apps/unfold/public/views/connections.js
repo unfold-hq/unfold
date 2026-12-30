@@ -1,12 +1,12 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, announce, notify } from '../core/dom.js';
-import { button, callout, demoNote, ploegUnconfigured, skeleton } from '../core/ui.js';
+import { announce, notify } from '../core/dom.js';
+import { button, ploegUnconfigured } from '../components/index.js';
 import { failureOf } from '../core/failure.js';
 import { ownAccountsCard, ownAppsCard } from '../core/own-connections.js';
 import { installMessage, setupHeadline, setupMarkup } from '../core/setup.js';
-import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
+import { notReadYet, renderSettings } from './settings-page.js';
 
 const fresh = () => ({ data: null, error: '', loading: false, claude: null, accountsFailure: null, apps: null, appsFailure: null });
 const view = fresh();
@@ -14,17 +14,15 @@ onForget(() => Object.assign(view, fresh()));
 
 const ownMarkup = () => `${ownAccountsCard({ links: state.links, failure: view.accountsFailure, claude: view.claude, role: state.bootstrap?.user?.role })}${ownAppsCard({ apps: view.apps, failure: view.appsFailure })}`;
 
-function body() {
-  if (state.ploegStatus === 'unconfigured') return `${ploegUnconfigured()}${ownMarkup()}`;
-  if (view.error && !view.data) return callout({ tone: 'danger', title: 'Could not read the connections', body: `<p>${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'connections-refresh' }) }) + ownMarkup();
-  if (!view.data) return `${skeleton({ rows: 4 })}${ownMarkup()}`;
-  return `${view.data.demo ? demoNote('Illustrative Ploeg connections. Nothing on this page was connected, and no model calls or charges were made.') : ''}${setupMarkup(view.data, { checksOpen: Boolean(document.getElementById('connections-checks')?.open), own: ownMarkup() })}`;
+function parts() {
+  if (state.ploegStatus === 'unconfigured') return [ploegUnconfigured(), ownMarkup()];
+  if (!view.data) return [notReadYet({ error: view.error, title: 'Could not read the connections', retry: 'connections-refresh' }), ownMarkup()];
+  return [setupMarkup(view.data, { checksOpen: Boolean(document.getElementById('connections-checks')?.open), own: ownMarkup() })];
 }
 
 function renderConnections() {
-  const refresh = button({ id: 'connections-again', label: view.loading ? 'Checking…' : 'Check again', icon: 'refresh', size: 'sm', action: 'connections-refresh', busy: view.loading });
-  const content = `<div class="settings-page connect-page connections-page"${view.loading ? ' aria-busy="true"' : ''}>${body()}<div class="connections-actions">${refresh}</div></div>`;
-  renderHtml(shell(content, { title: 'Connections', subtitle: 'What Unfold is connected to, and for whom.' }));
+  const actions = button({ id: 'connections-again', label: view.loading ? 'Checking…' : 'Check again', icon: 'refresh', size: 'sm', action: 'connections-refresh', busy: view.loading });
+  renderSettings(parts(), { title: 'Connections', subtitle: 'What Unfold is connected to, and for whom.', actions });
 }
 
 const shown = () => state.view === 'connections' && Boolean(state.bootstrap);

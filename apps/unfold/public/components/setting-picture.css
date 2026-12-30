@@ -1,0 +1,136 @@
+.choices[data-look="tiles"] > .choice-list:has(.theme-picture, .density-picture) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(7rem, 30%)), 1fr));
+}
+
+.theme-picture {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.theme-picture[data-scheme="light"],
+.theme-half[data-scheme="light"] {
+  color-scheme: light;
+}
+
+.theme-picture[data-scheme="dark"],
+.theme-half[data-scheme="dark"] {
+  color-scheme: dark;
+}
+
+.theme-half {
+  position: absolute;
+  inset: 0;
+}
+
+.theme-half[data-scheme="dark"] {
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+}
+
+.theme-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 22% minmax(0, 1fr);
+  background: var(--bg-canvas);
+}
+
+.theme-rail {
+  color-scheme: dark;
+  background: var(--zwerk);
+  box-shadow: inset -1px 0 0 var(--border-subtle);
+}
+
+.theme-canvas {
+  display: grid;
+  align-content: start;
+  gap: 8%;
+  padding: 10% 10% 0;
+}
+
+.theme-line {
+  display: block;
+  width: 55%;
+  height: 0.3125rem;
+  border-radius: var(--radius-full);
+  background: var(--text-subtle);
+  opacity: 0.55;
+}
+
+.theme-line.short {
+  width: 35%;
+}
+
+.theme-surface {
+  display: grid;
+  gap: 0.375rem;
+  padding: 10%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.theme-surface > .theme-line {
+  width: 80%;
+}
+
+.theme-surface > .theme-line.short {
+  width: 50%;
+}
+
+.theme-pill {
+  width: 32%;
+  height: 0.5rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent-graphic);
+}
+
+.density-picture {
+  display: grid;
+  align-content: center;
+  aspect-ratio: 16 / 9;
+  padding: 0 12%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+}
+
+.density-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.4375rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.density-row:last-child {
+  border-bottom: 0;
+}
+
+.density-picture[data-density="compact"] .density-row {
+  padding-block: 0.1875rem;
+}
+
+.density-dot {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--text-subtle);
+  opacity: 0.6;
+}
+
+.density-line {
+  width: 70%;
+  height: 0.3125rem;
+  border-radius: var(--radius-full);
+  background: var(--text-subtle);
+  opacity: 0.45;
+}
+
+.density-row:nth-child(even) .density-line {
+  width: 52%;
+}

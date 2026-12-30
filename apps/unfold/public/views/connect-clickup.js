@@ -1,10 +1,12 @@
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { renderHtml, announce, notify } from '../core/dom.js';
+import { announce, notify } from '../core/dom.js';
+import { focusOn } from '../core/focus.js';
 import { clickupMarkup, freshView } from '../core/clickup.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
-import { shell, underConnections } from '../shell.js';
+import { underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';
+import { renderSettings } from './settings-page.js';
 
 const base = '/api/onboarding/clickup';
 const view = freshView();
@@ -21,10 +23,9 @@ const lists = () => members().flatMap(connection => connection.sources);
 function render() {
   if (state.view !== 'connect-clickup') return;
   const title = members().length ? 'ClickUp' : 'Connect ClickUp';
-  renderHtml(shell(`<div class="settings-page connect-page">${clickupMarkup(view)}</div>`, { ...underConnections(title), ...projectBackLink(title), subtitle: 'Assign a ClickUp task to Unfold, and an agent opens a pull request for it.' }));
+  renderSettings(clickupMarkup(view), { ...underConnections(title), ...projectBackLink(title), subtitle: 'Assign a ClickUp task to Unfold, and an agent opens a pull request for it.' });
 }
 
-const focus = id => document.getElementById(id)?.focus({ preventScroll: true });
 
 /** Says how signing in to ClickUp went. Answers whether it ended back in the project a person left for it. */
 function returnedFromClickUp() {
@@ -67,7 +68,7 @@ async function saveToken(data, form) {
   } catch (error) { if (error.status !== 401) view.tokenError = explain(error); }
   view.busy = '';
   await load();
-  focus(view.tokenError ? 'clickup-token' : 'clickup-project');
+  focusOn(view.tokenError ? 'clickup-token' : 'clickup-project');
 }
 
 async function signIn() {
@@ -122,7 +123,7 @@ export default {
   actions: {
     'clickup-reload': reload,
     'clickup-oauth': signIn,
-    'clickup-replace': control => { view.replacing = view.replacing ? '' : control.dataset.connection; view.tokenError = ''; render(); focus('clickup-token'); },
+    'clickup-replace': control => { view.replacing = view.replacing ? '' : control.dataset.connection; view.tokenError = ''; render(); focusOn('clickup-token'); },
     'clickup-check': control => act(`check-${control.dataset.source}`, `bindings/${encodeURIComponent(control.dataset.source)}/check`, 'POST'),
     'clickup-unbind': removeList,
     'clickup-adopt': control => act(`adopt-${control.dataset.connection}`, `unrecorded/${encodeURIComponent(control.dataset.connection)}/adopt`, 'POST', 'ClickUp is connected.'),

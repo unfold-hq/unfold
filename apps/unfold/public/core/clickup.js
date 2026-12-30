@@ -1,7 +1,8 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { icon } from './icons.js';
-import { badge, button, callout, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
+import { button, callout, card, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, field, form, guidedSteps, iconButton, note, row, rows, skeleton, stack } from '../components/index.js';
+import { howItStands } from './check-row.js';
 import { administrator } from './administrators.js';
 
 const plural = (count, one, many) => count === 1 ? one : many;
@@ -14,21 +15,17 @@ const listsOf = data => data.connections.flatMap(connection => connection.source
 export const freshView = () => ({ data: null, error: '', busy: '', busySince: 0, tokenError: '', replacing: '' });
 
 function credentials(view, { label = 'New API token', submit }) {
-  const { data } = view;
-  const error = view.tokenError ? `<p class="field-error" id="clickup-token-error" role="alert">${escape(view.tokenError)}</p>` : '';
-  if (data.method === 'oauth') return `${error}${button({ id: 'clickup-sign-in', label: 'Sign in to ClickUp', variant: 'primary', action: 'clickup-oauth', busy: view.busy === 'oauth' })}`;
-  return `<form data-form="clickup-token" class="account-token"><div class="field"><label class="field-label" for="clickup-token">${escape(label)}</label><input id="clickup-token" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="pk_…" aria-describedby="clickup-token-hint${view.tokenError ? ' clickup-token-error' : ''}"${view.tokenError ? ' aria-invalid="true"' : ''}><p class="field-hint" id="clickup-token-hint">It goes into this installation’s secret store and is never shown again.</p>${error}</div>${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'token' })}${view.busy === 'token' ? waitNote('ClickUp checks the token.', view.busySince) : ''}</form>`;
-}
-
-function guideSteps(guide) {
-  return `<ol class="connect-steps">${guide.steps.map(step => `<li>${escape(step)}</li>`).join('')}</ol>`;
+  const { data, tokenError } = view;
+  if (data.method === 'oauth') return `${tokenError ? callout({ tone: 'danger', title: tokenError }) : ''}${button({ id: 'clickup-sign-in', label: 'Sign in to ClickUp', variant: 'primary', action: 'clickup-oauth', busy: view.busy === 'oauth' })}`;
+  const token = field({ id: 'clickup-token', name: 'token', label, type: 'password', autocomplete: 'off', spellcheck: false, required: true, placeholder: 'pk_…', hint: 'It goes into this installation’s secret store and is never shown again.', error: tokenError });
+  return form({ name: 'clickup-token', fields: [token], actions: [button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'token' })], noteHtml: view.busy === 'token' ? waitNote('ClickUp checks the token.', view.busySince) : '' });
 }
 
 function connectCard(view) {
   const { guide } = view.data;
   if (!guide) return '';
   const why = disclosure({ summary: 'Why does Unfold need its own member?', plain: true, body: `<p>${escape(guide.why)} <a href="${escape(guide.docs)}" target="_blank" rel="noopener noreferrer">ClickUp’s page about tokens</a></p>` });
-  return `<section class="card settings-card" aria-labelledby="clickup-connect-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="clickup-connect-title">Make a ClickUp member for Unfold</h2></div></header><div class="card-body connect-body">${guideSteps(guide)}${credentials(view, { label: 'API token of the new member', submit: 'Connect' })}${why}</div></section>`;
+  return card({ id: 'clickup-connect', title: 'Make a ClickUp member for Unfold', body: stack([guidedSteps(guide.steps.map(title => ({ title })), { all: true }), credentials(view, { label: 'API token of the new member', submit: 'Connect' }), why]) });
 }
 
 function unfinished(view) {
@@ -75,23 +72,21 @@ function listState(source) {
 
 function listRow(view, source) {
   const { line, binding } = source;
-  const look = listState(source);
   const more = binding?.allow.length ? ` and ${binding.allow.length} more` : '';
-  const route = binding ? `<p class="connect-list-route">${escape(`${binding.target.owner}/${binding.target.repo}${more} · Team ${binding.team}`)}</p>` : '';
-  const healthy = line.status === 'ok' && !line.configured;
-  const story = healthy || source.down || isCutOff(source) ? '' : `<p class="connect-list-note">${escape(line.text)}${line.fix ? ` ${escape(line.fix)}` : ''}</p>`;
+  const route = binding ? `${binding.target.owner}/${binding.target.repo}${more} · Team ${binding.team}` : '';
+  const quiet = (line.status === 'ok' && !line.configured) || source.down || isCutOff(source);
   const again = line.action?.kind === 'refresh' ? button({ id: `clickup-check-${source.id}`, label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-check', data: { source: source.id }, busy: view.busy === `check-${source.id}` }) : '';
-  const remove = iconButton({ icon: 'trash', label: `Remove ${source.name}`, size: 'sm', action: 'clickup-unbind', data: { source: source.id } });
   const project = source.clientProject ? button({ label: 'Project', ariaLabel: `Open the project of ${source.name}`, size: 'sm', variant: 'ghost', href: `#projects/${source.clientProject}` }) : '';
-  return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(source.name)}</h3>${route}</div>${badge({ ...look, size: 'sm' })}${view.data.manage ? `<div class="connect-list-actions">${again}${project}${remove}</div>` : ''}${story}</li>`;
+  const remove = iconButton({ icon: 'trash', label: `Remove ${source.name}`, size: 'sm', action: 'clickup-unbind', data: { source: source.id } });
+  return row({ level: 3, title: source.name, text: route, ...howItStands(listState(source)), controls: view.data.manage ? `${again}${project}${remove}` : '', extra: quiet ? '' : `<p>${escape([line.text, line.fix].filter(Boolean).join(' '))}</p>` });
 }
 
 function listsCard(view) {
   const { data } = view;
   const sources = listsOf(data);
   if (!sources.length) return '';
-  const start = sources.some(source => source.line.status === 'ok' && !source.down) ? `<footer class="settings-card-footer"><p class="settings-card-note">${icon('spark')}<span>To start work, assign a task in one of these Lists to <strong>${escape(memberOf(data))}</strong>.</span></p></footer>` : '';
-  return `${cutOffLists(sources)}<section class="card settings-card" aria-labelledby="clickup-lists-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="clickup-lists-title">Lists</h2></div></header><ul class="connect-lists">${sources.map(source => listRow(view, source)).join('')}</ul>${start}</section>`;
+  const start = sources.some(source => source.line.status === 'ok' && !source.down) ? note({ icon: 'spark', html: `To start work, assign a task in one of these Lists to <strong>${escape(memberOf(data))}</strong>.` }) : '';
+  return `${cutOffLists(sources)}${card({ id: 'clickup-lists', title: 'Lists', flush: true, body: rows(sources.map(source => listRow(view, source))) })}${start}`;
 }
 
 function whatNext(view) {
@@ -102,17 +97,16 @@ function whatNext(view) {
   return callout({ tone: 'success', title: 'ClickUp is connected', body: '<p>Make a project to choose the List agents take their tasks from.</p>', actions: button({ id: 'clickup-project', label: 'New project', size: 'sm', variant: 'primary', href: '#projects/new' }) });
 }
 
-function accountLine(view, connection) {
+function accountRow(view, connection) {
   const { data } = view;
-  if (!data.manage) return '';
   const broken = !works(connection);
-  const signInAgain = button({ label: 'Sign in again', size: 'sm', variant: 'ghost', action: 'clickup-oauth' });
-  const replaceToken = button({ label: 'Replace the token', size: 'sm', variant: 'ghost', action: 'clickup-replace', data: { connection: connection.id } });
-  const replace = broken ? '' : data.method === 'oauth' ? signInAgain : replaceToken;
+  const change = data.method === 'oauth' ? button({ label: 'Sign in again', size: 'sm', variant: 'ghost', action: 'clickup-oauth' }) : button({ label: 'Replace the token', size: 'sm', variant: 'ghost', action: 'clickup-replace', data: { connection: connection.id } });
   const disconnect = connection.ploeg?.state === 'removed' ? '' : button({ label: 'Disconnect', size: 'sm', variant: 'ghost', action: 'clickup-disconnect', data: { connection: connection.id } });
-  const form = !broken && view.replacing === connection.id ? `<div class="connect-replace">${credentials(view, { submit: 'Save the token' })}</div>` : '';
-  return `<div class="connect-account"><p>${broken ? 'ClickUp member' : 'Connected as'} <strong>${escape(connection.account || connection.id)}</strong></p>${replace}${disconnect}${form}</div>`;
+  const replacing = !broken && view.replacing === connection.id ? credentials(view, { submit: 'Save the token' }) : '';
+  return row({ level: 3, title: connection.account || connection.id, text: broken ? 'The ClickUp member Unfold works as, once it is connected again.' : 'The ClickUp member Unfold works as.', controls: `${broken ? '' : change}${disconnect}`, extra: replacing });
 }
+
+const accountsCard = view => view.data.manage ? card({ id: 'clickup-accounts', title: 'Connected as', flush: true, body: rows(view.data.connections.map(connection => accountRow(view, connection))) }) : '';
 
 /** The Connect ClickUp page for `view`: how to connect while nothing is connected, then the Lists, and only the one thing to repair when something broke. */
 export function clickupMarkup(view) {
@@ -121,9 +115,9 @@ export function clickupMarkup(view) {
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing. In your own Unfold, you connect ClickUp here.</p>' });
   if (data.offered === false && !data.connections.length) return connectNotOffered({ name: 'ClickUp' });
   if (data.refused && data.manage) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
-  if (!data.connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: `<p>Ask ${escape(administrator())} to connect it.</p>` })}</div>`;
+  if (!data.connections.length && !data.manage) return card({ body: emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: `<p>Ask ${escape(administrator())} to connect it.</p>` }) });
   if (!data.connections.length && data.steps.connect !== true) return connectNotServed({ name: 'ClickUp', served: data.steps.connect, action: 'clickup-reload' });
   const pending = unfinished(view);
   if (!data.connections.length) return pending || connectCard(view);
-  return `${pending}${data.connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${listsCard(view)}${data.connections.map(connection => accountLine(view, connection)).join('')}`;
+  return `${pending}${data.connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${listsCard(view)}${accountsCard(view)}`;
 }

@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { onForget } from './state.js';
-import { button } from './ui.js';
+import { button, cluster, stack } from '../components/index.js';
 
 const lookEveryMs = 2000;
 const nobodyApproved = {
@@ -20,7 +20,12 @@ export const approvalFor = key => current?.key === key ? current : null;
 export function approvalMarkup({ name, request, since, opened }, cancel) {
   if (!request) return waitNote(`Asking ${name} for a page to approve Unfold.`, since);
   const where = opened ? `${name} opened in a new tab. Choose` : `Open ${name}, choose`;
-  return `<div class="connect-approval" id="approval"><p>${escape(where)} <strong>Authorize</strong> and then <strong>Confirm</strong> there. This page goes on by itself.</p><p class="field-hint">${escape(name)} shows the code <strong class="num">${escape(request.code)}</strong>. If it shows another one, do not approve.</p><div class="connect-actions">${button({ id: 'approval-open', label: opened ? `Open ${name} again` : `Open ${name}`, href: request.url, external: true, size: 'sm', variant: opened ? 'secondary' : 'primary' })}${button({ label: 'Cancel', size: 'sm', variant: 'ghost', ...cancel })}</div>${waitNote('Waiting for your approval.', since)}</div>`;
+  return `<div id="approval">${stack([
+    `<p>${escape(where)} <strong>Authorize</strong> and then <strong>Confirm</strong> there. This page goes on by itself.</p>`,
+    `<p class="meta">${escape(name)} shows the code <strong class="num">${escape(request.code)}</strong>. If it shows another one, do not approve.</p>`,
+    cluster([button({ id: 'approval-open', label: opened ? `Open ${name} again` : `Open ${name}`, href: request.url, external: true, size: 'sm', variant: opened ? 'secondary' : 'primary' }), button({ label: 'Cancel', size: 'sm', variant: 'ghost', ...cancel })]),
+    waitNote('Waiting for your approval.', since),
+  ])}</div>`;
 }
 
 /** Stops waiting and withdraws what was approved but not used. */

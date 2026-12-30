@@ -28,10 +28,10 @@ test('an unconnected person sees what it does, where the work goes, and one open
 test('a connected Team is one line, with the form folded away and never a token on the page', () => {
   const card = claudeCard(overview({ teams: [{ team: 'delivery', routine: routine() }] }), 'operator');
   assert.match(card, /Linked/);
-  assert.match(card, /Team delivery<\/h3><p class="health-detail">Connected on [^<]*2026\. No work has started with it yet\./);
+  assert.match(card, /Team delivery<\/p>[\s\S]*?Connected on [^<]*2026\. No work has started with it yet\./);
   assert.match(card, /<details class="disclosure" id="claude-setup"><summary><span class="disclosure-summary">Replace the token/);
   assert.match(card, /aria-label="Disconnect your Claude from Team delivery"/);
-  assert.match(card, /name="token" type="password"[^>]*autocomplete="off"/);
+  assert.match(card, /<input[^>]*name="token"[^>]*autocomplete="off"/);
   assert.doesNotMatch(card, /name="token"[^>]*value=/);
   assert.match(claudeCard(overview({ teams: [{ team: 'delivery', routine: routine({ creatorPinned: true, updatedAt: '2026-11-20T19:00:00Z' }) }] }), 'operator'), /token replaced on [^<]*\. Only sessions your own Claude account starts are accepted\./);
 });

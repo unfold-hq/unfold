@@ -1,7 +1,10 @@
-import { barList, button, checks, figures, shareBar, stack, trend } from '../index.js';
+import { barList, button, checks, factChecks, figures, shareBar, stack, trend } from '../index.js';
 import { meta, story } from './shared.js';
 
-export default meta('Evidence');
+export default meta('Evidence', {
+  about: 'What speaks for and against a change, and the few numbers that matter, each with what it means.',
+  uses: ['figures', 'checks', 'factChecks', 'barList', 'shareBar', 'trend'],
+});
 
 const days = ['12 Oct', '13 Oct', '14 Oct', '15 Oct', '16 Oct', '17 Oct', '18 Oct'];
 
@@ -18,6 +21,12 @@ export const Checks = story(() => checks([
   { about: 'Preview', tone: 'danger', answer: 'The page did not load.' },
   { about: 'Conflicts', tone: 'neutral', answer: 'Not checked yet.' },
 ], { label: 'What speaks for this change' }));
+
+export const BeforeYouGoOn = story(() => factChecks([
+  { ok: true, text: 'Long enough to work from.' },
+  { ok: null, text: 'It does not say when it is done.' },
+  { ok: false, text: 'It names a repository Unfold cannot reach.' },
+], { label: 'Is this task clear?' }));
 
 export const Bars = story(() => barList([
   { label: 'Codex', value: 18.4, text: 'US$ 18,40', detailHtml: '14 pieces of work' },

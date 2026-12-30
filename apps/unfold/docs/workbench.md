@@ -64,11 +64,11 @@ UNFOLD_URL=https://unfold.example.org UNFOLD_COOKIE='<cookie name>=<value>' mise
 
 ## The shared components
 
-`public/components/` holds the components every screen is built from, and `public/components/stories/` their stories, grouped by what they are for: layout, rows, settings, forms, standing, evidence, guided steps, dialogs, conversation and small parts. [Design system](design-system.md) says which to use and how to make one.
+`public/components/` holds the components every screen is built from, and `public/components/stories/` their stories, grouped by what they are for and listed in [`stories/index.js`](../public/components/stories/index.js). Each group says in its default export when to use its components (`about`) and which it shows (`uses`); the [style guide](browser-ui.md#living-style-guide) in the app shows the same stories to who builds a screen. [Design system](design-system.md) says which component to use and how to make one.
 
 ## Controls
 
-`public/controls/` holds controls the app's pages share. Their stories sit beside them and are listed in the same `stories/index.js`.
+`public/controls/` holds controls the app's pages share. Their stories sit beside them and are listed in `public/live/stories/index.js`.
 
 | Module | Does |
 | --- | --- |
@@ -86,7 +86,7 @@ The time picker's stories test it this way: `PicksATypedSpan`, `KeyboardShortcut
 ## Add a component
 
 1. Write a pure function that takes a view model and returns HTML. Put its classes in a stylesheet beside it, never in a `style` attribute, and SVG presentation attributes for geometry.
-2. Add a `*.stories.js` file under the component's `stories/` folder: `export default meta({ title, render })` and one named export per state, then list the file in `stories/index.js`. Add a `play` to the stories that test an interaction.
+2. Add a `*.stories.js` file under the component's `stories/` folder: `export default meta({ title, render })` and one named export per state, then list the file in `public/live/stories/index.js`, or in `public/components/stories/index.js` for a shared component. Add a `play` to the stories that test an interaction.
 3. Run `npm run workbench`, then `npm run test:workbench` and `npm test`.
 
 A story file is Component Story Format 3, so Storybook's HTML renderer can load it as it is.

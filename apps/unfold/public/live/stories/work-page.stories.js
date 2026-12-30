@@ -1,15 +1,8 @@
-import { changeProofPart, notNamed } from '../../core/change-proof.js';
-import { reviewProof } from '../../core/review-proof.js';
 import { setKnownModels } from '../../core/run-profile.js';
-import { runOutcome, runState } from '../../core/states.js';
-import { mergeStateView, ploegReview } from '../../screens/work/review.js';
-import { workPage } from '../../screens/work/page.js';
-import { workViewOf, workInputOf } from '../work-fixtures.js';
+import { detailMarkup } from '../../screens/work/detail.js';
 import { fixtureModels, rawEntries, scenarios } from '../fixtures.js';
-import { meta } from './shared.js';
-
-const delivered = { label: 'Delivered', body: '<div class="prose wp-prose"><p>The totals follow one rounding rule, and a test covers half a cent.</p></div>', caveat: 'Written by the builder itself. Compare it with the change.' };
-const reviewed = new Set(['awaiting_review', 'done']);
+import { workInputOf } from '../work-fixtures.js';
+import { healthEntry, meta } from './shared.js';
 
 function transcriptsOf(scenario, detail) {
   const source = scenarios[scenario].input();
@@ -20,11 +13,6 @@ function transcriptsOf(scenario, detail) {
     return [id, { data: { available: true }, entries }];
   }));
 }
-
-const runTone = run => {
-  const known = run.outcome ? runOutcome(run.outcome) : runState(run.state);
-  return { tone: run.failureReason ? 'danger' : known.tone, label: run.failureReason ? 'Failed' : known.label };
-};
 
 const shownWorking = {
   data: {
@@ -39,17 +27,18 @@ const shownWorking = {
   },
 };
 
-function draw({ scenario, filter, shown = null }) {
+function draw({ scenario, filter, shown = null, open = [] }) {
   setKnownModels(fixtureModels);
-  const { detail } = workInputOf(scenario);
-  const view = workViewOf(scenario);
-  const judges = reviewed.has(detail.item.state);
-  const proof = judges ? reviewProof({ review: ploegReview(detail), merge: mergeStateView(detail.item), runs: view.live.runs, merged: view.live.landed }) : [];
-  return workPage(view, { detail, runs: detail.runs, transcripts: transcriptsOf(scenario, detail), runTone, runFacts: id => `<p>The report, the cost and the machine log of Run ${id} open here in the app.</p>`, filter, proof, delivered: judges ? delivered : null, shown: judges ? changeProofPart(shown, { id: detail.item.id, canSendBack: true }) : '', unnamed: judges ? notNamed(view.brief.conditions.map(({ text }) => text), shown) : null });
+  const { live, detail, asks, context, linked, sessions } = workInputOf(scenario);
+  const health = healthEntry(live);
+  return detailMarkup({ shifts: [], runs: [], events: [], checkpoints: [], questions: [], ...detail }, {
+    now: live.now, userId: 'u-1', userRole: 'operator', teams: ['delivery'], canCancel: true, canWrite: true, canAddContext: true, openSections: new Set(open), logFilter: filter, changeProof: shown,
+    runTranscripts: transcriptsOf(scenario, detail), runHealth: health && live.running ? new Map([[String(live.running.id), health]]) : null, asks, context, linkedSessions: linked, sessions,
+  });
 }
 
 export default meta({
-  title: 'Live/Clear Work Item page',
+  title: 'Live/Work Item page',
   frame: 'page',
   render: draw,
   args: { filter: 'all' },
@@ -58,9 +47,11 @@ export default meta({
 
 export const Running = {};
 export const ErrorsOnly = { args: { scenario: 'driftRecovered', filter: 'trouble' } };
+export const ChangesOnly = { args: { scenario: 'driftRecovered', filter: 'change' } };
 export const NeedsYou = { args: { scenario: 'needsYou' } };
 export const ReadyForReview = { args: { scenario: 'review' } };
 export const SeenWorking = { args: { scenario: 'review', shown: shownWorking } };
+export const OnRecord = { args: { scenario: 'review', open: ['work-figures', 'work-rounds', 'work-delivery', 'work-activity', 'work-tech'] } };
 export const ReviewLoop = { args: { scenario: 'reviewLoop' } };
 export const TwoAgents = { args: { scenario: 'mixedAgents' } };
 export const Queued = { args: { scenario: 'queued' } };

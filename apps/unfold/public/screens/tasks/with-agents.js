@@ -4,8 +4,11 @@ import { canDoItYourself, canHandOff, canTakeBack, currentWorkItem, followTarget
 import { providerName } from '../../core/lookup.js';
 import { spendCapLine } from '../../core/spend-cap.js';
 import { displayState, workItemState } from '../../core/states.js';
-import { button, callout, cluster, form, row, rows, section, skeleton, stack, statusLine, steps, timeAgo } from '../../components/index.js';
+import { button, callout, cluster, form, progressSteps, row, rows, section, skeleton, stack, statusLine, timeAgo } from '../../components/index.js';
 import { teamChoices, teamFacts } from './teams.js';
+
+const progressOf = Object.freeze({ done: 'done', current: 'now', ahead: 'todo' });
+const stepOf = ({ label, state, tone }) => ({ title: label, state: progressOf[state], tone: state === 'current' ? tone : undefined });
 
 const settled = ['done', 'withdrawn', 'stale'];
 const glyphOf = (item, situation) => item && ['attention', 'review', 'success', 'severe', 'danger'].includes(situation.tone) ? workItemState(item.state).glyph : undefined;
@@ -73,7 +76,7 @@ export function withAgents(view) {
   const failure = error ? ploegChangeFailure(error) : null;
   return `<div id="task-agents" aria-busy="${loading ? 'true' : 'false'}">${stack([
     `<div role="status">${statusLine({ text: situation.headline, detail: [situation.next, refused].filter(Boolean).join(' '), tone: situation.tone, live: situation.tone === 'live', icon: glyphOf(item, situation) })}</div>`,
-    track ? steps(track.steps, { label: 'Where this task is with the agents' }) : '',
+    track ? progressSteps({ label: 'Where this task is with the agents', items: track.steps.map(stepOf) }) : '',
     failure ? `<div role="alert">${callout({ tone: 'danger', title: failure.title, body: `<p>${escape(failure.body)}</p>` })}</div>` : '',
     offered ? handOver({ ...view, mayDoIt }) : moves({ ...view, mayDoIt }),
     track && view.offersNotify ? tellMe(view) : '',

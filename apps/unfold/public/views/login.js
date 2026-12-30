@@ -4,17 +4,13 @@ import { api } from '../core/api.js';
 import { clearBuffers } from '../core/report-capture.js';
 import { $, escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
-import { button, callout, stateBadge } from '../core/ui.js';
 import { boot } from '../core/navigation.js';
-import { lockupSvg } from '../core/brand.js';
+import { brandPanel, button, callout, field, form, note, pageHeader, stack } from '../components/index.js';
 
-const lockup = lockupSvg({ className: 'signin-lockup', label: 'Unfold' });
 const returnKey = 'unfold.returnTo';
 
 let accountName = '';
 let invalid = false;
-
-const act = (attribute, options) => button(options).replace(/^<(a|button) /, `<$1 ${attribute} `);
 
 const providerFailures = {
   oidc_discovery: 'Unfold cannot reach your identity provider or cannot read its settings.',
@@ -44,30 +40,40 @@ export function takeReturnHash() {
   try { const hash = sessionStorage.getItem(returnKey) || ''; sessionStorage.removeItem(returnKey); return /^#[^<>"'\s]{1,500}$/.test(hash) ? hash : ''; } catch { return ''; }
 }
 
-function glimpse() {
-  const row = (state, width) => `<span class="signin-glimpse-row">${stateBadge(state)}<span class="signin-glimpse-line" data-width="${width}"></span></span>`;
-  return `<span class="signin-glimpse" aria-hidden="true">${row('awaiting_review', 'long')}${row('needs_human', 'mid')}${row('leased', 'short')}</span>`;
+function singleSignOn({ name }) {
+  return stack([
+    button({ label: `Continue with ${name}`, href: '/api/auth/oidc', action: 'sso', variant: 'primary', size: 'lg', icon: 'user' }),
+    note({ text: 'Your organisation account. Your role follows your groups.' }),
+  ], { gap: 'xs' });
 }
 
-function brandPanel() {
-  const trust = [['shield', 'Self-hosted on your own infrastructure'], ['lock', 'Your models, your keys and your budgets'], ['eye', 'Every Run and every decision on the record']];
-  return `<section class="signin-brand">${lockup}<div class="signin-brand-copy"><p class="signin-tagline">A place to direct the work.</p><p class="signin-pitch">Agents do the work. You review it, steer it and decide what ships.</p>${glimpse()}</div><span class="signin-floor" aria-hidden="true"></span><ul class="signin-trust">${trust.map(([glyph, text]) => `<li>${icon(glyph)}<span>${escape(text)}</span></li>`).join('')}</ul></section>`;
+function localAccount(error, secondary) {
+  const refused = invalid && error ? { 'aria-describedby': 'login-error' } : {};
+  const reveal = button({ id: 'login-reveal', icon: 'eye', action: 'login-reveal', ariaLabel: 'Show password', title: 'Show password', variant: 'ghost', size: 'sm', pressed: false });
+  return form({
+    name: 'login', id: 'login', error,
+    fields: [
+      field({ id: 'login-name', name: 'name', label: 'Account name', value: accountName, required: true, autocomplete: 'username', spellcheck: false, attrs: { autocapitalize: 'none', ...refused } }),
+      field({ id: 'login-password', name: 'password', type: 'password', label: 'Password', required: true, autocomplete: 'current-password', trail: reveal, attrs: invalid && error ? { 'aria-invalid': 'true', ...refused } : {} }),
+      `<div id="login-caps" hidden>${note({ icon: 'alert', text: 'Caps Lock is on.' })}</div>`,
+    ],
+    actions: button({ type: 'submit', label: 'Sign in', variant: secondary ? 'secondary' : 'primary', size: 'lg' }),
+  });
 }
 
-/** The sign-in card for the methods in `state.authMethods`: single sign-on first when configured, the password form only while local sign-in is on. */
+/** What the sign-in page asks, for the methods in `state.authMethods`: single sign-on first when configured, the password form only while local sign-in is on. */
 export function formPanel(error) {
-  const oidc = state.authMethods.oidc;
+  const { oidc } = state.authMethods;
   const local = state.authMethods.local !== false || !oidc;
-  const expired = state.sessionExpired && !error ? callout({ tone: 'attention', icon: 'clock', title: 'Your session expired', body: '<p>Sign in again to continue where you were.</p>' }) : '';
-  const sso = oidc ? `${act('data-action="sso"', { label: `Continue with ${oidc.name}`, href: '/api/auth/oidc', variant: 'primary', size: 'lg', icon: 'user' })}<p class="signin-sso-note">Your organisation account. Your role follows your groups.</p>${local ? '<div class="signin-divider"><span>or use a local account</span></div>' : ''}` : '';
-  const alert = error ? `<div id="login-error" role="alert">${callout({ tone: 'danger', body: `<p>${escape(error)}</p>` })}</div>` : '';
-  const flagged = invalid && error ? ' aria-invalid="true" aria-describedby="login-error"' : '';
-  const described = invalid && error ? ' aria-describedby="login-error"' : '';
-  const reveal = act('data-action="login-reveal"', { icon: 'eye', ariaLabel: 'Show password', title: 'Show password', variant: 'ghost', size: 'sm', id: 'login-reveal' }).replace('<button ', '<button aria-pressed="false" ');
-  const fields = `<div class="field"><label class="field-label" for="login-name">Account name</label><input id="login-name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${escape(accountName)}"${described}></div><div class="field"><label class="field-label" for="login-password">Password</label><div class="signin-password"><input id="login-password" name="password" type="password" autocomplete="current-password" required${flagged}>${reveal}</div><p class="field-hint signin-caps" id="login-caps" hidden>${icon('alert')}Caps Lock is on.</p></div>`;
-  const submit = button({ type: 'submit', label: 'Sign in', variant: oidc ? 'secondary' : 'primary', size: 'lg' });
-  const form = local ? `<form data-form="login" class="signin-form">${alert}${fields}${submit}</form><p class="signin-help">No account yet? An administrator creates workbench accounts.</p>` : `${alert}<p class="signin-help">No access yet? Ask an administrator to add you to an unfold group.</p>`;
-  return `<section class="signin-panel"><div class="signin-card"><header class="signin-header"><h1 class="signin-title">Welcome back.</h1><p class="signin-subtitle">Sign in to your team’s workbench.</p></header>${expired}${sso}${form}</div></section>`;
+  return stack([
+    pageHeader({ title: 'Sign in' }),
+    state.sessionExpired && !error && callout({ tone: 'attention', icon: 'clock', title: 'Your session expired', body: '<p>Sign in again to continue where you were.</p>' }),
+    !local && error && `<div id="login-error" role="alert">${callout({ tone: 'danger', body: `<p>${escape(error)}</p>` })}</div>`,
+    oidc && singleSignOn(oidc),
+    oidc && local && '<p class="subtle">Or use a local account:</p>',
+    local && localAccount(error, Boolean(oidc)),
+    note({ text: local ? 'No account yet? An administrator creates accounts.' : 'No access yet? Ask an administrator to add you to an unfold group.' }),
+  ], { gap: 'lg' });
 }
 
 /** Draws the sign-in page, with single sign-on first when configured, `error` when a sign-in failed and a note when the session expired. */
@@ -77,7 +83,7 @@ export async function renderLogin(error = '') {
   const params = new URLSearchParams(location.search);
   if (params.get('login_error')) { error = error || loginFailure(params.get('login_error')); invalid = false; history.replaceState(null, '', `${location.pathname}${location.hash}`); }
   if (!error) invalid = false;
-  $('#app').innerHTML = `<main class="signin" id="main" tabindex="-1">${brandPanel()}${formPanel(error)}</main>`;
+  $('#app').innerHTML = `<main class="signin" id="main" tabindex="-1">${brandPanel({ title: 'Agents do the work. You decide what ships.' })}<div class="signin-form">${formPanel(error)}</div></main>`;
   const target = invalid || accountName ? $('#login-password') : state.authMethods.oidc ? null : $('#login-name');
   target?.focus({ preventScroll: true });
 }

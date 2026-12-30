@@ -1,6 +1,6 @@
 # Design system
 
-What Unfold looks like, why, and the parts every screen is built from. Read it before you change a screen. The brand itself (mark, colours, typeface) is in [docs/brand](../../../docs/brand/README.md); [ADR 0109](adrs/0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md) records the decision.
+What Unfold looks like, why, and the parts every screen is built from. Read it before you change a screen. The brand itself (mark, colours, typeface) is in [docs/brand](../../../docs/brand/README.md); [ADR 0109](adrs/0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md) records the decision. Unfold itself shows all of it at `#design`.
 
 ## The philosophy: quiet until it is your turn
 
@@ -40,6 +40,11 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A decision that interrupts | `dialogFrame` in a `<dialog>`, with the question as its title and the action in the button | "Are you sure?" with OK |
 | Something to take elsewhere | `copyLine`, `copyButton` | a text field that is read-only |
 | A conversation | `messageList`, `message`, `composer` | |
+| Lines that were changed in a file | `codeChange`, with `changeCount` in the line above it | a `pre` with colours of your own |
+| One of a long list | `pickList`, with `pickTrail` for where in the list a person is | a `select` with hundreds of options |
+| How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |
+| Something to see beside the work | `sidePanel` | a dialog |
+| Something new a person may ignore | `offer`, once per browser | a dialog |
 | Nothing yet | `emptyState` for a whole screen, `rows([], { empty })` in a part of one | an empty box |
 
 ## Colour
@@ -60,7 +65,7 @@ The names and values are in [`tokens.css`](../public/styles/tokens.css) and expl
 | `severe` | something is wrong for more than one thing, such as a lost connection | an administrator has to act |
 | `success` | a check passed, in a list of checks | does nothing |
 
-The tone colours a glyph, or one short word. It colours a surface only in a `callout`. A colour never carries a meaning alone: the words say the same.
+The tone colours a glyph, or one short word. It colours a surface only in a `callout`, and in the toast of something that failed. A colour never carries a meaning alone: the words say the same.
 
 ## Type, space and shape
 
@@ -88,9 +93,11 @@ The names are in the [glossary](../../../docs/reference/glossary.md). For compon
 3. Add `public/components/<name>.css` and import it in [`styles.css`](../public/styles.css) with `layer(components)`. Class names start with the component's name. Use tokens for every colour, size, space, corner and duration.
 4. Give it a tone with `data-tone`, a state with an attribute such as `data-state` or `aria-current`, never with a second class.
 5. Make it answer to its own width with a container query, so it also fits in a `split` or a dialog.
-6. Add stories in `public/components/stories/<group>.stories.js`: the usual case, the longest words, nothing, and something wrong. Run `mise exec -- npm run test:workbench` and look at it at 390 px and in dark.
+6. Add stories in `public/components/stories/<group>.stories.js`: the usual case, the longest words, nothing, and something wrong. Name the component in the `uses` of that group, which puts it in the [style guide](browser-ui.md#living-style-guide). Run `mise exec -- npm run test:workbench` and look at it at 390 px and in dark.
 7. Export it from `components/index.js` and add it to the table above.
 
 ## Change a screen
 
 Start from the question the screen answers and write its first line. Then pick components, in the order a person needs them. When you are about to write CSS for a screen, one of these is true: the component misses an argument (add it), the thing is new (make a component), or the screen says too much (take something away).
+
+A test counts what each screen still decides about its own look: the colours, lines, corners, shadows, type and breakpoints in its stylesheet. [`test/screen-look.json`](../test/screen-look.json) holds what each of them may have. A new screen may have none, and a screen that has more than its number fails `npm test`. When you moved a screen onto components, run `mise exec -- npm run look:lower`; it writes the lower numbers and never a higher one. Where things stand, such as a grid or a gap between two components, does not count.

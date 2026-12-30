@@ -14,7 +14,7 @@
   padding-top: 0.0625rem;
 }
 
-.app-main .demo-note {
+.app-main .demo-note:not(.dialog *) {
   display: none;
 }
 

@@ -26,7 +26,6 @@
 @import url('components/avatar.css') layer(components);
 @import url('components/tabs.css') layer(components);
 @import url('components/segmented.css') layer(components);
-@import url('components/fold-card.css') layer(components);
 @import url('components/disclosure.css') layer(components);
 @import url('components/facts.css') layer(components);
 @import url('components/table.css') layer(components);
@@ -52,7 +51,6 @@
 @import url('components/dots.css') layer(components);
 @import url('components/demo-note.css') layer(components);
 @import url('components/timeline.css') layer(components);
-@import url('components/steps.css') layer(components);
 @import url('components/round-ladder.css') layer(components);
 @import url('components/task-chip.css') layer(components);
 @import url('components/forced-colors.css') layer(components);
@@ -63,6 +61,15 @@
 @import url('components/fact-checks.css') layer(components);
 @import url('components/timed-steps.css') layer(components);
 @import url('components/agent-build.css') layer(components);
+@import url('components/brand-panel.css') layer(components);
+@import url('components/code-change.css') layer(components);
+@import url('components/guide-panel.css') layer(components);
+@import url('components/offer.css') layer(components);
+@import url('components/pick-list.css') layer(components);
+@import url('components/progress-steps.css') layer(components);
+@import url('components/setting-picture.css') layer(components);
+@import url('components/side-panel.css') layer(components);
+@import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('styles/now.css') layer(views);
 @import url('styles/work.css') layer(views);
@@ -95,9 +102,6 @@
 @import url('screens/projects/projects.css') layer(views);
 @import url('styles/agents.css') layer(views);
 @import url('styles/refine.css') layer(views);
-@import url('styles/guides.css') layer(views);
-@import url('styles/help.css') layer(views);
-@import url('styles/practice.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;

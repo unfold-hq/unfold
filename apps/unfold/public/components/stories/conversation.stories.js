@@ -1,7 +1,10 @@
 import { button, composer, message, messageList, stack } from '../index.js';
 import { meta, story, words } from './shared.js';
 
-export default meta('Conversation');
+export default meta('Conversation', {
+  about: 'A talk between a person and Unfold. News that Unfold writes itself looks different from what somebody said.',
+  uses: ['messageList', 'message', 'composer'],
+});
 
 export const Talk = story(() => stack([
   messageList([
