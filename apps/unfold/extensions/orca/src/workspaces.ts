@@ -69,8 +69,12 @@ export class Workspaces {
   /** `owner/repo` of every remote of the workspace with this id, to fill in where work starts. */
   async repositoriesOf(workspaceId: string): Promise<string[]> {
     const workspace = (await this.list()).find(entry => entry.id === workspaceId);
-    const remotes = workspace ? await this.#remotesOf(workspace.path) : [];
-    return remotes.flatMap(remote => parseRemote(remote.url)?.path ?? []);
+    return workspace ? this.repositoriesAt(workspace.path) : [];
+  }
+
+  /** `owner/repo` of every remote of the clone in a folder. */
+  async repositoriesAt(path: string): Promise<string[]> {
+    return (await this.#remotesOf(path)).flatMap(remote => parseRemote(remote.url)?.path ?? []);
   }
 
   /** Whether the branch of a Work Item is open as a workspace, can be opened as one, or why not. `own` says the person does the work themselves. */

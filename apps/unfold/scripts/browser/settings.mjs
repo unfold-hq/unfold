@@ -4,6 +4,7 @@ import { navigate, settingsPage } from './navigate.mjs';
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
   const pageWidth = () => page.locator('.page-body').evaluate(element => element.getBoundingClientRect().width);
+  await page.setViewportSize({ width: 1440, height: 1040 });
   await navigate(page, 'Settings');
   await settingsPage(page, 'Environment');
   await page.getByRole('heading', { name: 'Health checks', exact: true }).waitFor();

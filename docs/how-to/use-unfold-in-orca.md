@@ -107,6 +107,23 @@ Do not add Unfold under Orca's own **Settings › MCP servers**. Orca signs in t
 
 In a version of Orca newer than 1.4.327 you can also [chat with Unfold itself](use-unfold-from-an-acp-editor.md#orca): start work with `/start`, follow it and decide about it, without a model in between.
 
+## In Unfold Desktop: your project beside your session
+
+[Unfold Desktop](https://unfoldhq.dev/desktop) has the plugin inside and shows a project without opening the panel. Select a project on the left, and three tabs on the right follow it:
+
+* **Work** has everything you or agents took on in the project, what waits for you first. Your own work opens your session; the work of agents opens its Work Item.
+* **Tickets** has each List of the project with its open tickets. A ticket is ready when it says what must change and when it is done; the others stand below, under **Not ready yet**, with what they lack.
+* **Context** has what every agent reads: the brief, the notes and the files.
+
+Open a ticket and choose who does it:
+
+* **I’ll do it** keeps it as your own work, opens its branch as a workspace and starts a session with the ticket ready to send. This works for a ticket that is not ready too.
+* **Agents** gives it to the Team you choose. When the ticket does not say when it is done, the app asks you that first.
+
+Something else that comes up while you talk to your agent can become a ticket without leaving your session: the app makes it in the List of the project, with your own account in the tracker where you linked one, and no agent starts on it.
+
+Either way the work stands in the project in Unfold, for everybody who can see it. The app finds the project by the repository of your folder, and asks once when that is not enough.
+
 ## When it does not work
 
 | You see | Do this |

@@ -110,6 +110,7 @@ const phrases = [
   ['POST', `ploeg/work-items/${id}/cracks/${id}/confirm`, 'confirmed the cause of a bug'],
   ['POST', `ploeg/work-items/${id}/cracks/${id}/dispute`, 'disputed the cause of a bug'],
   ['POST', `ploeg/work-items/${id}/cracks/${id}/resolve`, 'decided a disputed cause as referee'],
+  ['POST', `task-sources/${id}/tasks`, 'made a task'],
   ['POST', `task-sources/${id}/tasks/${id}/handoff`, 'handed to a Team'],
   ['DELETE', `task-sources/${id}/tasks/${id}/handoff`, 'took back from a Team'],
   ['POST', 'task-imports', 'imported a task'],

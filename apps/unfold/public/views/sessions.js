@@ -1,6 +1,6 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { $, renderHtml } from '../core/dom.js';
+import { $, renderHtml, updateHtml } from '../core/dom.js';
 import { singleKeysEnabled } from '../core/keys.js';
 import { live } from '../core/live.js';
 import { buildHash, parseHash } from '../core/route.js';
@@ -41,23 +41,14 @@ function renderDashboard() {
   live.touch('sessions');
 }
 
-const drawn = new WeakMap();
-
-function swap(element, markup) {
-  if (!element || drawn.get(element) === markup) return;
-  element.innerHTML = markup;
-  drawn.set(element, markup);
-}
+const redrawn = [['#session-results', sessionsFound], ['#sessions-filter', sessionsFilter], ['#sessions-aside', workbenchPart]];
 
 function updateRegions({ focusFilter } = {}) {
-  const results = $('#session-results');
-  if (!results) return renderDashboard();
+  if (!$('#session-results')) return renderDashboard();
   const active = document.activeElement;
   const focused = active && active !== document.body && active.closest?.('#session-results, #sessions-filter, #sessions-aside') ? (active.closest('#sessions-filter') ? { filter: active.dataset.id } : { id: active.id }) : null;
   const shown = model();
-  swap(results, sessionsFound(shown));
-  swap($('#sessions-filter'), sessionsFilter(shown));
-  swap($('#sessions-aside'), workbenchPart(shown));
+  for (const [selector, part] of redrawn) { const place = $(selector); if (place) updateHtml(place, part(shown)); }
   const summary = $('#sessions-summary');
   const text = sessionsCounted(shown);
   if (summary && summary.textContent !== text) summary.textContent = text;

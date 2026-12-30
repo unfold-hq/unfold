@@ -64,7 +64,7 @@ function findTarget({ page, target } = step()) {
 
 function mark(element) {
   for (const marked of document.querySelectorAll('[data-guide-target]')) if (marked !== element) delete marked.dataset.guideTarget;
-  if (element) element.dataset.guideTarget = '';
+  if (element && !('guideTarget' in element.dataset)) element.dataset.guideTarget = '';
   view.marked = element;
 }
 
@@ -178,7 +178,7 @@ function followPerson() {
 function watchPage() {
   if (observer) return;
   observer = new MutationObserver(locateSoon);
-  observer.observe(document.getElementById('app'), { childList: true, subtree: true });
+  observer.observe(document.getElementById('app'), { childList: true, subtree: true, attributeFilter: ['data-guide-target'] });
   for (const type of touches) document.addEventListener(type, leaveToPerson, { passive: true, capture: true });
   addEventListener('hashchange', followPerson);
   addEventListener('resize', place);
