@@ -147,11 +147,11 @@ test('breaking headers and footers remain minor while ordinary commit behavior i
   assert.equal(await analyze(options, 'docs: explain behavior'), null);
 });
 
-test('a commit scoped site releases nothing on the Unfold train, breaking or not, because the veto is the last rule and no rule ends the analysis at major', async () => {
+test('a commit scoped site or ploeg releases nothing on the Unfold train, breaking or not, because the vetoes are the last rules and no rule ends the analysis at major', async () => {
   const options = pluginOptions(config, COMMIT_ANALYZER_PLUGIN);
-  assert.deepEqual(options.releaseRules.at(-1), { scope: 'site', release: false });
+  assert.deepEqual(options.releaseRules.slice(-2), [{ scope: 'site', release: false }, { scope: 'ploeg', release: false }]);
   assert.deepEqual(options.releaseRules.filter((rule) => rule.release === 'major'), []);
-  for (const message of ['feat(site): add a page', 'fix(site): correct a link', 'feat(site)!: move the site to a new domain', 'fix(site): move\n\nBREAKING CHANGE: new domain']) {
+  for (const message of ['feat(site): add a page', 'fix(site): correct a link', 'feat(site)!: move the site to a new domain', 'fix(site): move\n\nBREAKING CHANGE: new domain', 'fix(ploeg): update Ploeg to 0.2.0-rc.310', 'feat(ploeg)!: update Ploeg to 0.3.0']) {
     assert.equal(await analyze(options, message), null, message);
   }
 });
