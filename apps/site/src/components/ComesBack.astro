@@ -1,0 +1,175 @@
+---
+import { DEMO_REPLAY_PATH } from '../config/site.ts';
+import { TASK_EXAMPLES } from '../data/task-examples.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { featureKey, routePath } from '../i18n/routes.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { home, examples } = dictionary(locale);
+const t = home.story;
+const { workItem, actors } = TASK_EXAMPLES[0];
+---
+
+<section class="back on-dark" aria-labelledby="back-title">
+  <div class="container">
+    <div class="split head">
+      <h2 id="back-title" class="type-title">{t.title}</h2>
+      <p class="type-lede">{t.task}</p>
+    </div>
+  </div>
+  <div class="container">
+    <ol>
+      {t.steps.map((step, index) => <li data-actor={actors[index]}>
+        <strong>{examples.actors[actors[index] ?? 'agent']}</strong>
+        <span>{step}</span>
+      </li>)}
+    </ol>
+  </div>
+  <div class="container split end">
+    <p class="type-statement">{examples.tasks.window.result}</p>
+    <ul>
+      <li><a href={`${DEMO_REPLAY_PATH}#work/${workItem}`}>{t.demo}</a></li>
+      <li><a href={routePath(featureKey('hand-off'), locale)}>{t.page}</a></li>
+    </ul>
+  </div>
+</section>
+
+<style>
+  @property --crease {
+    syntax: '<angle>';
+    inherits: true;
+    initial-value: 3deg;
+  }
+
+  .back {
+    padding-block: clamp(3rem, 6vw, 5.5rem);
+    overflow: clip;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-4) clamp(2rem, 5vw, 5rem);
+    align-items: end;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 3.5vw, 3.25rem);
+    letter-spacing: -0.045em;
+  }
+
+  .type-lede {
+    max-width: 38ch;
+    color: var(--fg-muted);
+    font-size: var(--text-lg);
+    line-height: 1.5;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin-block: clamp(2.5rem, 4vw, 3.5rem);
+    padding: 0;
+    list-style: none;
+    transform-origin: left center;
+  }
+
+  ol li {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-6);
+    max-width: none;
+    min-height: 15rem;
+    margin-inline-end: -1px;
+    padding: var(--space-5) var(--space-4);
+    background: var(--brand-paper);
+    color: var(--brand-ink);
+    transform: skewY(var(--crease));
+  }
+
+  ol li:nth-child(even) {
+    background: color-mix(in oklab, var(--brand-paper) 88%, var(--brand-ink));
+    transform: skewY(calc(-1 * var(--crease)));
+  }
+
+  ol li[data-actor='you'] {
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+  }
+
+  ol li:nth-child(even)[data-actor='you'] {
+    background: color-mix(in oklab, var(--brand-accent-deep) 90%, var(--brand-ink));
+  }
+
+  ol strong {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  ol span {
+    font-size: clamp(1.125rem, 1.65vw, 1.45rem);
+    font-weight: var(--weight-display);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .type-statement {
+    max-width: 22ch;
+    font-size: clamp(1.4rem, 2.4vw, 2.1rem);
+    font-weight: var(--weight-display);
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+  }
+
+  .end ul {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  @media (max-width: 56rem) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    ol {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    ol li {
+      min-height: 0;
+      margin: 0 0 -1px;
+      gap: var(--space-1);
+      padding-block: var(--space-4);
+      transform: skewX(var(--crease));
+    }
+
+    ol li:nth-child(even) {
+      transform: skewX(calc(-1 * var(--crease)));
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      ol {
+        animation: unfold linear both;
+        animation-timeline: view();
+        animation-range: entry 10% cover 45%;
+      }
+    }
+  }
+
+  @keyframes unfold {
+    from {
+      --crease: 24deg;
+      scale: 0.5 1;
+    }
+  }
+</style>

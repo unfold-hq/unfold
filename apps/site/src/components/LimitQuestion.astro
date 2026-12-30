@@ -1,90 +1,110 @@
 ---
-import { LIMIT_CHOICES } from '../data/limit-question.ts';
+import { ROUTINE, THINKING } from '../data/limit-question.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
+import Mark from './Mark.astro';
 
 interface Props {
   locale: Locale;
 }
 
 const t = dictionary(Astro.props.locale).home;
-const names: Record<string, string> = { ...t.routine, ...t.thinking };
-const choices = LIMIT_CHOICES.map(({ id, kind }) => ({ kind, name: names[id] ?? id }));
-const stacked = [...choices].sort((a, b) => a.kind.localeCompare(b.kind));
-const { result } = t;
 ---
 
 <section class="ask" aria-labelledby="ask-title" data-limit-question>
-  <div class="container ask-grid">
+  <div class="container">
     <h1 id="ask-title">
       {t.title.map((sentence) => <span>{sentence} </span>)}
     </h1>
-    <div class="words">
-      <p class="ask-lede">{t.lede}</p>
-      <fieldset>
-        <legend>{t.question} <span>{t.hint}</span></legend>
-        <div class="choices">
-          {choices.map(({ kind, name }) => <label>
-            <input type="checkbox" value={name} data-choice data-kind={kind} />
-            <span>{name}</span>
-          </label>)}
-        </div>
-      </fieldset>
-    </div>
+    <div class="split">
+      <div class="words">
+        <p class="type-lede">{t.lede}</p>
+        <h2 id="ask-question" class="type-statement">{t.question} <span>{t.hint}</span></h2>
+        <p class="type-small note">{t.note}</p>
+      </div>
 
-    <div class="outcome">
-      <div role="status">
-        <h2
-          class="verdict"
-          data-verdict
-          data-start={result.start}
-          data-some={result.some}
-          data-one={result.one}
-          data-every={result.every}
-          data-thinking={result.thinking}
+      <div class="limit" role="group" aria-labelledby="ask-question">
+        <p
+          class="line type-statement"
+          role="status"
+          data-limit-line
+          data-full={t.line.full}
+          data-one={t.line.one}
+          data-some={t.line.some}
+          data-all={t.line.all}
+          data-keep={t.line.keep}
         >
-          {result.start}
-        </h2>
-      </div>
-      <div class="limits">
-        <div class="limit">
-          <p>{t.now}</p>
-          <ul class="stack">
-            {stacked.map(({ kind, name }) => <li data-block={name} data-kind={kind}>{name}</li>)}
+          {t.line.full}
+        </p>
+        <div class="stage">
+          <ul class="sheets">
+            {ROUTINE.map((id) => <li>
+              <label>
+                <input type="checkbox" value={t.routine[id]} data-give autocomplete="off" />
+                <span class="flight">
+                  <span class="sheet"></span>
+                  <span class="plane"><Mark size={64} /></span>
+                </span>
+                <span class="name">{t.routine[id]}</span>
+                <span class="offer"><Mark size={20} /></span>
+              </label>
+            </li>)}
+          </ul>
+          <ul class="kept">
+            {THINKING.map((id) => <li>
+              <button type="button" data-keep><span>{t.thinking[id]}</span></button>
+            </li>)}
           </ul>
         </div>
-        <div class="limit">
-          <p>{t.then}</p>
-          <ul class="stack stack--open" data-room={t.room}>
-            {stacked.map(
-              ({ kind, name }) =>
-                kind === 'thinking' && <li data-block={name} data-kind={kind}>
-                  {name}
-                </li>,
-            )}
-          </ul>
-        </div>
       </div>
-      <p class="note">{t.note}</p>
     </div>
   </div>
 </section>
 
 <style>
-  .ask {
-    --total: 8;
-    padding-block: clamp(1.5rem, 3vw, 2.75rem) clamp(1.75rem, 3vw, 2.5rem);
+  @property --g1 {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
   }
 
-  .ask-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(1.25rem, 2.4vw, 2.25rem) clamp(2rem, 5vw, 5rem);
-    align-items: start;
+  @property --g2 {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @property --g3 {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @property --g4 {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @property --g5 {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @property --filled {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+  }
+
+  .ask {
+    padding-top: clamp(1.5rem, 3vw, 2.75rem);
+    overflow: clip;
   }
 
   h1 {
-    grid-column: 1 / -1;
+    margin-bottom: clamp(1.25rem, 2.6vw, 2.5rem);
     font-size: clamp(2.35rem, 6vw, 5.75rem);
     line-height: 0.98;
     letter-spacing: -0.055em;
@@ -94,46 +114,252 @@ const { result } = t;
     display: block;
   }
 
-  .ask-lede {
-    max-width: 46ch;
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-5) clamp(2rem, 5vw, 5rem);
+  }
+
+  .words {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding-bottom: var(--space-6);
+  }
+
+  .type-lede {
+    max-width: 38ch;
     font-size: var(--text-lg);
     line-height: 1.5;
   }
 
-  fieldset {
-    margin: var(--space-5) 0 0;
-    padding: 0;
-    border: 0;
+  h2 {
+    max-width: 18ch;
+    font-size: clamp(1.4rem, 3.4vw, 3.1rem);
+    line-height: 1.05;
+    letter-spacing: -0.045em;
   }
 
-  legend {
-    padding: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-display);
-    letter-spacing: -0.02em;
-  }
-
-  legend span {
+  h2 span {
     display: block;
-    font-weight: 400;
-    letter-spacing: 0;
-    color: var(--fg-muted);
+    color: var(--accent);
   }
 
-  .choices {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
+  .note {
+    margin-top: auto;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  .line {
+    margin-bottom: var(--space-3);
+    max-width: none;
+    font-size: clamp(1.4rem, 2.4vw, 2.1rem);
+    font-weight: var(--weight-display);
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+  }
+
+  .stage {
+    --row: clamp(2.75rem, 5.2svh, 3.25rem);
+    --rows: 8;
+    --plane: 3.6rem;
+    --limit: 60cqw;
+    --inset: var(--space-4);
+    --gap: 3cqw;
+    --slot: 28cqw;
+    --step: 1.54;
+    --spread: 3.4cqw;
+    --grow: 0.36;
+    --in5: clamp(0, var(--filled) * 6, 1);
+    --in4: clamp(0, var(--filled) * 6 - 1.1, 1);
+    --in3: clamp(0, var(--filled) * 6 - 2.2, 1);
+    --in2: clamp(0, var(--filled) * 6 - 3.4, 1);
+    --in1: clamp(0, var(--filled) * 6 - 5, 1);
+    --w1: calc((1 - var(--g1)) * var(--in1));
+    --w2: calc((1 - var(--g2)) * var(--in2));
+    --w3: calc((1 - var(--g3)) * var(--in3));
+    --w4: calc((1 - var(--g4)) * var(--in4));
+    --w5: calc((1 - var(--g5)) * var(--in5));
+    --used: calc(var(--w1) + var(--w2) + var(--w3) + var(--w4) + var(--w5));
+    --room: calc(var(--rows) - var(--used));
+    position: relative;
+    height: calc(var(--rows) * var(--row));
+    container-type: inline-size;
+    transition-duration: 780ms;
+    transition-property: --g1, --g2, --g3, --g4, --g5;
+    transition-timing-function: cubic-bezier(0.45, 0.05, 0.2, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .stage {
+      animation: fill 1500ms 250ms linear backwards;
+    }
+  }
+
+  @keyframes fill {
+    from {
+      --filled: 0;
+    }
+  }
+
+  .stage:has(.sheets li:nth-child(1) :checked) {
+    --g1: 1;
+  }
+
+  .stage:has(.sheets li:nth-child(2) :checked) {
+    --g2: 1;
+  }
+
+  .stage:has(.sheets li:nth-child(3) :checked) {
+    --g3: 1;
+  }
+
+  .stage:has(.sheets li:nth-child(4) :checked) {
+    --g4: 1;
+  }
+
+  .stage:has(.sheets li:nth-child(5) :checked) {
+    --g5: 1;
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+  }
+
+  .kept {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--limit);
+    overflow: hidden;
+  }
+
+  .kept li {
+    --part: calc(var(--room) / 3 * var(--row));
+    width: 100%;
+    height: calc(var(--part) + 1px);
+    translate: 0 calc(var(--used) * var(--row) + var(--nth) * var(--part));
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+  }
+
+  .kept li:nth-child(1) {
+    --nth: 0;
+  }
+
+  .kept li:nth-child(2) {
+    --nth: 1;
+  }
+
+  .kept li:nth-child(3) {
+    --nth: 2;
+  }
+
+  .kept li + li {
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--brand-on-accent) 45%, transparent);
+  }
+
+  .kept button {
+    width: 100%;
+    height: 100%;
+    padding: 0 var(--inset);
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: var(--weight-semibold);
+    line-height: 1.1;
+    text-align: left;
+    cursor: default;
+  }
+
+  .kept button:focus-visible {
+    outline-color: var(--brand-on-accent);
+    outline-offset: -5px;
+  }
+
+  .kept span {
+    display: block;
+    width: max-content;
+    max-width: calc(100% / (1 + var(--grow)));
+    scale: calc(1 + var(--grow) * (var(--room) - 3) / 5);
+    transform-origin: left center;
+  }
+
+  .sheets li {
+    --gone: calc(1 - var(--given));
+    --ahead: calc(1 - var(--gone) * var(--gone));
+    --fold: clamp(0, var(--given) * 2.2 - 0.15, 1);
+    --flat: calc(1 - var(--fold));
+    --drop: calc((1 - var(--in)) * (1 - var(--in)));
+    z-index: calc(1 + 40 * var(--given) * var(--gone) + 20 * var(--drop));
+    width: calc(var(--gone) * var(--limit) + var(--given) * var(--slot));
+    height: calc(var(--gone) * var(--row) + var(--given) * (var(--plane) + 1.5rem));
+    translate: calc(
+        var(--ahead) * (var(--limit) + var(--gap) + (4 - var(--nth)) * var(--spread)) +
+          var(--drop) * 40cqw
+      )
+      calc(
+        var(--gone) * var(--above) * var(--row) + var(--given) * var(--nth) * var(--step) *
+          var(--row) - 4 * var(--given) * var(--gone) * 4.5rem
+      );
+    opacity: min(1, var(--in) * 2);
+  }
+
+  .sheets li:nth-child(1) {
+    --nth: 0;
+    --given: var(--g1);
+    --in: var(--in1);
+    --above: 0;
+  }
+
+  .sheets li:nth-child(2) {
+    --nth: 1;
+    --given: var(--g2);
+    --in: var(--in2);
+    --above: var(--w1);
+  }
+
+  .sheets li:nth-child(3) {
+    --nth: 2;
+    --given: var(--g3);
+    --in: var(--in3);
+    --above: calc(var(--w1) + var(--w2));
+  }
+
+  .sheets li:nth-child(4) {
+    --nth: 3;
+    --given: var(--g4);
+    --in: var(--in4);
+    --above: calc(var(--w1) + var(--w2) + var(--w3));
+  }
+
+  .sheets li:nth-child(5) {
+    --nth: 4;
+    --given: var(--g5);
+    --in: var(--in5);
+    --above: calc(var(--w1) + var(--w2) + var(--w3) + var(--w4));
   }
 
   label {
-    position: relative;
-    display: inline-flex;
+    position: absolute;
+    inset: 0;
     cursor: pointer;
   }
 
-  label input {
+  label:has(:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  input {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -143,164 +369,120 @@ const { result } = t;
     cursor: inherit;
   }
 
-  label span {
-    display: flex;
-    align-items: center;
-    min-height: 46px;
-    padding: 0.45rem 1rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-weight: var(--weight-semibold);
-    transition: background-color var(--duration-fast) var(--ease-out);
+  .flight {
+    --tip: calc(var(--gone) * (100% - var(--plane)) - var(--given) * 0.15 * var(--plane));
+    position: absolute;
+    inset: 0;
+    rotate: calc(var(--given) * var(--gone) * -70deg);
+    transform-origin: calc(var(--tip) + var(--plane) / 2) calc(var(--plane) / 2);
+    pointer-events: none;
   }
 
-  label:hover span {
-    background: var(--bg-band);
-  }
-
-  label input:checked + span {
-    border-color: var(--fg);
+  .sheet {
+    --bottom: calc(var(--flat) * (var(--row) - 2px));
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--plane) + 1rem);
     background: var(--fg);
-    color: var(--bg);
+    clip-path: polygon(
+      calc(var(--fold) * (var(--tip) + 0.17 * var(--plane))) calc(var(--fold) * 0.45 * var(--plane)),
+      calc(var(--flat) * 100% + var(--fold) * (var(--tip) + 0.84 * var(--plane)))
+        calc(var(--fold) * 0.16 * var(--plane)),
+      calc(var(--flat) * 100% + var(--fold) * (var(--tip) + 0.46 * var(--plane)))
+        calc(var(--bottom) + var(--fold) * 0.62 * var(--plane)),
+      calc(var(--fold) * (var(--tip) + 0.31 * var(--plane)))
+        calc(var(--bottom) + var(--fold) * 0.53 * var(--plane))
+    );
+    opacity: clamp(0, 8 - var(--given) * 10, 1);
   }
 
-  label input:focus-visible + span {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
+  .plane {
+    position: absolute;
+    inset: 0;
+    translate: var(--tip);
+    opacity: clamp(0, var(--given) * 8 - 3.6, 1);
   }
 
-  .verdict {
-    max-width: 20ch;
-    min-height: 2.1em;
-    font-size: clamp(1.75rem, 2.8vw, 2.5rem);
-    font-weight: var(--weight-display);
-    line-height: 1.05;
-    letter-spacing: -0.045em;
+  .plane :global(svg) {
+    width: var(--plane);
+    height: var(--plane);
   }
 
-  .limits {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: end;
-    gap: var(--space-4);
-    margin-top: var(--space-5);
-  }
-
-  .limit > p {
-    margin-bottom: var(--space-2);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-  }
-
-  .stack {
-    position: relative;
+  .name {
+    position: absolute;
+    top: 0;
+    left: 0;
     display: flex;
-    flex-direction: column;
-    justify-content: end;
-    height: 18.5rem;
-    padding: 0;
-    overflow: hidden;
-    border: 2px solid var(--fg);
-    border-radius: var(--radius-md);
-    list-style: none;
-  }
-
-  .stack li {
-    display: grid;
     align-items: center;
-    height: calc(100% / var(--total));
-    max-width: none;
-    padding: 0 var(--space-3);
-    background: color-mix(in oklab, var(--fg) 14%, var(--bg));
-    font-size: var(--text-sm);
+    height: calc(var(--row) - 2px);
+    color: color-mix(in oklab, var(--fg) calc(var(--given) * 100%), var(--bg));
     font-weight: var(--weight-semibold);
-    line-height: 1.15;
-    box-shadow: inset 0 1px 0 var(--bg);
-    transition: height var(--duration-base) var(--ease-out);
+    line-height: 1.1;
+    white-space: nowrap;
+    translate: calc(var(--gone) * var(--inset)) calc(var(--given) * (var(--plane) - 0.7rem));
+    opacity: max(1 - var(--given) * 4, var(--given) * 4 - 3);
+    pointer-events: none;
   }
 
-  .stack li[hidden] {
-    display: none;
+  .offer {
+    --fg: var(--bg);
+    position: absolute;
+    top: calc(var(--row) / 2 - 1px);
+    right: var(--inset);
+    translate: 0 -50%;
+    opacity: calc(1 - var(--given) * 5);
+    transition: translate var(--duration-base) var(--ease-out);
+    pointer-events: none;
   }
 
-  .stack [data-kind='thinking'] {
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+  label:hover .offer {
+    translate: 4px calc(-50% - 5px);
   }
 
-  .stack--open::before {
-    content: attr(data-room);
-    display: grid;
-    flex: 1 1 0;
-    min-height: 0;
-    place-items: center;
-    padding-inline: var(--space-4);
-    overflow: hidden;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    text-align: center;
-  }
+  @media (max-width: 56rem) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
 
-  .note {
-    margin-top: var(--space-3);
-    max-width: none;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
+    .words {
+      gap: var(--space-4);
+      padding-bottom: 0;
+    }
 
-  @media (scripting: none) {
-    fieldset {
+    .note {
       display: none;
     }
   }
 
-  @media (max-width: 56rem) {
-    .ask-grid {
-      grid-template-columns: minmax(0, 1fr);
+  @media (max-width: 40rem) {
+    .stage {
+      --plane: 2.5rem;
+      --limit: 58cqw;
+      --gap: 2.5cqw;
+      --slot: 39cqw;
+      --spread: 0cqw;
+      --grow: 0.18;
+      --inset: 0.75rem;
     }
 
-    .verdict {
-      min-height: 0;
+    .stage button,
+    .name {
+      font-size: calc(0.9375rem - var(--given, 0) * 0.0625rem);
     }
 
-    .stack {
-      height: 16rem;
+    .offer :global(svg) {
+      width: 1rem;
+      height: 1rem;
     }
   }
 
-  @media (max-width: 26rem) {
-    .ask {
-      padding-top: var(--space-4);
+  @container (max-width: 19rem) {
+    .kept {
+      --grow: 0;
     }
 
-    .ask-lede {
-      font-size: 1rem;
-    }
-
-    .choices {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-    }
-
-    label span {
-      width: 100%;
-      padding-inline: 0.75rem;
-      font-size: 0.9375rem;
-      line-height: 1.2;
-    }
-
-    .limits {
-      gap: var(--space-3);
-    }
-
-    .stack {
-      height: 19rem;
-    }
-
-    .stack li {
-      padding-inline: var(--space-2);
-      font-size: 0.8125rem;
+    .offer {
+      display: none;
     }
   }
 </style>
