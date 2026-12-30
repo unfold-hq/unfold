@@ -66,7 +66,7 @@ node <plugin>/scripts/unfold-work.mjs watch
 
 Its containers sit on a network with no way out. One small container beside them passes requests to your Unfold, with a ticket that is good for this one step. Ploeg checks every request, as it does for an agent on the cluster, and adds the keys itself, so no key is on your computer.
 
-To see for yourself that this holds on your computer, run the check in a clone of Unfold, with the images your Ploeg uses. It starts the same containers without a task, tries some sixty ways out from inside, shows that one of them works from an ordinary container,, says what it reached, and takes everything away again:
+To see for yourself that this holds on your computer, run the check in a clone of Unfold, with the images your Ploeg uses. It starts the same containers without a task, tries some sixty ways out from inside, shows that one of them works from an ordinary container, says what it reached, and takes everything away again:
 
 ```
 node apps/unfold/scripts/computer-sandbox-check.mjs \
