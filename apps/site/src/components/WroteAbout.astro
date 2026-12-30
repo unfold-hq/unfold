@@ -17,9 +17,9 @@ const posts = (await articlesIn(locale))
 ---
 
 {posts.length > 0 && <div class="wrote">
-  <h2>{wrote}</h2>
+  <h2 class="type-heading">{wrote}</h2>
   <ul role="list">
-    {posts.map(({ title, path }) => <li><a href={path}>{title}</a></li>)}
+    {posts.map(({ title, path }) => <li class="type-statement"><a href={path}>{title}</a></li>)}
   </ul>
 </div>}
 
@@ -38,12 +38,5 @@ const posts = (await articlesIn(locale))
     gap: var(--space-3);
     padding: 0;
     list-style: none;
-  }
-
-  li {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    line-height: 1.25;
-    letter-spacing: -0.02em;
   }
 </style>

@@ -11,14 +11,14 @@ const t = dictionary(Astro.props.locale).privacy;
 const around = (text: string) => text.split(CONTROLLER.email);
 ---
 
-<article class="section">
+<article class="section page-top">
   <div class="container">
     <h1>{t.title}</h1>
     <p class="lede">{t.intro}</p>
-    <p class="version">{t.version}</p>
+    <p class="caption">{t.version}</p>
     <div class="sections">
       {t.sections.map(({ title, text, items }) => <section class="rail rail--ruled">
-        <h2>{title}</h2>
+        <h2 class="type-heading">{title}</h2>
         <div class="prose">
           {items && <ul>
             {items.map((item) => <li>{item}</li>)}
@@ -37,19 +37,12 @@ const around = (text: string) => text.split(CONTROLLER.email);
 </article>
 
 <style>
-  .version {
-    margin-top: var(--space-4);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-
   .sections {
     margin-top: var(--space-7);
   }
 
   h2 {
     font-size: var(--text-base);
-    line-height: var(--leading-normal);
-    letter-spacing: 0;
+    line-height: var(--leading-body);
   }
 </style>

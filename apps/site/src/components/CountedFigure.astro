@@ -17,23 +17,12 @@ const { counted, opinion } = Astro.props;
   ) : (
     <div class="uncounted" aria-hidden="true"></div>
   )}
-  <figcaption>{counted?.caption ?? opinion}</figcaption>
+  <figcaption class="caption">{counted?.caption ?? opinion}</figcaption>
 </figure>
 
 <style>
-  figure {
-    margin: 0;
-  }
-
   .uncounted {
     aspect-ratio: 5 / 2;
     border: 2px dashed var(--border-strong);
-  }
-
-  figcaption {
-    margin-top: var(--space-3);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.45;
   }
 </style>

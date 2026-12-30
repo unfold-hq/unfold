@@ -6,6 +6,7 @@ import { fill } from '../i18n/fill.ts';
 import { dictionary } from '../i18n/index.ts';
 import { featureKey, routePath } from '../i18n/routes.ts';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Sentences from './Sentences.astro';
 import SignupForm from './SignupForm.astro';
 
 interface Props {
@@ -31,17 +32,15 @@ const moments = FEATURES.map(({ id, at }, index) => ({
   title={meta.featuresTitle}
   description={meta.featuresDescription}
 >
-  <section class="section" aria-labelledby="index-title">
+  <section class="section page-top" aria-labelledby="index-title">
     <div class="container">
       <h1 id="index-title">{t.title}</h1>
       <p class="lede">{t.lede}</p>
-      <p class="limit-label" aria-hidden="true">{t.limit}</p>
+      <p class="limit-label type-small" aria-hidden="true">{t.limit}</p>
       <ol class="day">
-        {moments.map(({ id, at, href, title, name, left }) => <li
-          class:list={[{ gone: id === LIMIT_GONE }]}
-        >
+        {moments.map(({ id, at, href, title, name, left }) => <li>
           <a href={href}>
-            <time datetime={at}>{at}</time>
+            <time datetime={at}><span class:list={{ yours: id === LIMIT_GONE }}>{at}</span></time>
             <svg
               class="limit"
               viewBox={`0 0 ${goneAt} 1`}
@@ -51,7 +50,7 @@ const moments = FEATURES.map(({ id, at }, index) => ({
             >
               <rect width={left} height="1"></rect>
             </svg>
-            <strong>{title}</strong>
+            <strong><Sentences text={title} /></strong>
             <span class="name">{name}</span>
           </a>
         </li>)}
@@ -67,15 +66,13 @@ const moments = FEATURES.map(({ id, at }, index) => ({
 
 <style>
   .limit-label {
-    margin: var(--space-7) 0 var(--space-2) var(--limit-from);
-    font-size: var(--text-sm);
+    margin: var(--space-7) 0 var(--space-2) var(--clock);
     font-weight: var(--weight-semibold);
   }
 
   .section {
     --clock: 5rem;
     --limit: clamp(6rem, 14vw, 13rem);
-    --limit-from: var(--clock);
     --row: clamp(1.1rem, 1.7vw, 1.5rem);
   }
 
@@ -116,8 +113,15 @@ const moments = FEATURES.map(({ id, at }, index) => ({
   strong {
     padding: var(--row) var(--space-5);
     font-size: var(--text-2xl);
-    line-height: 1.15;
-    letter-spacing: -0.035em;
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-heading);
+    line-height: var(--leading-heading);
+    letter-spacing: -0.026em;
+    text-wrap: balance;
+  }
+
+  strong :global(.sentence) {
+    text-indent: 0;
   }
 
   .name {
@@ -125,9 +129,11 @@ const moments = FEATURES.map(({ id, at }, index) => ({
     color: var(--fg-muted);
   }
 
-  .gone time {
-    color: var(--accent);
-    font-weight: var(--weight-display);
+  time .yours {
+    padding: 0.2em 0.45em;
+    margin-inline-start: -0.45em;
+    border-radius: var(--radius-sm);
+    font-weight: var(--weight-heading);
   }
 
   .day a:hover strong {
@@ -181,6 +187,11 @@ const moments = FEATURES.map(({ id, at }, index) => ({
     .limit {
       grid-row: 1 / 4;
       grid-column: 1;
+    }
+
+    time .yours {
+      display: inline-block;
+      margin: 0 0 var(--space-2);
     }
 
     time {

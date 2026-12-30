@@ -17,7 +17,7 @@ interface Props {
 const t = dictionary(Astro.props.locale).try;
 const command =
   IMAGE_VERSION &&
-  `docker run --rm -p 127.0.0.1:4080:4080 \\\n  -e UNFOLD_MODE=demo \\\n  ${DOCKER_IMAGE}:${IMAGE_VERSION}`;
+  `docker run --rm \\\n  -p 127.0.0.1:4080:4080 \\\n  -e UNFOLD_MODE=demo \\\n  ${DOCKER_IMAGE}:${IMAGE_VERSION}`;
 ---
 
 <section class="section" aria-labelledby="try-title">
@@ -37,11 +37,18 @@ const command =
         <p>{t.docker.text} <a href={LOCAL_DEMO_URL}>{LOCAL_DEMO_URL.replace('http://', '')}</a>.</p>
         <div class="command">
           <pre
+            class="panel type-code"
             tabindex="0"
             role="region"
             aria-label={t.docker.title}
           ><code data-command>{command}</code></pre>
-          <button type="button" data-copy data-copied={t.docker.copied} hidden>
+          <button
+            type="button"
+            class="button button--secondary"
+            data-copy
+            data-copied={t.docker.copied}
+            hidden
+          >
             <span aria-live="polite">{t.docker.copy}</span>
           </button>
         </div>
@@ -56,18 +63,12 @@ const command =
 </section>
 
 <style>
-  h2 {
-    font-size: var(--text-display);
-    letter-spacing: var(--tracking-tight);
-  }
-
   h3 {
     margin-bottom: var(--space-3);
-    font-size: var(--text-xl);
   }
 
   .now {
-    margin-block: var(--space-6) var(--space-7);
+    margin-block: var(--space-7);
   }
 
   .now-act {
@@ -91,27 +92,13 @@ const command =
 
   pre {
     padding: var(--space-4);
-    border: var(--border-width) solid var(--border);
-    background: var(--code-bg);
-    font: var(--text-sm) / 1.7 var(--font-mono);
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
-  .command button {
-    min-height: 44px;
+  .command .button {
     margin-top: var(--space-3);
-    padding: 0.5rem 0.9rem;
-    border: var(--border-width) solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--fg);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-  }
-
-  .command button:hover {
-    background: var(--bg-band);
   }
 </style>
 

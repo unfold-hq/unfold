@@ -24,7 +24,7 @@ The site carries Unfold's brand. The palette, the mark's construction and the ru
 
 `src/lib/brand.test.ts` fails if any other source file names a colour, and checks that every font `brand.css` loads ships in `public/fonts` with its licence.
 
-On the light ground, accent text, links and filled buttons use Baken Diep, and Baken is for decoration. On the dark ground all of them use Baken Nacht, with Zwerk text on filled buttons. Both accents clear 4.5:1 only on their own ground, so raised surfaces in dark mode stay Zwerk rather than lightening.
+On the light ground, accent text, links and filled buttons use Baken Diep, and Baken is for decoration. On the dark ground all of them use Baken Nacht, with Zwerk text on filled buttons. Both accents clear 4.5:1 only on their own ground, so small text on a raised or sunken surface takes the text colour and red is decoration there.
 
 ## Link previews
 
@@ -48,13 +48,13 @@ Copy is a typed dictionary per locale, except for the [articles](#articles). `nl
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
-Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
+Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe, on a desktop in light and on a phone in dark. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
 
 Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
 
 ## The sign-up Worker
 
-[ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*`, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and limits.
+[ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*` and the film, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and limits.
 
 `POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address. What somebody tapped on the home page goes along in the hidden `interest` field, and the form names it. Without taps the form asks one question once the address is saved, what somebody would give an agent first, and a tap sends the same address again with the answer. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
 
@@ -90,7 +90,7 @@ Without scripting the choices are hidden and the bars show every example.
 
 ### A page for each feature
 
-A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what it does not do, the form, and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
+A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what is good to know before you start, the form with the page's own question (`ask`), and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
 
 To add one, add its id to `src/data/features.ts`, its texts to both dictionaries under `features.pages` and `scenes`, its drawing to `src/components/scenes/`, its part of the demo to `scripts/stills-route.ts`, and both addresses to `lighthouserc.json`. Then run `mise run site-film`.
 
@@ -109,6 +109,8 @@ At `/features/review` the change is made up and the page says so. That Unfold wo
 `src/data/film-chapters.ts` names the chapters and the demo page each one links to, `scripts/film-route.ts` says what happens in them, and `scripts/film-stage.ts` moves the pointer, types and scrolls. The words beside the film are under `film.chapters` in both dictionaries, and `src/lib/captions.ts` turns them into the captions.
 
 `mise run site-film` records it: it starts Unfold's demo, walks the chapters in Chromium, saves every frame the browser paints, and lets `ffmpeg` write a WebM, an MP4 and the still picture into `public/media`. It takes about four minutes. The version it writes down is the newest release tag. The demo makes no model calls and spends nothing, and the line under the film says that its tasks are made up.
+
+The film passes through the Worker, because Cloudflare's static assets always send a whole file. `src/worker/film.ts` answers a request for a part of it, which is what lets a visitor jump to a chapter and what Safari asks for before it plays anything. `scripts/serve-dist.ts` does the same, so a local build behaves like the site.
 
 `mise run site-film-check` walks the same chapters without recording, in about twelve seconds, and is part of `mise run verify`. When Unfold no longer shows a label that a chapter uses, it fails and names the chapter. Then change the route, and the copy when the feature itself changed.
 
@@ -141,6 +143,6 @@ The 404 page uses the same blocks: one for every page of the site, counted in th
 
 ## Menu and layout
 
-The mobile menu uses a native disclosure. On a phone and without scripting the header is not sticky. With scripting the menu closes on Escape, on a tap beside it and on a link to a part of the page. A page under `/features` or `/articles` marks its section in the menu. Both themes share the unchanged brand palette and geometry. `.on-dark` and `.on-accent` in `src/styles/global.css` set the tokens for a section with its own ground: the film and the footer are dark in both themes, and the sign-up form stands on Baken Diep.
+The mobile menu uses a native disclosure. On a phone and without scripting the header is not sticky. With scripting the menu closes on Escape, on a tap beside it and on a link to a part of the page. A page under `/features` or `/articles` marks its section in the menu. Both themes share the unchanged brand palette and geometry. Type, space, columns, colour and the shared parts are in the [design system](design-system.md).
 
 The [December 2026 design record](design/home-2026-12.md) says for whom the site is, what it leaves out and why.

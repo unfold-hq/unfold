@@ -20,6 +20,7 @@ const inset = 0.4;
   viewBox={`0 0 ${field.width} ${field.height}`}
   aria-hidden="true"
   focusable="false"
+  preserveAspectRatio="xMinYMax meet"
 >
   <path class="rest" d={field.rest}></path>
   <path class="hit" d={field.hit}></path>
@@ -37,6 +38,7 @@ const inset = 0.4;
 <style>
   .counted {
     width: 100%;
+    max-height: 17rem;
   }
 
   .hit {

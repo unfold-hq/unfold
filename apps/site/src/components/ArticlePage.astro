@@ -33,13 +33,13 @@ const nextCard = next && cardOf(next, locale);
   description={description}
   article={{ headline: title, published: isoDay(published), updated: isoDay(updated ?? published) }}
 >
-  <article class="section">
+  <article class="section page-top">
     <div class="container">
       <header class="split">
         <div>
           <p class="kicker"><a href={routePath('articles', locale)}>{nav.blog}</a></p>
           <h1>{title}</h1>
-          <p class="dates">
+          <p class="dates caption">
             <time datetime={isoDay(published)}>{longDate(published, locale)}</time>
             {updated && <span>
               · {t.updated} <time datetime={isoDay(updated)}>{longDate(updated, locale)}</time>
@@ -49,7 +49,7 @@ const nextCard = next && cardOf(next, locale);
         <CountedFigure counted={counted} opinion={t.opinion} />
       </header>
       <div class="rail body">
-        <nav class="contents" aria-labelledby="contents-title">
+        <nav class="contents type-small" aria-labelledby="contents-title">
           <p id="contents-title">{t.contents}</p>
           <ol>
             {parts.map(({ slug, text }) => <li><a href={`#${slug}`}>{text}</a></li>)}
@@ -64,12 +64,12 @@ const nextCard = next && cardOf(next, locale);
   <section class="onward">
     <div class="container">
       {moment && <div>
-        <h2>{t.about}</h2>
+        <h2 class="type-heading">{t.about}</h2>
         <FeatureLinks locale={locale} ids={[moment]} />
       </div>}
       {nextCard && <div class="next">
-        <h2>{t.next}</h2>
-        <p><a href={nextCard.path}>{nextCard.title}</a></p>
+        <h2 class="type-heading">{t.next}</h2>
+        <p class="type-statement"><a href={nextCard.path}>{nextCard.title}</a></p>
       </div>}
     </div>
   </section>
@@ -84,20 +84,17 @@ const nextCard = next && cardOf(next, locale);
   }
 
   .kicker {
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-5);
   }
 
-  h1 {
+  header h1 {
     font-size: var(--text-3xl);
-    line-height: 1.05;
-    text-wrap: balance;
+    line-height: var(--leading-title);
+    letter-spacing: var(--tracking-title);
   }
 
   .dates {
-    max-width: none;
-    margin-top: var(--space-4);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    margin-top: var(--space-5);
   }
 
   .body {
@@ -108,16 +105,14 @@ const nextCard = next && cardOf(next, locale);
     position: sticky;
     top: calc(var(--header-height) + var(--space-5));
     align-self: start;
-    font-size: var(--text-sm);
-    line-height: 1.4;
   }
 
   .contents p {
+    font-stretch: var(--stretch-label);
     font-weight: var(--weight-semibold);
   }
 
   .contents ol {
-    display: grid;
     margin-top: var(--space-2);
     padding: 0;
     list-style: none;
@@ -127,6 +122,7 @@ const nextCard = next && cardOf(next, locale);
     display: block;
     padding-block: var(--space-2);
     color: var(--fg-muted);
+    line-height: var(--leading-heading);
     text-decoration: none;
   }
 
@@ -137,7 +133,7 @@ const nextCard = next && cardOf(next, locale);
   }
 
   .onward {
-    padding-block: 0 var(--space-8);
+    padding-bottom: var(--space-section);
   }
 
   .onward .container {
@@ -148,12 +144,6 @@ const nextCard = next && cardOf(next, locale);
   .onward h2 {
     margin-bottom: var(--space-4);
     font-size: var(--text-lg);
-  }
-
-  .next p {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    line-height: 1.25;
   }
 
   @media (max-width: 56rem) {

@@ -17,7 +17,7 @@ const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 ---
 
-<section id="film" class="film on-dark" aria-labelledby="film-title" data-film>
+<section id="film" class="film page-top on-dark" aria-labelledby="film-title" data-film>
   <div class="container film-layout">
     <div class="film-words">
       <h1 id="film-title">{t.title}</h1>
@@ -53,7 +53,7 @@ const clock = (seconds: number) =>
           <small>{length}</small>
         </button>
       </div>
-      <p class="film-note">{note}</p>
+      <p class="caption">{note}</p>
     </div>
     <ol class="chapters" aria-label={t.chaptersLabel}>
       {CHAPTERS.map((chapter, index) => <li
@@ -62,7 +62,7 @@ const clock = (seconds: number) =>
         data-end={chapter.end}
         data-current={index === 0 ? '' : undefined}
       >
-        <h2>
+        <h2 class="type-heading">
           <button type="button" data-chapter-play>
             <span class="chapter-title">{t.chapters[chapter.id].title}</span>
             <span class="chapter-time" aria-hidden="true">{clock(chapter.start)}</span>
@@ -79,7 +79,7 @@ const clock = (seconds: number) =>
 
 <style>
   .film {
-    padding-bottom: var(--space-8);
+    padding-bottom: var(--space-section-tight);
   }
 
   .film-words {
@@ -89,7 +89,7 @@ const clock = (seconds: number) =>
   .film-layout {
     display: grid;
     grid-template-columns: minmax(0, 2.15fr) minmax(17rem, 1fr);
-    gap: 0 clamp(1.5rem, 3.2vw, 3rem);
+    gap: 0 var(--gap-columns);
   }
 
   .film-words {
@@ -119,6 +119,7 @@ const clock = (seconds: number) =>
     border-top-right-radius: var(--radius-md);
     background: var(--accent-fill);
     color: var(--accent-fg);
+    font-stretch: var(--stretch-label);
     font-weight: var(--weight-semibold);
     line-height: 1.3;
     text-align: left;
@@ -145,13 +146,6 @@ const clock = (seconds: number) =>
     font-weight: 400;
   }
 
-  .film-note {
-    max-width: none;
-    margin-top: var(--space-3);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-
   .chapters {
     padding: 0;
     list-style: none;
@@ -176,7 +170,6 @@ const clock = (seconds: number) =>
 
   .chapters h2 {
     font-size: var(--text-base);
-    letter-spacing: -0.015em;
   }
 
   .chapters button {
@@ -206,7 +199,7 @@ const clock = (seconds: number) =>
   .chapter-body {
     padding-bottom: var(--space-4);
     font-size: var(--text-sm);
-    line-height: 1.5;
+    line-height: var(--leading-small);
   }
 
   .chapter-body a {

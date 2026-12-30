@@ -25,7 +25,7 @@ const rows = Object.entries(t.rows).map(([id, title]) => {
 
 <section class="section works" aria-labelledby="works-title">
   <div class="container">
-    <h2 id="works-title" class="section-title">{t.title}</h2>
+    <h2 id="works-title">{t.title}</h2>
     <dl>
       {rows.map(({ title, names }) => <div class="rail rail--ruled">
         <dt>{title}</dt>
@@ -38,17 +38,17 @@ const rows = Object.entries(t.rows).map(([id, title]) => {
         </dd>
       </div>)}
     </dl>
-    <p class="works-note">{t.note}</p>
+    <p class="works-note caption">{t.note}</p>
   </div>
 </section>
 
 <style>
   .works {
-    background: var(--bg-band);
+    background: var(--bg-sunken);
   }
 
   dl {
-    margin-top: clamp(1.5rem, 3vw, 2.5rem);
+    margin-top: var(--space-7);
   }
 
   dl > div {
@@ -62,28 +62,22 @@ const rows = Object.entries(t.rows).map(([id, title]) => {
   dd ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem 1.75rem;
-    list-style: none;
+    gap: var(--space-2) var(--space-6);
     padding: 0;
+    list-style: none;
   }
 
   dd li {
     font-size: var(--text-lg);
+    font-stretch: var(--stretch-label);
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.02em;
   }
 
   small {
-    margin-left: 0.4rem;
-    color: var(--fg-muted);
-    font-size: 0.8125rem;
-    font-weight: 400;
-    letter-spacing: 0;
-  }
-
-  .works-note {
-    margin-top: var(--space-4);
+    margin-inline-start: var(--space-2);
     color: var(--fg-muted);
     font-size: var(--text-sm);
+    font-stretch: var(--stretch-text);
+    font-weight: 400;
   }
 </style>

@@ -52,11 +52,11 @@ const current =
   <div class="container split">
     <div>
       <Lockup height={28} label={SITE_NAME} />
-      <p class="promise">{home.title.map((line) => <span>{line}</span>)}</p>
+      <p class="promise type-heading">{home.title.map((line) => <span>{line}</span>)}</p>
     </div>
     <div class="groups">
       {groups.map(({ title, links }) => <div>
-        <h2>{title}</h2>
+        <h2 class="type-heading">{title}</h2>
         <ul role="list">
           {links.map(({ href, label }) => <li><a href={href}>{label}</a></li>)}
         </ul>
@@ -77,10 +77,6 @@ const current =
 
   .promise {
     margin-top: var(--space-5);
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    line-height: 1.25;
-    letter-spacing: -0.02em;
   }
 
   .promise span {
@@ -97,9 +93,8 @@ const current =
     margin-bottom: var(--space-2);
     color: var(--fg-muted);
     font-size: var(--text-sm);
+    font-stretch: var(--stretch-text);
     font-weight: var(--weight-medium);
-    line-height: var(--leading-normal);
-    letter-spacing: 0;
   }
 
   ul {
@@ -111,7 +106,7 @@ const current =
     display: block;
     padding-block: var(--space-2);
     color: var(--fg);
-    line-height: 1.4;
+    line-height: var(--leading-heading);
     text-decoration: none;
   }
 

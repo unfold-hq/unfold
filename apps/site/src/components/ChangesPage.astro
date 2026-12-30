@@ -29,7 +29,7 @@ const intro =
   title={meta.changesTitle}
   description={meta.changesDescription}
 >
-  <section class="section" aria-labelledby="changes-title">
+  <section class="section page-top" aria-labelledby="changes-title">
     <div class="container">
       <h1 id="changes-title">{t.title}</h1>
       {intro && <p class="lede">{intro}</p>}
@@ -37,11 +37,13 @@ const intro =
         {days.map(({ day, news }) => {
           const { lead, rest } = leadAndRest(news);
           return <section class="rail rail--ruled">
-            <h2><time datetime={day}>{longDate(new Date(day), locale)}</time></h2>
+            <h2 class="type-heading">
+              <time datetime={day}>{longDate(new Date(day), locale)}</time>
+            </h2>
             <div>
               <ul class="lead" role="list">
                 {lead.map(({ summary, detail }) => <li>
-                  <p class="lead-title"><NoteText text={summary} /></p>
+                  <h3><NoteText text={summary} /></h3>
                   {detail && <p><NoteText text={detail} /></p>}
                 </li>)}
               </ul>
@@ -68,8 +70,7 @@ const intro =
 
   h2 {
     font-size: var(--text-base);
-    line-height: var(--leading-normal);
-    letter-spacing: 0;
+    line-height: var(--leading-body);
   }
 
   .lead {
@@ -79,18 +80,7 @@ const intro =
     list-style: none;
   }
 
-  .lead li {
-    max-width: var(--width-prose);
-  }
-
-  .lead-title {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    line-height: 1.3;
-    letter-spacing: -0.02em;
-  }
-
-  .lead-title + p {
+  h3 + p {
     margin-top: var(--space-2);
     color: var(--fg-muted);
   }
@@ -102,17 +92,18 @@ const intro =
   summary {
     display: inline-block;
     padding-block: var(--space-2);
+    font-stretch: var(--stretch-label);
     font-weight: var(--weight-semibold);
     text-decoration: underline;
     text-decoration-color: var(--accent-decor);
-    text-underline-offset: 0.25em;
+    text-underline-offset: 0.22em;
   }
 
   .rest {
     display: grid;
     gap: var(--space-3);
     margin-top: var(--space-3);
-    padding-left: 1.2em;
+    padding-inline-start: 1.35em;
   }
 
   .older {

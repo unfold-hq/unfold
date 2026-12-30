@@ -22,12 +22,12 @@ const links = [
 ] as const;
 ---
 
-<section class="section">
+<section class="section page-top">
   <div class="container split">
     <div>
       <h1>{t.title}</h1>
       <p class="lede">{fill(t.text, { count: String(count) })}</p>
-      <h2>{t.links}</h2>
+      <h2 class="type-heading">{t.links}</h2>
       <ul role="list">
         {links.map(({ key, label }) => <li>
           <a href={routePath(key, locale)}>{label}</a>
@@ -48,7 +48,6 @@ const links = [
   h2 {
     margin-top: var(--space-6);
     font-size: var(--text-base);
-    letter-spacing: 0;
   }
 
   ul {
@@ -61,6 +60,7 @@ const links = [
     display: inline-block;
     padding-block: var(--space-2);
     font-size: var(--text-lg);
+    font-stretch: var(--stretch-label);
     font-weight: var(--weight-semibold);
   }
 </style>
