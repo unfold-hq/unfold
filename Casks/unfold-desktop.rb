@@ -1,8 +1,8 @@
 cask "unfold-desktop" do
-  version "1.4.327,3"
-  sha256 "6a9838f5875918eb1214cc99bd10500dbd06a9631e941272b3492472ba85a27e"
+  version "0.1.0"
+  sha256 "3fe34d02921fd53f28fd96872ecac676a979778b46e5a9a7b55cd4ae9a0f64c8"
 
-  url "https://unfoldhq.dev/desktop/download/Unfold-Desktop-#{version.csv.first}-#{version.csv.second}-mac-arm64.dmg"
+  url "https://unfoldhq.dev/desktop/download/Unfold-Desktop-#{version}-mac-arm64.zip"
   name "Unfold Desktop"
   desc "Desktop app to run coding agents next to each other"
   homepage "https://unfoldhq.dev/desktop"
@@ -10,7 +10,7 @@ cask "unfold-desktop" do
   livecheck do
     url "https://unfoldhq.dev/desktop/download/release.json"
     strategy :json do |json|
-      "#{json["version"]},#{json["build"]}"
+      json["version"]
     end
   end
 
