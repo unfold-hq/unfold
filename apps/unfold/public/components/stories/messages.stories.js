@@ -34,8 +34,8 @@ export const Toasts = story(() => stack([
 export const PloegIsNotConfigured = story(() => ploegUnconfigured());
 
 export const ConnectingIsNotPossible = story(() => stack([
-  connectionsRefused({ name: 'GitLab', action: 'story-again', refused: { code: 'admin_token_refused', message: 'Ploeg refused the token of Unfold.', install: 'ploeg.adminToken' } }),
-  connectNotServed({ name: 'ClickUp', served: false, action: 'story-again' }),
-  connectNotServed({ name: 'ClickUp', served: null, action: 'story-again' }),
+  connectionsRefused({ name: 'GitLab', action: 'design-again', refused: { code: 'admin_token_refused', message: 'Ploeg refused the token of Unfold.', install: 'ploeg.adminToken' } }),
+  connectNotServed({ name: 'ClickUp', served: false, action: 'design-again' }),
+  connectNotServed({ name: 'ClickUp', served: null, action: 'design-again' }),
   connectNotOffered({ name: 'ClickUp' }),
 ], { gap: 'lg' }));

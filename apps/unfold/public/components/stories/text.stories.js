@@ -9,7 +9,7 @@ export default meta('Written text', {
 
 const brief = '### Brief\nSay in the README that agents may work on this repository **through Unfold**.\n\n- Name the Team that owns it\n- Link the [routing guide](https://example.org/docs/routing)\n- Keep it under 80 words\n\n```sh\nnpm test\n```\n\n> Ask before you change the invoice numbers.\n\n| Role | May write |\n| --- | --- |\n| Builder | Yes |\n| Reviewer | No |';
 
-export const Prose = story(() => `<div class="prose">${markdown(brief)}</div>`);
+export const Prose = story(() => `<div class="prose" data-private>${markdown(brief)}</div>`);
 
 export const AroundIt = story(() => stack([
   '<p>What something is</p>',
