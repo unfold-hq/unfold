@@ -9,7 +9,7 @@ const session = { id: 'abcd1234-session', harness: 'claude-code', harnessVersion
 test('the Work Item card lists linked sessions with their state, owner and AI-written lines, escaped, and shows nothing when none is linked', () => {
   const html = linkedSessionsMarkup({ item: { id: '184' } }, { sessions: [session] }, { now });
   assert.match(html, /Agent sessions/);
-  assert.match(html, /Waiting for its person · asks for a permission/);
+  assert.match(html, /Waiting for its person<[\s\S]*asks for a permission/);
   assert.match(html, /12 AI-written lines in 1 commit of 2/);
   assert.match(html, /linked by its branch/);
   assert.doesNotMatch(html, /<img/);
@@ -65,8 +65,8 @@ test('a session page heads with where it works and its cost, and puts what its o
   const page = linkedSessionPage({ ...session, mine: true, telemetry }, { now, workItems: { 184: 'Fix login' }, act: '<section id="act-probe"></section>' });
   assert.match(page, /forgejo\.example\.org:acme\/unfold\.git @ feat\/vik-2051-login/);
   assert.match(page, /≈ US\$\s1,50 API-price estimate/);
-  assert.match(page, /linked-session-layout has-act[\s\S]*act-probe[\s\S]*linked-session-rail[\s\S]*id="linked-session-work"[\s\S]*id="linked-session-about"/);
+  assert.match(page, /act-probe[\s\S]*id="linked-session-work"[\s\S]*id="linked-session-about"/);
   assert.ok(page.indexOf('Resume it on your machine') < page.indexOf('act-probe'), 'resume sits in the head, above the actions');
   const theirs = linkedSessionPage(session, { now });
-  assert.doesNotMatch(theirs, /has-act/, 'with nothing to act on the reference cards take the whole width');
+  assert.doesNotMatch(theirs, /class="columns" data-min="lg"/, 'with nothing to act on the reference cards take the whole width');
 });

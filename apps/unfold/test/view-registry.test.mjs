@@ -7,9 +7,15 @@ import { createRegistry, findRoute } from '../public/core/registry.js';
 import { views } from '../public/views/index.js';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
-const scripts = directory => readdirSync(directory).flatMap(name => { const path = join(directory, name); return statSync(path).isDirectory() ? scripts(path) : path.endsWith('.js') ? [path] : []; });
-const builderKey = { 'data-action': 'action' };
-const named = attribute => new Set(scripts(publicDir).flatMap(path => { const text = readFileSync(path, 'utf8'); return [...text.matchAll(new RegExp(`${attribute}="([a-z][a-z-]*)"`, 'g')), ...(builderKey[attribute] ? text.matchAll(new RegExp(`\\b${builderKey[attribute]}: '([a-z][a-z-]*)'`, 'g')) : [])].map(match => match[1]); }));
+const scripts = directory => readdirSync(directory).flatMap(name => { const path = join(directory, name); return name === 'stories' ? [] : statSync(path).isDirectory() ? scripts(path) : path.endsWith('.js') ? [path] : []; });
+const builders = {
+  'data-action': [/\b(?:action|[a-z]+Action|retry): '([a-z][a-z-]*)'/g, /\baction: [^'\n]+\? '([a-z][a-z-]*)' : '[a-z]/g, /\baction: [^'\n]+\? '[a-z][a-z-]*' : '([a-z][a-z-]*)'/g],
+  'data-form': [/\bform\(\{\s*name: '([a-z][a-z-]*)'/g, /\b(?:dialogFrame|composer)\(\{[^}]*?\bform: '([a-z][a-z-]*)'/g],
+};
+const named = attribute => new Set(scripts(publicDir).flatMap(path => {
+  const text = readFileSync(path, 'utf8');
+  return [new RegExp(`${attribute}="([a-z][a-z-]*)"`, 'g'), ...(builders[attribute] ?? [])].flatMap(pattern => [...text.matchAll(pattern)].map(match => match[1]));
+}));
 const noop = () => {};
 
 test('the registered views build one registry with unique view ids', () => {

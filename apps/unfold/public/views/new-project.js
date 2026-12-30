@@ -1,17 +1,17 @@
 import { state, disconnect, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { announce, notify, renderHtml } from '../core/dom.js';
+import { announce, notify } from '../core/dom.js';
+import { focusOn } from '../core/focus.js';
 import { accountsOf, addToProjectMarkup, nameFrom, newProjectMarkup, openStep, repositoryChoices, setupBody, withOnlyChoices } from '../core/new-project.js';
-import { freshPicker, leadsNowhere, listIdFrom, onlyWayDown } from '../core/list-picker.js';
+import { freshPicker, listIdFrom, onlyWayDown } from '../core/list-picker.js';
 import { dropDraft, freshDraft, leaveProject, returnedToProject, saveDraft, savedDraft } from '../core/project-draft.js';
-import { shell } from '../shell.js';
+import { renderSettings } from './settings-page.js';
 
 const freshPage = () => ({ project: null, what: '', options: null, error: '', denied: '', draft: freshDraft(), reached: {}, query: '', picker: freshPicker(), busy: '', busySince: 0, problem: '' });
 const view = { ...freshPage(), page: 0, level: 0 };
 onForget(() => Object.assign(view, freshPage(), { page: view.page + 1 }));
 
 const showing = () => state.view === 'new-project';
-const focus = id => document.getElementById(id)?.focus({ preventScroll: true });
 const path = () => view.project ? `projects/${view.project.id}/${view.what}` : 'projects/new';
 const address = (id, rest = '') => `/api/client-projects/${encodeURIComponent(id)}${rest}`;
 const picking = () => view.project ? view.what : openStep(view.draft, view.options);
@@ -28,7 +28,7 @@ function render() {
   if (!showing()) return;
   const scrolled = document.getElementById('project-repositories')?.scrollTop ?? 0;
   const [content, header] = page();
-  renderHtml(shell(`<div class="settings-page connect-page">${content}</div>`, header));
+  renderSettings(content, header);
   const list = document.getElementById('project-repositories');
   if (list) list.scrollTop = scrolled;
 }
@@ -117,7 +117,7 @@ function goToStep(step) {
   keep({ open: step });
   view.problem = '';
   render();
-  focus('project-now');
+  focusOn(`project-step-${step}`);
   void readStep();
 }
 
@@ -125,7 +125,8 @@ function answer(changes) {
   keep({ ...changes, open: '' });
   view.problem = '';
   render();
-  focus(openStep(view.draft, view.options) === 'finish' ? 'project-name' : 'project-now');
+  const next = openStep(view.draft, view.options);
+  focusOn(next === 'finish' ? 'project-name' : `project-step-${next}`);
   void readStep();
 }
 
@@ -161,22 +162,23 @@ function pickList(id, name) {
 function openLevel(trail) {
   Object.assign(view.picker, { trail, level: null });
   render();
-  return readLists().then(() => focus('list-picker'));
+  return readLists().then(() => focusOn('list-picker'));
 }
 
 function typeLink(typing) {
-  Object.assign(view.picker, { typing, typed: '', error: '' });
+  Object.assign(view.picker, { typing, typed: '', error: '', refused: false });
   render();
-  if (typing) return focus('list-link');
-  return view.picker.level ? focus('list-picker') : readLists();
+  if (typing) return focusOn('list-link');
+  return view.picker.level ? focusOn('list-picker') : readLists();
 }
 
 function useLink({ link }) {
   view.picker.typed = String(link).trim();
   const id = listIdFrom(view.picker.typed);
   if (id) return pickList(id, `List ${id}`);
-  document.getElementById('list-link-error').hidden = false;
-  focus('list-link');
+  view.picker.refused = true;
+  render();
+  focusOn('list-link');
 }
 
 async function create() {
@@ -194,25 +196,8 @@ async function create() {
     if (mine !== view.page) return;
     Object.assign(view, { busy: '', problem: error.status === 401 ? '' : error.message });
     render();
-    focus('project-name');
+    focusOn('project-name');
   }
-}
-
-function renderCreate() {
-  const typed = document.getElementById('project-name');
-  const caret = typed && document.activeElement === typed ? typed.selectionStart : null;
-  render();
-  if (caret === null) return;
-  focus('project-name');
-  document.getElementById('project-name')?.setSelectionRange(caret, caret);
-}
-
-function find(element) {
-  view.query = element.value;
-  const caret = element.selectionStart;
-  render();
-  focus('project-repository-query');
-  document.getElementById('project-repository-query')?.setSelectionRange(caret, caret);
 }
 
 /**
@@ -245,13 +230,12 @@ export default {
   },
   forms: { 'project-create': create, 'list-link': useLink },
   inputs: {
-    '[data-project-query]': find,
-    '[data-project-name]': element => { keep({ name: element.value, named: Boolean(element.value.trim()) }); renderCreate(); },
+    '[data-project-query]': element => { view.query = element.value; render(); },
+    '[data-project-name]': element => { keep({ name: element.value, named: Boolean(element.value.trim()) }); render(); },
     '[data-list-link]': element => { view.picker.typed = element.value.trim(); },
   },
   changes: {
-    '[data-project-field]': element => { keep({ [element.dataset.projectField]: element.value }); render(); focus(element.id); },
+    '[data-project-field]': element => { keep({ [element.dataset.projectField]: element.value }); render(); },
     '[data-project-tracker]': element => { view.picker = freshPicker(element.value); render(); return readLists(); },
-    '[data-list-link]': element => { document.getElementById('list-link-error').hidden = !leadsNowhere(element.value.trim()); },
   },
 };

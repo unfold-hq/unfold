@@ -1,16 +1,14 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify, announce } from '../core/dom.js';
-import { badge, button, disclosure, emptyState, segmented, skeleton, timeAt } from '../core/ui.js';
+import { escape, notify, announce } from '../core/dom.js';
+import { badge, button, callout, card, controlRow, dl, emptyState, field, fieldset, form, note, openRow, row, rows, segmented, stack, timeAt, toggle } from '../components/index.js';
 import { useFlagValues } from '../core/flags.js';
-import { icon } from '../core/icons.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { failureOf } from '../core/failure.js';
+import { administers, notReadYet, renderSettings } from './settings-page.js';
 
 const view = { labs: null, admin: null, error: null, adminError: null, busy: '' };
 onForget(() => Object.assign(view, { labs: null, admin: null, error: null, adminError: null, busy: '' }));
 
-const isAdmin = () => state.bootstrap?.user?.role === 'admin';
 const kindWords = { release: 'New', ops: 'Operations', permission: 'Permission' };
 const reasonWords = { STATIC: 'Set for everyone', DEFAULT: 'The default', TARGETING_MATCH: 'Chosen by its rules', DISABLED: 'Switched off for everyone', ERROR: 'Could not be evaluated; using the default' };
 const sourceWords = { code: 'the code', config: 'the configuration file', file: 'the flag file (Git)', override: 'a choice made here' };
@@ -30,73 +28,77 @@ function why(entry) {
 }
 
 function labsRow(entry) {
-  const choice = segmented({ label: `${entry.title}: your choice`, action: 'labs-choice', items: [
-    { id: `${entry.key}|default`, label: 'Default', selected: entry.choice === 'default' },
-    { id: `${entry.key}|on`, label: 'On', selected: entry.choice === 'on' },
-    { id: `${entry.key}|off`, label: 'Off', selected: entry.choice === 'off' },
-  ] });
-  const now = `${valueText(entry.value)} for you · ${why(entry)}`;
+  const control = segmented({ label: `${entry.title}: your choice`, action: 'labs-choice', items: [['default', 'Default'], ['on', 'On'], ['off', 'Off']].map(([choice, label]) => ({ id: `${entry.key}|${choice}`, label, selected: entry.choice === choice })) });
   const expiry = entry.expires ? ` Planned to become permanent or be removed by ${entry.expires}.` : '';
-  return `<div class="settings-row labs-row"><div class="settings-row-text"><p class="settings-row-label">${escape(entry.title)} ${badge({ label: kindWords[entry.kind] || entry.kind, size: 'sm', tone: 'neutral' })}</p><p class="settings-row-hint">${escape(entry.description)}${escape(expiry)}</p><p class="meta labs-now"><span class="num">${escape(now)}</span></p></div><div class="settings-row-controls">${choice}</div></div>`;
+  return controlRow({ label: entry.title, hint: `${entry.description}${expiry}`, control, extra: `<p class="meta">${escape(`${valueText(entry.value)} for you · ${why(entry)}`)}</p>` });
 }
 
 function labsCard() {
-  let body;
-  if (view.error && !view.labs) body = failureCallout({ title: 'Could not read Labs', failure: view.error, action: 'labs-retry' });
-  else if (!view.labs) body = skeleton({ rows: 2 });
-  else if (!view.labs.labs.length) body = emptyState({ icon: 'spark', title: 'Nothing in Labs right now', body: 'When a new feature is ready to try, it appears here first.', compact: true });
-  else body = `<div class="settings-rows">${view.labs.labs.map(labsRow).join('')}</div>`;
-  return `<section class="card settings-card" aria-labelledby="labs-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="labs-title">Labs</h2><p class="card-subtitle">Try features before everyone gets them. Your choice applies to you on every device and wins over the default.</p></div></header><div class="card-body">${body}</div></section>`;
+  if (!view.labs) return notReadYet({ error: view.error, title: 'Could not read Labs', retry: 'labs-retry' });
+  const empty = emptyState({ icon: 'spark', title: 'Nothing in Labs right now', body: 'When a new feature is ready to try, it appears here first.', compact: true });
+  return card({ id: 'labs', title: 'Labs', subtitle: 'Try features before everyone gets them. Your choice applies to you on every device and wins over the default.', flush: true, body: rows(view.labs.labs.map(labsRow), { emptyHtml: empty }) });
 }
-
-const option = (value, label, selected) => `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(label)}</option>`;
 
 const choiceOf = override => !override ? 'none' : override.teams?.length ? 'teams' : override.variant;
+const flagId = flag => `flag-${flag.key.replace(/[^a-z0-9]/g, '-')}`;
 
 function overrideForm(flag) {
-  const id = `flag-${flag.key.replace(/[^a-z0-9]/g, '-')}`;
-  const chosen = choiceOf(flag.override);
+  const id = flagId(flag);
   const teams = [...new Set([...view.admin.teams, ...(flag.override?.teams ?? [])])];
-  const options = [option('none', 'Follow the settings', chosen === 'none'), option('on', 'On for everyone', chosen === 'on'), ...(teams.length ? [option('teams', 'On for the Teams below', chosen === 'teams')] : []), option('off', 'Off for everyone', chosen === 'off')].join('');
-  const picker = teams.length ? `<fieldset class="flag-teams"><legend>Teams</legend>${teams.map(team => `<label class="flag-check"><input type="checkbox" name="team.${escape(team)}"${flag.override?.teams?.includes(team) ? ' checked' : ''}><span>${escape(team)}</span></label>`).join('')}</fieldset>` : '';
-  return `<form class="flag-override" data-form="flag-override" data-key="${escape(flag.key)}"><div class="field"><label class="field-label" for="${id}-choice">Who gets it</label><select id="${id}-choice" name="choice">${options}</select></div>${picker}<div class="field"><label class="field-label" for="${id}-reason">Reason</label><input id="${id}-reason" name="reason" type="text" maxlength="300" autocomplete="off" value="${escape(flag.override?.reason ?? '')}" aria-describedby="${id}-reason-hint"><p class="field-hint" id="${id}-reason-hint">Needed unless the flag follows the settings; recorded in the audit trail. A choice here wins over the settings.</p></div>${button({ type: 'submit', label: 'Save', variant: 'secondary', size: 'sm', busy: view.busy === flag.key })}</form>`;
+  const reach = [{ value: 'none', label: 'Follow the settings' }, { value: 'on', label: 'On for everyone' }, ...(teams.length ? [{ value: 'teams', label: 'On for the Teams below' }] : []), { value: 'off', label: 'Off for everyone' }];
+  const picker = teams.length ? fieldset({ id: `${id}-teams`, legend: 'Teams', body: teams.map(team => toggle({ id: `${id}-team-${team}`, name: `team.${team}`, label: team, kind: 'checkbox', checked: Boolean(flag.override?.teams?.includes(team)) })) }) : '';
+  return form({ name: 'flag-override', data: { key: flag.key }, fields: [
+    field({ id: `${id}-choice`, name: 'choice', label: 'Who gets it', type: 'select', options: reach, value: choiceOf(flag.override), width: 'md' }),
+    picker,
+    field({ id: `${id}-reason`, name: 'reason', label: 'Reason', maxlength: 300, autocomplete: 'off', value: flag.override?.reason ?? '', hint: 'Needed unless the flag follows the settings; recorded in the audit trail. A choice here wins over the settings.' }),
+  ], actions: button({ type: 'submit', label: 'Save', size: 'sm', busy: view.busy === flag.key }) });
 }
 
-function flagCard(flag) {
-  const facts = [
-    `${kindWords[flag.metadata.kind] || flag.metadata.kind} · owner ${flag.metadata.owner}`,
-    flag.metadata.expires ? `remove by ${flag.metadata.expires}` : 'no removal date',
-    `rule from ${sourceWords[flag.source] ?? flag.source}`,
-    `${valueText(flag.evaluation.value)} for you (${reasonWords[flag.evaluation.reason] || flag.evaluation.reason})`,
-    `evaluations since start: ${Object.entries(flag.evaluations).map(([variant, count]) => `${variant} ${count}`).join(' · ') || 'none yet'}`,
-  ];
-  const marks = [flag.expired ? badge({ label: 'Past its removal date', tone: 'danger', size: 'sm' }) : '', flag.settled && flag.metadata.kind === 'release' ? badge({ label: `Serves only ${flag.settled}: ready to remove?`, tone: 'attention', size: 'sm' }) : '', flag.override ? badge({ label: reachText(flag.override), tone: 'attention', size: 'sm' }) : ''].filter(Boolean).join(' ');
-  return `<article class="flag-card" aria-labelledby="flag-${escape(flag.key.replace(/[^a-z0-9]/g, '-'))}-title"><header><h3 class="flag-card-title" id="flag-${escape(flag.key.replace(/[^a-z0-9]/g, '-'))}-title">${escape(flag.metadata.title)} <code>${escape(flag.key)}</code></h3>${marks ? `<p>${marks}</p>` : ''}</header><ul class="flag-facts meta">${facts.map(fact => `<li>${escape(fact)}</li>`).join('')}</ul>${disclosure({ summary: flag.override ? `${reachText(flag.override)}, by ${flag.override.by}` : 'Change who gets it', body: overrideForm(flag) })}</article>`;
+function flagRow(flag) {
+  const { metadata, evaluation } = flag;
+  const marks = [flag.expired ? badge({ label: 'Past its removal date', tone: 'danger', size: 'sm' }) : '', flag.settled && metadata.kind === 'release' ? badge({ label: `Serves only ${flag.settled}: ready to remove?`, tone: 'attention', size: 'sm' }) : ''];
+  const facts = dl([
+    ['Name', `<code>${escape(flag.key)}</code>`],
+    ['Kind', escape(kindWords[metadata.kind] || metadata.kind)],
+    ['Owner', escape(metadata.owner)],
+    ['Remove by', escape(metadata.expires || 'No date')],
+    ['Rule from', escape(sourceWords[flag.source] ?? flag.source)],
+    ['For you', escape(`${valueText(evaluation.value)} (${reasonWords[evaluation.reason] || evaluation.reason})`)],
+    ['Asked since start', escape(Object.entries(flag.evaluations).map(([variant, count]) => `${variant} ${count}`).join(' · ') || 'Not yet')],
+  ], { rows: true });
+  const who = flag.override ? `${reachText(flag.override)}, by ${flag.override.by}` : 'Follows the settings';
+  return openRow({ id: flagId(flag), title: metadata.title, text: who, badge: marks.join(''), body: stack([facts, overrideForm(flag)], { gap: 'lg' }) });
 }
 
-function auditLine(entry) {
-  const words = { override_set: `turned <code>${escape(entry.flagKey)}</code> ${escape(entry.variant)}`, override_cleared: `let <code>${escape(entry.flagKey)}</code> follow the settings again`, rollout_set: `saved the rollout of <code>${escape(entry.flagKey)}</code>`, rollout_cleared: `removed the rollout of <code>${escape(entry.flagKey)}</code>`, segment_set: `saved <code>${escape(entry.flagKey)}</code>`, segment_deleted: `deleted <code>${escape(entry.flagKey)}</code>` };
-  return `<li><span class="num">${timeAt(entry.at)}</span> · ${escape(entry.actor)} ${words[entry.action] ?? escape(entry.action)}${entry.reason ? `: “${escape(entry.reason)}”` : ''}</li>`;
+function auditRow(entry) {
+  const key = `<code>${escape(entry.flagKey)}</code>`;
+  const words = { override_set: `turned ${key} ${escape(entry.variant)}`, override_cleared: `let ${key} follow the settings again`, rollout_set: `saved the rollout of ${key}`, rollout_cleared: `removed the rollout of ${key}`, segment_set: `saved ${key}`, segment_deleted: `deleted ${key}` };
+  return row({ textHtml: `${escape(entry.actor)} ${words[entry.action] ?? escape(entry.action)}${entry.reason ? `: “${escape(entry.reason)}”` : ''}`, meta: timeAt(entry.at) });
+}
+
+function flagFileNote({ file } = {}) {
+  if (!file?.file) return note({ icon: 'file', text: 'No flag file is mounted.' });
+  if (file.error) return callout({ tone: 'danger', title: 'The last change of the flag file was rejected', body: `<p>The rules from before stay. <code>${escape(file.file)}</code>: ${escape(file.error)}</p>` });
+  return note({ icon: 'file', html: `Watching <code>${escape(file.file)}</code> every 5 seconds.` });
 }
 
 function adminCards() {
-  if (!isAdmin()) return '';
-  if (view.adminError && !view.admin) return `<section class="card settings-card"><div class="card-body">${failureCallout({ title: 'Could not read the feature flags', failure: view.adminError, action: 'labs-retry' })}</div></section>`;
-  if (!view.admin) return `<section class="card settings-card"><div class="card-body">${skeleton({ rows: 3 })}</div></section>`;
-  const file = view.admin.file?.file ? `Watching <code>${escape(view.admin.file.file)}</code> every 5 seconds${view.admin.file.error ? `. The last change was rejected and the previous rules stay: ${escape(view.admin.file.error)}` : '.'}` : 'No flag file is mounted.';
-  const where = `<div class="flag-sources meta"><p>${icon('file')}<span>${file}</span></p></div>`;
-  const flags = view.admin.flags.length ? view.admin.flags.map(flagCard).join('') : '<p class="meta">This version has no feature flags.</p>';
-  const audit = view.admin.audit.length ? `<ol class="flag-audit">${view.admin.audit.map(auditLine).join('')}</ol>` : '<p class="meta">Nothing has changed yet.</p>';
-  return `<section class="card settings-card" aria-labelledby="flags-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="flags-title">All feature flags</h2><p class="card-subtitle">Administrators only. Turn a flag on or off for everyone, or on for some Teams. Until you do, it follows the settings of this installation.</p></div></header><div class="card-body">${where}<div class="flag-cards">${flags}</div><h3 class="overline flag-audit-title">Audit trail</h3>${audit}</div></section>`;
+  if (!administers()) return [];
+  if (!view.admin) return [notReadYet({ error: view.adminError, title: 'Could not read the feature flags', retry: 'labs-retry' })];
+  return [
+    card({ id: 'flags', title: 'All feature flags', count: view.admin.flags.length, subtitle: 'Administrators only. Turn a flag on or off for everyone, or on for some Teams. Until you do, it follows the settings of this installation.', flush: true, body: rows(view.admin.flags.map(flagRow), { empty: 'This version has no feature flags.' }) }),
+    flagFileNote(view.admin),
+    card({ id: 'flag-audit', title: 'Who changed a flag', flush: true, body: rows(view.admin.audit.map(auditRow), { empty: 'Nothing has changed yet.', ordered: true }) }),
+  ];
 }
 
 function renderLabs() {
-  const note = `<p class="settings-footnote">${icon('spark')}<span>A Labs feature can change or disappear. Your choice is stored on the server for your account.</span></p>`;
-  renderHtml(shell(`<div class="settings-page">${labsCard()}${adminCards()}${note}</div>`, { title: 'Labs', subtitle: 'Features you can try early, and for administrators every feature flag.' }));
+  const kept = note({ icon: 'spark', text: 'A Labs feature can change or disappear. Your choice is stored on the server for your account.' });
+  renderSettings([labsCard(), kept, ...adminCards()], { title: 'Labs', subtitle: 'Features you can try early, and for administrators every feature flag.' });
 }
 
 async function loadAdmin() {
-  if (!isAdmin()) return;
+  if (!administers()) return;
   try { view.admin = await api('/api/admin/flags'); view.adminError = null; }
   catch (error) { if (error.status !== 401) view.adminError = failureOf(error); }
 }

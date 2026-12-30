@@ -43,8 +43,8 @@ test('records from any tool are stored, and a commit names the tool when it is n
   const shown = await linked.view(owner, id, base);
   assert.deepEqual(shown.commits.map(commit => commit.tool ?? null), [null, 'cursor 1.0.0', 'opencode 1.0.0', 'git-ai 1.0.0']);
   const html = linkedSessionPage(shown, { now: at.getTime() });
-  assert.match(html, /<span class="mono" title="Agent Trace record written by cursor 1\.0\.0, not by Unfold's plugin">cursor 1\.0\.0<\/span> · /);
-  assert.doesNotMatch(html, /claude-code 2\.1\.302<\/span> · /, 'the plugin’s own records name no tool');
+  assert.match(html, /<span title="Agent Trace record written by cursor 1\.0\.0, not by Unfold's plugin">recorded by cursor 1\.0\.0<\/span>/);
+  assert.doesNotMatch(html, /recorded by claude-code/, 'the plugin’s own records name no tool');
   assert.equal((await linked.tracesFor(owner, shaB))[0].record.tool?.name, 'cursor');
 });
 

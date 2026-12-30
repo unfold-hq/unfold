@@ -22,7 +22,7 @@ export function guidedSteps(steps = [], { label, level = 3, all = false } = {}) 
     const outcome = present(resultHtml) ? html(resultHtml) : escape(result ?? '');
     const mark = at === 'done' ? icon('check') : at === 'wrong' ? icon('x') : String(index + 1);
     const inside = due || all ? `${present(html(body)) ? `<div class="guided-body">${html(body)}</div>` : ''}${present(html(actions)) ? `<div class="guided-actions">${html(actions)}</div>` : ''}` : '';
-    return `<li class="guided-step" data-state="${at}"${idAttr(id)}${at === 'now' ? ' aria-current="step"' : ''}><span class="guided-mark" aria-hidden="true">${mark}</span><div class="guided-words"><h${heading} class="guided-title">${escape(title)}${says[at] ? `<span class="sr-only">. ${says[at]}</span>` : ''}</h${heading}>${outcome ? `<p class="guided-result">${outcome}</p>` : ''}${inside}</div></li>`;
+    return `<li class="guided-step" data-state="${at}"${idAttr(id)}${at === 'now' ? ' aria-current="step"' : ''}><span class="guided-mark" aria-hidden="true">${mark}</span><div class="guided-words"><h${heading} class="guided-title">${escape(title)}</h${heading}>${says[at] ? `<span class="sr-only">${says[at]}</span>` : ''}${outcome ? `<p class="guided-result">${outcome}</p>` : ''}${inside}</div></li>`;
   };
   return `<ol class="guided-steps"${attr('aria-label', label)}>${steps.filter(Boolean).map(one).join('')}</ol>`;
 }

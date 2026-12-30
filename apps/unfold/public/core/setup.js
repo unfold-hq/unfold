@@ -1,6 +1,7 @@
 import { escape } from './dom.js';
-import { badge, button, callout, disclosure } from './ui.js';
-import { connectionCard, connectionRow, connectMoreFooter } from './connection-card.js';
+import { icon } from './icons.js';
+import { button, callout, card, cluster, controlRow, disclosure, dl, row, rows, stack } from '../components/index.js';
+import { howItStands } from './check-row.js';
 import { checklistMarkup, connectionsMarkup, connectionsModel } from '../connections.js';
 import { administrator, anAdministrator } from './administrators.js';
 
@@ -34,26 +35,27 @@ export function installMessage(data) {
 function installGaps(data) {
   const gaps = gapsOf(data);
   if (!gaps.length || !data.manage) return '';
-  const values = disclosure({ summary: 'Show the settings', plain: true, body: `<dl class="checklist-values">${gaps.map(check => `<div><dt>${escape(missing[check.id])}</dt><dd><code>${escape(check.install)}</code></dd></div>`).join('')}</dl>` });
+  const values = disclosure({ summary: 'Show the settings', plain: true, body: dl(gaps.map(check => [missing[check.id], `<code>${escape(check.install)}</code>`]), { rows: true }) });
   return callout({
     tone: 'attention', title: 'The person who installed Unfold has to finish something first',
-    body: `<ul class="setup-gaps">${gaps.map(check => `<li>${escape(missing[check.id])}</li>`).join('')}</ul>${values}`,
+    body: `<ul>${gaps.map(check => `<li>${escape(missing[check.id])}</li>`).join('')}</ul>${values}`,
     actions: button({ label: 'Copy a message for them', icon: 'copy', size: 'sm', action: 'connections-copy-install' }),
   });
 }
 
 const anyTool = data => toolsOf(data).some(isConnected);
-const anotherTracker = button({ label: 'Another tracker', size: 'sm', variant: 'ghost', href: '#settings/task-setup' });
+const connectLink = (label, href) => button({ label, ariaLabel: label === 'Another tracker' ? undefined : `Connect ${label}`, size: 'sm', href });
 
 function connectMore(data, label) {
   if (!data.manage || data.demo) return '';
   const open = toolsOf(data).filter(tool => !isConnected(tool) && tool.href);
-  return connectMoreFooter(label, `${open.map(tool => button({ label: tool.name, ariaLabel: `Connect ${tool.name}`, size: 'sm', variant: 'ghost', href: tool.href })).join('')}${anotherTracker}`);
+  return controlRow({ label, control: cluster([...open.map(tool => connectLink(tool.name, tool.href)), connectLink('Another tracker', '#settings/task-setup')]) });
 }
 
 function startCard(data) {
   if (!data.manage) return callout({ tone: 'neutral', title: 'Unfold is not set up yet', body: `<p>${escape(anAdministrator())} makes the first project. After that you can hand work to agents.</p>` });
-  return `<section class="card settings-card" aria-labelledby="setup-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-title">Nothing is connected yet</h2></div></header><div class="card-body connect-body"><p>Make a project first. Unfold asks where its code and its tasks are, and connects them.</p><div class="connect-actions">${button({ id: 'setup-now', label: 'New project', variant: 'primary', href: '#projects/new' })}</div></div>${connectMore(data, 'Or connect one first')}</section>`;
+  const first = row({ title: 'Nothing is connected yet', text: 'Make a project first. Unfold asks where its code and its tasks are, and connects them.', level: 2, controls: button({ id: 'setup-now', label: 'New project', variant: 'primary', href: '#projects/new' }) });
+  return card({ id: 'setup', flush: true, body: rows([first, connectMore(data, 'Or connect one first')].filter(Boolean)) });
 }
 
 const link = (label, tool) => ({ label, ariaLabel: `${label} ${tool.name}`, href: tool.href });
@@ -73,14 +75,14 @@ function toolRow(tool, manage) {
   const rest = tool.reaches.length - shown;
   const reaches = rest > 0 ? `${tool.reaches.slice(0, shown).join(', ')} and ${rest} more` : andList(tool.reaches);
   const open = manage && tool.href ? button({ ...link('Open', tool), size: 'sm' }) : '';
-  return connectionRow({ name: tool.name, text: [reaches], state: look, actions: open });
+  return row({ level: 3, title: tool.name, text: reaches, ...howItStands(look), controls: open });
 }
 
 function toolsCard(data) {
   const held = toolsOf(data).filter(isConnected).sort((a, b) => rank(a) - rank(b));
   if (!held.length) return '';
   const who = data.manage ? 'You connect these' : `${anAdministrator()} connects these`;
-  return connectionCard({ id: 'tools-title', title: 'For agents', subtitle: `Where agents get the code and the tasks. ${who} once, for everybody.`, rows: held.map(tool => toolRow(tool, data.manage)), more: connectMore(data, 'Connect more') });
+  return card({ id: 'tools', title: 'For agents', subtitle: `Where agents get the code and the tasks. ${who} once, for everybody.`, flush: true, body: rows([...held.map(tool => toolRow(tool, data.manage)), connectMore(data, 'Connect more')].filter(Boolean)) });
 }
 
 const brokenTools = data => toolsOf(data).filter(tool => tool.state === 'broken');
@@ -100,12 +102,16 @@ function toFix(data, model) {
   return [...unreachable, ...stopped, ...wiring, ...(model?.unrouted ?? []).map(source => ({ title: source.name, text: source.check.text, fix: source.check.fix }))];
 }
 
+function fixRow({ title, text, fix, action }) {
+  const repair = action?.href ? button({ label: action.label, ariaLabel: action.ariaLabel, variant: action.ariaLabel ? 'primary' : 'secondary', href: action.href, size: 'sm' }) : '';
+  return row({ level: 3, lead: icon('x-circle'), tone: 'danger', title, text, controls: repair, extra: fix ? `<p class="meta">${escape(fix)}</p>` : '' });
+}
+
 function fixCard(problems, manage) {
   if (!problems.length || !manage) return '';
   const rest = problems.length - shown;
-  const rows = problems.slice(0, shown).map(({ title, text, fix, action }) => `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(title)}</h3><p class="connect-list-note">${escape(text)}</p>${fix ? `<p class="connect-list-route">${escape(fix)}</p>` : ''}</div>${action?.href ? `<div class="connect-list-actions">${button({ label: action.label, ariaLabel: action.ariaLabel, variant: action.ariaLabel ? 'primary' : 'secondary', href: action.href, size: 'sm' })}</div>` : ''}</li>`);
-  const more = rest > 0 ? `<footer class="settings-card-footer"><p class="settings-card-note">${rest} more under All checks.</p></footer>` : '';
-  return `<section class="card settings-card" aria-labelledby="fix-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="fix-title">To fix</h2></div>${badge({ tone: 'danger', label: String(problems.length), size: 'sm' })}</header><ul class="connect-lists">${rows.join('')}</ul>${more}</section>`;
+  const more = rest > 0 ? row({ title: `${rest} more under All checks.` }) : '';
+  return card({ id: 'fix', title: 'To fix', count: problems.length, flush: true, body: rows([...problems.slice(0, shown).map(fixRow), more].filter(Boolean)) });
 }
 
 function readFailure(data) {
@@ -135,7 +141,7 @@ export function setupHeadline(data) {
  */
 export function setupMarkup(data, { checksOpen = false, own = '' } = {}) {
   const model = data.connections ? connectionsModel(data.connections) : null;
-  const checks = disclosure({ id: 'connections-checks', summary: 'All checks', open: checksOpen, body: `<div class="setup-checks">${checklistMarkup(data)}${model ? connectionsMarkup(model) : ''}</div>` });
+  const checks = disclosure({ id: 'connections-checks', summary: 'All checks', open: checksOpen, plain: true, body: stack([checklistMarkup(data), model ? connectionsMarkup(model) : ''], { gap: 'lg' }) });
   const start = settingUp(data) && !anyTool(data) ? startCard(data) : '';
   return `${readFailure(data)}${settingUp(data) ? installGaps(data) : ''}${fixCard(toFix(data, model), data.manage)}${start}${toolsCard(data)}${own}${checks}`;
 }

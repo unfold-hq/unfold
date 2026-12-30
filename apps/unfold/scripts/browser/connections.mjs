@@ -49,7 +49,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.getByRole('button', { name: 'Copy a message for them', exact: true }).waitFor();
       assert.equal(await heading('For agents').count(), 0, 'nothing is connected, so agents have nothing to list');
       const card = title => page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: title, exact: true }) });
-      await card('Your own accounts').getByText('You have linked none. Unfold asks when it needs one.', { exact: true }).waitFor();
+      await card('Your own accounts').getByText('Unfold asks when it needs one.', { exact: true }).waitFor();
       await card('Your apps').getByRole('link', { name: 'Connect Claude Code', exact: true }).waitFor();
       await fits('An empty installation');
       await screenshot(`connections-start-${width}`);
@@ -66,14 +66,14 @@ export async function run({ app, page, assert, screenshot }) {
       assert.equal(await heading('Nothing is connected yet').count(), 0);
       await page.getByText('acme/shop and acme/docs', { exact: true }).first().waitFor();
       await page.getByRole('link', { name: 'Connect GitLab', exact: true }).waitFor();
-      await card('Your own accounts').getByText('You are ada there.', { exact: true }).waitFor();
+      await card('Your own accounts').getByText(/^You are ada there\./).waitFor();
       await card('Your own accounts').getByRole('link', { name: 'Link ClickUp', exact: true }).waitFor();
-      assert.deepEqual((await page.locator('.connections-page > section.card h2').allTextContents()).slice(-3), ['For agents', 'Your own accounts', 'Your apps'], 'the page does not say for whom each connection is');
+      assert.deepEqual((await page.locator('#settings-page > section.card h2').allTextContents()).slice(-3), ['For agents', 'Your own accounts', 'Your apps'], 'the page does not say for whom each connection is');
       await fits('The connected tools');
       await screenshot(`connections-connected-${width}`);
       await card('Your apps').getByRole('button', { name: 'Sign out Claude Code on laptop', exact: true }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click();
-      await card('Your apps').getByText('None is signed in as you.', { exact: true }).waitFor();
+      await card('Your apps').getByText('None is signed in as you', { exact: true }).waitFor();
       await card('Your own accounts').getByRole('link', { name: 'Open your GitLab account', exact: true }).click();
       await page.getByRole('heading', { level: 1, name: 'Your GitLab account', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Unlink GitLab', exact: true }).waitFor();
@@ -84,7 +84,7 @@ export async function run({ app, page, assert, screenshot }) {
 
       unfold.held.broken = true;
       await again();
-      await heading('To fix').waitFor();
+      await page.getByRole('heading', { name: /^To fix/ }).waitFor();
       assert.equal(await page.getByRole('link', { name: 'Repair GitHub', exact: true }).getAttribute('href'), '#settings/connections/github');
       await fits('A broken connection');
       await screenshot(`connections-repair-${width}`);

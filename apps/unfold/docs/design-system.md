@@ -40,6 +40,11 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A decision that interrupts | `dialogFrame` in a `<dialog>`, with the question as its title and the action in the button | "Are you sure?" with OK |
 | Something to take elsewhere | `copyLine`, `copyButton` | a text field that is read-only |
 | A conversation | `messageList`, `message`, `composer` | |
+| Lines that were changed in a file | `codeChange`, with `changeCount` in the line above it | a `pre` with colours of your own |
+| One of a long list | `pickList`, with `pickTrail` for where in the list a person is | a `select` with hundreds of options |
+| How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |
+| Something to see beside the work | `sidePanel` | a dialog |
+| Something new a person may ignore | `offer`, once per browser | a dialog |
 | Nothing yet | `emptyState` for a whole screen, `rows([], { empty })` in a part of one | an empty box |
 
 ## Colour

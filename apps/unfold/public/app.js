@@ -168,7 +168,7 @@ document.addEventListener('close', () => live.wake(), true);
 window.addEventListener('storage', preferencesChanged);
 window.addEventListener('hashchange', () => { closeTransientChrome(); state.focusHeading = true; void route(); });
 window.addEventListener('beforeunload', disconnect);
-popOnHover(document, '.app-brand, .signin-brand', { ink: 'brand-ink', fold: 'brand-fold' });
+popOnHover(document, '.app-brand, .brand-panel', { ink: 'brand-ink', fold: 'brand-fold' });
 flyWhileLoading(document.querySelector('#app > .boot'));
 receiveShares();
 void boot();

@@ -24,7 +24,7 @@ test('one question is open at a time, and an answer stays in sight with a way to
   assert.equal(openStep(draft({ repository: code, tasks: 'here', open: 'code' }), connected), 'code');
   const html = show(connected, { repository: code });
   assert.equal(html.match(/aria-current="step"/g).length, 1);
-  assert.match(html, /<strong>acme\/web-shop<\/strong>[\s\S]*aria-label="Change: Where is the code\?"/);
+  assert.match(html, /guided-result"><span>acme\/web-shop[\s\S]*aria-label="Change: Where is the code\?"/);
 });
 
 test('with nothing connected the first question offers the forges, and nothing else', () => {

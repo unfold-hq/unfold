@@ -109,6 +109,10 @@
   overflow-wrap: anywhere;
 }
 
+.row-title > .count {
+  margin-inline-start: var(--space-1-5);
+}
+
 .row-item[data-unread] .row-title {
   font-weight: var(--weight-bold);
 }

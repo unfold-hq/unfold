@@ -49,9 +49,9 @@ test('Start in my Claude shows the plugin command only to the person the Run act
   assert.equal(linkedWorkMarkup(detail({ state: 'done' }), { userRole: 'operator' }), '');
 });
 
-test('the digest is a stat row, the start form preselects the session’s repository and says it spends nothing, and hand-off says why not', () => {
+test('the digest is a few figures, the start form preselects the session’s repository and says it spends nothing, and hand-off says why not', () => {
   const html = digestMarkup({ window: '7d', started: 2, active: 3, workItems: 4, commits: 5, aiLines: 120, costUsd: 1.5, costReason: null, truncated: false });
-  assert.match(html, /stat-row/);
+  assert.equal(html.match(/class="figure"/g).length, 4);
   assert.match(html, /2 started in the last 7 days/);
   assert.match(html, /120 AI-written lines/);
   assert.match(digestMarkup({ window: '30d', started: 0, active: 0, workItems: 0, commits: 0, aiLines: 0, costUsd: null, costReason: 'No metrics store is configured, so the cost is unknown.' }), /No metrics store/);

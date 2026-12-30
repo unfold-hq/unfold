@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
-import { card } from './ui.js';
 import { icon } from './icons.js';
 import { dateTime } from './format.js';
+import { card, message, messageList, note, row, skeleton } from '../components/index.js';
 import { markdown } from './markdown.js';
 
 /** How many entries the page keeps in memory: older ones drop off the top as new ones arrive. */
@@ -29,19 +29,18 @@ export function mergedConversation(current, read) {
   return { entries: entries.slice(-conversationKept), cursor: read.cursor, truncated: (fresh ? read.truncated : known.truncated) || entries.length > conversationKept, reachable: true, reason: '' };
 }
 
-function entryRow(entry) {
-  const at = entry.at ? `<time class="meta" datetime="${escape(entry.at)}" title="${escape(dateTime(entry.at))}">${escape(dateTime(entry.at))}</time>` : '';
-  if (entry.kind === 'tool') return `<li class="linked-conversation-entry is-tool">${icon('terminal')}<span data-private class="linked-conversation-tool">${escape(entry.text)}</span></li>`;
-  const who = entry.kind === 'prompt' ? 'You' : 'Claude';
-  const body = entry.kind === 'prompt' ? `<p data-private class="linked-conversation-prompt">${escape(entry.text)}</p>` : `<div data-private class="prose linked-conversation-reply">${markdown(entry.text, { baseLevel: 4 })}</div>`;
-  return `<li class="linked-conversation-entry is-${entry.kind}"><p class="linked-conversation-who"><span class="field-label">${who}</span> ${at}</p>${body}</li>`;
+function entryMessage(entry) {
+  if (entry.kind === 'tool') return row({ lead: icon('terminal'), title: '', textHtml: `<span data-private class="mono">${escape(entry.text)}</span>` });
+  const time = entry.at ? dateTime(entry.at) : '';
+  if (entry.kind === 'prompt') return message({ own: true, who: 'You', time, text: entry.text });
+  return message({ who: 'Claude', time, body: markdown(entry.text, { baseLevel: 4 }) });
 }
 
-/** The list of entries alone, which the page swaps in place on each refresh so the reader's scroll position holds. */
+/** The messages alone, which the page swaps in place on each refresh so the reader's scroll position holds. */
 export function conversationList(conversation) {
   if (!conversation?.entries?.length) return '';
-  const older = conversation.truncated ? '<li class="linked-conversation-older meta">Older messages are on the machine that runs the session.</li>' : '';
-  return `${older}${conversation.entries.map(entryRow).join('')}`;
+  const older = conversation.truncated ? note({ text: 'Older messages are on the machine that runs the session.' }) : '';
+  return `${older}${messageList(conversation.entries.map(entryMessage))}`;
 }
 
 /**
@@ -51,9 +50,9 @@ export function conversationList(conversation) {
  */
 export function conversationCard(session, conversation) {
   if (!session?.mine) return '';
-  const gap = conversation && !conversation.reachable ? `<p class="linked-conversation-gap meta" role="status">${escape(conversationGaps[conversation.reason] ?? conversationGaps.no_answer)}</p>` : '';
-  const entries = conversationList(conversation);
-  const body = !conversation ? '<p class="meta">Asking the session’s machine for its conversation…</p>'
-    : `${entries ? `<ol class="linked-conversation" id="linked-conversation-list" aria-live="polite" tabindex="0" aria-label="Conversation">${entries}</ol>` : conversation.reachable ? '<p class="meta">Nothing said yet.</p>' : ''}${gap}`;
-  return card({ id: 'linked-session-conversation', title: 'Conversation', subtitle: 'Read live from the machine that runs this session. Unfold passes it to you and keeps none of it.', icon: 'bot', body });
+  const gap = conversation && !conversation.reachable ? `<div id="linked-conversation-gap" role="status">${note({ text: conversationGaps[conversation.reason] ?? conversationGaps.no_answer })}</div>` : '';
+  const said = conversationList(conversation);
+  const quiet = conversation?.reachable ? note({ text: 'Nothing said yet.' }) : '';
+  const body = !conversation ? skeleton({ rows: 2 }) : `${said ? `<div class="linked-conversation" id="linked-conversation-list" role="log" aria-live="polite" tabindex="0" aria-label="Conversation">${said}</div>` : quiet}${gap}`;
+  return card({ id: 'linked-session-conversation', title: 'Conversation', subtitle: 'Read live from the machine that runs this session. Unfold passes it to you and keeps none of it.', body });
 }

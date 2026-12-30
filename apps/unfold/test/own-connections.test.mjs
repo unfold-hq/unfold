@@ -16,7 +16,7 @@ test('a person reads what each of their own accounts is good for, and opens only
 
 test('nothing linked is no task: Unfold asks when it needs an account', () => {
   const html = ownAccountsCard({ links: [link('gitlab'), link('clickup')], claude: claude(['delivery', false]), role: 'operator' });
-  assert.match(html, /You have linked none\. Unfold asks when it needs one\.[^]*aria-label="Link GitLab"[^]*aria-label="Link ClickUp"[^]*aria-label="Link Claude"/);
+  assert.match(html, /You have linked none[^]*Unfold asks when it needs one\.[^]*aria-label="Link GitLab"[^]*aria-label="Link ClickUp"[^]*aria-label="Link Claude"/);
   assert.doesNotMatch(html, /connect-lists/);
 });
 
@@ -42,5 +42,5 @@ test('an app that works as a person says when it was used and when it signs out,
   const html = ownAppsCard({ apps: [app], now });
   assert.match(html, /Your apps<\/h2>[^]*Claude Code on &lt;ada&gt;[^]*data-action="app-sign-out"[^]*data-id="e1"[^]*Connect more/);
   assert.deepEqual(hrefs(html), ['#settings/editors', '#settings/claude-code']);
-  assert.match(ownAppsCard({ apps: [] }), /None is signed in as you\.[^]*>Connect</);
+  assert.match(ownAppsCard({ apps: [] }), /None is signed in as you[^]*>Connect</);
 });

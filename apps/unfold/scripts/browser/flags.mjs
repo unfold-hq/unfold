@@ -6,8 +6,8 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Labs', exact: true }).waitFor();
   const choice = page.getByRole('group', { name: 'Clear Work Item page: your choice' });
   assert.equal(await choice.getByRole('button', { name: 'Default' }).getAttribute('aria-pressed'), 'true');
-  await page.getByRole('heading', { name: 'All feature flags', exact: true }).waitFor();
-  assert.ok(await page.getByText('work.clear-page', { exact: true }).first().isVisible(), 'the administrator table does not list the flag');
+  await page.getByRole('heading', { name: /^All feature flags/ }).waitFor();
+  assert.equal(await page.locator('#flag-work-clear-page').count(), 1, 'the administrator list does not hold the flag');
   await choice.getByRole('button', { name: 'On', exact: true }).click();
   await page.getByText(/On for you · Your choice: on/).waitFor();
   await screenshot('labs');
@@ -17,7 +17,7 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await page.locator('.step-row').count(), 0, 'the row of steps still shows with the flag on');
 
   await page.goto(`${origin}/#settings/labs`);
-  const row = page.locator('.labs-row', { has: page.getByRole('group', { name: 'Clear Work Item page: your choice' }) });
+  const row = page.locator('.row-item', { has: page.getByRole('group', { name: 'Clear Work Item page: your choice' }) });
   await row.getByRole('button', { name: 'Default' }).click();
   await row.getByText(/Off for you · The default/).waitFor();
   await page.goto(`${origin}/#work/102?lane=leased`);
@@ -25,8 +25,8 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await page.locator('.wp-latest').count(), 0, 'the clear page still shows after choosing Default');
 
   await page.goto(`${origin}/#settings/labs`);
-  const card = page.locator('.flag-card', { has: page.getByText('work.clear-page', { exact: true }) });
-  await card.getByText('Change who gets it', { exact: true }).click();
+  const card = page.locator('.row-fold', { has: page.locator('#flag-work-clear-page') });
+  await card.locator('summary').click();
   await card.getByLabel('Who gets it').selectOption('teams');
   const teams = card.getByRole('group', { name: 'Teams' });
   await teams.getByRole('checkbox').first().check();
@@ -40,7 +40,7 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await teams.count(), 0, 'the Teams still show for a choice for everyone');
   await card.getByLabel('Reason').fill('Everyone, from the browser flow');
   await card.getByRole('button', { name: 'Save' }).click();
-  await card.getByText('On for everyone', { exact: true }).first().waitFor();
+  await card.getByText(/^On for everyone, by /).first().waitFor();
   await page.goto(`${origin}/#work/102?lane=leased`);
   await page.locator('.wp-latest').waitFor();
   await page.goto(`${origin}/#settings/labs`);
@@ -54,7 +54,7 @@ export async function run({ app, page, assert, screenshot }) {
 
 async function clearPageAnswersWhatWaitsAndWhetherItIsGood({ origin, page, assert, screenshot }) {
   await page.goto(`${origin}/#settings/labs`);
-  const row = page.locator('.labs-row', { has: page.getByRole('group', { name: 'Clear Work Item page: your choice' }) });
+  const row = page.locator('.row-item', { has: page.getByRole('group', { name: 'Clear Work Item page: your choice' }) });
   await row.getByRole('button', { name: 'On', exact: true }).click();
   await row.getByText(/Your choice: on/).waitFor();
   await page.goto(`${origin}/#work/105?lane=awaiting_review`);

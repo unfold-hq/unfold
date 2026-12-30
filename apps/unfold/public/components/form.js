@@ -20,6 +20,6 @@ import { attr, dataAttrs, html, idAttr, present } from './markup.js';
  */
 export function form({ name, id, data, label, columns = 1, fields, note, noteHtml, error, actions, compact = false, novalidate = false } = {}) {
   const words = present(noteHtml) ? html(noteHtml) : escape(note ?? '');
-  const end = present(html(actions)) || words ? `<div class="form-end">${present(html(actions)) ? `<div class="form-actions">${html(actions)}</div>` : ''}${words ? `<p class="form-note">${words}</p>` : ''}</div>` : '';
+  const end = present(html(actions)) || words ? `<div class="form-end">${present(html(actions)) ? `<div class="form-actions">${html(actions)}</div>` : ''}${words ? present(noteHtml) ? `<div class="form-note">${words}</div>` : `<p class="form-note">${words}</p>` : ''}</div>` : '';
   return `<form class="form"${idAttr(id)}${attr('data-form', name)}${dataAttrs(data)}${attr('aria-label', label)}${compact ? ' data-compact' : ''}${novalidate ? ' novalidate' : ''}><div class="form-fields"${columns === 2 ? ' data-columns="2"' : ''}>${html(fields)}</div>${present(error) ? `<p class="field-error"${present(id) ? idAttr(`${id}-error`) : ''} role="alert">${escape(error)}</p>` : ''}${end}</form>`;
 }

@@ -73,11 +73,11 @@ export async function run({ page: shared, app, live, assert }) {
       }
 
       await page.goto(liveBase);
-      await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+      await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
       await page.locator('.boot-curtain').waitFor({ state: 'detached', timeout: 4000 });
-      const lockup = page.locator('.signin-lockup');
+      const lockup = page.locator('.brand-panel-lockup');
       if (viewport.phone) await lockup.tap(); else { await page.mouse.move(2, viewport.height - 2); await lockup.hover(); }
-      await expectPop(page, '.signin-brand', assert, `${label} sign-in lockup`);
+      await expectPop(page, '.brand-panel', assert, `${label} sign-in lockup`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: the sign-in page scrolls sideways`);
       assert.deepEqual(errors, [], `${label}: browser errors`);
     } finally {

@@ -118,9 +118,9 @@ test('someone who does not manage the Tenant reads the checklist without actions
   assert.doesNotMatch(html, /Show the install values|Show the configuration entry|<button/);
 });
 
-test('every configured board and repository says it is configured by the installation', () => {
+test('every configured board and repository says it is set by the installation', () => {
   const html = connectionsMarkup(connectionsModel(data(), at), { now: at });
-  assert.equal(html.match(/Configured by the installation/g).length, 3);
+  assert.equal(html.match(/Set by the installation/g).length, 2);
 });
 
 test('the Budget line offers one confirm button per unconfirmed cap, naming the amount, its period and the Team in full', () => {
