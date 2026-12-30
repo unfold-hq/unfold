@@ -1,0 +1,91 @@
+.toast-region {
+  position: fixed;
+  inset-inline-end: var(--space-4);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom) + var(--bottombar-height));
+  z-index: var(--z-toast);
+  display: grid;
+  gap: var(--space-2);
+  width: var(--toast-width);
+  pointer-events: none;
+}
+
+.toast {
+  color-scheme: dark;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-inverse);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.toast-region > .toast {
+  position: relative;
+  inset: auto;
+  width: auto;
+  z-index: auto;
+  max-width: none;
+  opacity: 1;
+  transform: none;
+  transition: none;
+  pointer-events: auto;
+}
+
+.toast > svg.icon,
+.toast-icon {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--tone-fg, var(--text-muted));
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.toast .button.ghost {
+  color: inherit;
+}
+
+.toast[data-tone="success"] > svg.icon {
+  color: var(--success-fg);
+}
+
+.toast[data-tone="info"] > svg.icon {
+  color: var(--accent-fg);
+}
+
+.toast:is([data-tone="danger"], .error) {
+  border-color: transparent;
+  background: var(--danger-emphasis);
+  color: var(--text-on-solid);
+}
+
+.toast:is([data-tone="danger"], .error) > svg.icon {
+  color: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast-region > .toast {
+    animation: rise-in var(--duration-slow) var(--ease-enter);
+  }
+}
+
+@media (max-width: 40rem) {
+  .toast-region {
+    inset-inline: var(--space-4);
+    width: auto;
+  }
+}

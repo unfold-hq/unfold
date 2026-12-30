@@ -1,0 +1,80 @@
+:where(.badge, .chip, .count, .callout, .empty-state, .avatar, .stat, .card, .status-dot, .list-row, .toast, .round-cell, .timeline-item, .step) {
+  --tone-bg: var(--neutral-bg);
+  --tone-bg-hover: var(--neutral-bg-hover);
+  --tone-border: var(--neutral-border);
+  --tone-fg: var(--neutral-fg);
+  --tone-solid: var(--neutral-solid);
+  --tone-emphasis: var(--neutral-emphasis);
+}
+
+[data-tone="neutral"] {
+  --tone-bg: var(--neutral-bg);
+  --tone-bg-hover: var(--neutral-bg-hover);
+  --tone-border: var(--neutral-border);
+  --tone-fg: var(--neutral-fg);
+  --tone-solid: var(--neutral-solid);
+  --tone-emphasis: var(--neutral-emphasis);
+}
+
+[data-tone="live"] {
+  --tone-bg: var(--live-bg);
+  --tone-bg-hover: var(--live-bg-hover);
+  --tone-border: var(--live-border);
+  --tone-fg: var(--live-fg);
+  --tone-solid: var(--live-solid);
+  --tone-emphasis: var(--live-emphasis);
+}
+
+[data-tone="attention"] {
+  --tone-bg: var(--attention-bg);
+  --tone-bg-hover: var(--attention-bg-hover);
+  --tone-border: var(--attention-border);
+  --tone-fg: var(--attention-fg);
+  --tone-solid: var(--attention-solid);
+  --tone-emphasis: var(--attention-emphasis);
+}
+
+[data-tone="review"] {
+  --tone-bg: var(--review-bg);
+  --tone-bg-hover: var(--review-bg-hover);
+  --tone-border: var(--review-border);
+  --tone-fg: var(--review-fg);
+  --tone-solid: var(--review-solid);
+  --tone-emphasis: var(--review-emphasis);
+}
+
+[data-tone="success"] {
+  --tone-bg: var(--success-bg);
+  --tone-bg-hover: var(--success-bg-hover);
+  --tone-border: var(--success-border);
+  --tone-fg: var(--success-fg);
+  --tone-solid: var(--success-solid);
+  --tone-emphasis: var(--success-emphasis);
+}
+
+[data-tone="danger"] {
+  --tone-bg: var(--danger-bg);
+  --tone-bg-hover: var(--danger-bg-hover);
+  --tone-border: var(--danger-border);
+  --tone-fg: var(--danger-fg);
+  --tone-solid: var(--danger-solid);
+  --tone-emphasis: var(--danger-emphasis);
+}
+
+[data-tone="severe"] {
+  --tone-bg: var(--severe-bg);
+  --tone-bg-hover: var(--severe-bg-hover);
+  --tone-border: var(--severe-border);
+  --tone-fg: var(--severe-fg);
+  --tone-solid: var(--severe-solid);
+  --tone-emphasis: var(--severe-emphasis);
+}
+
+[data-tone="accent"] {
+  --tone-bg: var(--accent-bg);
+  --tone-bg-hover: var(--accent-bg-hover);
+  --tone-border: var(--accent-border);
+  --tone-fg: var(--accent-fg-strong);
+  --tone-solid: var(--accent-graphic);
+  --tone-emphasis: var(--accent-emphasis);
+}

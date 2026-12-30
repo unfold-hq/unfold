@@ -1,0 +1,50 @@
+.avatar {
+  --avatar-size: 1.5rem;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: max(var(--text-xs), calc(var(--avatar-size) * 0.42));
+  line-height: 1;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.avatar[data-kind="agent"] {
+  border-radius: calc(var(--avatar-size) * 0.25);
+  box-shadow: inset 0 0 0 1px var(--tone-border);
+}
+
+.avatar[data-kind="agent"] > svg.icon {
+  width: 62%;
+  height: 62%;
+}
+
+.avatar.sm {
+  --avatar-size: 1.25rem;
+}
+
+.avatar.lg {
+  --avatar-size: 2rem;
+}
+
+.avatar.xl {
+  --avatar-size: 2.5rem;
+}
+
+.avatar-stack {
+  display: inline-flex;
+}
+
+.avatar-stack > .avatar + .avatar {
+  margin-inline-start: -0.25rem;
+  box-shadow: 0 0 0 2px var(--bg-surface);
+}

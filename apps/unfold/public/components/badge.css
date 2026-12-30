@@ -1,0 +1,83 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 1.375rem;
+  padding: 0 var(--space-2) 0 var(--space-1-5);
+  border: 1px solid var(--tone-border);
+  border-radius: var(--radius-sm);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: var(--text-xs);
+  line-height: 1;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+
+.badge > svg.icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  stroke-width: 2;
+  color: var(--tone-fg);
+}
+
+.badge > .live-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+}
+
+.badge.sm {
+  height: 1.25rem;
+  padding: 0 var(--space-1-5) 0 var(--space-1);
+}
+
+.badge.solid {
+  background: var(--tone-emphasis);
+  border-color: transparent;
+  color: var(--text-on-solid);
+}
+
+.badge.solid > svg.icon {
+  color: currentColor;
+}
+
+.badge.outline {
+  background: transparent;
+}
+
+.badge.plain {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.badge.plain > svg.icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.state-badge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.state-reason {
+  min-width: 0;
+  color: var(--attention-fg);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
+}
+
+.state-reason[data-tone] {
+  color: var(--tone-fg);
+}

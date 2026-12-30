@@ -1,0 +1,127 @@
+.skeleton-group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.skeleton {
+  display: block;
+  height: 0.75rem;
+  border-radius: var(--radius-xs);
+  background: var(--bg-skeleton);
+}
+
+.skeleton.title {
+  width: 60%;
+  height: 1rem;
+}
+
+.skeleton.text:nth-child(3n + 1) {
+  width: 92%;
+}
+
+.skeleton.text:nth-child(3n + 2) {
+  width: 78%;
+}
+
+.skeleton.text:nth-child(3n) {
+  width: 64%;
+}
+
+.skeleton.pill {
+  width: 5rem;
+  height: 1.375rem;
+  border-radius: var(--radius-sm);
+}
+
+.skeleton.circle {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-full);
+}
+
+.skeleton.block {
+  height: 5.5rem;
+  border-radius: var(--radius-md);
+}
+
+.skeleton-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.skeleton-lines {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.skeleton-row:nth-child(odd) .skeleton.title {
+  width: 72%;
+}
+
+.skeleton-row:nth-child(even) .skeleton.title {
+  width: 54%;
+}
+
+.skeleton-group[data-variant="table"] .skeleton-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.skeleton-group[data-variant="cards"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg-skeleton) 0%, var(--bg-skeleton-shine) 50%, var(--bg-skeleton) 100%) 0 0 / 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+}
+
+.loading-line {
+  position: relative;
+  height: var(--border-width-strong);
+  overflow: hidden;
+}
+
+.loading-line::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--accent-graphic);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-line::after {
+    animation: loading-slide 1.2s var(--ease-standard) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-line::after {
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes loading-slide {
+  from {
+    translate: -100% 0;
+  }
+
+  to {
+    translate: 340% 0;
+  }
+}

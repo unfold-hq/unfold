@@ -1,0 +1,103 @@
+.steps {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  counter-reset: step;
+}
+
+.step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  counter-increment: step;
+}
+
+.step::after {
+  content: "";
+  flex: 1 1 1rem;
+  min-width: var(--space-3);
+  height: 1px;
+  background: var(--border);
+}
+
+.step:last-child {
+  flex: 0 1 auto;
+}
+
+.step:last-child::after {
+  display: none;
+}
+
+.step-marker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1.5px solid var(--border-control-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-marker:empty::before {
+  content: counter(step);
+}
+
+.step-marker > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  stroke-width: 2;
+}
+
+.step-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step[data-tone] .step-marker {
+  border-color: var(--tone-solid);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+}
+
+.step[aria-current="step"] {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.step[aria-current="step"]:not([data-tone]) .step-marker {
+  border-color: var(--accent-graphic);
+  color: var(--accent-fg);
+}
+
+.step[data-tone="success"]::after {
+  background: var(--success-border);
+}
+
+@media (max-width: 40rem) {
+  .steps {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .step {
+    flex: none;
+  }
+
+  .step::after {
+    display: none;
+  }
+}
