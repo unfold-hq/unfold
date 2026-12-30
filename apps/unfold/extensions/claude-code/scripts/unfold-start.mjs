@@ -86,6 +86,7 @@ async function main() {
   if (!id) { say('Name the Work Item: /unfold:start 184, or paste its Unfold link.'); return 2; }
   if (!unfoldUrl || !token()) { say(unfoldUrl ? 'This machine is not signed in to Unfold. Run /unfold:login, approve it in your browser, then run this again.' : 'Set UNFOLD_URL first: your organisation sets it in Claude Code’s managed settings, or add it to the env block of ~/.claude/settings.json.'); return 2; }
   const { item } = await call(`/api/ploeg/work-items/${id}`);
+  if (item?.waitingForClient?.harness === 'own-computer') { say(`This step is for your own computer. Run /unfold:work ${id} instead.`); return 1; }
   if (!item?.waitingForClient) { say(`No Run of Work Item ${id} waits for your Claude Code.`); return 1; }
   const wanted = item.target ? `${item.target.owner}/${item.target.repo}`.toLowerCase() : '';
   let remote = '';

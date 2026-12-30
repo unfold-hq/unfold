@@ -5,7 +5,7 @@ info:
   summary: 'The HTTP API of the Unfold workbench, where people define, follow and review the work Ploeg runs.'
   description: |
     This document describes every route under `/api/` that [`src/http.ts`](../../src/http.ts) serves, and the
-    routes it hands to `linked-handoff.ts`, `take-over.ts`, `cockpits.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
+    routes it hands to `linked-handoff.ts`, `take-over.ts`, `cockpits.ts`, `own-computer.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
     `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
     services and the workspace relay. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
     this document carries its shape. `test/openapi.test.ts` fails when a route exists in one and not the other, and
@@ -10080,6 +10080,136 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/take:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: takeOnOwnComputer
+      summary: 'Take the step that waits for the caller''s own computer'
+      description: '409 `no_own_computer_run`, `person_unknown`, `branch_held`, `no_target` or `team_without_sponsor`; 403 `not_your_run`; 422 `prepare_unsupported_for_team`; 501 `ploeg_unsupported` with an older Ploeg. Taking it again answers the same Run.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{run, alreadyTaken, work}`; `work.prompt` is the task for the person''s agent and holds no credential'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run: { type: object, properties: { id: { type: string }, workItemId: { type: string }, role: { type: string }, round: { type: integer } } }
+                  alreadyTaken: { type: boolean }
+                  work:
+                    type: object
+                    properties:
+                      repository: { type: object, properties: { forge: { type: string }, owner: { type: string }, repo: { type: string } } }
+                      ref: { type: string }
+                      branch: { type: string }
+                      baseBranch: { type: string }
+                      branchExists: { type: boolean }
+                      title: { type: string }
+                      reference: { type: string }
+                      prompt: { type: string }
+                      heldUntil: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/hand-in:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: handInFromOwnComputer
+      summary: 'Hand in what the caller pushed for the step they took'
+      description: 'Ploeg reads the branch on the forge, opens or updates the pull request and goes on. 409 `not_taken`, `already_handed_in` or `nothing_pushed`; 403 `not_your_run`; 400 `invalid_report`; 503 `forge_unavailable`, after which the step stays with the caller.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                runId: { type: string }
+                report: { description: 'The outcome file the agent wrote, as its text or as the object in it, at most 256 KiB', oneOf: [{ type: string }, { type: object }] }
+      responses:
+        '200':
+          description: '`{runId, outcome, summary, stuckReason, pullRequest}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runId: { type: string }
+                  outcome: { type: string }
+                  summary: { type: [string, 'null'] }
+                  stuckReason: { type: [string, 'null'] }
+                  pullRequest: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/give-back:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: giveBackFromOwnComputer
+      summary: 'Stop doing a step on your own computer, or give it to the agent'
+      description: 'Without `toAgent` the step waits for its person again; with it the agent the step normally has does it. Not the end of a take-over, which is `hand-back`. 409 `no_own_computer_run`; 403 `not_your_run`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                runId: { type: string }
+                toAgent: { type: boolean }
+      responses:
+        '200':
+          description: '`{runId, toAgent}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runId: { type: string }
+                  toAgent: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/claim:

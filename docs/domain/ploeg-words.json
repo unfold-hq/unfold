@@ -1043,6 +1043,20 @@
           "mcp": "not exposed"
         },
         {
+          "value": "run.handed_in",
+          "ploegTerm": "Run",
+          "label": "Handed in from a person’s own computer",
+          "mcp": "not exposed",
+          "acceptedAhead": "Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it."
+        },
+        {
+          "value": "run.handed_back",
+          "ploegTerm": "Run",
+          "label": "Given back, so it waits for the person again",
+          "mcp": "not exposed",
+          "acceptedAhead": "Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it."
+        },
+        {
           "value": "shift.closed",
           "ploegTerm": "Shift",
           "label": "Attempt closed",

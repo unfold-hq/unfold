@@ -35,6 +35,8 @@ test('several agents on one task are named once each, the first one first, with 
   const usd = (value: number) => `$${value.toFixed(2)}`;
   assert.equal(versionsCost(3, 2.5, usd), '3 harnesses build this, each in a pull request of its own. That costs at most 3 × $2.50 = $7.50 for one attempt.');
   assert.equal(versionsCost(2, null, usd), '2 harnesses build this, each in a pull request of its own. That costs about 2 times as much as one.');
+  assert.equal(versionsCost(2, null, usd, 1), '2 harnesses build this, each in a pull request of its own. That costs as much as one.', 'what a person does with their own subscription is not in it');
+  assert.equal(versionsCost(2, 2.5, usd, 1), '2 harnesses build this, each in a pull request of its own. That costs at most $2.50 for one attempt.');
 });
 
 test('there is nothing to choose without another agent, for an agent Ploeg calls unqualified, or from a Ploeg that lists none', () => {
