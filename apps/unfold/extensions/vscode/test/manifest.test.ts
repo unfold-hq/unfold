@@ -8,28 +8,30 @@ const source = readFileSync(new URL('src/extension.ts', root), 'utf8');
 const contributed = new Set<string>(manifest.contributes.commands.map((command: { command: string }) => command.command));
 const steps: Array<{ id: string; title: string; description: string; media: { markdown?: string }; completionEvents?: string[] }> = manifest.contributes.walkthroughs.flatMap((walkthrough: { steps: unknown[] }) => walkthrough.steps);
 
-test('the walkthrough has a step for the Agents window that starts a session there with a registered command', () => {
+const viewFocusCommands = new Set<string>(Object.values(manifest.contributes.views as Record<string, Array<{ id: string }>>).flat().map(view => `${view.id}.focus`));
+
+test('the walkthrough has a step for the Agents window that opens it with a registered command', () => {
   const step = steps.find(item => item.title === 'Use Unfold from the Agents window');
   assert.ok(step, 'the step exists');
   assert.equal(steps.indexOf(step), 1, 'it follows connecting');
-  assert.match(step.description, /\(command:unfold\.startInAgentsWindow\)/);
-  assert.ok(step.completionEvents?.includes('onCommand:unfold.startInAgentsWindow'));
-  assert.ok(contributed.has('unfold.startInAgentsWindow'));
-  assert.match(source, /register\('startInAgentsWindow'/);
+  assert.match(step.description, /\(command:unfold\.openAgentsWindow\)/);
+  assert.ok(step.completionEvents?.includes('onCommand:unfold.openAgentsWindow'));
+  assert.ok(contributed.has('unfold.openAgentsWindow'));
+  assert.match(source, /register\('openAgentsWindow'/);
 });
 
 test('the Unfold mark is a product icon the extension ships, and the way into the Agents window wears it', () => {
   const mark = manifest.contributes.icons['unfold-mark'];
   assert.equal(mark.default.fontCharacter, '\\E000');
   assert.ok(existsSync(new URL(mark.default.fontPath, root)), 'the icon font ships with the extension');
-  assert.equal(manifest.contributes.commands.find((command: { command: string }) => command.command === 'unfold.startInAgentsWindow').icon, '$(unfold-mark)');
-  const buttons = manifest.contributes.menus['view/title'].filter((item: { command: string }) => item.command === 'unfold.startInAgentsWindow');
-  assert.deepEqual(buttons.map((item: { when: string; group: string }) => [item.when, item.group]), [['view == unfold.now && unfold.connected', 'navigation@0'], ['view == unfold.sessions && unfold.connected', 'navigation@0']], 'it is the first button on Now and Sessions');
+  assert.equal(manifest.contributes.commands.find((command: { command: string }) => command.command === 'unfold.openAgentsWindow').icon, '$(unfold-mark)');
+  const buttons = manifest.contributes.menus['view/title'].filter((item: { command: string }) => item.command === 'unfold.openAgentsWindow');
+  assert.deepEqual(buttons.map((item: { when: string; group: string }) => [item.when, item.group]), [['view == unfold.now && unfold.connected && !isSessionsWindow', 'navigation@1']], 'it follows Start Work on Now, and is not offered in the Agents window itself');
 });
 
 test('every walkthrough step links contributed commands and ships its media', () => {
   for (const step of steps) {
-    for (const [, command] of step.description.matchAll(/\(command:([\w.]+)\)/g)) assert.ok(contributed.has(command), `${step.id} links ${command}, which the manifest contributes`);
+    for (const [, command] of step.description.matchAll(/\(command:([\w.]+)\)/g)) assert.ok(contributed.has(command) || viewFocusCommands.has(command), `${step.id} links ${command}, a contributed command or the focus command VS Code makes for a contributed view`);
     if (step.media.markdown) assert.ok(existsSync(new URL(step.media.markdown, root)), `${step.id} ships ${step.media.markdown}`);
   }
 });
@@ -100,10 +102,10 @@ test('the extension declares that it runs in the Agents window, and stays quiet 
   assert.equal(manifest.enabledApiProposals, undefined, 'no proposal is needed for it');
   assert.match(source, /inAgentsWindow = isAgentsWindow\(vscode\.workspace\)/, 'VS Code\'s own flag is asked first, and the workspace file name where it gives none');
   assert.match(source, /private async registerEditorWindow[^]*?if \(this\.inAgentsWindow \|\|/, 'the Agents window never claims the editor-window links');
-  assert.match(source, /if \(!this\.inAgentsWindow\) \{\s*await this\.announceNeedsYou/, 'notifications come from the editor window only');
+  assert.match(source, /if \(!this\.inAgentsWindow\) \{\s*const announced = await this\.announceHandOffs/, 'notifications come from the editor window only');
 });
 
-const editorWindowOnly = ['unfold.refresh', 'unfold.refreshTasks', 'unfold.refreshPloeg', 'unfold.openAgentsWindow', 'unfold.attachSelection', 'unfold.attachFile', 'unfold.followHandOffsInTerminal'];
+const editorWindowOnly = ['unfold.refresh', 'unfold.refreshTasks', 'unfold.refreshPloeg', 'unfold.openAgentsWindow', 'unfold.followHandOffsInTerminal'];
 const palette: Array<{ command: string; when?: string }> = manifest.contributes.menus.commandPalette;
 
 test('the Agents window palette hides exactly the commands that need a view, the status bar or a checkout, by VS Code\'s own window flag', () => {
@@ -113,7 +115,6 @@ test('the Agents window palette hides exactly the commands that need a view, the
     assert.ok(contributed.has(command), `${command} is contributed`);
     assert.deepEqual(palette.filter(entry => entry.command === command).map(entry => entry.when), ['!isSessionsWindow'], `${command} is offered in every editor window, as before`);
   }
-  assert.equal(manifest.contributes.menus['editor/context'].find((item: { command: string }) => item.command === 'unfold.attachSelection').when, 'editorHasSelection && isWorkspaceTrusted && !isSessionsWindow');
   for (const [menu, entries] of Object.entries(manifest.contributes.menus as Record<string, Array<{ when?: string }>>)) {
     for (const entry of entries) assert.doesNotMatch(entry.when ?? '', /(^|[^!])\bisSessionsWindow\b/, `${menu} never offers a command only in the Agents window`);
   }

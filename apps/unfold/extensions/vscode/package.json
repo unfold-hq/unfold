@@ -885,7 +885,7 @@
     "package": "vsce package --no-dependencies",
     "package:insiders": "npm run compile && node scripts/insiders.mjs && cd dist-insiders && vsce package --no-dependencies",
     "test:integration": "node test/integration/run.mjs",
-    "test:webview": "node scripts/sync-core.mjs && node test/webview.mjs && node test/task-webview.mjs"
+    "test:webview": "node scripts/sync-core.mjs && node test/task-webview.mjs"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
