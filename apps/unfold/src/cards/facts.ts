@@ -60,8 +60,8 @@ export type FactsRunBudgetHold = { runId: string; shiftId: string | null; reserv
 export type FactsStatusTransition = { status: string; gate: FactsGate | null; at: string; observed: boolean; receivedAt: string };
 /** An environment a pull request's repository has reported any deploy of. */
 export type FactsDeployEnvironment = { forge: string; owner: string; repo: string; environment: string; firstDeployedAt: string };
-/** One acceptance criterion as the writer listed it in the pull request, with what the repository's CI job showed of it. `picture` is a file name for the change proof route. */
-export type FactsProvenCriterion = { doneWhen: string; proof?: string; where?: string; result?: 'shown' | 'not_shown' | 'not_tried'; note?: string; seconds?: number; picture?: string };
+/** One acceptance criterion as the writer listed it in the pull request, with what the repository's CI job showed of it. `result` is about the browser, `test` about the test the criterion names, and `picture` is a file name for the change proof route. */
+export type FactsProvenCriterion = { doneWhen: string; proof?: string; where?: string; result?: 'shown' | 'not_shown' | 'not_tried'; test?: 'passed' | 'failed' | 'not_run'; note?: string; seconds?: number; picture?: string };
 /** What shows the change of one pull request head (Ploeg ADR-0217). `film`, `before` and `after` are file names for the change proof route. */
 export type FactsChangeProof = {
   pullRequest: number; commit: string; state: 'described' | 'making' | 'made' | 'missing'; since: string; settledAt: string | null; criteria: FactsProvenCriterion[];
@@ -217,11 +217,13 @@ function pullRequest(value: unknown, path: string): FactsPullRequest {
 const present = (value: unknown) => value !== undefined && value !== null && value !== '';
 const proofStates = ['described', 'making', 'made', 'missing'] as const;
 const proofResults = ['shown', 'not_shown', 'not_tried'] as const;
+const testResults = ['passed', 'failed', 'not_run'] as const;
 function provenCriterion(value: unknown, path: string): FactsProvenCriterion {
   const d = object(value, path);
   const out: FactsProvenCriterion = { doneWhen: text(d.doneWhen, `${path}.doneWhen`, 4096) };
   for (const key of ['proof', 'where', 'note', 'picture'] as const) if (present(d[key])) out[key] = text(d[key], `${path}.${key}`, 4096);
   if (present(d.result)) out.result = oneOf(d.result, `${path}.result`, proofResults);
+  if (present(d.test)) out.test = oneOf(d.test, `${path}.test`, testResults);
   if (present(d.seconds)) out.seconds = amount(d.seconds, `${path}.seconds`);
   return out;
 }

@@ -24,7 +24,9 @@ test('the facts carry the proof as Ploeg published it, and none from a Ploeg tha
   assert.deepEqual(parseWorkItemFacts(factsWith({ changeProof: published })).changeProof, published);
   assert.equal(parseWorkItemFacts(factsWith({ changeProof: null })).changeProof, null);
   assert.equal('changeProof' in parseWorkItemFacts(factsWith({})), false);
-  for (const [broken, path] of [[{ state: 'ready' }, 'facts.changeProof.state'], [{ since: 'today' }, 'facts.changeProof.since'], [{ criteria: [{ doneWhen: 'x', result: 'fine' }] }, 'facts.changeProof.criteria[0].result'], [{ criteria: [{}] }, 'facts.changeProof.criteria[0].doneWhen']] as const)
+  const tested = { ...published, criteria: [{ doneWhen: 'An order can be saved', result: 'not_tried', test: 'passed' }] };
+  assert.deepEqual(parseWorkItemFacts(factsWith({ changeProof: tested })).changeProof, tested);
+  for (const [broken, path] of [[{ criteria: [{ doneWhen: 'x', test: 'fine' }] }, 'facts.changeProof.criteria[0].test'], [{ state: 'ready' }, 'facts.changeProof.state'], [{ since: 'today' }, 'facts.changeProof.since'], [{ criteria: [{ doneWhen: 'x', result: 'fine' }] }, 'facts.changeProof.criteria[0].result'], [{ criteria: [{}] }, 'facts.changeProof.criteria[0].doneWhen']] as const)
     assert.throws(() => parseWorkItemFacts(factsWith({ changeProof: { ...published, ...broken } })), (error: unknown) => error instanceof FactsError && error.path === path, path);
 });
 

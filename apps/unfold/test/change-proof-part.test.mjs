@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filmBeingMade, filmFillsScreen, holdFilm, notNamed, notSeenWorking, notSeenWorkingNote, playFilmAt } from '../public/core/change-proof.js';
+import { filmBeingMade, filmFillsScreen, holdFilm, notNamed, notSeenWorking, notSeenWorkingNote, playFilmAt, verdictOf } from '../public/core/change-proof.js';
 import { shownPart } from '../public/screens/work/shown.js';
 import { words } from './markup-support.mjs';
 
@@ -38,6 +38,36 @@ test('without a film the page says why, and never calls the agent’s word a pro
   assert.doesNotMatch(part({ state: 'missing', jobUrl: 'javascript:alert(1)' }), /javascript:/);
   const described = part({ state: 'described', film: undefined, before: undefined, after: undefined, criteria: claims });
   assert.match(words(described), /How to check it Nothing filmed this change\. The agent wrote how you can check each point yourself\./);
+});
+
+const tested = (doneWhen, test, extra = {}) => ({ doneWhen, proof: `\`${doneWhen}\``, result: 'not_tried', test, ...extra });
+const withoutPage = (criteria, extra = {}) => ({ film: undefined, before: undefined, after: undefined, note: 'No page shows this change', criteria, ...extra });
+
+test('a change without a page shows what its tests did, and claims no browser', () => {
+  const one = words(part(withoutPage([tested('A total is right', 'passed'), tested('An order is refused', 'failed', { note: 'expected 409, got 200' }), tested('A retry is safe', 'not_run')])));
+  assert.match(one, /What the tests say No browser went through this change\. 1 of 3 points has a test that passed\. No page shows this change\./);
+  assert.match(one, /A total is right Its test passed.*An order is refused Its test failed: expected 409, got 200.*A retry is safe Its test did not run/);
+  assert.doesNotMatch(one, /See it working|seen working|Not tried/i);
+  assert.match(words(part(withoutPage([tested('A total is right', 'passed'), tested('A retry is safe', 'passed')]))), /Every point has a test that passed\./);
+  assert.match(words(part(withoutPage([tested('A total is right', 'passed'), { doneWhen: 'It is fast', result: 'not_tried' }]))), /1 of 2 points has a test that passed\..*It is fast Not tried/);
+  assert.match(part(withoutPage([tested('A total is right', 'passed')])), /row-item" data-tone="success"/, 'a tick');
+});
+
+test('a change with a page and a job behind it counts both, and only a check that passed', () => {
+  assert.match(words(part({ criteria: [saved, tested('The mail is sent', 'passed')] })), /See it working .*Every point was proven: 1 seen working in a browser, 1 by a test that passed\./);
+  assert.match(words(part({ criteria: [saved, locked, tested('The mail is sent', 'passed')] })), /2 of 3 points were proven: 1 seen working in a browser, 1 by a test that passed\./);
+  assert.match(words(part({ criteria: [{ ...saved, test: 'passed' }, tested('The mail is sent', 'not_run')] })), /1 of 2 points was seen working in a browser\./);
+});
+
+test('a test that failed outweighs a browser that saw it work, and can go back to the agents', () => {
+  const verdicts = [[{}, ''], [{ result: 'not_tried' }, 'not_tried'], [{ result: 'shown', test: 'passed' }, 'shown'], [{ result: 'shown', test: 'not_run' }, 'shown'], [{ result: 'shown', test: 'failed' }, 'test_failed'], [{ result: 'not_shown', test: 'passed' }, 'not_shown'], [{ result: 'not_tried', test: 'passed' }, 'test_passed'], [{ test: 'not_run' }, 'test_not_run']];
+  for (const [criterion, verdict] of verdicts) assert.equal(verdictOf(criterion), verdict, JSON.stringify(criterion));
+  const failed = tested('An order is refused', 'failed', { note: 'expected 409, got 200' }), passed = tested('A total is right', 'passed');
+  const mixed = entry({ criteria: [passed, failed, locked] });
+  assert.deepEqual(notSeenWorking(mixed), [failed, locked]);
+  assert.match(part({ criteria: [passed, failed] }, { canSendBack: true }), /Send back and name it/);
+  assert.equal(notSeenWorkingNote([failed]), 'The test of this failed in the pipeline:\n- An order is refused. The test is: `An order is refused`. What the pipeline said: expected 409, got 200.\nMake it work, and change the test only when the test is wrong.');
+  assert.match(notSeenWorkingNote([failed, locked]), /^A browser followed your steps[^]*A locked order[^]*wrong\.\n\nThe test of this failed[^]*An order is refused/);
 });
 
 test('while the film is being made nobody is asked anything', () => {

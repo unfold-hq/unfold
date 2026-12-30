@@ -7,13 +7,34 @@ export const proofOf = entry => entry?.data?.proof ?? null;
 /** Whether the film of the change is still being made, so that nobody is asked to review yet. */
 export const filmBeingMade = entry => proofOf(entry)?.state === 'making';
 
-/** The criteria a browser did not see working, or an empty list. */
-export const notSeenWorking = entry => (proofOf(entry)?.criteria ?? []).filter(({ result }) => result === 'not_shown');
+/**
+ * What counts for a criterion: what a browser saw of it, and what the test it names did where no browser looked. A test
+ * that failed outweighs a browser that saw it work.
+ * @param {{ result?: string, test?: string }} criterion
+ * @returns {'shown'|'not_shown'|'not_tried'|'test_passed'|'test_failed'|'test_not_run'|''} Empty when only the agent says so.
+ */
+export function verdictOf({ result = '', test }) {
+  if (result === 'not_shown') return result;
+  if (test === 'failed') return 'test_failed';
+  if (result === 'shown' || !test) return result;
+  return test === 'passed' ? 'test_passed' : 'test_not_run';
+}
 
-/** What a person sends back with when the film did not show a criterion: each with what the browser found, for the agents to read. */
+const isTestFailed = criterion => verdictOf(criterion) === 'test_failed';
+
+/** The criteria a browser did not see working or whose test failed, or an empty list. */
+export const notSeenWorking = entry => (proofOf(entry)?.criteria ?? []).filter(criterion => criterion.result === 'not_shown' || isTestFailed(criterion));
+
+const unseenLine = ({ doneWhen, note, where }) => `- ${sentence(doneWhen)}${note ? ` What the browser found: ${sentence(note)}` : ''}${where ? ` The steps were: ${sentence(where)}` : ''}`;
+const failedLine = ({ doneWhen, note, proof }) => `- ${sentence(doneWhen)}${proof ? ` The test is: ${sentence(proof)}` : ''}${note ? ` What the pipeline said: ${sentence(note)}` : ''}`;
+
+/** What a person sends back with when a criterion did not work: each with what the browser or the pipeline found, for the agents to read. */
 export function notSeenWorkingNote(criteria) {
-  const lines = criteria.map(({ doneWhen, note, where }) => `- ${sentence(doneWhen)}${note ? ` What the browser found: ${sentence(note)}` : ''}${where ? ` The steps were: ${sentence(where)}` : ''}`);
-  return `A browser followed your steps and did not see this working:\n${lines.join('\n')}\nMake it work, or correct the steps in the pull request when they are wrong.`;
+  const failed = criteria.filter(isTestFailed), unseen = criteria.filter(criterion => !failed.includes(criterion));
+  return [
+    unseen.length ? `A browser followed your steps and did not see this working:\n${unseen.map(unseenLine).join('\n')}\nMake it work, or correct the steps in the pull request when they are wrong.` : '',
+    failed.length ? `The test of this failed in the pipeline:\n${failed.map(failedLine).join('\n')}\nMake it work, and change the test only when the test is wrong.` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 /**
