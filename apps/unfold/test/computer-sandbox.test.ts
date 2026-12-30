@@ -18,10 +18,12 @@ test('the agent of the cluster runs without any way out but the tunnel, and only
   const [inside, outside] = engine.asked('network', 'create').map(({ args }) => args);
   assert.ok(inside!.includes('--internal') && inside!.includes('com.docker.network.bridge.gateway_mode_ipv4=isolated') && inside!.at(-1) === `${base}-inside`);
   assert.ok(!outside!.includes('--internal'));
+  assert.ok(inside!.includes('--ipv6=false') && outside!.includes('--ipv6=false'), 'an address of the other kind would be a way out');
   for (const { name, args, env } of engine.containers()) {
     assert.deepEqual(optionsOf(args, '--cap-drop'), ['ALL'], name);
     assert.deepEqual(optionsOf(args, '--security-opt'), ['no-new-privileges', 'seccomp=builtin'], name);
     assert.ok(!/^0(:|$)/.test(optionsOf(args, '--user')[0]!), `${name} is not root`);
+    assert.ok(Number(optionsOf(args, '--pids-limit')[0]) > 0, `${name} cannot fill the computer with processes`);
     assert.ok(optionsOf(args, '--mount').every(mount => mount.startsWith(`type=volume,source=${base}-`)), `${name} mounts no folder of the computer`);
     assert.ok(!args.some(word => ['--privileged', '--publish', '-p', '--volume', '-v', '--device', '--pid', '--cap-add'].includes(word)), name);
     assert.ok(!args.some(word => word.includes(ticket)), `${name} shows the ticket to nobody who lists the processes`);

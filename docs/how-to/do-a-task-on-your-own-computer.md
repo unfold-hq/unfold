@@ -66,6 +66,14 @@ node <plugin>/scripts/unfold-work.mjs watch
 
 Its containers sit on a network with no way out. One small container beside them passes requests to your Unfold, with a ticket that is good for this one step. Ploeg checks every request, as it does for an agent on the cluster, and adds the keys itself, so no key is on your computer.
 
+To see for yourself that this holds on your computer, run the check in a clone of Unfold, with the images your Ploeg uses. It starts the same containers without a task, tries some sixty ways out from inside, says what it reached, and takes everything away again:
+
+```
+node apps/unfold/scripts/computer-sandbox-check.mjs \
+  --agent ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.298 \
+  --worker ghcr.io/ploeg-hq/ploeg-worker:0.2.0-rc.298
+```
+
 It is your computer, so you can open the containers and read what the agent reads. The next steps check the change as they check any other.
 
 ## Good to know
