@@ -59,5 +59,5 @@ export async function clickupBoardStandIn({ token = 'pk_1_BOARD', pause = 0 } = 
   await once(server, 'listening');
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('The stand-in did not start.');
-  return { token, tasks, waits, answers, url: `http://127.0.0.1:${address.port}`, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
+  return { token, tasks, waits, answers, fields, url: `http://127.0.0.1:${address.port}`, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
 }
