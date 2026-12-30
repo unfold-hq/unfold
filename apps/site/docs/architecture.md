@@ -144,16 +144,20 @@ To add one, add its id and its picture to `src/data/audiences.ts`, its texts to 
 
 What can be downloaded comes from `https://unfoldhq.dev/desktop/download/release.json`, which the release of the app publishes. `scripts/write-desktop-release.ts` reads it in every build and writes `src/data/generated/desktop-release.json`, which Git ignores:
 
-| Field      | Holds                                                                                                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`  | The version, such as `1.5.0`                                                                                                                                          |
-| `date`     | The day of the release                                                                                                                                                |
-| `files`    | One file per system: `system` (`mac`, `windows` or `linux`), `url` on `unfoldhq.dev`, `bytes`, `sha256`, and `signed: true` when Apple or Microsoft knows who made it |
-| `channels` | Optional: other places that have the app, with a `name` and either a `url` or the `command` to type                                                                   |
+| Field      | Holds                                                                                                                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`  | The version, such as `1.5.0`                                                                                                                                                                                                             |
+| `date`     | The day of the release                                                                                                                                                                                                                   |
+| `files`    | One file per system: `system` (`mac`, `windows` or `linux`), `url` on `unfoldhq.dev`, `bytes`, `sha256`, and `signed: true` when Apple or Microsoft knows who made it                                                                    |
+| `channels` | Optional: other places that have the app, with a `name` and either a `url` or the `command` to type. `system` says which system it is for. A file on our own host also has `bytes` and `sha256`, and its checksum stands with the others |
 
 An answer of 404 means that there is no public version. The page then says so and asks for an email address. `src/lib/desktop-release.ts` refuses everything the page could not show as it is meant, such as a file on another host. `build:release` stops on that and on any other answer, and the site that is live stays; a local build goes on without downloads. A new version is on the site the next morning, or at once when somebody [refreshes the site by hand](deploy.md#every-morning).
 
-The four pictures in `public/media/desktop` are the only ones of Unfold that are committed, because the app cannot run in the site's build.
+The five pictures in `public/media/desktop` are the only ones of Unfold that are committed, because neither app can run in the site's build.
+
+The section `#phone` is about the phone app, Unfold Desktop Remote. The phone screen of Unfold Desktop sends people there, so keep that anchor. The section says that the app is coming and offers no file. Change its words, `desktop.phone` in both dictionaries, when people can get it.
+
+`/desktop/privacy` and `/nl/desktop/privacy` are the privacy statement of the phone app, under `desktopPrivacy` in the dictionaries. The app and the stores link to the English address, so it cannot move. The Worker that serves the installers has the route `unfoldhq.dev/desktop/*`; the longer route `unfoldhq.dev/desktop/privacy*` in `wrangler.toml` gives this one page back to the site.
 
 ### The pictures of Unfold
 

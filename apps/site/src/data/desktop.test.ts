@@ -38,7 +38,8 @@ test('every window has its words, and no words are left without a window', () =>
     );
 });
 
-test('the picture of the app is there for both themes, wide and for a phone', () => {
+test('the pictures of the app are there: both themes, wide and for a phone, and the phone app', () => {
+  assert.ok(existsSync(new URL('public/media/desktop/phone.avif', site)));
   for (const theme of ['light', 'dark'])
     for (const cut of ['', '-narrow']) {
       const file = `public/media/desktop/cockpit-${theme}${cut}.avif`;
@@ -46,7 +47,8 @@ test('the picture of the app is there for both themes, wide and for a phone', ()
     }
 });
 
-test('Lighthouse and the accessibility scan visit the page in both languages', () => {
+test('Lighthouse and the accessibility scan visit the pages in both languages', () => {
   const lighthouse = readFileSync(new URL('lighthouserc.json', site), 'utf8');
-  for (const path of ['/desktop', '/nl/desktop']) assert.ok(lighthouse.includes(`${path}"`), path);
+  for (const path of ['/desktop', '/nl/desktop', '/desktop/privacy', '/nl/desktop/privacy'])
+    assert.ok(lighthouse.includes(`${path}"`), path);
 });

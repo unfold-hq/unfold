@@ -14,5 +14,6 @@ test('a page with words of its own shows them in its link preview, per language'
 test('the other pages show the picture of the home page', () => {
   assert.equal(shareImagePath('home', 'nl'), '/media/share/nl/home.png');
   assert.equal(shareImagePath('privacy', 'nl'), '/media/share/nl/home.png');
+  assert.equal(shareImagePath('desktopPrivacy', 'en'), '/media/share/en/home.png');
   assert.equal(shareImagePath('notFound', 'en'), '/media/share/en/home.png');
 });

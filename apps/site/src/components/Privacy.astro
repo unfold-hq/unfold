@@ -1,13 +1,20 @@
 ---
 import { CONTROLLER } from '../config/site.ts';
-import type { Locale } from '../i18n/config.ts';
-import { dictionary } from '../i18n/index.ts';
 
 interface Props {
-  locale: Locale;
+  words: {
+    title: string;
+    version: string;
+    intro: string;
+    sections: readonly {
+      title: string;
+      items?: readonly string[];
+      text?: string | readonly string[];
+    }[];
+  };
 }
 
-const t = dictionary(Astro.props.locale).privacy;
+const { words: t } = Astro.props;
 const around = (text: string) => text.split(CONTROLLER.email);
 ---
 
@@ -23,13 +30,13 @@ const around = (text: string) => text.split(CONTROLLER.email);
           {items && <ul>
             {items.map((item) => <li>{item}</li>)}
           </ul>}
-          <p>
-            {around(text).map((part, index) => <Fragment
+          {[text ?? []].flat().map((paragraph) => <p>
+            {around(paragraph).map((part, index) => <Fragment
               >{index > 0 && <a href={`mailto:${CONTROLLER.email}`}>{CONTROLLER.email}</a>}{
                 part
               }</Fragment
             >)}
-          </p>
+          </p>)}
         </div>
       </section>)}
     </div>
