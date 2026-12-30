@@ -1,147 +1,56 @@
-import { activityOf } from '../core/activity.js';
+import { actionList, actionPlan } from '../components/action-list.js';
+import { actionCounts, actionLines, everyLine, latestAction } from '../core/action-lines.js';
+import { spokenLine } from '../core/action-words.js';
 import { opening } from '../core/agent-text.js';
 import { button } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { dayKey, dayLabel, plural, time } from '../core/format.js';
 import { handOverNote } from '../core/hand-over.js';
 import { failureNote, runFailure, runFailureText } from '../core/states.js';
-import { testResult } from '../core/test-result.js';
-import { foldTranscript, toolHeading } from '../run-transcript.js';
-import { cx, escape, span } from './parts.js';
+import { foldTranscript } from '../run-transcript.js';
+import { escape, span } from './parts.js';
 
-const quietAtLeast = 3;
-const shownOutput = 12;
 const textLength = 180;
-const shownLines = 60;
-const glyphs = Object.freeze({ change: 'code', ship: 'branch', verify: 'check-circle', setup: 'settings', wait: 'clock', orient: 'eye', explore: 'search', other: 'terminal' });
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 const said = text => String(text ?? '').replace(/^\s*\*{0,2}Reasoning\*{0,2}:\s*/, '').replace(/^\s*(?:[-*+]|#{1,6})\s+/, '').trim();
 const clock = at => at === null ? '' : time(at, { seconds: true });
 
-function callRow(item) {
-  const output = item.outputs.join('\n').replace(/\s+$/, '');
-  const { activity } = activityOf({ kind: item.toolKind || 'other', input: item.input ?? '', title: item.title ?? '', paths: item.paths ?? [] });
-  const tests = activity === 'verify' ? testResult(output) : null;
-  return { type: 'call', key: item.key, ...toolHeading(item), paths: item.paths ?? [], output, activity, tests, trouble: item.status === 'failed' || tests === 'failed', change: activity === 'change' || activity === 'ship' };
+function eventLine({ at, glyph = '', main }) {
+  return `<span class="wp-line-time">${escape(clock(at))}</span><span class="wp-line-mark" aria-hidden="true">${glyph ? icon(glyph) : ''}</span><span class="wp-line-main">${main}</span>`;
 }
 
-function rowOf(item) {
-  if (item.type === 'tool') return callRow(item);
-  if (item.type === 'gap') return { type: 'gap', key: item.key, text: `${plural(item.missing, 'entry', 'entries')} did not reach Ploeg here.` };
-  if (item.type === 'truncated') return { type: 'gap', key: item.key, text: item.text || 'The recording reached its limit and stopped here.' };
-  return { type: item.type === 'stage' ? 'stage' : item.type === 'thought' ? 'thought' : 'said', key: item.key, text: item.text };
-}
-
-const isQuiet = row => row.type === 'thought' || (row.type === 'call' && !row.trouble && ['orient', 'explore'].includes(row.activity));
-
-function grouped(rows) {
-  const out = [];
-  let run = [];
-  const flush = () => {
-    const calls = run.filter(row => row.type === 'call');
-    if (calls.length >= quietAtLeast) out.push({ type: 'quiet', key: run[0].key, at: run[0].at, seconds: run.reduce((sum, row) => sum + (row.seconds ?? 0), 0), calls: calls.length, rows: run });
-    else out.push(...run);
-    run = [];
-  };
-  for (const row of rows) if (isQuiet(row)) run.push(row); else { flush(); out.push(row); }
-  flush();
-  return out;
-}
-
-/**
- * What an agent did in one Run, as the lines of its log: every line with its time and how long it lasted until the
- * next one, a failed command or test marked as `trouble`, and three or more calls that only read or search after each
- * other as one `quiet` line that holds them.
- * @param {object[]} items Folded transcript items, as `foldTranscript` returns them.
- * @param {number|null} end When the Run ended, or now while it works.
- * @returns {object[]}
- */
-export function logLines(items, end) {
-  const times = items.map(item => toMs(item.at));
-  const next = index => times.slice(index + 1).find(at => at !== null) ?? end;
-  const rows = items.map((item, index) => {
-    const until = next(index);
-    return { ...rowOf(item), at: times[index], seconds: times[index] === null || until === null ? null : Math.max(0, (until - times[index]) / 1000) };
-  });
-  return grouped(rows);
-}
-
-const flat = lines => lines.flatMap(line => line.type === 'quiet' ? line.rows : [line]);
-const lasted = seconds => seconds !== null && seconds >= 1 ? span(seconds) : '';
-
-function lineRow({ at, glyph = '', main, seconds = null }) {
-  return `<span class="wp-line-time">${escape(clock(at))}</span><span class="wp-line-mark" aria-hidden="true">${glyph ? icon(glyph) : ''}</span><span class="wp-line-main">${main}</span><span class="wp-line-took">${escape(lasted(seconds))}</span>`;
-}
-
-function outputMarkup(output, id) {
-  const lines = output.split('\n');
-  const from = lines.length > shownOutput + 3 ? lines.length - shownOutput : 0;
-  const earlier = from ? `<details class="wp-output-more" id="${escape(id)}-more"><summary>${escape(plural(from, 'earlier line'))}</summary><pre data-private>${escape(lines.slice(0, from).join('\n'))}</pre></details>` : '';
-  return `<div class="wp-output" data-private>${earlier}<pre data-private>${escape(lines.slice(from).join('\n'))}</pre></div>`;
-}
-
-const testWords = Object.freeze({ passed: 'Tests passed', failed: 'Tests failed' });
-
-function callLine(row, id) {
-  const chip = row.tests ? `<span class="wp-line-chip is-${row.tests}">${testWords[row.tests]}</span>` : row.trouble ? '<span class="wp-line-chip is-failed">Failed</span>' : '';
-  const name = row.label || (row.command ? '' : 'Tool call');
-  const files = row.paths.filter(path => !name.includes(path) && !row.command.includes(path));
-  const main = `${chip}${name ? `<span class="wp-line-name">${escape(name)}</span>` : ''}${row.command ? `<code data-private>${escape(row.command)}</code>` : ''}${files.length ? `<code data-private>${escape(files.join(' '))}</code>` : ''}`;
-  const content = lineRow({ at: row.at, glyph: row.trouble ? 'x' : glyphs[row.activity] ?? 'terminal', main, seconds: row.seconds });
-  const facts = `${row.trouble ? ' data-trouble' : ''}${row.change ? ' data-change' : ''}`;
-  if (!row.output) return `<li class="${cx('wp-line', row.trouble ? 'is-trouble' : '')}"${facts}><div class="wp-line-row">${content}</div></li>`;
-  return `<li class="${cx('wp-line', row.trouble ? 'is-trouble' : '')}"${facts}><details id="${escape(id)}"${row.trouble ? ' open' : ''}><summary class="wp-line-row">${content}</summary>${outputMarkup(row.output, id)}</details></li>`;
-}
-
-function textLine(row, id) {
-  const text = said(row.text);
-  const short = opening(text, textLength);
-  const plain = short === text.replace(/\s+/g, ' ');
-  const glyph = row.type === 'thought' ? 'spark' : row.type === 'said' ? 'bot' : '';
-  const content = lineRow({ at: row.at, glyph, main: `<span class="wp-line-text" data-private>${escape(short || 'Stage')}</span>`, seconds: row.type === 'stage' ? null : row.seconds });
-  if (plain || !text) return `<li class="wp-line is-${row.type}"><div class="wp-line-row">${content}</div></li>`;
-  return `<li class="wp-line is-${row.type}"><details id="${escape(id)}"><summary class="wp-line-row">${content}</summary><div class="wp-output is-text" data-private><p>${escape(text)}</p></div></details></li>`;
-}
-
-function lineMarkup(row, base) {
-  const id = `${base}-${row.key}`;
-  if (row.type === 'call') return callLine(row, id);
-  if (row.type === 'quiet') return `<li class="wp-line is-quiet"><details id="${escape(id)}"><summary class="wp-line-row">${lineRow({ at: row.at, glyph: 'search', main: `<span class="wp-line-name">Read and searched</span><span class="wp-line-count">${escape(plural(row.calls, 'call'))}</span>`, seconds: row.seconds })}</summary><ol class="wp-lines">${row.rows.map(inner => lineMarkup(inner, base)).join('')}</ol></details></li>`;
-  if (row.type === 'gap') return `<li class="wp-line is-gap"><div class="wp-line-row">${lineRow({ at: row.at, glyph: 'alert', main: escape(row.text) })}</div></li>`;
-  return textLine(row, id);
-}
-
-function failureLine(run, { live, runs }) {
+function endLine(run, { live, runs }) {
   const failure = runFailure(run);
-  if (!failure && run.outcome !== 'stuck') return '';
+  if (!failure && run.outcome !== 'stuck') return [];
   const { reason, output } = runFailureText(run);
-  const title = failure ? failure.label : 'The agent got stuck';
   const note = handOverNote(run, runs.values()) || (failure ? failureNote(failure, { live }) : '');
-  const id = `wp-end-${run.id}`;
-  return `<li class="wp-line is-trouble is-end" data-trouble><div class="wp-line-row">${lineRow({ at: toMs(run.finishedAt), glyph: 'x', main: `<strong>${escape(title)}</strong>${reason ? `<span class="wp-line-text" data-private>${escape(reason)}</span>` : ''}${note ? `<span class="wp-line-text">${escape(note)}</span>` : ''}` })}</div>${output ? outputMarkup(output, id) : ''}</li>`;
+  return [{ type: 'end', key: 'end', at: toMs(run.finishedAt), title: failure ? failure.label : 'The agent got stuck', reason: reason ?? '', note, output: output ?? '', trouble: true }];
 }
 
 const status = text => `<p class="wp-log-status">${escape(text)}</p>`;
 
-function runLines(run, entry, { now, live, filter, runs }) {
-  const failure = failureLine(run, { live, runs });
-  const end = failure ? `<ol class="wp-lines">${failure}</ol>` : '';
-  if (run.state === 'pending') return status('This agent has not started yet.');
-  if (!entry?.data) return `${entry?.error ? `<p class="wp-log-status">${escape(`The log could not be read. ${entry.error.message}`)} ${button({ label: 'Try again', icon: 'refresh', size: 'xs', action: 'work-run-transcript-retry', data: { id: run.id } })}</p>` : '<p class="wp-log-status" aria-busy="true">Loading the log…</p>'}${end}`;
-  if (!entry.data.available) return `${status(entry.data.message || 'This Ploeg records no log of what an agent does.')}${end}`;
-  const lines = logLines(foldTranscript(entry.entries ?? [], { known: entry.trimmed ? null : 0 }).items, run.state === 'running' ? now : toMs(run.finishedAt));
-  if (!lines.length) return `${status(run.state === 'running' ? 'Lines appear here as the agent works.' : 'Ploeg recorded nothing for this agent.')}${end}`;
-  const trimmed = entry.trimmed ? status('Only the newest lines are shown. Copy or download starts with these too.') : '';
-  const from = filter === 'all' && lines.length > shownLines * 1.5 ? lines.length - shownLines : 0;
-  const draw = part => part.map(line => lineMarkup(line, `wp-${run.id}`)).join('');
-  const errors = flat(lines.slice(0, from)).filter(row => row.trouble).length;
-  const older = from ? `<details class="wp-older-lines" id="wp-older-lines-${escape(run.id)}"><summary>${escape(`Show ${plural(from, 'earlier line')}${errors ? `, with ${plural(errors, 'error')}` : ''}`)}</summary><ol class="wp-lines">${draw(lines.slice(0, from))}</ol></details>` : '';
-  return `${trimmed}${older}<ol class="wp-lines">${draw(lines.slice(from))}${failure}</ol>`;
+const notRead = (run, error) => `<p class="wp-log-status">${escape(`The log could not be read. ${error.message}`)} ${button({ label: 'Try again', icon: 'refresh', size: 'xs', action: 'work-run-transcript-retry', data: { id: run.id } })}</p>`;
+
+function actionsOf(run, entry, now) {
+  if (!entry?.data?.available) return { lines: [], plan: null };
+  const working = run.state === 'running';
+  const folded = foldTranscript(entry.entries ?? [], { known: entry.trimmed ? null : 0 });
+  return { lines: actionLines(folded.items, working ? now : toMs(run.finishedAt), { working }), plan: folded.plan };
 }
 
-function troubleCount(run, entry) {
-  if (!entry?.data?.available) return 0;
-  return flat(logLines(foldTranscript(entry.entries ?? [], { known: null }).items, null)).filter(row => row.trouble).length;
+function whyEmpty(run, entry, lines) {
+  if (run.state === 'pending') return status('This agent has not started yet.');
+  if (!entry?.data) return entry?.error ? notRead(run, entry.error) : '<p class="wp-log-status" aria-busy="true">Loading the log…</p>';
+  if (!entry.data.available) return status(entry.data.message || 'This Ploeg records no log of what an agent does.');
+  if (!lines.length) return status(run.state === 'running' ? 'Lines appear here as the agent works.' : 'Ploeg recorded nothing for this agent.');
+  return entry.trimmed ? status('Only the newest lines are shown. Copy or download starts with these too.') : '';
+}
+
+function runLines(run, entry, { lines, plan }, context) {
+  const id = `wp-${run.id}`;
+  const all = [...lines, ...endLine(run, context)];
+  const list = all.length ? actionList(all, { id, label: `What ${run.role || 'the agent'} did`, now: context.now, whole: context.filter !== 'all' }) : '';
+  return `${whyEmpty(run, entry, lines)}${actionPlan(plan, { id: `${id}-plan` })}${list}`;
 }
 
 const toneGlyphs = Object.freeze({ success: 'check', danger: 'x', attention: 'alert' });
@@ -151,14 +60,15 @@ function runEntry(entry, context) {
   if (!run) return '';
   const transcript = context.transcripts?.get(String(run.id));
   const result = context.runTone(run);
-  const trouble = troubleCount(run, transcript);
+  const did = actionsOf(run, transcript, context.now);
+  const { actions, trouble } = actionCounts(did.lines);
   const working = run.state === 'running';
-  const facts = `${trouble ? `<span class="wp-run-trouble">${escape(plural(trouble, 'error'))}</span>` : ''}${entry.cause ? `<span class="wp-run-cause">${escape(entry.cause)}</span>` : ''}`;
-  const line = said(working ? entry.move?.title : entry.said);
+  const facts = `${actions ? `<span class="wp-run-cause">${escape(plural(actions, 'action'))}</span>` : ''}${trouble ? `<span class="wp-run-trouble">${escape(plural(trouble, 'error'))}</span>` : ''}${entry.cause ? `<span class="wp-run-cause">${escape(entry.cause)}</span>` : ''}`;
+  const line = said(working ? latestAction(did.lines) || entry.move?.title : entry.said);
   const mark = working ? '<span class="wp-step-live"></span>' : icon(toneGlyphs[result.tone] ?? 'circle');
   const summary = `<summary class="wp-run-sum"><span class="wp-line-time">${escape(clock(entry.at))}</span><span class="wp-run-mark" data-tone="${escape(result.tone ?? 'neutral')}" aria-hidden="true">${mark}</span><span class="wp-run-main"><span class="wp-run-name"><strong>${escape(entry.role)}</strong><span class="wp-run-result" data-tone="${escape(result.tone ?? 'neutral')}">${escape(result.label)}</span>${facts}</span>${line ? `<span class="wp-run-said" data-private>${escape(opening(line, textLength))}</span>` : ''}</span><span class="wp-line-took">${escape(span(entry.seconds) || '0 s')}</span>${icon('chevron-down')}</summary>`;
   const more = context.runFacts ? `<details class="wp-run-more" id="wp-more-${escape(run.id)}"><summary>Report, cost and machine log of this agent${icon('chevron-down')}</summary><div class="work-run-body">${context.runFacts(String(run.id))}</div></details>` : '';
-  return `<details class="wp-run" id="work-run-${escape(run.id)}" data-log-run="${escape(run.id)}"${context.open.has(String(run.id)) ? ' open' : ''}>${summary}<div class="wp-run-body">${runLines(run, transcript, context)}${more}</div></details>`;
+  return `<details class="wp-run" id="work-run-${escape(run.id)}" data-log-run="${escape(run.id)}"${context.open.has(String(run.id)) ? ' open' : ''}>${summary}<div class="wp-run-body">${runLines(run, transcript, did, context)}${more}</div></details>`;
 }
 
 function burst(entry, context) {
@@ -187,7 +97,7 @@ const people = Object.freeze({
 function eventRow(entry) {
   const made = people[entry.kind]?.(entry);
   if (!made) return '';
-  return `<div class="wp-event is-${entry.kind}">${lineRow({ at: entry.at, glyph: made.glyph, main: `<span class="wp-line-name" data-private>${escape(made.lead)}</span>${made.text ? `<span class="wp-line-text" data-private>${escape(made.text)}</span>` : ''}` })}</div>`;
+  return `<div class="wp-event is-${entry.kind}">${eventLine({ at: entry.at, glyph: made.glyph, main: `<span class="wp-line-name" data-private>${escape(made.lead)}</span>${made.text ? `<span class="wp-line-text" data-private>${escape(made.text)}</span>` : ''}` })}</div>`;
 }
 
 function openRuns(runs, state) {
@@ -232,6 +142,11 @@ export function workLog(view, { runs, transcripts = null, runTone, runFacts = nu
   return `<section class="wp-log" id="work-log" aria-labelledby="work-log-title"><header class="wp-section-head"><h2 id="work-log-title">Log</h2>${tools}</header><ol class="wp-log-list">${rows.join('')}</ol></section>`;
 }
 
+function callText({ trouble, words, command, paths }) {
+  const did = command && words.mono ? words.did : spokenLine(words);
+  return [trouble ? 'FAILED' : '', did, command ? `$ ${command}` : paths.join(' ')].filter(Boolean).join(' ');
+}
+
 /**
  * The same log as plain text, to copy or download: one line per thing an agent did with its date and time, output
  * indented under it, and why a Run failed.
@@ -248,8 +163,8 @@ export function logText(detail, transcripts) {
     parts.push('', `== ${run.role || 'agent'} · Run ${run.id} · ${stamp(toMs(run.startedAt))} to ${stamp(toMs(run.finishedAt)) || 'now'}`);
     const entry = transcripts?.get(String(run.id));
     if (!entry?.data?.available) parts.push('No log was recorded.');
-    else for (const row of flat(logLines(foldTranscript(entry.entries ?? [], { known: null }).items, null))) {
-      const text = row.type === 'call' ? [row.trouble ? 'FAILED' : '', row.label, row.command ? `$ ${row.command}` : '', row.paths.join(' ')].filter(Boolean).join(' ') : String(row.text ?? '').replace(/\s+/g, ' ').trim();
+    else for (const row of everyLine(actionLines(foldTranscript(entry.entries ?? [], { known: null }).items, null))) {
+      const text = row.type === 'call' ? callText(row) : String(row.text ?? '').replace(/\s+/g, ' ').trim();
       parts.push(`${stamp(row.at)} ${text}`);
       if (row.output) parts.push(indent(row.output));
     }
