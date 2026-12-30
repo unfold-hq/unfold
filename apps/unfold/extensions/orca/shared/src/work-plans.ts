@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { answerNote, resumeOffer, waitingQuestion, waitingQuestions } from '../public/core/blackboard.js';
+import { ownWorkOf, ownWorkRefusal, ownWorkStage } from '../public/core/own-work.js';
 import { detailReason } from '../public/core/reasons.js';
 import { harnessRefusal, runningRuns, takeOverOf, takeOverRefusal } from '../public/core/take-over-rules.js';
 
@@ -166,5 +167,42 @@ export function handBackPlan(detail: Json, note: string, demo: boolean): WorkPla
   return { message: `${demoSays(demo)}Hand ${quoted(item)} back to Ploeg? It resumes on ${clip(held?.branch || 'the same branch', 200)} from the branch's head on the forge${cost}.${note ? ` Note: ${clip(note, 300)}` : ''}`, async perform(send, confirmation, commandId) {
     const result = await send(route(item.id, 'hand-back'), { commandId, ...(note ? { note } : {}) }, confirmation);
     return { said: `Handed Work Item ${item.id} back; Ploeg resumed Round ${result.fromRound ?? 1} and it is ${plain(result.state)}.`, result };
+  } };
+}
+
+/** The work a person takes on themselves, as {@link ownWorkStartPlan} sends it: a Work Item, a tracker task or new work, called `named` in what they agree to. */
+export type OwnWorkAsked = { named: string; body: Json };
+
+/** Records that the person does work themselves (Ploeg ADR-0227): no agent starts, and nothing is spent unless Ploeg reads their pull request. */
+export function ownWorkStartPlan({ named, body }: OwnWorkAsked, demo: boolean): WorkPlan {
+  const review = body.reviewWhenOpened === true;
+  return { message: `${demoSays(demo)}Do ${named} yourself? Unfold keeps it as your own work: no agent starts on it, and you get a branch to push to. ${review ? 'Once your pull request is open, an agent reads it, which spends from the Team\'s budget.' : 'Nothing is spent.'}`, async perform(send, confirmation, commandId) {
+    const result = await send('/api/ploeg/own-work', { ...body, requestId: commandId }, confirmation);
+    const from = result.baseBranch ? ` from ${clip(result.baseBranch, 200)}` : '';
+    return { said: `Work Item ${result.workItem.id} is yours. Work on branch ${clip(result.branch, 200)}${from}${result.repository ? ` in ${clip(result.repository, 200)}` : ''}, push it and open a pull request; Unfold finds it by its branch.`, result };
+  } };
+}
+
+/** What a person can ask about work they do themselves. */
+export const ownWorkActions = ['review', 'hand_over', 'finish'] as const;
+export type OwnWorkAction = typeof ownWorkActions[number];
+
+/** Sends one command about the person's own work: read the pull request, give the work to agents, or say it is done. `number` names a pull request Ploeg did not find by its branch. */
+export function ownWorkPlan({ item }: Json, action: OwnWorkAction, number: number | null, demo: boolean): WorkPlan {
+  const own = ownWorkOf(item);
+  if (!own?.mine) refuse(ownWorkRefusal(own ? 'another_persons_work' : 'not_own_work'), own ? 'another_persons_work' : 'not_own_work');
+  if (ownWorkStage(item) === 'reading' && action !== 'hand_over') refuse(ownWorkRefusal('review_running'), 'review_running');
+  const pull = number ?? own!.pullRequest?.number ?? null;
+  if (action === 'review' && !pull) refuse(ownWorkRefusal('no_pull_request'), 'no_pull_request');
+  if (action === 'finish' && pull) refuse(`Pull request #${pull} is open, so the work is done once somebody merges it.`);
+  const { asks, path, said } = {
+    review: { asks: `Have pull request #${pull} of ${quoted(item)} read? An agent of Team ${item.team} reads it and writes its findings on it, which spends from the Team's budget.`, path: 'own-work/review', said: `An agent reads pull request #${pull} now. Its findings come as a comment there.` },
+    hand_over: { asks: `Hand ${quoted(item)} to the agents of Team ${item.team}? ${pull ? `They go on from pull request #${pull}` : 'They start on a branch of their own, because there is no pull request yet'}, which spends from the Team's budget.`, path: 'own-work/hand-over', said: `Handed Work Item ${item.id} to the agents of Team ${item.team}.` },
+    finish: { asks: `Finish ${quoted(item)} without a pull request? It becomes Done.`, path: 'own-work/finish', said: `Work Item ${item.id} is done.` },
+  }[action];
+  return { message: `${demoSays(demo)}${asks}`, async perform(send, confirmation) {
+    if (number) await send(route(item.id, 'own-work/pull-request'), { number }, confirmation);
+    const { ownWork } = await send(route(item.id, path), {}, confirmation);
+    return { said, result: ownWork };
   } };
 }

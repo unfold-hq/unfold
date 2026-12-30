@@ -13,6 +13,11 @@ function undoneSentence({ merged, undone }) {
   return ` <strong>${merged === 1 ? 'It' : `${count(undone)} of them`}</strong> ${undone === 1 ? 'was' : 'were'} undone later.`;
 }
 
+function ownWorkSentence({ merged, working }) {
+  const parts = [merged ? `finished <strong>${count(merged)}</strong> themselves` : '', working ? `${merged ? '' : 'themselves '}work on <strong>${count(working)}</strong> now` : ''].filter(Boolean);
+  return parts.length ? `People ${listed(parts)}. Those are not in the figures about agents.` : '';
+}
+
 function paceSentence({ workItems, agentSeconds, personSeconds }) {
   if (!workItems) return '';
   const typical = workItems === 1 ? 'Agents worked' : 'Typically agents worked';
@@ -26,10 +31,11 @@ function workingSentence({ leased, queued }) {
   return `${link('#work?lane=leased', `Agents are working on ${plural(leased, 'piece')} of work`)} now${turns ? ` and ${turns}` : ''}.`;
 }
 
-function waitingSentence({ awaitingReview, needsHuman, stale }) {
+function waitingSentence({ awaitingReview, needsHuman, stale }, ownWorking) {
+  const undecided = Math.max(0, needsHuman - ownWorking);
   const waits = [
     awaitingReview ? link('#work?lane=awaiting_review', `${plural(awaitingReview, 'waits', 'wait')} for a review`) : '',
-    needsHuman ? link('#work?lane=needs_human', `${plural(needsHuman, 'waits', 'wait')} for an answer or a decision`) : '',
+    undecided ? link('#work?lane=needs_human', `${plural(undecided, 'waits', 'wait')} for an answer or a decision`) : '',
     stale ? link('#work?lane=stale', `${count(stale)} stopped after failing again and again`) : '',
   ].filter(Boolean);
   return waits.length ? `Right now ${listed(waits)}.` : 'Right now nothing waits for a person.';
@@ -37,11 +43,11 @@ function waitingSentence({ awaitingReview, needsHuman, stale }) {
 
 /**
  * Insights in a few sentences, for someone who pays for the work or plans it and reads no Runs: what was merged and
- * what it cost, how long agents worked on it against how long it waited for a person, what agents work on and what waits now. `economics`
+ * what it cost, how long agents worked on it against how long it waited for a person, what people did themselves, what agents work on and what waits now. `economics`
  * is null while it is read or when it could not be, and then only what happens now is said. It ends with the way to get the
  * past week as a notice, because whoever pays seldom opens this page.
  */
 export function inShort({ economics, workItems, windowName }) {
-  const measured = economics ? [mergedSentence(economics, windowName), economics.pace ? paceSentence(economics.pace) : '', economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : ''] : [];
-  return `<div class="card insights-short">${[...measured, workingSentence(workItems), waitingSentence(workItems)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}<p class="meta insights-short-week">${link('#settings/notifications', 'Get this every Monday morning')}</p></div>`;
+  const measured = economics ? [mergedSentence(economics, windowName), economics.pace ? paceSentence(economics.pace) : '', economics.ownWork ? ownWorkSentence(economics.ownWork) : '', economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : ''] : [];
+  return `<div class="card insights-short">${[...measured, workingSentence(workItems), waitingSentence(workItems, economics?.ownWork?.working ?? 0)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}<p class="meta insights-short-week">${link('#settings/notifications', 'Get this every Monday morning')}</p></div>`;
 }

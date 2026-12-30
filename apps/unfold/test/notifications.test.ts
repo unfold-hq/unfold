@@ -36,7 +36,7 @@ const env = { UNFOLD_VAPID_PUBLIC_KEY: vapid.publicKey, UNFOLD_VAPID_PRIVATE_KEY
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/', tokenEnv: 'UNFOLD_NTFY_TOKEN' }, webPush: { subject: 'mailto:ops@example.org', publicKeyEnv: 'UNFOLD_VAPID_PUBLIC_KEY', privateKeyEnv: 'UNFOLD_VAPID_PRIVATE_KEY' } });
 
 type Fixture = { store: Store; notify: Notifications; sent: Sent[]; cleared: Sent[]; restarted: () => Notifications; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
-function fixture(options: { demo?: boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean; arrived?: (user: User, trigger: string) => void } = {}): Fixture {
+function fixture(options: { demo?: boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean; arrived?: (user: User, trigger: string) => void; doneBy?: (user: User, workItemId: string) => Promise<string | undefined> } = {}): Fixture {
   const store = new Store(':memory:');
   const { sent, cleared, transport } = recording(options.answer);
   const events: PloegEvent[] = [];
@@ -52,6 +52,7 @@ function fixture(options: { demo?: boolean; answer?: (sent: Sent) => HttpResult;
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
     readsNoTeam: options.readsNoTeam,
     ...(options.arrived ? { arrived: options.arrived } : {}),
+    ...(options.doneBy ? { doneBy: options.doneBy } : {}),
     canRead: options.readable ?? ((user, team) => user.role === 'admin' || team === 'bronze'),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env), new WebPushChannel(notifyStore, settings.webPush, transport, env, () => clock.now)],
   });
@@ -158,6 +159,29 @@ test('Work Item notices are scoped: only people who read the Team and reach the 
   await f.notify.tick();
   const topics = Object.fromEntries([acme, other].map(person => [person.id, f.notify.store.targets(person.id, 'ntfy')[0].address.topic]));
   assert.deepEqual(f.sent.map(entry => JSON.parse(entry.body.toString()).topic), [topics[acme.id]]);
+});
+
+test('what comes of a review of somebody’s own pull request goes to that person, and their own work asks nobody else for a decision', async () => {
+  const f = fixture({ doneBy: async () => 'ann' });
+  const [ann, ben] = [f.user('ann'), f.user('ben')];
+  for (const person of [ann, ben]) await optIn(f, person, ['ntfy'], ['needs_you', 'review']);
+  await f.notify.tick();
+  const ownWork = { startedAt: '2026-10-30T08:00:00Z', handedOverAt: null };
+  const read = (closeReason: string) => ({ ...facts('Fix login'), workItem: { title: 'Fix login', team: 'bronze', target: null, ownWork }, shifts: [{ id: '3', openedAt: '2026-10-30T11:00:00Z', closeReason }] });
+  const told = async (id: string, action: string, detail: Record<string, unknown> = {}) => {
+    f.events.push(event(id, action, '7', 'bronze', detail));
+    await f.notify.tick();
+    const topics = Object.fromEntries([ann, ben].map(person => [f.notify.store.targets(person.id, 'ntfy')[0].address.topic, person.id]));
+    return f.sent.splice(0).map(entry => JSON.parse(entry.body.toString())).map(notice => `${topics[notice.topic]}: ${notice.title}`).sort();
+  };
+  f.facts['7'] = read('checks_not_passed');
+  assert.deepEqual(await told('1', 'work_item.needs_human'), ['ann: CI did not pass on your pull request']);
+  f.facts['7'] = read('plan_exhausted');
+  assert.deepEqual(await told('2', 'work_item.needs_human'), ['ann: The reader asks for changes on your pull request']);
+  assert.deepEqual(await told('3', 'work_item.needs_human', { reason: 'pull request closed without merging' }), ['ann: Your pull request was closed without merging']);
+  assert.deepEqual(await told('4', 'work_item.awaiting_review'), ['ann: Your pull request is approved by its reader', 'ben: A pull request is ready for review']);
+  f.facts['7'].workItem.ownWork = { ...ownWork, handedOverAt: '2026-10-30T11:30:00Z' };
+  assert.deepEqual(await told('5', 'work_item.needs_human'), ['ann: A Work Item needs you', 'ben: A Work Item needs you'], 'agents have it again');
 });
 
 test('each trigger occurrence is sent once, also when Ploeg events are read again', async () => {

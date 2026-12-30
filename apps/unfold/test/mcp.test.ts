@@ -52,7 +52,7 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
   const listed = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   assert.deepEqual(listed?.result.tools.map((tool: { name: string }) => tool.name), listedTools);
   for (const tool of listed?.result.tools ?? []) {
-    const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|start_work|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|steer_session|message_session|answer_permission)$/.test(tool.name);
+    const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|start_work|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|do_myself|own_work|steer_session|message_session|answer_permission)$/.test(tool.name);
     assert.equal(tool.annotations.readOnlyHint, !acts, tool.name);
     assert.equal(tool.annotations.destructiveHint === true, ['unfold_reject_work', 'unfold_stop_work', 'unfold_steer_session'].includes(tool.name), tool.name);
     if (acts && !['unfold_ask', 'unfold_link_session'].includes(tool.name)) assert.match(tool.description, /confirm/, tool.name);

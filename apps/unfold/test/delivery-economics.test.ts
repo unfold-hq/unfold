@@ -122,6 +122,18 @@ test('merged work that a later pull request took out again still counts as merge
   assert.equal(measure([item('1', { pullRequests: [pr(), pr({ shiftId: null, reverts: [revert(iso(until - 60_000))] })] })]).undone, 0, 'a pull request of a person is not the agents’ work');
 });
 
+test('what people did themselves is counted apart, without a name or a Team, and leaves every figure about agents alone', () => {
+  const own = (facts: WorkItemFacts, handedOverAt: string | null = null) => { facts.workItem.ownWork = { startedAt: iso(until - 7_000_000), handedOverAt }; return facts; };
+  const working = own(item('4', { runs: [], pullRequests: [] }));
+  working.workItem.state = 'needs_human';
+  const agents = [item('1'), own(item('2'), iso(until - 5_000_000))];
+  const result = measure([...agents, own(item('3')), working]);
+  assert.deepEqual(result.ownWork, { merged: 1, working: 1, settledUsd: 1 });
+  const { ownWork: _, scanned: __, ...figures } = result, { ownWork: ___, scanned: ____, ...withoutPeople } = measure(agents);
+  assert.deepEqual(figures, withoutPeople);
+  assert.equal(result.merged, 2, 'work agents took over is the work of agents');
+});
+
 test('K5 counts a pull request clean unless a person asked for changes or pushed after the agents finished', () => {
   const after = iso(until - 1_800_000);
   const before = iso(until - 5_000_000);

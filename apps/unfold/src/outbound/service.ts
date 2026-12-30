@@ -239,8 +239,8 @@ export class OutboundEvents {
   }
 
   /**
-   * Reads the Delivery read model over the last 30 days and queues `delivery.accepted` once per accepted Work Item,
-   * dated at its Acceptance. Idle without an active subscription or a connected Ploeg.
+   * Reads the Delivery read model over the last 30 days and queues `delivery.accepted` once per accepted Work Item
+   * that agents did, dated at its Acceptance. Idle without an active subscription or a connected Ploeg.
    */
   async sweepAcceptance(): Promise<number> {
     const ploeg = this.options.ploeg;
@@ -257,7 +257,7 @@ export class OutboundEvents {
           if (this.options.ploegTeams && !this.options.ploegTeams.includes(facts.workItem.team)) continue;
           if (!facts.shifts.length && !facts.pullRequests.some(pr => pr.shiftId !== null)) continue;
           const row = deliveryRow(facts, { until, calendar: this.options.calendar ?? defaultAcceptanceCalendar });
-          if (!['merged', 'approved', 'silent'].includes(row.acceptance.kind) || !row.acceptance.at) continue;
+          if (!['merged', 'approved', 'silent'].includes(row.acceptance.kind) || !row.acceptance.at || row.doneBy === 'person') continue;
           const owner = this.ownerOf(facts);
           if (!owner) continue;
           events.push(cloudEvent({ id: `delivery-accepted-${facts.workItem.id}`, suffix: 'delivery.accepted', owner, subject: `work-items/${facts.workItem.id}`, time: row.acceptance.at, data: { workItem: this.workItemData(facts, facts.workItem.id, facts.workItem.team), acceptance: { kind: row.acceptance.kind, at: row.acceptance.at, pullRequestUrl: row.acceptance.pullRequestUrl } } }));

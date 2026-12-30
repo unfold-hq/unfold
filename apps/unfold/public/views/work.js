@@ -28,6 +28,7 @@ import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
+import { ownWorkChanged, ownWorkProgress } from './own-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { dictate } from '../core/dictation.js';
@@ -146,6 +147,7 @@ function model() {
     userRole: state.bootstrap?.user?.role,
     takeOverBusy: work.takeOverBusy,
     takeOverResult: work.takeOverResult?.id === work.detailId ? work.takeOverResult : null,
+    ownWork: ownWorkProgress(work.detailId),
     claudeRoutines: work.routines ?? null,
     routineBusy: work.routineBusy,
     routineFire: work.routineFire?.id === work.detailId ? work.routineFire : null,
@@ -538,6 +540,16 @@ async function sendOwn(id, path, body, settled) {
 }
 
 if (globalThis.window) window.addEventListener(linkedChangedEvent, event => { if (work.detailId && String(event.detail?.workItem) === String(work.detailId)) void loadLinked(work.detailId); });
+
+async function showOwnWork() {
+  if (!visible() || !work.detailId) return;
+  renderWork();
+  if (ownWorkProgress(work.detailId).busy) return;
+  await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(work.detailId, { fresh: true, quiet: true }).catch(() => {})]);
+  renderWork();
+}
+
+if (globalThis.window) window.addEventListener(ownWorkChanged, () => void showOwnWork());
 
 async function loadAsks(id) {
   const request = ++work.askRequest;

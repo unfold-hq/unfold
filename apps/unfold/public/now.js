@@ -18,6 +18,7 @@ import { withTaskVerdicts } from './core/early-read.js';
 import { heldByTracker, trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
+import { asksItsPerson, ownWorkOf, ownWorkWords } from './core/own-work.js';
 import { sortOut, snoozeKey } from './core/snoozes.js';
 import { onePerPullRequest } from './core/pull-request-rows.js';
 import { answeredAlerts, bearingFact, offCourseRuns } from './core/off-course.js';
@@ -182,7 +183,7 @@ export function visibleNow(data, shown) {
 
 /** The pull request or tracker link that `o` opens for a waiting Work Item, or null. */
 export function openTarget(entry) {
-  const pr = entry?.state === 'awaiting_review' ? safeUrl(entry.pullRequestUrl) : null;
+  const pr = entry?.state === 'awaiting_review' ? safeUrl(entry.pullRequestUrl) : safeUrl(ownWorkOf(entry)?.pullRequest?.url);
   if (pr) return { href: pr, label: 'pull request' };
   const tracker = safeUrl(entry?.url);
   return tracker ? { href: tracker, label: 'task' } : null;
@@ -361,6 +362,7 @@ export function waitingButtons(entry, context, reason) {
     more.push(retryButton('ghost'));
   } else if (retry) primary = retryButton(lead);
   else if (infra && !primary && !session) primary = button({ variant: lead, id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status for “${title}”` });
+  if (asksItsPerson(entry) && openTarget(entry)?.label === 'pull request') primary = button({ variant: lead, id: `now-pr-${entry.id}`, label: `Open ${request.noun}`, icon: 'pull-request', size: 'sm', href: openTarget(entry).href, external: true, ariaLabel: `Open the ${request.noun} for “${title}” (opens in a new tab)` });
   if (stopped && pr && pullRequestCodes.has(reason?.code)) more.push(secondary({ id: `now-pr-${entry.id}`, label: `Open ${request.noun}`, icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the ${request.noun} for “${title}” (opens in a new tab)` }));
   const closing = reason?.code === 'pull_request_closed' || reason?.code === 'merged_untracked';
   const live = Boolean(entry.latestShift && !entry.latestShift.closedAt) || Boolean(context.leftover?.has(String(entry.id)));
@@ -724,7 +726,7 @@ export function queuedWords(entry, context = {}) {
   const unfunded = blockedBy ? '' : budgetSentence(entry);
   const place = placeWord(entry);
   const behind = blockedBy || unfunded || place ? null : roleWaitOf(entry);
-  const what = unfunded ? 'Waiting for budget' : behind ? `Waiting for the ${behind.role}` : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : place || 'Waiting for a worker';
+  const what = unfunded ? 'Waiting for budget' : ownWorkOf(entry) ? ownWorkWords(entry).chip : behind ? `Waiting for the ${behind.role}` : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : place || 'Waiting for a worker';
   return { what, place, why: context.explainsBudget?.has(String(entry.id)) ? unfunded : behind ? roleWaitSentence(entry) : '' };
 }
 

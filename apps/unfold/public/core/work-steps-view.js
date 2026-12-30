@@ -7,7 +7,7 @@ import { harnessMark, modelMark } from './harnesses.js';
 import { capital, stepWidths } from './work-steps.js';
 
 const marks = { done: 'check', attention: 'alert', failed: 'x-circle', stopped: 'alert' };
-const waitsForPerson = new Set(['review', 'approval', 'stopped']);
+const waitsForPerson = new Set(['review', 'approval', 'stopped', 'own']);
 const words = { done: 'done', attention: 'needs attention', failed: 'failed', current: 'now', stopped: 'stopped', ahead: 'not reached' };
 
 function took(step, now) {

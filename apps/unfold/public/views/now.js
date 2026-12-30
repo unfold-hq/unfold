@@ -34,6 +34,7 @@ import { beginningMarkup, handsOver } from '../core/beginning.js';
 import { acceptedPreferences, offerMoment, offerWords, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, savedNotices, subscribeBrowser } from './notifications.js';
 import { canStartWork, preparedStartsChanged, startWorkButton } from './start-work.js';
+import { ownWorkCard } from '../core/own-work-view.js';
 import { preparedStartsCard } from '../core/prepared-start.js';
 import { guideContext } from './walk.js';
 import { onPloegReload } from './ploeg-common.js';
@@ -225,7 +226,7 @@ function clearContent() {
 
 function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
 
-const handedCard = () => view.data ? handedOffCard(view.handed) : '';
+const handedCard = () => view.data ? `${ownWorkCard(view.data.own)}${handedOffCard(view.handed)}` : '';
 
 function renderNow() {
   if (view.since === undefined) arrive();

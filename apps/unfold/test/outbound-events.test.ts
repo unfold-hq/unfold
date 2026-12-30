@@ -339,14 +339,16 @@ test('an accepted Delivery is published once, dated at its Acceptance', async t 
   const merged = facts('21', 'agency/site');
   merged.pullRequests = merged.pullRequests.map(pr => ({ ...pr, state: 'merged', mergedAt: '2026-10-30T10:30:00Z' }));
   const open = facts('22', 'agency/site');
-  const { ploeg } = ploegStub([], { 21: merged, 22: open });
+  const byAPerson = structuredClone(merged);
+  Object.assign(byAPerson.workItem, { id: '23', ownWork: { startedAt: '2026-10-29T10:00:00Z', handedOverAt: null } });
+  const { ploeg } = ploegStub([], { 21: merged, 22: open, 23: byAPerson });
   const now = { value: Date.parse('2026-10-30T10:00:00Z') };
   const outbound = service(store, { ploeg, now });
   const created = await outbound.route(admin as never, 'POST', '/api/admin/webhooks', async () => ({ url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.delivery.accepted'] }));
   assert.equal(created.status, 201);
   assert.equal(await outbound.sweepAcceptance(), 0, 'not before the merge');
   now.value = Date.parse('2026-10-30T12:00:00Z');
-  assert.equal(await outbound.sweepAcceptance(), 1);
+  assert.equal(await outbound.sweepAcceptance(), 1, 'what a person did themselves is no Delivery');
   assert.equal(await outbound.sweepAcceptance(), 0, 'once per Work Item');
   const stored = JSON.parse(String((store.db.prepare("SELECT body FROM outbound_events WHERE type='dev.unfold.delivery.accepted'").get() as { body: string }).body));
   assert.deepEqual([stored.id, stored.time, stored.data.acceptance.kind], ['delivery-accepted-21', '2026-10-30T10:30:00.000Z', 'merged']);

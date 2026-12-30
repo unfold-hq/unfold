@@ -17,7 +17,10 @@ export type ProjectUpdate = { name: string; days: number; since: string; until: 
 const newestFirst = (a: PloegRun, b: PloegRun) => Number(b.id) - Number(a.id);
 const spaced = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+const byAPerson = ({ ownWork }: PloegDetail['item']) => Boolean(ownWork && !ownWork.handedOverAt);
+
 function change(detail: PloegDetail): string {
+  if (byAPerson(detail.item)) return '';
   const reported = detail.runs.filter(run => run.writes && run.solution.trim()).sort(newestFirst)[0];
   return reported ? spaced(accountParts(reported.solution).plain) : '';
 }
@@ -53,7 +56,7 @@ function perTask(details: readonly PloegDetail[]): PloegDetail[] {
   return [...tasks.values()];
 }
 
-/** Sorts what Ploeg says about a project's Work Items into an update over the `days` before `now`. Work that was withdrawn or only proposed stays out, and a task that several agents build is told once. A change that was taken out again is told once, under its own title, with what the work that took it out reported. */
+/** Sorts what Ploeg says about a project's Work Items into an update over the `days` before `now`. Work that was withdrawn or only proposed stays out, and a task that several agents build is told once. Work a person does themselves is in progress, also between two reviews. A change that was taken out again is told once, under its own title, with what the work that took it out reported. */
 export function projectUpdate(name: string, details: readonly PloegDetail[], { days, now, truncated = false, unread = 0 }: { days: number; now: string; truncated?: boolean; unread?: number }): ProjectUpdate {
   const since = new Date(Date.parse(now) - days * 86_400_000).toISOString();
   const update: ProjectUpdate = { name, days, since, until: now, done: [], undone: [], asked: [], stopped: [], review: [], working: [], truncated, unread };
@@ -67,6 +70,7 @@ export function projectUpdate(name: string, details: readonly PloegDetail[], { d
       if (inPeriod(detail.revertedBy.mergedAt ?? updatedAt)) update.undone.push(entry(by ? change(by) : ''));
     }
     else if (state === 'done') { if (inPeriod(pullRequest?.mergedAt ?? updatedAt) && !undoing.has(pullRequestKey(detail, pullRequest?.number))) update.done.push(entry(change(detail))); }
+    else if (byAPerson(detail.item) && state === 'needs_human') update.working.push(entry(''));
     else if (state === 'awaiting_review') update.review.push(entry(change(detail)));
     else if (state === 'needs_human' || state === 'stale') { const asks = question(detail); if (asks) update.asked.push(entry(asks)); else update.stopped.push(entry(whyStopped(detail))); }
     else if (state === 'queued' || state === 'leased') update.working.push(entry(''));

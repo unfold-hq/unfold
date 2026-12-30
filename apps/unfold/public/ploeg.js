@@ -45,6 +45,8 @@ import { revertLink, undoOffer } from './core/undo.js';
 import { takeControlOffer, takeOverMarkup, takeOverOf } from './core/take-over.js';
 import { ownComputerMarkup, runOnOwnComputer, waitsForOwnComputer } from './core/own-computer.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
+import { asksItsPerson, finishedByItsPerson, offersOwnWork, ownWorkOf, ownWorkStage, ownWorkWords, readSinceStart, turnSentence, whoDoesIt } from './core/own-work.js';
+import { ownWorkButton, ownWorkHistory, ownWorkMarkup } from './core/own-work-view.js';
 import { personNotesFolded, personNotesMarkup } from './core/person-notes.js';
 import { changeProofPart, filmBeingMade, notNamed } from './core/change-proof.js';
 import { fitsWords, goesAfter, lookFirstFiles, lookFirstPart } from './core/look-first.js';
@@ -207,8 +209,10 @@ function latestShift(detail) {
 function prLink(detail) {
   const runs = [...(detail.runs || [])].sort(newestFirst);
   const checkpoint = (detail.checkpoints || []).find(entry => safeUrl(entry.prUrl));
+  const own = safeUrl(detail.item.ownWork?.pullRequest?.url);
+  if (own && !detail.item.ownWork.handedOverAt) return own;
   const link = runs.flatMap(run => [...(run.links || [])].reverse()).find(entry => pullRequestPath.test(entry) && safeUrl(entry));
-  return checkpoint?.prUrl || link || '';
+  return checkpoint?.prUrl || link || own || '';
 }
 
 /**
@@ -230,7 +234,7 @@ export function ploegReview(detail) {
   return {
     pullRequestUrl,
     pullRequestNumber: pullRequestPath.exec(pullRequestUrl)?.[1] || '',
-    branch: shift?.branch || checkpoint?.branch || '',
+    branch: ownWorkOf(detail.item)?.branch || shift?.branch || checkpoint?.branch || '',
     shift,
     closeReason: shift?.closeReason || '',
     closeMeaning: shift?.closeReason === 'review_approved' ? 'An agent reviewer approved. This is not a human review.' : shift?.closeReason === 'review_failed' ? 'No agent reviewed this pull request: the reviewer Run kept failing. Review it yourself.' : shift?.closeReason ? closeReasonLabel(shift.closeReason) : '',
@@ -673,7 +677,7 @@ function headerMarkup(detail, model, reason) {
   const grafana = grafanaTeam(item.team, model.grafanaUrl);
   if (grafana) tools.push(ui.button({ label: 'Grafana', icon: 'activity', variant: 'ghost', size: 'sm', href: grafana, external: true, data: { linkOut: 'grafana' } }));
   const openable = workToOpen(detail, { card: model.card });
-  if (openable) tools.push(`<button type="button" class="button ghost sm work-checkout" data-action="work-checkout" title="${escape(openable.branchExists ? `Open ${openable.branch} in an app on your computer` : 'Start on this yourself in an app on your computer')}">${icon('branch')}<span class="button-label">Open in…</span></button>`);
+  if (openable && !(ownWorkOf(item)?.mine && ownWorkStage(item) === 'working')) tools.push(`<button type="button" class="button ghost sm work-checkout" data-action="work-checkout" title="${escape(openable.branchExists ? `Open ${openable.branch} in an app on your computer` : 'Start on this yourself in an app on your computer')}">${icon('branch')}<span class="button-label">Open in…</span></button>`);
   if (model.agentsWindow && !detail.demo) tools.push(agentsWindowButton('work-items', item.id));
   if (model.canCancel && (canStop(detail) || settledByItsTask(detail))) tools.push(`<button type="button" class="button ghost sm work-cancel" data-action="work-cancel" data-id="${escape(item.id)}"${model.cancelBusy ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.cancelBusy ? '<span class="spinner" aria-hidden="true"></span>' : icon('x-circle')}<span class="button-label">Cancel Work Item</span></button>`);
   return `<header class="work-detail-header"><div class="work-detail-bar"><p class="work-detail-ref overline"><span class="work-detail-kind">Work Item · </span>Team ${escape(item.team)} · ${ref(item)}</p><div class="work-detail-actions"><div class="work-detail-tools">${tools.join('')}</div>${close}</div></div><h2 class="work-detail-title" id="ploeg-item-title" tabindex="-1">${escape(item.title || `Work Item ${item.id}`)}</h2><div class="work-detail-status">${ui.stateBadge(meta, reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}${warning ? ui.chip({ label: warning.chip, tone: warning.tone, icon: warning.glyph, title: warning.sentence }) : ''}</div>${facts.length ? `<p class="work-detail-facts dots">${facts.join('')}</p>` : ''}</header>`;
@@ -920,13 +924,13 @@ function neutralChecksLine(entries) {
 
 /**
  * Whether a person may send work that waits for their review or their merge back to its Team: a pull request is there,
- * no attempt is open and no Unfold session drives the Work Item, which Ploeg would refuse.
+ * no attempt is open, and no Unfold session drives the Work Item and nobody does it themselves, which Ploeg would refuse.
  * @param {object} detail A Work Item detail.
  * @param {{ canWrite?: boolean, sessions?: object[] }} [options]
  * @returns {boolean}
  */
 export function canSendBack(detail, { canWrite = false, sessions = [] } = {}) {
-  return canWrite && awaitsReviewer(detail) && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
+  return canWrite && !ownWorkOf(detail?.item) && awaitsReviewer(detail) && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
     && !(detail.shifts || []).some(shift => !shift.closedAt) && !drivingSession(detail, sessions);
 }
 
@@ -969,13 +973,13 @@ function reviewBox(detail, model, plan) {
   if (fits) checks.push(check('success', 'check-circle', escape(fits.title), escape(fits.detail)));
   const mergeNote = mergeCheck ? '' : `<p class="meta work-checklist-note">${escape(merge.title)}</p>`;
   const pr = safeUrl(review.pullRequestUrl);
-  checks.push(pr ? check('success', 'check-circle', `${escape(plan.request.title)} reported by the writer`, item.target ? `${escape(repoName(item.target))}${review.branch ? ` · <span class="mono">${escape(review.branch)}</span>` : ''}` : '', 'pull request') : check('attention', 'alert', 'No pull request link reported', review.branch ? `Find it on the forge by its branch <span class="mono">${escape(review.branch)}</span>.` : 'Find it on the forge.', 'pull request link'));
+  checks.push(pr ? check('success', 'check-circle', `${escape(plan.request.title)} ${ownWorkOf(item) ? `opened by ${ownWorkOf(item).mine ? 'you' : escape(ownWorkOf(item).name)}` : 'reported by the writer'}`, item.target ? `${escape(repoName(item.target))}${review.branch ? ` · <span class="mono">${escape(review.branch)}</span>` : ''}` : '', 'pull request') : check('attention', 'alert', 'No pull request link reported', review.branch ? `Find it on the forge by its branch <span class="mono">${escape(review.branch)}</span>.` : 'Find it on the forge.', 'pull request link'));
   const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
   if (verdict?.key === 'approve') checks.push(check('success', 'check-circle', 'The agent reviewer approved', 'Agent review is evidence, not a human review.'));
   else if (verdict?.key === 'request_changes') checks.push(check('attention', 'alert', 'The agent reviewer asked for changes', 'Read the findings before you merge.'));
   else if (leftNoReview(review)) checks.push(check('attention', 'alert', 'No agent reviewed this change', `${review.lastReader.outcome === 'failed' ? 'The reviewer kept failing.' : 'The reviewer finished without leaving a review.'} Look at the change yourself, or send it back for another attempt.`, 'agent verdict'));
   else if (verdict) checks.push(check('neutral', 'circle-dashed', 'No agent verdict', review.lastReader?.outcome === 'no_change_needed' ? 'The reviewer reported no change needed but gave no verdict.' : review.findings.length ? 'The reviewer left findings but gave no verdict.' : 'The reviewer gave no verdict.', 'agent verdict'));
-  else checks.push(check('neutral', 'circle-dashed', 'No agent review', 'No reviewer ran in this attempt.', 'agent review'));
+  else checks.push(check('neutral', 'circle-dashed', 'No agent review', ownWorkOf(item) ? 'No agent read this pull request yet.' : 'No reviewer ran in this attempt.', 'agent review'));
   if (!detail.demo && spent && amount(spent.settledUsd)) {
     if (spent.settledUsd <= spent.authorizedUsd) checks.push(check('success', 'check-circle', `Within its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
     else checks.push(check('danger', 'x-circle', `Over its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
@@ -1000,7 +1004,7 @@ function reviewBox(detail, model, plan) {
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
   const body = `${proofPart(detail, model)}${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
-  return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
+  return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : ownWorkOf(item)?.mine ? 'Your pull request' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
 
 function slowStartNote(detail, now) {
@@ -1113,7 +1117,7 @@ function statusBox(detail, model) {
   }
   if (item.state === 'done') {
     const done = detail.events.find(entry => entry.action === 'work_item.done');
-    const sentence = done?.detail?.reason === 'pull request merged' ? 'The pull request was merged.' : shift?.closeReason ? `${closeReasonLabel(shift.closeReason)}.` : 'Ploeg finished this Work Item.';
+    const sentence = done?.detail?.reason === 'pull request merged' ? 'The pull request was merged.' : shift?.closeReason ? `${closeReasonLabel(shift.closeReason)}.` : finishedByItsPerson(item) ? `${whoDoesIt(item.ownWork)} finished this Work Item.` : 'Ploeg finished this Work Item.';
     return ui.card({ id: 'work-decision', region: true, title: 'Done', icon: 'check-circle', tone: 'success', level: 3, body: `<div class="work-decision-part"><p class="work-decision-sentence">${escape(sentence)}</p>${model.canWrite ? undoOffer(detail) : ''}</div>` });
   }
   if (item.state === 'withdrawn') {
@@ -1449,7 +1453,7 @@ function storyMarkup(detail, model) {
   const chart = streamMarkup(detail, model);
   const early = text => chart && model.stream?.lanes?.length ? storyCard(text, `<div class="work-story-overview">${chart}</div>`, model) : `<p class="work-note" id="work-rounds">${icon('circle-dashed')}<span>${text}</span></p>`;
   if (!shifts.length && !runs.length) {
-    const text = state === 'proposed' ? 'No attempt yet. One starts after a person approves the proposal.' : ['done', 'withdrawn', 'stale', 'needs_human'].includes(state) ? 'No attempt or Run ran for this Work Item.' : 'No attempt has started yet. One starts when a worker of the Team takes the Work Item.';
+    const text = ownWorkOf(detail.item) ? 'A person does this themselves. No agent ran.' : state === 'proposed' ? 'No attempt yet. One starts after a person approves the proposal.' : ['done', 'withdrawn', 'stale', 'needs_human'].includes(state) ? 'No attempt or Run ran for this Work Item.' : 'No attempt has started yet. One starts when a worker of the Team takes the Work Item.';
     return early(escape(text));
   }
   const demo = detail.demo;
@@ -1724,6 +1728,8 @@ function cancelResultMarkup(model) {
 function statusHeadline(detail, reason, plan) {
   const item = detail.item;
   const state = workItemState(displayState(item, detail.events));
+  const own = ownWorkWords(item);
+  if (own) return asksItsPerson(item) ? turnSentence(item) : approvedOwnWork(detail) && own.stage === 'reading' ? 'Approved by Ploeg’s reader. CI still has to finish.' : item.state === 'awaiting_review' && plan?.hold ? plan.hold.lead : own.chip;
   if (reason) return `${state.heading || state.label} · ${reason.chip}`;
   if (item.state === 'awaiting_review' && plan?.hold) return plan.hold.lead;
   if (item.state === 'awaiting_review' && plan) {
@@ -1876,8 +1882,7 @@ export function statusFacts(detail, card, { now = Date.now() } = {}) {
  * what the review shows, the time the agents took, the primary action, one line of facts that are known, and the row of
  * steps. Every figure, grouped by `statusFacts`, is one click away under All figures.
  */
-export function statusMarkup(detail, model, { reason = null, plan = null } = {}) {
-  const primary = plan?.primary || '';
+export function statusMarkup(detail, model, { reason = null, plan = null, primary = plan?.primary || '' } = {}) {
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
   const known = workAgents(steps.steps, detail, model.teamRoles);
@@ -1935,11 +1940,13 @@ function clearState(detail, { reason, plan, sendsBack, landed, changeProof }) {
   if (standing === 'rejected' || standing === 'reverted') return { head: standing === 'rejected' ? 'Rejected' : 'Reverted', sub: '', tone: 'neutral' };
   if (landed) return { head: 'Merged', sub: 'Nothing is needed from you.', tone: 'success' };
   if (waitsForOwnComputer(item)) return { head: 'Waits for the person who does this step', sub: '', tone: 'attention' };
+  const own = ownWorkWords(item);
+  if (own && item.state !== 'awaiting_review') return { head: statusHeadline(detail, null, null), sub: '', tone: own.tone };
   if (reason) return { head: reason.code === 'approved_to_merge' ? 'Ready to merge' : `Stopped: ${reason.chip.charAt(0).toLowerCase()}${reason.chip.slice(1)}`, sub: reason.code === 'approved_to_merge' ? '' : whatStopped(detail), tone: reason.tone || 'attention' };
   if (item.state === 'leased' && betweenRuns(detail) && filmBeingMade(changeProof)) return { head: 'Almost ready: the film of the change is being made', sub: 'The agents are done and the checks passed. You are asked to review when the film is ready.', tone: 'live' };
   if (item.state !== 'awaiting_review') return null;
   const failed = plan.hold?.code === 'ci_failed';
-  return { head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : 'Ready for your review', sub: yourTurn(detail, plan, sendsBack), tone: failed ? 'danger' : 'review' };
+  return { head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : own?.stage === 'open' && item.ownWork.mine ? own.chip : 'Ready for your review', sub: yourTurn(detail, plan, sendsBack), tone: failed ? 'danger' : 'review' };
 }
 
 function changeSize(detail, model) {
@@ -1955,9 +1962,9 @@ function ownSessionsCost(detail, linked) {
   return { value: `≈ ${money(sessionsUsd)}`, means: `${count} This is the list price; on a Claude plan nobody pays it. It is not part of the cost.` };
 }
 
-function clearMore(detail, model, { claudeCode, viewer }) {
+function clearMore(detail, model, { claudeCode, viewer, primary }) {
   const parts = [];
-  if (workToOpen(detail, { card: model.card })) parts.push(ui.button({ label: 'Open in…', icon: 'branch', size: 'sm', action: 'work-checkout' }));
+  if (workToOpen(detail, { card: model.card }) && !primary.includes('data-action="work-checkout"')) parts.push(openInButton({ size: 'sm' }));
   if (claudeCode) parts.push(ui.button({ label: 'Go on in Claude Code', icon: 'terminal', size: 'sm', action: 'work-section', data: { id: 'work-linked-handoff' } }));
   const correct = correctButton(detail, viewer, { busy: Boolean(model.writeBusy) });
   const control = boxControl(detail, model);
@@ -2001,14 +2008,14 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
   const context = { demo: detail.demo, now: model.now, live: !stopped.has(item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth, tripwire: model.tripwire, transcript: false };
   const runs = new Map((detail.runs || []).map(run => [String(run.id), run]));
   const control = heldByPersonMarkup(detail, model) || (model.takeOverResult ? takenOverMarkup(detail, model) : '');
-  const box = reason ? needsYouBox(detail, model, reason, withoutPrimary(plan)) : standingBox(detail, model, landed);
+  const box = reason ? needsYouBox(detail, model, reason, withoutPrimary(plan)) : `${ownWorkPart(detail, model)}${ownWorkHistory(item)}${standingBox(detail, model, landed)}`;
   const shownInBox = reason && reviewing;
   const look = reviewing && !shownInBox ? `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: sendsBack, address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: sendsBack })}` : '';
   const approve = item.state === 'proposed' && !primary ? ui.button({ label: 'Approve or reject it', icon: 'proposed', variant: 'primary', href: '#proposed' }) : '';
   const actions = `${primary}${approve}${reviewing && !reason && sendsBack ? sendBackButton(detail) : ''}`;
   return clearPage(view, {
     detail, runs: detail.runs || [], card: model.card && String(model.card.workItemId) === item.id ? model.card : null,
-    state: clearState(detail, { reason, plan, sendsBack, landed, changeProof: model.changeProof }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer }), alert, decision: `${control}${box}`,
+    state: clearState(detail, { reason, plan, sendsBack, landed, changeProof: model.changeProof }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer, primary }), alert, decision: `${control}${box}`,
     versions: versionsMarkup(model.versions, item.id), delivered: deliveredPart(detail),
     proof: judged ? reviewProof({ review: judged.review, hold: judged.hold, failing: judged.failing, ci: judged.play?.ci ?? null, merge: mergeStateView(item), after: goesAfter(model.lookFirst), fits: fitsWords(model.lookFirst), runs: live.runs, merged: landed }) : [],
     shown: judged ? proofPart(detail, model) : '', unnamed: judged ? notNamed(view.brief.conditions.map(({ text }) => text), model.changeProof) : null,
@@ -2024,7 +2031,7 @@ const viewerOf = model => model.userId ? { id: model.userId, role: model.userRol
 const takenOverMarkup = (detail, model) => takeOverMarkup(detail, { viewer: viewerOf(model), busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
 
 /** Who has the work: the person who does a step on their own computer, or who took the Work Item over, with the way to hand it back. '' while nobody does. */
-const heldByPersonMarkup = (detail, model) => runOnOwnComputer(detail) ? ownComputerMarkup(detail, model) : takeOverOf(detail)?.state && !correcting(detail) ? takenOverMarkup(detail, model) : '';
+const heldByPersonMarkup = (detail, model) => runOnOwnComputer(detail) ? ownComputerMarkup(detail, model) : takeOverOf(detail)?.state && !correcting(detail) && !ownWorkOf(detail.item) ? takenOverMarkup(detail, model) : '';
 
 const thinksItIsDone = model => strayingRuns(model.course?.data?.runs, answeredAlerts)[0]?.problems[0].problem === 'already_done';
 
@@ -2043,6 +2050,26 @@ function offCourseMarkup(detail, model) {
   return `${correctionMarkup(detail, { viewer, busy: Boolean(model.writeBusy) })}${box}`;
 }
 
+const approvedOwnWork = detail => readSinceStart(detail.item, latestShift(detail)) && verdictMeta(ploegReview(detail).verdict ?? '')?.key === 'approve';
+
+const ownWorkPart = (detail, model) => ownWorkMarkup(detail, { ...model.ownWork, approved: approvedOwnWork(detail) });
+
+const openInButton = (options = {}) => ui.button({ label: 'Open in…', icon: 'branch', action: 'work-checkout', ...options });
+
+/** The box of a Work Item a person does themselves: who does it and what they can ask of Ploeg, then the checks before a merge once their pull request is open, or what the reading agent does. */
+function ownWorkBox(detail, model, plan) {
+  const stage = ownWorkStage(detail.item);
+  return `${ownWorkPart(detail, model)}${stage === 'open' ? reviewBox(detail, model, plan) : stage === 'reading' && !approvedOwnWork(detail) ? statusBox(detail, model) : ''}`;
+}
+
+const settledElsewhere = new Set(['merged_untracked', 'approved_to_merge', 'start_from_claude_code']);
+
+/** The plan of a stopped Work Item with the way to finish it yourself as its last step, for a person who may. */
+function withOwnWork(plan, detail, model, reason) {
+  if (sessionReason(reason) || settledElsewhere.has(reason.code) || !offersOwnWork(detail, viewerOf(model))) return plan;
+  return { ...plan, entries: [...plan.entries, { text: 'Or finish it yourself, by hand or with an agent in your own app. No agent of Ploeg starts.', actions: [ownWorkButton(detail.item, { size: 'md' })] }] };
+}
+
 /** Whether a person decides about a pull request now: it waits for a review, or agents approved it and a merge is left. */
 export function awaitsReviewer(detail) {
   return detail?.item?.state === 'awaiting_review' || (detail ? detailReason(detail)?.code === 'approved_to_merge' : false);
@@ -2051,21 +2078,24 @@ export function awaitsReviewer(detail) {
 /** The Work Item detail: header, the status panel with the primary action, the steps and every figure, the writer's problem and solution, the decision box (with the question it waits on, if any), the Reviewers disagree card when a shadow reviewer disagreed, the Reviewer findings card with the writer's answers, the Trace this bug panel when Ploeg traced anything, the brief, Rounds and Runs, who did what, activity, technical details and, on phones, the action bar. */
 export function detailMarkup(recordedDetail, model) {
   const detail = reconcileDetail(recordedDetail, model.sessions);
-  const reason = correcting(detail) ? null : detailReason(detail);
   const item = detail.item;
+  const own = ownWorkOf(item);
+  const reason = own || correcting(detail) ? null : detailReason(detail);
   let primary = '';
   let plan = null;
   if (reason) {
-    plan = decisionPlan(detail, model, reason);
+    plan = withOwnWork(decisionPlan(detail, model, reason), detail, model, reason);
     primary = plan.primary;
   } else if (item.state === 'awaiting_review') {
     plan = reviewPlan(detail, model.card);
     primary = plan.primary;
-  }
+  } else if (own?.mine && ownWorkStage(item) === 'working' && workToOpen(detail, { card: model.card })) primary = openInButton({ variant: 'primary' });
+  else if (asksItsPerson(item)) primary = linkButton({ href: safeUrl(own.pullRequest.url), label: `Open ${changeRequest(own.pullRequest.url, own.pullRequest.number).name}`, glyph: 'pull-request', variant: 'primary', linkOut: 'pr' });
   if (model.flags?.['work.clear-page'] === true) return `<div class="work-detail work-detail-layout">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${clearPageMarkup(detail, model, { primary, reason, plan, alert: offCourseMarkup(detail, model) })}</div>`;
-  const status = statusMarkup(detail, model, { reason, plan });
+  const status = statusMarkup(detail, model, { reason, plan, primary });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);
+  else if (own) decision = ownWorkBox(detail, model, plan);
   else if (item.state === 'awaiting_review') decision = reviewBox(detail, model, plan);
   else if (correcting(detail)) decision = '';
   else decision = statusBox(detail, model);
@@ -2078,6 +2108,7 @@ export function detailMarkup(recordedDetail, model) {
     cancelResultMarkup(model),
     status,
     accountMarkup(detail),
+    ownWorkHistory(item),
     decision,
     versionsMarkup(model.versions, item.id),
     disagreementsMarkup(detail),

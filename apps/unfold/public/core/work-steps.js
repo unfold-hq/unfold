@@ -6,6 +6,7 @@ import { waitsForForge } from './connection-words.js';
 import { waitsForOwnComputer } from './own-computer-rules.js';
 import { takenOverBy } from './hand-over.js';
 import { readBeforeBuild, verdictOf } from './early-read.js';
+import { finishedByItsPerson, ownWorkOf, ownWorkStage, whoDoesIt } from './own-work.js';
 import { displayState, runFailure, outcomeOf, workItemState } from './states.js';
 
 /** From how many seconds a pause between two agents is a step of its own, and how many steps show up to the last agent. */
@@ -125,6 +126,36 @@ function closingSteps(detail, shift, card, stages) {
   return [review, ahead('merged', 'Merged')];
 }
 
+const pullRequestSeen = ['work_item.own_pull_request_bound', 'work_item.awaiting_review'];
+
+const readingShifts = detail => (detail.shifts || []).filter(shift => (moment(shift.openedAt) ?? -Infinity) >= moment(detail.item.ownWork.startedAt));
+
+function readingSteps(detail, shift, row) {
+  const { item } = detail;
+  if (readingShifts(detail).includes(shift)) return workingSteps(detail, shift, row).map(step => step.id === 'next' && step.status === 'current' ? { ...step, note: 'For CI' } : step);
+  return ownWorkStage(item) === 'reading' ? [{ id: 'waiting', kind: 'wait', label: 'Waiting', status: 'current', note: 'For a reader', startedAt: moment(item.updatedAt), endedAt: null }] : [];
+}
+
+function ownWorkSteps(detail, shift, card, row) {
+  const { item } = detail;
+  const own = item.ownWork;
+  const stage = ownWorkStage(item);
+  const started = moment(own.startedAt);
+  const sentBack = readingShifts(detail).find(earlier => earlier !== shift && earlier.closedAt);
+  const from = moment(sentBack?.closedAt) ?? started;
+  const person = extra => ({ id: 'own', kind: 'own', label: whoDoesIt(own), status: 'done', note: '', startedAt: from, endedAt: null, ...extra });
+  if (stage === 'working') return [person({ status: 'current' }), ahead('review', 'Review'), ahead('merged', 'Merged')];
+  const reading = readingSteps(detail, shift, row);
+  const opened = Math.min(...(detail.events || []).filter(entry => pullRequestSeen.includes(entry.action)).map(entry => moment(entry.at) ?? Infinity).filter(at => at >= from));
+  const first = person({ endedAt: Number.isFinite(opened) ? opened : reading[0]?.startedAt ?? (stage === null ? moment(item.updatedAt) : null) });
+  if (stage === 'turn') return [first, ...reading, person({ id: 'own-turn', status: 'current', note: 'To change', startedAt: moment(shift?.closedAt) ?? moment(item.updatedAt) }), ahead('review', 'Review'), ahead('merged', 'Merged')];
+  if (stage === 'reading') return [first, ...reading, ahead('review', 'Review'), ahead('merged', 'Merged')];
+  const closing = closingSteps(detail, shift, card, workStages(item, card));
+  if (closing[0].id === 'finished') return [first, ...reading, { ...closing[0], note: own.pullRequest ? '' : 'Without a pull request' }];
+  const [review, ...rest] = closing;
+  return [first, ...reading, { ...review, label: own.mine ? 'Review' : review.label }, ...rest];
+}
+
 /** Where a deploy put the change, or nothing: Ploeg counts a merge as the release while no pipeline reports deploys. */
 const deployedTo = release => release?.environment && release.source !== 'merge' ? `Live in ${release.environment}` : '';
 
@@ -135,7 +166,8 @@ const measured = (step, now) => ({ ...step, ...(step.folded ? { folded: step.fol
  * every agent in the order it worked, then your review and the merge. Times come from Ploeg's records only; a step
  * without one has `seconds: null`. Runs of one job after each other are one step with its number of `tries`, a pause of a
  * minute or longer is a step of its own, and more than six steps up to the last agent fold the oldest into one, which
- * holds its agents in `folded`.
+ * holds its agents in `folded`. Work a person does themselves starts with that person, and the agents in its row only
+ * read it.
  * @param {object} detail A Ploeg Work Item detail.
  * @param {object | null} card The delivery facts of the Work Item, when they loaded.
  * @param {number} now
@@ -146,6 +178,10 @@ export function workSteps(detail, card, now, row = standardRow) {
   const { item } = detail;
   const shift = detail.shifts?.[0] || item.latestShift || null;
   if (item.state === 'proposed') return { steps: [measured({ id: 'approval', kind: 'approval', label: 'Your approval', status: 'current', note: '', startedAt: moment(item.createdAt), endedAt: null }, now), ahead('agents', 'Agents'), ahead('review', 'Your review'), ahead('merged', 'Merged')].map(step => ({ seconds: null, ...step })), agents: { startedAt: null, endedAt: null, seconds: null } };
+  if (ownWorkOf(item) || finishedByItsPerson(item)) {
+    const steps = ownWorkSteps(detail, shift, card, row).map(step => measured(step, now));
+    return { steps, agents: { startedAt: null, endedAt: null, seconds: null } };
+  }
   const working = workingSteps(detail, shift, row).map(step => measured(step, now));
   const none = !working.some(step => step.kind === 'agent' || step.kind === 'earlier');
   const closing = closingSteps(detail, shift, card, workStages(item, card)).map(step => measured(step, now));

@@ -18,6 +18,12 @@ export type SpendGap = 'unsettled' | 'unknown';
 export type OpenSpend = { workItemId: string; team: string; runId: string; status: SpendGap; usd: number | null };
 /** K5 for the window: Ploeg's pull requests that merged with no change after the agents finished, of all that merged or closed. */
 export type CleanMerge = { clean: number; merged: number; closed: number; rate: number | null };
+/**
+ * Work people did themselves (Ploeg ADR-0227), kept apart from every figure about agents and told without a name or a
+ * Team: how many of those Work Items merged in the window, how many somebody works on now, and the settled model use
+ * on the merged ones, such as the review of their pull requests.
+ */
+export type OwnWorkFigures = { merged: number; working: number; settledUsd: number };
 /** One Team's share of the figures. */
 export type TeamEconomics = { team: string; merged: number; settledUsd: number; costPerMergedUsd: number | null; unsettledRuns: number; unknownRuns: number; cleanMerge: CleanMerge };
 /** The typical (median) time of the merged Work Items of a window from their first attempt to their merge: `agentSeconds` while a Run ran, `personSeconds` while no attempt was open, so that only a person could move it. `workItems` is how many could be measured. */
@@ -27,7 +33,7 @@ export type DeliveryEconomics = {
   demo: false; window: EconomicsWindow; since: string; until: string;
   merged: number; undone: number; settledUsd: number; costPerMergedUsd: number | null; sampleTooSmall: boolean; minimumSample: number;
   unsettled: { runs: number; usd: number }; unknown: { runs: number }; openSpend: OpenSpend[]; openSpendTruncated: boolean;
-  cleanMerge: CleanMerge; pace: DeliveryPace; teams: TeamEconomics[];
+  cleanMerge: CleanMerge; pace: DeliveryPace; teams: TeamEconomics[]; ownWork: OwnWorkFigures;
   scanned: number; truncated: boolean; runsTruncated: number;
 };
 /** The demo answer: it measures nothing and invents no model call or spend. */
@@ -46,6 +52,12 @@ const within = (value: string | null | undefined, since: number, until: number):
 const amount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const rounded = (value: number): number => Math.round(value * 1e6) / 1e6;
 const changeRequested = (state: string | null | undefined): boolean => ['changes_requested', 'request_changes'].includes(String(state ?? '').toLowerCase());
+
+/** Whether a person did the Work Item themselves at the moment `ms`, so that what happened then is not the work of agents. */
+export function doneByPerson({ workItem: { ownWork } }: WorkItemFacts, ms: number): boolean {
+  const from = at(ownWork?.startedAt);
+  return from !== null && from <= ms && ms < (at(ownWork!.handedOverAt) ?? Number.POSITIVE_INFINITY);
+}
 
 /** A Run that was cancelled while it waited for a worker. It cost nothing, so no figure counts it or asks for its cost. */
 export const neverStarted = (run: FactsRun): boolean => run.state === 'finished' && run.startedAt === null && !amount(run.usage?.costUsd);
@@ -128,7 +140,8 @@ const rate = (clean: number, merged: number, closed: number): CleanMerge => ({ c
  * K2 over merged Work Items for a window: the settled Run spend of every Shift of each Work Item whose pull request
  * merged inside `[since, until]`, failed Runs included, divided by the number of those Work Items once there are at
  * least `minimumMergedSample`. Spend still open or never reported is listed apart and never added. K5 counts Ploeg's
- * pull requests (those with a Shift) merged or closed inside the window. `truncated` passes on that the facts were cut.
+ * pull requests (those with a Shift) merged or closed inside the window. What a person did themselves is in neither, and
+ * stands in `ownWork`. `truncated` passes on that the facts were cut.
  */
 export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until, truncated = false }: { window: EconomicsWindow; since: number; until: number; truncated?: boolean }): DeliveryEconomics {
   const seen = new Set<string>();
@@ -136,20 +149,29 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
   const teamOf = (name: string) => { let entry = teams.get(name); if (!entry) teams.set(name, entry = { merged: 0, settled: 0, unsettled: 0, unknown: 0, clean: 0, prMerged: 0, prClosed: 0 }); return entry; };
   const open: OpenSpend[] = [];
   const paces: { agent: number; person: number }[] = [];
+  const own: OwnWorkFigures = { merged: 0, working: 0, settledUsd: 0 };
   let merged = 0, undone = 0, settled = 0, unsettledRuns = 0, unsettledUsd = 0, unknownRuns = 0, runsTruncated = 0, clean = 0, prMerged = 0, prClosed = 0;
   for (const item of facts) {
     if (seen.has(item.workItem.id)) continue;
     seen.add(item.workItem.id);
     const team = item.workItem.team;
     for (const pr of item.pullRequests) {
-      if (pr.shiftId === null) continue;
+      const ended = at(pr.mergedAt) ?? at(pr.closedAt);
+      if (pr.shiftId === null || ended !== null && doneByPerson(item, ended)) continue;
       if (pr.mergedAt && within(pr.mergedAt, since, until)) {
         const isClean = !changedAfterHandOff(pr, item, at(pr.mergedAt)!);
         prMerged++; teamOf(team).prMerged++;
         if (isClean) { clean++; teamOf(team).clean++; }
       } else if (!pr.mergedAt && pr.state === 'closed' && within(pr.closedAt, since, until)) { prClosed++; teamOf(team).prClosed++; }
     }
-    if (!item.pullRequests.some(pr => within(pr.mergedAt, since, until))) continue;
+    if (item.workItem.state === 'needs_human' && doneByPerson(item, until)) own.working++;
+    const merges = item.pullRequests.filter(pr => within(pr.mergedAt, since, until)).map(pr => at(pr.mergedAt)!);
+    if (!merges.length) continue;
+    if (doneByPerson(item, Math.max(...merges))) {
+      own.merged++;
+      own.settledUsd += item.runs.map(run => runSpend(run, item)).reduce((sum, spend) => spend.status === 'settled' ? sum + spend.usd! : sum, 0);
+      continue;
+    }
     const entry = teamOf(team);
     merged++; entry.merged++;
     if (undoneAt(item, until) !== null) undone++;
@@ -174,6 +196,7 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
     cleanMerge: rate(clean, prMerged, prClosed),
     pace: { workItems: paces.length, agentSeconds: medianSeconds(paces.map(pace => pace.agent)), personSeconds: medianSeconds(paces.map(pace => pace.person)) },
     teams: [...teams].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) => ({ team: name, merged: entry.merged, settledUsd: rounded(entry.settled), costPerMergedUsd: per(entry.settled, entry.merged), unsettledRuns: entry.unsettled, unknownRuns: entry.unknown, cleanMerge: rate(entry.clean, entry.prMerged, entry.prClosed) })),
+    ownWork: { ...own, settledUsd: rounded(own.settledUsd) },
     scanned: seen.size, truncated: truncated || runsTruncated > 0, runsTruncated,
   };
 }

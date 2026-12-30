@@ -82,7 +82,7 @@ export type LinkedSuggestion = { id: string; title: string; state: string; updat
 export type LinkedPloeg = {
   detail(user: User, id: string): Promise<{ item: { id: string; title: string; provider: string; externalId: string } }>;
   trackerItems(user: User, provider: string, externalId: string): Promise<{ items: { id: string; state: string; target?: { owner: string; repo: string } | null }[] }>;
-  now?(user: User): Promise<{ waiting: LinkedNowItem[]; active: LinkedNowItem[] }>;
+  now?(user: User): Promise<{ waiting: LinkedNowItem[]; own?: LinkedNowItem[]; active: LinkedNowItem[] }>;
 };
 
 /** A refused Linked Session request, with the HTTP status and code the API answers. */
@@ -400,7 +400,7 @@ export class LinkedSessions {
 
   private async openWork(user: User): Promise<LinkedNowItem[]> {
     if (!this.ploeg.now) return [];
-    try { const now = await this.ploeg.now(user); return [...now.waiting, ...now.active]; } catch { return []; }
+    try { const now = await this.ploeg.now(user); return [...now.waiting, ...(now.own ?? []), ...now.active]; } catch { return []; }
   }
 
   /**

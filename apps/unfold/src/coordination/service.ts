@@ -1,4 +1,5 @@
 import { cleanText } from '../ask/service.ts';
+import { ownWorkOf } from '../../public/core/own-work.js';
 import type { ClientProject } from '../integration-store.ts';
 import { PloegError, taskOf, type PloegClient, type PloegDetail, type PloegQuestion } from '../ploeg.ts';
 import type { User } from '../types.ts';
@@ -55,7 +56,7 @@ type Round = { project: ClientProject; coordination: Coordination; user: User; t
 const besides = (id: string, tasks: Round['tasks']) => { const task = taskOf(tasks.get(id)?.item ?? { id }); return ({ item }: PloegDetail) => taskOf(item) !== task; };
 const merged = (detail: PloegDetail) => detail.item.state === 'done' && Boolean(detail.item.pullRequest);
 const delivery = (detail: PloegDetail) => detail.runs.filter(run => run.writes && run.state === 'finished' && run.solution.trim()).sort((one, other) => (one.finishedAt ?? '').localeCompare(other.finishedAt ?? '')).at(-1)?.solution.trim() ?? '';
-const colleague = ({ item }: PloegDetail): Colleague => ({ id: item.id, title: item.title, doing: doing[item.state] ?? item.state });
+const colleague = ({ item }: PloegDetail): Colleague => ({ id: item.id, title: item.title, doing: ownWorkOf(item) && item.state === 'needs_human' ? 'is being done by a person' : doing[item.state] ?? item.state });
 
 /**
  * Lets the agents of one Client Project work together (Unfold ADR 0086). It reads what their Runs reported, carries a

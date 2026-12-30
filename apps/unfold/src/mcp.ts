@@ -12,7 +12,7 @@ import { myWork, myWorkEntry, myWorkLimit, preparedEntry, withoutPreparedStarts 
 import { coveringPermission, listedProjects, startChoice, type StartChoice } from './mcp-start-work.ts';
 import { chosenAgents, startPlan, type StartPlan } from './start-plan.ts';
 import { handOffSpend, teamSpendCap } from './hand-off-spend.ts';
-import { answerPlan, approvePlan, askedQuestion, cents, clip, demoSays, handBackPlan, notePlan, plain, quoted, rejectPlan, retryPlan, stopPlan, takeOverPlan, usd, WorkRefused, type AskedQuestion, type WorkDone, type WorkPlan } from './work-plans.ts';
+import { answerPlan, approvePlan, askedQuestion, cents, clip, demoSays, handBackPlan, notePlan, ownWorkActions, ownWorkPlan, ownWorkStartPlan, plain, quoted, rejectPlan, retryPlan, stopPlan, takeOverPlan, usd, WorkRefused, type AskedQuestion, type OwnWorkAction, type OwnWorkAsked, type WorkDone, type WorkPlan } from './work-plans.ts';
 import type { McpIcon } from './mcp-icons.ts';
 import { catalogueMessage, errorCatalogue } from './error-catalogue.ts';
 import { completion, completionTarget, contextTask, promptList, promptMessages, PromptRefusal, teamChoices, workItemChoices, type McpPromptOptions } from './mcp-prompts.ts';
@@ -214,9 +214,9 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
   const tools: Tool[] = [
     {
       name: 'unfold_now', title: 'What waits for me',
-      description: 'What waits for a person in Unfold right now, each Work Item with the reason it waits and the fix, plus running Runs, tracker tasks Ploeg refused to route and your own agent sessions that wait for you. Use it first. For one Work Item in depth, use unfold_get_work.',
+      description: 'What waits for a person in Unfold right now, each Work Item with the reason it waits and the fix, plus running Runs, tracker tasks Ploeg refused to route, your own agent sessions that wait for you and, in yourOwnWork, what this person does themselves. Use it first. For one Work Item in depth, use unfold_get_work.',
       inputSchema: object({}),
-      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, teams: { type: 'array', items: { type: 'string' } }, waiting: { type: 'array', items: workRow }, running: { type: 'array', items: { type: 'object' } }, refused: { type: 'array', items: { type: 'object' } }, yourSessions: { type: 'array', items: { type: 'object' } }, truncated: { type: 'array', items: { type: 'string' } }, errors: { type: 'object' } }, ['summary', 'demo', 'teams', 'waiting', 'running', 'refused', 'yourSessions', 'truncated', 'errors']),
+      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, teams: { type: 'array', items: { type: 'string' } }, waiting: { type: 'array', items: workRow }, running: { type: 'array', items: { type: 'object' } }, refused: { type: 'array', items: { type: 'object' } }, yourSessions: { type: 'array', items: { type: 'object' } }, yourOwnWork: { type: 'array', items: workRow }, truncated: { type: 'array', items: { type: 'string' } }, errors: { type: 'object' } }, ['summary', 'demo', 'teams', 'waiting', 'running', 'refused', 'yourSessions', 'truncated', 'errors']),
       async run() {
         const [now, linked] = await Promise.all([get('/api/ploeg/now'), get('/api/linked-sessions').catch(() => ({ sessions: [] }))]);
         const demo = Boolean(now.demo);
@@ -224,10 +224,11 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         const waiting = (now.waiting ?? []).map((item: Json) => row(item, demo));
         const running = (now.running ?? []).slice(0, 25).map((run: Json) => ({ id: String(run.id), workItemId: String(run.workItemId), team: String(run.team ?? ''), role: String(run.role ?? ''), round: Number(run.round ?? 0), state: String(run.state ?? ''), startedAt: run.startedAt ?? null, link: link(String(run.workItemId)), untrusted: { title: clip(run.workItemTitle, 300) } }));
         const refused = (now.refused ?? []).slice(0, 25).map((task: Json) => ({ tracker: `${task.provider}:${task.externalId}`, team: String(task.team ?? ''), code: String(task.code ?? ''), reason: clip(task.reason, 500), allowedLabels: task.allowedLabels ?? [], taskUrl: String(task.url ?? ''), untrusted: { title: clip(task.title, 300) } }));
+        const yourOwnWork = ((now.own ?? []) as Json[]).filter(item => item.ownWork?.mine).map(item => row(item, demo));
         const groups = ((now.waiting ?? []) as Json[]).map(item => reasons.waitingGroup(item));
         const inGroup = (group: string) => groups.filter(entry => entry === group).length;
-        const summary = `${inGroup('needs')} need a decision, ${inGroup('review')} await review, ${inGroup('proposed')} proposed; ${running.length} Runs running; ${refused.length} tasks refused${yourSessions.length ? `; ${yourSessions.length} of your own agent sessions wait for you` : ''}.${demo ? ' This is the illustrative demo: nothing ran and nothing was spent.' : ''}`;
-        return { summary, demo, teams: (now.teams ?? []).map(String), waiting, running, refused, yourSessions, truncated: now.truncatedStates ?? [], errors: now.errors ?? {} };
+        const summary = `${inGroup('needs')} need a decision, ${inGroup('review')} await review, ${inGroup('proposed')} proposed; ${running.length} Runs running; ${refused.length} tasks refused${yourSessions.length ? `; ${yourSessions.length} of your own agent sessions wait for you` : ''}${yourOwnWork.length ? `; you do ${yourOwnWork.length} Work Items yourself` : ''}.${demo ? ' This is the illustrative demo: nothing ran and nothing was spent.' : ''}`;
+        return { summary, demo, teams: (now.teams ?? []).map(String), waiting, running, refused, yourSessions, yourOwnWork, truncated: now.truncatedStates ?? [], errors: now.errors ?? {} };
       },
     },
     {
@@ -505,6 +506,37 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       if (!text || text.length > 4096) throw new UnfoldAnswer(400, 'mcp_argument', `${key} must be 1 to 4096 characters.`);
       return text;
     };
+    const ownWorkAction = (value: unknown): OwnWorkAction => {
+      if (!ownWorkActions.includes(value as OwnWorkAction)) throw new UnfoldAnswer(400, 'mcp_argument', `action is ${ownWorkActions.join(', ')}.`);
+      return value as OwnWorkAction;
+    };
+    const pullNumber = (value: unknown): number | null => {
+      if (value === undefined || value === null) return null;
+      if (!Number.isSafeInteger(value) || Number(value) < 1) throw new UnfoldAnswer(400, 'mcp_argument', 'pullRequest is a pull request number, such as 57.');
+      return Number(value);
+    };
+    const askedOwnWork = async (args: Json): Promise<OwnWorkAsked> => {
+      const said = (key: string) => typeof args[key] === 'string' ? args[key].trim() : '';
+      const asked = { ...(said('branch') ? { branch: said('branch') } : {}), ...(args.reviewWhenOpened === true ? { reviewWhenOpened: true } : {}) };
+      const source = said('source'), task = said('task'), title = said('title');
+      if ([said('id'), task, title].filter(Boolean).length !== 1 || Boolean(source) !== Boolean(task)) throw new UnfoldAnswer(400, 'mcp_argument', 'Name one thing: a Work Item (id), a tracker task (source and task) or new work (title). Nothing was changed.');
+      if (said('id')) {
+        const id = workItemId(args.id);
+        const { item } = await get(`/api/ploeg/work-items/${id}`);
+        return { named: quoted({ ...item, id }), body: { ...asked, workItemId: id } };
+      }
+      const where = { ...asked, ...(said('team') ? { team: said('team') } : {}), ...(said('repository') ? { target: await targetKey(said('repository'), source) } : {}) };
+      if (!task) return { named: `"${clip(title, 120)}"`, body: { ...where, title, ...(said('brief') ? { brief: said('brief') } : {}) } };
+      if (!/^[a-z0-9-]{1,64}$/.test(source) || !/^[a-zA-Z0-9_-]{1,128}$/.test(task)) throw new UnfoldAnswer(400, 'mcp_argument', 'source and task are as Unfold\'s Tasks page names them. Nothing was changed.');
+      const found = await get(`/api/task-sources/${source}/tasks/${task}`);
+      return { named: `task ${source}/${task} "${clip(found.title, 120)}"`, body: { ...where, task: { source, id: task } } };
+    };
+    const targetKey = async (repository: string, source: string): Promise<string> => {
+      const { targets } = await get(`/api/ploeg/own-work/options${source ? `?source=${encodeURIComponent(source)}` : ''}`) as { targets: { key: string; repository: string }[] };
+      const found = targets.find(target => [target.key, target.repository].some(name => name.toLowerCase() === repository.toLowerCase()));
+      if (!found) throw new UnfoldAnswer(409, 'unknown_target', `You cannot work in ${clip(repository, 120)} here; choose one of ${targets.map(target => target.repository).join(', ') || 'none'}. Nothing was changed.`);
+      return found.key;
+    };
     return [
       {
         name: 'unfold_hand_off', title: 'Hand a task to a Team', readOnly: false, confirms: true,
@@ -617,6 +649,27 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       workAction('unfold_hand_back', 'Hand a taken-over Work Item back',
         'Hand a Work Item you took over back to Ploeg: it resumes the Round that stopped on the same branch, from your latest pushed commit, optionally with a note for the next Run. Push your commits first; Unfold cannot see your machine. It spends from the Team\'s budget, so it asks the person to confirm first; nothing changes without that.',
         { note: string('What you changed and what the next Run should do, at most 4096 characters') }, [], false, (id, args, detail, demo) => settled(id, demo, handBackPlan(detail, boundedText(args, 'note', false), demo), result => ({ state: String(result.state ?? ''), fromRound: result.fromRound ?? 1, resumed: result.resumed === true, poolUsd: result.poolUsd ?? null })), args => [boundedText(args, 'note', false)]),
+      {
+        name: 'unfold_do_myself', title: 'Do a task myself', readOnly: false, confirms: true,
+        description: 'Record that this person does a task themselves, with an agent in their own app or by hand, so that it is followed in Unfold as agents\' work is: with its pull request, a review if they want one, and an end. Name one of three: a Work Item agents stopped on (id), a tracker task (source and task, as Unfold\'s Tasks page names them), or new work (title and brief). Answers with the branch to work on; start on it only after that. No agent of Ploeg starts. Asks the person to confirm first; nothing changes without that. Later steps go through unfold_own_work.',
+        inputSchema: object({ id: string('Work Item id, or an Unfold link to it'), source: string('Task connection id, such as board'), task: string('Task id in that connection'), title: string('What changes, in one line of at most 200 characters, for work that is in no tracker'), brief: string('What the work is, at most 20,000 characters'), repository: string('Repository, such as acme/web; leave out when Unfold can tell'), team: string('Ploeg Team id; leave out for the usual one'), branch: string('A branch name of the person\'s own; leave out to get one'), reviewWhenOpened: { type: 'boolean', description: 'Have an agent read the pull request as soon as it is open, which spends from the Team\'s budget; only when the person asks for it' } }),
+        outputSchema: actionOutput,
+        async run(args, call) {
+          const asked = await askedOwnWork(args);
+          const page = asked.body.workItemId ? link(asked.body.workItemId) : `${base}/#tasks`;
+          return confirmThen('unfold_do_myself', page, ['unfold_do_myself', asked.body], call, async demo => {
+            const { message, perform } = ownWorkStartPlan(asked, demo);
+            return { message, async perform(confirmation, nonce) {
+              const { said, result } = await perform(get, confirmation, `mcp-${createHash('sha256').update(nonce).digest('hex').slice(0, 40)}`);
+              return settle(String(result.workItem.id), demo, said, { workItemId: String(result.workItem.id), team: result.team, repository: result.repository, branch: result.branch, baseBranch: result.baseBranch });
+            } };
+          });
+        },
+      },
+      workAction('unfold_own_work', 'Go on with my own work',
+        'The next step of work this person does themselves (see unfold_do_myself): review has an agent read their pull request, hand_over gives the work to the Team\'s agents, finish ends work that needed no pull request. pullRequest names the pull request when Unfold did not find it by its branch. A review and a hand-over spend from the Team\'s budget, so it asks the person to confirm first; nothing changes without that.',
+        { action: { type: 'string', enum: [...ownWorkActions], description: 'review, hand_over or finish' }, pullRequest: { type: 'integer', minimum: 1, description: 'Pull request number, such as 57; leave out when unfold_get_work shows it' } }, ['action'], false,
+        (id, args, detail, demo) => settled(id, demo, ownWorkPlan(detail, ownWorkAction(args.action), pullNumber(args.pullRequest), demo), result => ({ state: String(result.state ?? ''), branch: String(result.branch ?? ''), pullRequest: result.pullRequest ?? null })), args => [ownWorkAction(args.action), pullNumber(args.pullRequest) ?? 0]),
       {
         name: 'unfold_steer_session', title: 'Steer a session', readOnly: false, destructive: true, confirms: true,
         description: 'Steer one of your workbench sessions: send its agent a message, or pause, resume or cancel it. Asks the person to confirm first, naming what it may spend; nothing changes without that. id is the session id from unfold_sessions.',

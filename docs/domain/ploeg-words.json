@@ -107,6 +107,13 @@
           "stage": "none: finished",
           "mcp": "done",
           "unfoldOnly": "Unfold derives it for merged work that a later pull request took out; Ploeg keeps the state `done`."
+        },
+        {
+          "value": "own_work",
+          "label": "With a person",
+          "stage": "Execute (stopped)",
+          "mcp": "needs_human",
+          "unfoldOnly": "Unfold derives it while a person does the Work Item themselves and nothing waits for the reader; Ploeg keeps the state `needs_human`."
         }
       ]
     },
