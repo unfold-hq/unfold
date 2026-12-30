@@ -458,7 +458,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
-  const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets });
+  const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets, projects: projectDesk });
   const cockpits = new Cockpits();
   const ownComputer = new OwnComputer(ploeg, Boolean(config.ploeg?.computerGateway));
   const computerRelay = new ComputerRelay(config.ploeg?.computerGateway);
@@ -1277,7 +1277,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Handing off needs a Developer or Admin membership of the Tenant that owns this connection.');
             if (method === 'DELETE') return json(res, 200, sanitize(await handoff.takeBack(user, source!, handoffRoute[2], text(url.searchParams.get('team'), 'Team', 100))));
             const data = await body(req);
-            return json(res, 200, sanitize(await handoff.handOff(user, source!, handoffRoute[2], text(data.team, 'Team', 100), text(data.revision, 'Task revision', 128))));
+            const keep = data.project === undefined ? () => {} : projectDesk.keeping(user, text(data.project, 'Project', 128));
+            const status = await handoff.handOff(user, source!, handoffRoute[2], text(data.team, 'Team', 100), text(data.revision, 'Task revision', 128));
+            keep(status.workItems.map(({ id }) => id), source!.name);
+            return json(res, 200, sanitize(status));
           }
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }

@@ -4,6 +4,7 @@ import type { RegisteredTargets } from './ploeg-connection-api.ts';
 import { connectedRepositories } from './ploeg-connection-api.ts';
 import type { OwnWorkAnswer, OwnWorkCommand, OwnWorkStart } from './ploeg-own-work.ts';
 import { PloegError, type PloegClient, type PloegConnectionBoard, type PloegConnectionRepository } from './ploeg.ts';
+import type { ProjectDesk } from './client-projects.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { TenantScope } from './tenant-scope.ts';
 import type { User } from './types.ts';
@@ -48,7 +49,8 @@ export class OwnWorkDesk {
   private readonly ploeg: OwnWorkPloeg;
   private readonly tenants: Pick<TenantScope, 'reachesWorkItem' | 'source' | 'mayAct'>;
   private readonly registered: RegisteredTargets;
-  constructor({ ploeg, tenants, registered }: { ploeg: OwnWorkPloeg; tenants: Pick<TenantScope, 'reachesWorkItem' | 'source' | 'mayAct'>; registered: RegisteredTargets }) { this.ploeg = ploeg; this.tenants = tenants; this.registered = registered; }
+  private readonly projects: Pick<ProjectDesk, 'keeping'>;
+  constructor({ ploeg, tenants, registered, projects }: { ploeg: OwnWorkPloeg; tenants: Pick<TenantScope, 'reachesWorkItem' | 'source' | 'mayAct'>; registered: RegisteredTargets; projects: Pick<ProjectDesk, 'keeping'> }) { this.ploeg = ploeg; this.tenants = tenants; this.registered = registered; this.projects = projects; }
 
   /** The Teams of the person and the repositories they reach. A repository need not be ready for agents. With `sourceId` the Team and repository of that board come first. */
   async options(user: User, sourceId = ''): Promise<OwnWorkOptions> {
@@ -68,6 +70,7 @@ export class OwnWorkDesk {
   /**
    * Records that the person does it themselves. The body names a Work Item (`workItemId`), a tracker task (`task`, its
    * source and id) or new work (`title` and `brief`). Without a `team` or `target` it takes the one `options` starts on.
+   * With a `project` the work stands there too.
    */
   async start(user: User, input: Record<string, unknown>, base: string): Promise<OwnWorkStarted> {
     this.refuseViewer(user);
@@ -75,8 +78,11 @@ export class OwnWorkDesk {
     if (!namePattern.test(requestId)) fail(400, 'own_work_input', 'A request id is 1 to 128 identifier characters.');
     const branch = words(input.branch, 'The branch name', limits.branch);
     const asked = { requestId, ...(branch ? { branch } : {}), ...(flag(input.reviewWhenOpened) ? { reviewWhenOpened: true } : {}) };
-    const answer = await this.ploeg.startOwnWork(user, await this.what(user, input, asked));
+    const project = words(input.project, 'The project', 128), keep = project ? this.projects.keeping(user, project) : () => {};
+    const what = await this.what(user, input, asked);
+    const answer = await this.ploeg.startOwnWork(user, what);
     startedWorkItem(answer.workItemId);
+    keep([answer.workItemId], 'task' in what && what.task ? this.task(user, input.task).source.name : '');
     const { target } = answer;
     return { workItem: { id: answer.workItemId, url: `${base}/#work/${answer.workItemId}` }, team: answer.team, branch: answer.branch, repository: target ? `${target.owner}/${target.repo}` : '', baseBranch: target?.baseBranch ?? '', created: answer.created, replayed: answer.replayed };
   }
