@@ -1,0 +1,115 @@
+{
+  "manifestVersion": 2,
+  "id": "unfold",
+  "name": "Unfold",
+  "version": "0.1.0",
+  "description": "What waits for you in Unfold, beside your own agents: answer, approve, start and stop work, and open an agent's branch as a workspace.",
+  "license": "Apache-2.0",
+  "homepage": "https://unfoldhq.dev",
+  "repository": "https://github.com/unfold-hq/unfold",
+  "icon": "assets/icon.png",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "unfold",
+        "title": "Unfold",
+        "icon": {
+          "path": "M19.734 3.659L4.155 10.289A0.675 0.675 0 0 0 4.106 11.508L10.633 14.927A0.562 0.562 0 0 0 11.325 14.79L20.168 4.245A0.375 0.375 0 0 0 19.734 3.659ZM20.014 7.15L16.417 19.879A0.675 0.675 0 0 1 15.29 20.173L11.774 16.657A0.562 0.562 0 0 1 11.741 15.898L19.366 6.807A0.375 0.375 0 0 1 20.014 7.15Z",
+          "viewBox": "0 0 24 24",
+          "mode": "fill"
+        },
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Unfold: Show what waits for you"
+      },
+      {
+        "id": "start",
+        "title": "Unfold: Start work"
+      },
+      {
+        "id": "refresh",
+        "title": "Unfold: Refresh"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "waiting",
+        "text": "Unfold",
+        "icon": "layers",
+        "tooltip": "Show Unfold",
+        "command": "open"
+      }
+    ],
+    "settings": [
+      {
+        "key": "server",
+        "type": "string",
+        "title": "Unfold address",
+        "description": "Where your Unfold runs, such as https://unfold.example.com.",
+        "default": ""
+      },
+      {
+        "key": "notify",
+        "type": "boolean",
+        "title": "Notify me when work starts waiting for me",
+        "description": "Shows a notification when an agent asks a question, stops or finishes a change.",
+        "default": true
+      },
+      {
+        "key": "agent",
+        "type": "string",
+        "title": "Agent for a branch you open",
+        "description": "The agent \"Open with an agent\" starts, by the name Orca uses for it, such as claude, codex or opencode.",
+        "default": "claude"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before",
+        "onError": "pass"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

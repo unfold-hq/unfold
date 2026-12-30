@@ -2,7 +2,7 @@ import { escape } from './dom.js';
 import { listed } from './format.js';
 import { unfitFor } from './agent-steps.js';
 import { harnessFacts, modelFacts } from './harnesses.js';
-import { ownComputer } from './own-computer.js';
+import { ownComputer } from './own-computer-rules.js';
 
 /**
  * @typedef {{ id: string, version: number, name: string, harness: string, model: string, targets: string[] }} StartableAgent

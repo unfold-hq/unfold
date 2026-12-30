@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isAction } from '../src/action-records.ts';
 import { hashPassword } from '../src/auth.ts';
 import { cockpitLimits, Cockpits } from '../src/cockpits.ts';
+import { closeWithin } from '../src/main.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import type { User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
@@ -186,6 +187,17 @@ test('work of another Team, unknown apps, bad names and other methods are refuse
   assert.equal((await post(`/api/cockpits/opens/0f0e0d0c-0b0a-4908-8706-050403020100/result`, op, { opened: true })).status, 404);
   assert.equal((await request(server.url, pollPath)).status, 401);
   for (const [method, path] of [['DELETE', '/api/cockpits/opens'], ['POST', '/api/cockpits/work-items/105'], ['GET', '/api/cockpits/opens/0f0e0d0c-0b0a-4908-8706-050403020100/result']] as const) assert.equal((await request(server.url, path, { ...op, method, ...(method === 'POST' ? { body: {} } : {}) })).status, 405, `${method} ${path}`);
+});
+
+test('a server that stops ends the polls it holds, so nothing waits for them', async t => {
+  const { server, op } = await people(t);
+  const poll = request(server.url, '/api/cockpits/opens?app=orca&machine=laptop&wait=25', op);
+  while (!(await request(server.url, '/api/cockpits/work-items/105', op)).body.listening.length) await delay(5);
+  const { cockpits } = setup({ holdMs: 60_000 });
+  cockpits.close();
+  assert.deepEqual(await cockpits.listen(person, laptop), []);
+  assert.equal(await closeWithin(() => server.app.close(), 10_000), 'closed');
+  assert.deepEqual((await poll).body, { opens: [] });
 });
 
 test('no cockpit request is an action to record', () => {

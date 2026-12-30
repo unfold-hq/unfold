@@ -52,6 +52,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | Ask an AI client what waits for you, why, and what to do | [Ask Unfold and Ploeg from an AI client](how-to/ask-from-an-ai-client.md) |
 | Hand ClickUp tasks to agents, follow them and accept or send back the result | [Working with Unfold from ClickUp](../apps/unfold/docs/operations/working-from-clickup.md) |
 | Follow, ask about and steer Work Items from PhpStorm, Air, Zed or Neovim | [Use Unfold from PhpStorm and other ACP editors](how-to/use-unfold-from-an-acp-editor.md) |
+| See what waits for you, start and steer work and open an agent's branch beside your own agents in Orca | [Use Unfold in Orca](how-to/use-unfold-in-orca.md) |
 | See your own Claude Code sessions on the Work Items they serve, with Agent Trace attribution and telemetry | [Link your Claude Code sessions](how-to/link-claude-code-sessions.md) |
 | Roll the plugin and Claude Code's telemetry out to everyone in your organisation, with no setup per person | [Send every Claude Code session in your organisation to Unfold](how-to/send-every-claude-code-session-to-unfold.md) |
 | Start Work Items that wait for you with your own Claude routine, connected once per Team | [Connect your Claude routine](how-to/connect-your-claude-routine.md) |

@@ -1,0 +1,269 @@
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
+import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
+import { boardOf, itemsOf, newlyWaiting, problemsOf, statusOf, waitingKey, type Read } from './board.ts';
+import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
+import type { Asked, Board, Change, PanelState, Preview, Requests, Tone } from './contract.ts';
+import type { OrcaHost } from './host.ts';
+import { machineName, Openings } from './openings.ts';
+import { plannedStart, startForm } from './start.ts';
+import { planned, workView, type Planned } from './work.ts';
+import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
+
+type Json = Record<string, any>;
+type Handler<K extends keyof Requests> = (input: Requests[K] extends { input: infer I } ? I : undefined) => Promise<Requests[K]['output']> | Requests[K]['output'];
+type Pending = { plan: Planned; expires: number; commandId: string; confirmation: string; done?: Promise<{ said: string; id: string }> };
+/** What a test replaces: the network, the programs, the place of the credential and the time between looks. */
+export type PluginOptions = { fetch?: typeof fetch; run?: Run; vault?: Vault; wait?(ms: number): Promise<void>; lookEveryMs?: number; claudeCodeServer?(): Promise<string> };
+
+const agreedForMs = 10 * 60_000;
+const noticesAtOnce = 3;
+const slowestLookMs = 5 * 60_000;
+const knownKey = 'known-waiting';
+const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+/** The plugin's worker: it keeps the sign-in, follows what waits for the person and makes the changes they agree to. */
+export class UnfoldPlugin {
+  /** Resolves once the kept sign-in was picked up. */
+  readonly ready: Promise<void>;
+  #orca: OrcaHost;
+  #run: Run;
+  #workspaces: Workspaces;
+  #connection!: Connection;
+  #openings: Openings;
+  #lookEveryMs: number;
+  #read: Read | null = null;
+  #viewer: { id: string; role: string } | null = null;
+  #problem = '';
+  #suggested = '';
+  #asked: Asked | null = null;
+  #focus: { workspaceId: string; branch: string } = { workspaceId: '', branch: '' };
+  #plans = new Map<string, Pending>();
+  #opened = new Map<string, string>();
+  #timer: NodeJS.Timeout | undefined;
+  #looking: Promise<void> | null = null;
+  #failures = 0;
+  #stopped = false;
+
+  constructor(orca: OrcaHost, options: PluginOptions = {}) {
+    this.#orca = orca;
+    this.#run = options.run ?? runProgram;
+    this.#workspaces = new Workspaces(orca, this.#run);
+    this.#lookEveryMs = options.lookEveryMs ?? 30_000;
+    this.#openings = new Openings({ machine: machineName(hostname()), unfold: () => this.#connection.unfold, open: change => this.#openFromUnfold(change), log: message => orca.log(message), ...(options.wait ? { wait: options.wait } : {}) });
+    this.#registerCommands();
+    this.#registerPanel();
+    orca.events.on('workspace.changed', ({ context }) => this.#focused(context));
+    orca.hooks.on('agent.launch.before', (event, next) => this.#nameWorkItem(event, next));
+    this.ready = this.#begin(options);
+  }
+
+  /** Stops following Unfold. */
+  stop(): void {
+    this.#stopped = true;
+    this.#openings.stop();
+    clearTimeout(this.#timer);
+  }
+
+  async #begin({ vault, claudeCodeServer = serverOfClaudeCode, fetch, wait }: PluginOptions): Promise<void> {
+    this.#connection = new Connection({ vault: vault ?? await vaultOf(this.#orca), changed: () => this.#connectionChanged(), ...(fetch ? { fetch } : {}), ...(wait ? { wait } : {}) });
+    const chosen = String(await this.#orca.settings.get('server') ?? '');
+    this.#suggested = chosen || await claudeCodeServer();
+    this.#focused(await this.#orca.host.call('workspace.readContext').catch(() => null));
+    await this.#connection.restore(this.#suggested);
+  }
+
+  #registerCommands(): void {
+    this.#orca.commands.register('open', () => this.#ask('board'));
+    this.#orca.commands.register('start', () => this.#ask('start'));
+    this.#orca.commands.register('refresh', async () => { await this.ready; await this.#look(); return this.#status().tooltip; });
+  }
+
+  #registerPanel(): void {
+    const handle = <K extends keyof Requests>(name: K, handler: Handler<K>) => this.#orca.panels.handle(name, async input => { await this.ready; return handler(input); });
+    handle('state', () => this.#state());
+    handle('connect', async ({ server }) => {
+      await this.#connection.connect(server);
+      if (this.#connection.view.phase !== 'signed-out') await this.#orca.settings.set('server', this.#connection.view.server);
+      return this.#settledState();
+    });
+    handle('password', async ({ name, password }) => { await this.#connection.signInWithPassword(name, password); return this.#settledState(); });
+    handle('cancel-sign-in', () => { this.#connection.cancel(); return this.#state(); });
+    handle('sign-out', async () => { await this.#connection.signOut(); return this.#state(); });
+    handle('refresh', async () => { await this.#look(); return this.#state(); });
+    handle('work', ({ id }) => this.#work(id));
+    handle('preview', async ({ id, kind, text, questionId }) => this.#propose(planned(await this.#detail(id), kind, text, questionId), kind === 'stop' || kind === 'reject' ? 'danger' : 'neutral'));
+    handle('confirm', ({ token }) => this.#confirm(token));
+    handle('start-form', async () => startForm(await this.#options(), this.#focus.workspaceId ? await this.#workspaces.repositoriesOf(this.#focus.workspaceId) : []));
+    handle('start-preview', async input => this.#propose(plannedStart(await this.#options(), input), 'neutral'));
+    handle('open-workspace', async ({ id }) => ({ said: (await this.#open(await this.#changeOf(id))).said }));
+    handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
+  }
+
+  get #unfold(): Unfold {
+    const unfold = this.#connection.unfold;
+    if (!unfold) throw new Error('Sign in to Unfold first.');
+    return unfold;
+  }
+
+  get #board(): Board | null { return this.#read && boardOf(this.#read, this.#focus.branch); }
+
+  #state(): PanelState {
+    return { connection: this.#connection.view, suggestedServer: this.#suggested, board: this.#board, problem: this.#problem, asked: this.#asked };
+  }
+
+  async #settledState(): Promise<PanelState> {
+    await this.#looking;
+    return this.#state();
+  }
+
+  #status(): { text: string; tooltip: string; tone: Tone } {
+    const board = this.#board;
+    if (this.#connection.view.phase !== 'ready') return { text: 'Unfold', tooltip: 'Sign in to Unfold', tone: 'neutral' };
+    return board ? statusOf(board) : { text: 'Unfold', tooltip: this.#problem || 'Reading Unfold', tone: 'neutral' };
+  }
+
+  #publish(): void {
+    void this.#orca.host.call('statusBar.update', { id: 'waiting', ...this.#status() }).catch(error => this.#orca.log(`The status bar was not updated: ${messageOf(error)}`));
+    this.#orca.panels.post('state', this.#state());
+  }
+
+  #connectionChanged(): void {
+    if (this.#stopped) return;
+    if (this.#connection.view.phase === 'ready') { this.#openings.listen(); void this.#look(); return; }
+    this.#openings.stop();
+    this.#read = null;
+    this.#viewer = null;
+    this.#problem = '';
+    this.#plans.clear();
+    clearTimeout(this.#timer);
+    this.#publish();
+  }
+
+  #look(): Promise<void> {
+    this.#looking ??= this.#lookOnce().finally(() => { this.#looking = null; });
+    return this.#looking;
+  }
+
+  async #lookOnce(): Promise<void> {
+    const unfold = this.#connection.unfold;
+    if (!unfold || this.#stopped) return;
+    clearTimeout(this.#timer);
+    try {
+      await this.#connection.renew().catch(error => { if (error instanceof UnfoldError && error.status === 401) throw error; });
+      this.#viewer ??= (await unfold.get('/api/bootstrap')).user;
+      const [now, handoffs] = await Promise.all([unfold.get('/api/ploeg/now'), unfold.get('/api/handoffs').then((answer: Json) => answer.handoffs as Json[], () => this.#read?.handoffs ?? [])]);
+      this.#read = { now, handoffs };
+      this.#problem = problemsOf(this.#read);
+      this.#failures = 0;
+      await this.#notify(boardOf(this.#read));
+    } catch (error) {
+      if (error instanceof UnfoldError && error.status === 401) return this.#connection.signOut(messageOf(error));
+      this.#failures += 1;
+      this.#problem = messageOf(error);
+    }
+    this.#publish();
+    if (!this.#stopped) this.#timer = setTimeout(() => void this.#look(), Math.min(this.#lookEveryMs * 2 ** this.#failures, slowestLookMs)).unref();
+  }
+
+  async #notify(board: Board): Promise<void> {
+    const waiting = board.groups.filter(group => group.key === 'needs' || group.key === 'review').flatMap(group => group.rows);
+    const known = await this.#orca.storage.get(knownKey) as string[] | null;
+    await this.#orca.storage.set(knownKey, waiting.map(waitingKey));
+    if (!known || await this.#orca.settings.get('notify') === false) return;
+    const fresh = newlyWaiting(board, new Set(known));
+    for (const row of fresh.slice(0, noticesAtOnce)) await this.#orca.host.call('notifications.show', { title: row.chip, body: `${row.title}\n${row.where}` }).catch(error => this.#orca.log(`A notification was not shown: ${messageOf(error)}`));
+  }
+
+  #focused(context: { workspaceId?: string; branch?: string } | null): void {
+    this.#focus = { workspaceId: context?.workspaceId ?? '', branch: context?.branch ?? '' };
+    if (this.#read) this.#orca.panels.post('state', this.#state());
+  }
+
+  #listed(id: string): Json | undefined { return this.#read ? itemsOf(this.#read).find(item => String(item.id) === id) : undefined; }
+
+  #detail(id: string): Promise<Json> {
+    if (!/^[1-9][0-9]{0,19}$/.test(id)) throw new Error('A Work Item has a whole number, such as 42.');
+    return this.#unfold.get(`/api/ploeg/work-items/${id}`);
+  }
+
+  #options(): Promise<Json> { return this.#unfold.get('/api/ploeg/start-options'); }
+
+  async #work(id: string): Promise<Requests['work']['output']> {
+    const detail = await this.#detail(id), listed = this.#listed(id);
+    const workspace = await this.#changeOf(id).then(change => this.#workspaces.standing(change)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now: ${messageOf(error)}` }));
+    return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace });
+  }
+
+  #propose(plan: Planned, tone: Tone): Preview {
+    const at = Date.now();
+    for (const [token, { expires }] of this.#plans) if (expires < at) this.#plans.delete(token);
+    const token = randomUUID();
+    this.#plans.set(token, { plan, expires: at + agreedForMs, commandId: randomUUID(), confirmation: confirmationFor(plan.message) });
+    return { token, message: plan.message, confirm: plan.confirm, tone };
+  }
+
+  #confirm(token: string): Promise<{ said: string; id: string }> {
+    const pending = this.#plans.get(token);
+    if (!pending || pending.expires < Date.now()) throw new Error('This confirmation is too old. Look at the change again; nothing was sent.');
+    return pending.done ??= this.#perform(pending).catch(error => { pending.done = undefined; throw error; });
+  }
+
+  async #perform({ plan, commandId, confirmation }: Pending): Promise<{ said: string; id: string }> {
+    const unfold = this.#unfold;
+    const { said, result } = await plan.perform((path, body, agreed) => unfold.post(path, body, agreed), confirmation, commandId);
+    void this.#look();
+    return { said, id: String(result.workItem?.id ?? '') };
+  }
+
+  /** What to open for a Work Item, as Unfold's own button opens it, or null while there is nothing to open. */
+  async #changeOf(id: string): Promise<Change | null> { return (await this.#unfold.get(`/api/cockpits/work-items/${id}`)).work; }
+
+  #open(change: Change | null, agent = ''): Promise<Opened> {
+    if (change) this.#opened.set(change.branch, change.workItem.id);
+    return this.#workspaces.open(change, agent);
+  }
+
+  async #openFromUnfold(change: Change): Promise<string> {
+    const { workspace } = await this.#open(change);
+    void this.#show('work', change.workItem.id).catch(error => this.#orca.log(`The panel did not open: ${messageOf(error)}`));
+    return workspace;
+  }
+
+  async #agentPlan(id: string): Promise<Planned> {
+    const change = await this.#changeOf(id);
+    if (!change) throw new Error('No agent pushed a branch for this Work Item yet.');
+    const agent = String(await this.#orca.settings.get('agent') || 'claude');
+    return { message: `Start ${agent} on ${change.branch}, on this computer and your own account, with this as its first message?\n\n${change.prompt}`, confirm: `Start ${agent}`, perform: async () => ({ said: (await this.#open(change, agent)).said, result: {} }) };
+  }
+
+  async #nameWorkItem(event: Json, next: (event?: Json) => unknown): Promise<unknown> {
+    if (!event.workspaceId) return next(event);
+    const workspace = (await this.#workspaces.list()).find(entry => [entry.id, entry.launchId].includes(event.workspaceId));
+    const id = workspace && (this.#opened.get(workspace.branch) ?? (this.#read ? itemsOf(this.#read).find(item => item.latestShift?.branch === workspace.branch)?.id : undefined) ?? workItemOf(workspace.path));
+    return next(id ? { ...event, env: { ...event.env, UNFOLD_WORK_ITEM: String(id) } } : event);
+  }
+
+  async #ask(view: 'board' | 'start'): Promise<string> {
+    await this.ready;
+    return this.#show(view);
+  }
+
+  async #show(view: Asked['view'], id = ''): Promise<string> {
+    this.#asked = { view, id, at: Date.now() };
+    this.#publish();
+    const command = process.env.ORCA_CLI_COMMAND || 'orca';
+    const { result } = JSON.parse(await this.#run(command, ['plugin', 'list', '--json']));
+    const own = (result.plugins as Json[]).find(plugin => /\.unfold$/.test(plugin.pluginKey) && plugin.status === 'running');
+    if (own) await this.#run(command, ['plugin', 'open', own.pluginKey, '--panel', 'unfold']);
+    return this.#status().tooltip;
+  }
+}
+
+let running: UnfoldPlugin | undefined;
+
+/** Orca calls this once when it starts the worker. */
+export default function activate(orca: OrcaHost): void { running = new UnfoldPlugin(orca); }
+
+/** Orca calls this before it stops the worker. */
+export function deactivate(): void { running?.stop(); }

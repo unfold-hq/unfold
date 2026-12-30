@@ -1,5 +1,5 @@
 import { changeRequest } from './change-request.js';
-import { ownComputer } from './own-computer.js';
+import { ownComputer } from './own-computer-rules.js';
 import { repairCauses } from './round-cause.js';
 import { runProfile } from './run-profile.js';
 import { outcomeOf } from './states.js';

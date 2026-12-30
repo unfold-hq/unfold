@@ -3,7 +3,7 @@ import { plural } from './format.js';
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
 import { waitsForForge } from './connection-words.js';
-import { waitsForOwnComputer } from './own-computer.js';
+import { waitsForOwnComputer } from './own-computer-rules.js';
 import { takenOverBy } from './hand-over.js';
 import { readBeforeBuild, verdictOf } from './early-read.js';
 import { displayState, runFailure, outcomeOf, workItemState } from './states.js';

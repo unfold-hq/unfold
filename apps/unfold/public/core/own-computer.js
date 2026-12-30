@@ -1,19 +1,9 @@
 import { escape } from './dom.js';
 import { dateTime } from './format.js';
+import { ownComputer, runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
 import { button, callout } from './ui.js';
 
-/** The key Ploeg gives the choice to do a step that changes code on one's own computer (Ploeg ADR-0230). */
-export const ownComputer = 'own-computer';
-
-/** Whether a Work Item's next step waits for a person who does it on their own computer. */
-export function waitsForOwnComputer(item) {
-  return item?.state === 'needs_human' && item.waitingForClient?.harness === ownComputer;
-}
-
-/** The Run a person took to their own computer and has not handed in yet, or null. */
-export function runOnOwnComputer(detail) {
-  return (detail?.runs ?? []).find(run => run.state === 'running' && run.harness === ownComputer) ?? null;
-}
+export * from './own-computer-rules.js';
 
 /** Who took a Run to their own computer, from Ploeg's audit log, or '' when the page does not hold that entry. */
 function holderOf(detail, run) {

@@ -1,7 +1,7 @@
 import { trackerOr } from './tracker-registry.js';
 import { heldByTracker } from './terms.js';
 import { money, plural } from './format.js';
-import { waitsForOwnComputer } from './own-computer.js';
+import { waitsForOwnComputer } from './own-computer-rules.js';
 import { ciState, failureReason, runFailure, parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason } from './states.js';
 import { detailQuestions, startCheck } from './blackboard.js';
 

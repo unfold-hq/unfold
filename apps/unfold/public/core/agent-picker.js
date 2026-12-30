@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
 import { money } from './format.js';
 import { versionsCost } from './agents.js';
-import { ownComputer } from './own-computer.js';
+import { ownComputer } from './own-computer-rules.js';
 
 /**
  * @typedef {{ own: string[], choices: { key: string, name: string, keeps: { role: string, name: string }[] }[], most?: number }} OfferedAgents

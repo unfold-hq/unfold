@@ -1,5 +1,5 @@
 import { escape } from './dom.js';
-import { ownComputer } from './own-computer.js';
+import { ownComputer } from './own-computer-rules.js';
 import { callout } from './ui.js';
 
 /** The Linked Session states that still work a checkout: ended and stale sessions do not collide. */

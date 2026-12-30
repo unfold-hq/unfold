@@ -2,7 +2,7 @@ import { escape } from './dom.js';
 import { button, callout, card, foldCard, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
-import { runOnOwnComputer, waitsForOwnComputer } from './own-computer.js';
+import { runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
 import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
 import { shellQuote } from './checkout.js';

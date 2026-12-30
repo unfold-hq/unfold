@@ -7,7 +7,7 @@ import { preparedStartNote } from './prepared-start.js';
 import { briefCheck } from './linked-handoff.js';
 import { agentPicker, buildersBody, offeredBuilders } from './agent-picker.js';
 import { buildersOf } from './agents.js';
-import { ownComputer } from './own-computer.js';
+import { ownComputer } from './own-computer-rules.js';
 import { buildsAlone, chosenSteps, startSteps } from './start-steps.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 
