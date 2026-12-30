@@ -10,7 +10,7 @@ import { application } from './api-support.ts';
 type Json = Record<string, any>;
 type Decision = Json | 'fail';
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
-const accept = { action: 'accept', content: { confirm: true } };
+const accept = { action: 'accept', content: { confirm: 'Approve' } };
 
 async function listen(t: TestContext, handler: (req: IncomingMessage, res: ServerResponse, body: any) => void): Promise<string> {
   const server = createServer(async (req, res) => {

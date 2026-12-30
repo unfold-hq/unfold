@@ -268,7 +268,7 @@ test('the refresh token from Authentik yields a new access token the endpoint ac
 test('a 2026-07-28 client asks the person before an Ask spends, and one confirmation spends once', async () => {
   const prompts: string[] = [];
   let answer: 'accept' | 'decline' = 'accept';
-  const alice = await mcpAs('alice', { era: 'modern', elicit: async request => { prompts.push(String(request.params.message)); return answer === 'accept' ? { action: 'accept', content: { confirm: true } } : { action: 'decline' }; } });
+  const alice = await mcpAs('alice', { era: 'modern', elicit: async request => { prompts.push(String(request.params.message)); return answer === 'accept' ? { action: 'accept', content: { confirm: 'Approve' } } : { action: 'decline' }; } });
   const before = { admitted: ploeg.ledger.admitted.length, prompts: ploeg.ledger.prompts.length };
   const workItem = ploeg.itemsOf('delivery')[0];
   const asked = await call(alice, 'unfold_ask', { id: workItem, question: 'Why did this stop?', use_model: true });
@@ -293,7 +293,7 @@ test('a confirmation is single-use, sealed, and bound to the person and question
   const capabilities = { elicitation: { form: {} } };
   const workItem = ploeg.itemsOf('delivery')[1];
   const ask = (token: string, id: number, extra: Record<string, unknown> = {}, question = 'Who reviewed this?') => raw(token, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'unfold_ask', arguments: { id: workItem, question, use_model: true }, _meta: modernMeta(capabilities), ...extra } });
-  const accept = { inputResponses: { confirm_spend: { action: 'accept', content: { confirm: true } } } };
+  const accept = { inputResponses: { confirm_spend: { action: 'accept', content: { confirm: 'Approve' } } } };
 
   const first = await ask(alice, 1);
   assert.equal(first.json.result.resultType, 'input_required', first.text);
@@ -330,7 +330,7 @@ test('a 2025 client over HTTP spends only after the person confirms on the strea
 
   const prompts: string[] = [];
   let answer: 'accept' | 'decline' = 'decline';
-  const alice = await mcpAs('alice', { elicit: async request => { prompts.push(String(request.params.message)); return answer === 'accept' ? { action: 'accept', content: { confirm: true } } : { action: 'decline' }; } });
+  const alice = await mcpAs('alice', { elicit: async request => { prompts.push(String(request.params.message)); return answer === 'accept' ? { action: 'accept', content: { confirm: 'Approve' } } : { action: 'decline' }; } });
   const declined = await call(alice, 'unfold_ask', { id: workItem, question: 'What did it cost?', use_model: true });
   assert.equal(declined.structuredContent.asked, false, declined.content[0]?.text);
   assert.equal(prompts.length, 1);
