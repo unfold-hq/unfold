@@ -37,6 +37,7 @@ test('a builder is right the first time when the next step sends nothing back, w
     task([builds(0), reviews(1, '')], { pullRequests: [pull()] }),
   ], 'builder');
   assert.deepEqual(counted(builder), { tasks: 3, right: 2, waiting: 1 });
+  assert.deepEqual(pair([task([builds(0, { harness: 'own-computer' }), reviews(1, 'approve')])], 'builder'), [], 'a step a person did on their own computer is no result of an agent');
 });
 
 test('the last step is judged by what people do up to the merge', () => {

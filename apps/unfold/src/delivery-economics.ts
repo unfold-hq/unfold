@@ -1,5 +1,6 @@
 import type { FactsPage, FactsPullRequest, FactsRun, WorkItemFacts } from './cards/facts.ts';
 import type { FactsQuery } from './cards/service.ts';
+import { ownComputer } from '../public/core/own-computer-rules.js';
 
 /** The Insights windows this module measures. */
 export type EconomicsWindow = '24h' | '7d' | '30d';
@@ -26,7 +27,7 @@ export type CleanMerge = { clean: number; merged: number; closed: number; rate: 
 export type OwnWorkFigures = { merged: number; working: number; settledUsd: number };
 /** One Team's share of the figures. */
 export type TeamEconomics = { team: string; merged: number; settledUsd: number; costPerMergedUsd: number | null; unsettledRuns: number; unknownRuns: number; cleanMerge: CleanMerge };
-/** The typical (median) time of the merged Work Items of a window from their first attempt to their merge: `agentSeconds` while a Run ran, `personSeconds` while no attempt was open, so that only a person could move it. `workItems` is how many could be measured. */
+/** The typical (median) time of the merged Work Items of a window from their first attempt to their merge: `agentSeconds` while an agent ran, `personSeconds` while no attempt was open, so that only a person could move it, or while a person did a step on their own computer. `workItems` is how many could be measured. */
 export type DeliveryPace = { workItems: number; agentSeconds: number | null; personSeconds: number | null };
 /** K2 over merged Work Items and K5 for one window, from Ploeg's delivery facts. `undone` is how many of the merged Work Items a later merged pull request took out again. Amounts are USD. */
 export type DeliveryEconomics = {
@@ -109,14 +110,18 @@ function covered(intervals: Interval[]): number {
   return total;
 }
 
+/** Whether a person did this Run on their own computer (Ploeg ADR-0230), so that it says nothing about an agent. */
+export const ranByPerson = ({ harness }: Pick<FactsRun, 'harness'>): boolean => harness === ownComputer;
+
 function paceOf(item: WorkItemFacts, since: number, until: number): { agent: number; person: number } | null {
   const merged = Math.max(...item.pullRequests.filter(pr => pr.shiftId !== null && within(pr.mergedAt, since, until)).map(pr => at(pr.mergedAt)!));
   const started = Math.min(...item.shifts.map(shift => at(shift.openedAt) ?? Number.POSITIVE_INFINITY));
   if (item.truncated.shifts || item.truncated.runs || !(merged > started)) return null;
   const clip = (from: string | null, to: string | null): Interval => [Math.max(started, at(from) ?? merged), Math.min(merged, at(to) ?? merged)];
+  const ran = item.runs.filter(run => run.startedAt !== null), spans = (runs: FactsRun[]) => covered(runs.map(run => clip(run.startedAt, run.finishedAt)));
   return {
-    agent: covered(item.runs.filter(run => run.startedAt !== null).map(run => clip(run.startedAt, run.finishedAt))),
-    person: merged - started - covered(item.shifts.map(shift => clip(shift.openedAt, shift.closedAt))),
+    agent: spans(ran.filter(run => !ranByPerson(run))),
+    person: merged - started - covered(item.shifts.map(shift => clip(shift.openedAt, shift.closedAt))) + spans(ran.filter(ranByPerson)),
   };
 }
 

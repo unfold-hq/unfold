@@ -1,6 +1,6 @@
 import type { FactsRun, WorkItemFacts } from './cards/facts.ts';
 import type { AgentReach } from './agents.ts';
-import { at, changedByPeople, doneByPerson, economicsWindows, median, neverStarted, readInsightsFacts, runSpend, type FactsSource } from './delivery-economics.ts';
+import { at, changedByPeople, doneByPerson, economicsWindows, median, neverStarted, ranByPerson, readInsightsFacts, runSpend, type FactsSource } from './delivery-economics.ts';
 import { trialCounts, type TrialCount } from './agent-trials.ts';
 import type { ClientProjects } from './integration-store.ts';
 import type { PloegClient } from './ploeg.ts';
@@ -37,7 +37,7 @@ export type AgentResults = { demo: boolean; days: number; fewest: number; trunca
 const machineFailures = new Set(['infra_node', 'infra_llm', 'lease_lost', 'shared_budget_spent']);
 const gaveUp = new Set(['stuck', 'failed']);
 
-const finishedByAgent = (run: FactsRun): boolean => run.state === 'finished' && !run.shadow && !neverStarted(run) && Boolean(run.outcome) && run.outcome !== 'yielded' && !machineFailures.has(run.failureReason ?? '');
+const finishedByAgent = (run: FactsRun): boolean => run.state === 'finished' && !run.shadow && !ranByPerson(run) && !neverStarted(run) && Boolean(run.outcome) && run.outcome !== 'yielded' && !machineFailures.has(run.failureReason ?? '');
 
 type Judgement = 'right' | 'sent back' | 'waiting' | 'cannot say' | 'before the change';
 
