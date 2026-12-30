@@ -19,15 +19,19 @@ export const nl: Dictionary = {
     ogImageAlt: 'Unfold: geef het routinewerk weg',
     featuresTitle: 'Wat Unfold voor je doet',
     featuresDescription:
-      'Twaalf momenten die je misschien kent van het werken met AI-agents, en wat Unfold eraan doet.',
-    articlesTitle: 'Blog',
+      'Twaalf momenten uit een werkdag met AI-agents, en wat Unfold aan elk daarvan doet.',
+    tryTitle: 'Zie Unfold werken en probeer het zelf',
+    tryDescription:
+      'Bekijk hoe een idee een wijziging wordt die jij goedkeurt. Probeer Unfold daarna in je browser of op je eigen computer, met verzonnen werk en zonder kosten.',
+    articlesTitle: 'Wat onze agents ons leerden',
     articlesDescription:
-      'Wat we leerden toen we Unfold met AI-agents bouwden: problemen die we oplosten, cijfers die we maten en wat er volgens ons aankomt.',
+      'Het blog van Unfold: wat we telden toen we met AI-agents bouwden, wat er misging en wat er volgens ons aankomt.',
     changesTitle: 'Nieuw in Unfold',
     changesDescription: 'Alles wat er pas bij Unfold is gekomen, uit de releasenotes.',
   },
   nav: {
     features: 'Wat het doet',
+    try: 'Zie het werken',
     changes: 'Nieuw',
     blog: 'Blog',
     docs: 'Documentatie',
@@ -130,13 +134,11 @@ export const nl: Dictionary = {
     demo: 'Bekijk hem daar',
   },
   features: {
-    title: 'Wat Unfold voor je doet',
-    lede: 'Twaalf momenten die je misschien kent, en wat er verandert. Kies het jouwe.',
-    groups: {
-      building: 'Jij bouwt software',
-      leading: 'Jij leidt een team of een bureau',
-      answering: 'Jij gaat over de veiligheid',
-    },
+    title: 'Herken je deze dag?',
+    lede: 'Twaalf momenten uit een werkdag met AI-agents. Kies er een en zie wat Unfold eraan doet.',
+    limit: 'Je limiet',
+    film: 'Liever eerst zien? De film duurt {seconds} seconden.',
+    ask: 'Zin in een andere dag?',
     proof: 'Dit is Unfold, met verzonnen werk.',
     openDemo: 'Bekijk het in de demo',
     guide: 'Lees hoe het werkt',
@@ -547,7 +549,10 @@ export const nl: Dictionary = {
     again: 'Toon de code weer',
   },
   film: {
-    title: 'Zo werkt het',
+    title: 'Zie het werken',
+    lede: 'Een idee wordt een rij taken, agents doen het werk en jij beslist.',
+    play: 'Speel de film af',
+    length: '{seconds} seconden, zonder geluid',
     label: 'Film van Unfold aan het werk, zonder geluid',
     note: 'Opgenomen op {date} in Unfold {version}, met voorbeelddata. Er is geen model voor aangeroepen.',
     chaptersLabel: 'Onderdelen van de film',
@@ -584,11 +589,12 @@ export const nl: Dictionary = {
     },
   },
   try: {
-    title: 'Probeer het zelf',
+    title: 'Nu jij',
+    ask: 'Wil je dit voor je eigen werk?',
     browser: {
       title: 'In je browser',
       text: 'Geef een verzonnen taak weg, beantwoord één vraag en beslis over het resultaat. Het duurt ongeveer een minuut.',
-      action: 'Begin',
+      action: 'Begin in je browser',
       more: 'Of kijk rond in de hele demo',
     },
     docker: {
@@ -615,7 +621,7 @@ export const nl: Dictionary = {
       editors: 'Ook vanuit',
     },
     labels: {
-      anyProgram: 'je eigen agent',
+      anyProgram: 'Je eigen agent',
       agentPlugin: 'Copilot, Cursor en Kiro',
       mcpApps: 'Claude en ChatGPT',
       acpEditors: 'JetBrains, Zed en Neovim',
@@ -623,20 +629,26 @@ export const nl: Dictionary = {
   },
   changes: {
     title: 'Nieuw',
-    intro: 'Rechtstreeks uit de releasenotes van Unfold, die in het Engels zijn.',
-    all: 'Bekijk alles wat nieuw is',
-    release: 'Release',
+    intro:
+      '{count} toevoegingen sinds {date}, rechtstreeks uit de releasenotes van Unfold. Die zijn in het Engels.',
+    rest: 'En nog {count}',
     older: 'Oudere releases staan op GitHub',
-  },
-  blog: {
-    all: 'Alle berichten',
+    ask: 'Wil je het volgen?',
   },
   articles: {
-    kicker: 'Blog',
-    title: 'Blog',
+    title: 'Wat onze agents ons leerden',
     intro:
-      'Wat we leerden toen we Unfold met AI-agents bouwden. Problemen waar we even op zaten, cijfers die we zelf maten, en wat er volgens ons aankomt.',
+      'We bouwen Unfold met AI-agents en tellen wat er gebeurt. Dit is wat we maten, wat er misging en wat er volgens ons aankomt.',
+    blocks: 'Elk blokje is één ding dat we telden.',
+    opinion: 'Een mening. Dit hebben we nog niet geteld.',
     updated: 'bijgewerkt op',
+    contents: 'In dit bericht',
+    about: 'Wat Unfold eraan doet',
+    next: 'Lees hierna',
+    wrote: 'Hier schreven we over',
+    feed: 'Of volg het blog via RSS',
+    ask: 'Wil je het volgende bericht ook lezen?',
+    lead: 'Laat je e-mailadres achter, dan hoor je van ons als er iets nieuws is.',
   },
   signup: {
     title: 'Wil je dat werk weggeven?',
@@ -667,9 +679,9 @@ export const nl: Dictionary = {
   },
   thanks: {
     title: 'Je staat op de lijst',
-    text: 'Bedankt voor je aanmelding. We mailen als er iets voor je te proberen is.',
+    text: 'Dank je. We mailen je hoe je begint. Maar proberen kan nu al.',
+    action: 'Probeer het in je browser',
     withdraw: 'Toch liever niet? Mail naar',
-    home: 'Terug naar de startpagina',
   },
   problem: {
     title: 'Je aanmelding is niet opgeslagen',
@@ -681,7 +693,7 @@ export const nl: Dictionary = {
     title: 'Privacyverklaring',
     version: 'Versie van 30 december 2026',
     intro:
-      'Deze verklaring gaat over het aanmeldformulier op deze site. De site plaatst geen cookies en gebruikt geen analytics of trackers.',
+      'We bewaren je e-mailadres en wat je over je werk vertelde, gebruiken dat alleen om je over Unfold te mailen, en verwijderen het zodra je dat zegt. Deze site plaatst geen cookies en gebruikt geen analytics of trackers.',
     sections: [
       {
         title: 'Wie is verantwoordelijk',
@@ -689,7 +701,14 @@ export const nl: Dictionary = {
       },
       {
         title: 'Wat we bewaren',
-        text: 'Je e-mailadres, wat je op deze site over je werk vertelde: wat je aantikte op de voorpagina, of je antwoord op de vraag na je aanmelding, de taal van de pagina die je gebruikte, de versie van deze verklaring waarmee je instemde en wanneer je je aanmeldde. We bewaren je IP-adres niet, en ook niets over je browser of apparaat.',
+        items: [
+          'Je e-mailadres',
+          'Wat je over je werk vertelde: wat je aantikte op de startpagina, of je antwoord op de vraag na je aanmelding',
+          'De taal van de pagina die je gebruikte',
+          'De versie van deze verklaring waarmee je instemde',
+          'Wanneer je je aanmeldde',
+        ],
+        text: 'We bewaren je IP-adres niet, en ook niets over je browser of apparaat.',
       },
       {
         title: 'Waarvoor',
@@ -722,18 +741,19 @@ export const nl: Dictionary = {
     ],
   },
   footer: {
-    summary: 'Unfold brengt werk van taak naar pull request.',
-    source: 'GitHub',
-    docs: 'Documentatie',
+    site: 'Unfold',
+    code: 'De code',
+    small: 'Kleine lettertjes',
     license: 'Apache-2.0-licentie',
     fontLicense: 'Licentie van het lettertype Archivo',
     privacy: 'Privacy',
     origin: 'Gemaakt in Nederland.',
-    current: 'Toont Unfold {version} van {date}.',
+    current: 'Deze site toont Unfold {version}, uitgebracht op {date}.',
   },
   notFound: {
-    title: 'Deze pagina bestaat niet',
-    text: 'De link is misschien verouderd, of er zit een typefout in het adres.',
-    home: 'Naar de startpagina',
+    title: 'Hier staat geen pagina',
+    text: 'Deze site heeft {count} pagina’s, en dit adres is er geen van. De link is misschien oud, of er zit een typefout in.',
+    figure: 'Een veld van blokjes, een voor elke pagina, met een lege plek waar deze zou staan.',
+    links: 'Wat zocht je?',
   },
 };

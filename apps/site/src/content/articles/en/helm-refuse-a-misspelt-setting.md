@@ -3,6 +3,10 @@ title: Make Helm refuse a misspelt setting
 description: A typo in a Helm value gives no error and changes nothing. A small schema stops the upgrade and names the typo.
 published: 2026-12-24
 updated: 2026-12-30
+counted:
+  hit: 21
+  of: 21
+  caption: '21 of 21 misspelt names are refused in our own chart'
 ---
 
 If you misspell a Helm value, the upgrade succeeds and your setting does nothing. With a `values.schema.json` that knows every name, Helm stops before it changes anything and names the typo. We added one to our own charts and ran everything below with Helm 3.19.0 and 4.3.1.

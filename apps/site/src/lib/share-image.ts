@@ -1,23 +1,23 @@
-import type { Locale } from '../i18n/config.ts';
+import { DEFAULT_LOCALE, type Locale } from '../i18n/config.ts';
+import { routePath, sectionOf, type PageKey, type RouteKey } from '../i18n/routes.ts';
 
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 
-export function shareImagePath(locale: Locale): string {
-  return `/media/share-${locale}.png`;
-}
+const SECTIONS_WITH_A_CARD: readonly RouteKey[] = ['features', 'try', 'articles', 'changes'];
 
-export interface ShareImageSource {
+/** What the picture beside a shared link says. */
+export interface ShareCard {
+  image: string;
   title: string;
   text: string;
-  brandCss: string;
-  geometry: string;
-  script: string;
+  /** Only a post that counted something: its blocks, with what they stand for. */
+  counted?: { hit: number; of: number; caption: string } | undefined;
 }
 
-export async function shareImageDigest(source: ShareImageSource): Promise<string> {
-  const bytes = new TextEncoder().encode(
-    JSON.stringify([source.title, source.text, source.brandCss, source.geometry, source.script]),
-  );
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+/** The picture of a page; a page without a card of its own shows the one of the home page. */
+export function shareImagePath(key: PageKey, locale: Locale): string {
+  const page = SECTIONS_WITH_A_CARD.includes(sectionOf(key))
+    ? routePath(key, DEFAULT_LOCALE)
+    : '/home';
+  return `/media/share/${locale}${page}.png`;
 }

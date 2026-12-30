@@ -1,23 +1,27 @@
 ---
-import { FEATURES, FEATURE_GROUPS } from '../data/features.ts';
+import { FEATURES, LIMIT_GONE } from '../data/features.ts';
+import { FILM } from '../data/film.ts';
 import type { Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
 import { dictionary } from '../i18n/index.ts';
+import { featureKey, routePath } from '../i18n/routes.ts';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import FeatureLinks from './FeatureLinks.astro';
-import Film from './Film.astro';
 import SignupForm from './SignupForm.astro';
-import TryIt from './TryIt.astro';
-import WorksWith from './WorksWith.astro';
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
-const { features: t, meta } = dictionary(locale);
-const groups = FEATURE_GROUPS.map((group) => ({
-  group,
-  ids: FEATURES.filter((feature) => feature.group === group).map(({ id }) => id),
+const { features: t, nav, meta } = dictionary(locale);
+const goneAt = FEATURES.findIndex(({ id }) => id === LIMIT_GONE);
+const moments = FEATURES.map(({ id, at }, index) => ({
+  id,
+  at,
+  href: routePath(featureKey(id), locale),
+  title: t.pages[id].title,
+  name: t.pages[id].name,
+  left: Math.max(0, goneAt - index),
 }));
 ---
 
@@ -27,45 +31,171 @@ const groups = FEATURE_GROUPS.map((group) => ({
   title={meta.featuresTitle}
   description={meta.featuresDescription}
 >
-  <section class="index" aria-labelledby="index-title">
+  <section class="section" aria-labelledby="index-title">
     <div class="container">
       <h1 id="index-title">{t.title}</h1>
       <p class="lede">{t.lede}</p>
-      {groups.map(({ group, ids }) => <div class="group">
-        <h2>{t.groups[group]}</h2>
-        <FeatureLinks locale={locale} ids={ids} />
-      </div>)}
+      <p class="limit-label" aria-hidden="true">{t.limit}</p>
+      <ol class="day">
+        {moments.map(({ id, at, href, title, name, left }) => <li
+          class:list={[{ gone: id === LIMIT_GONE }]}
+        >
+          <a href={href}>
+            <time datetime={at}>{at}</time>
+            <svg
+              class="limit"
+              viewBox={`0 0 ${goneAt} 1`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <rect width={left} height="1"></rect>
+            </svg>
+            <strong>{title}</strong>
+            <span class="name">{name}</span>
+          </a>
+        </li>)}
+      </ol>
+      <p class="film-line">
+        {fill(t.film, { seconds: String(Math.round(FILM.seconds)) })}{' '}
+        <a href={routePath('try', locale)}>{nav.try}</a>
+      </p>
     </div>
   </section>
-  <SignupForm locale={locale} />
-  <Film locale={locale} />
-  <TryIt locale={locale} />
-  <WorksWith locale={locale} />
+  <SignupForm locale={locale} title={t.ask} />
 </BaseLayout>
 
 <style>
-  .index {
-    padding-block: clamp(2rem, 4.5vw, 4rem) clamp(2.5rem, 5vw, 4.5rem);
+  .limit-label {
+    margin: var(--space-7) 0 var(--space-2) var(--limit-from);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
   }
 
-  h1 {
-    font-size: clamp(2.5rem, 6vw, 5.25rem);
-    line-height: 0.98;
-    letter-spacing: -0.055em;
+  .section {
+    --clock: 5rem;
+    --limit: clamp(6rem, 14vw, 13rem);
+    --limit-from: var(--clock);
+    --row: clamp(1.1rem, 1.7vw, 1.5rem);
   }
 
-  .lede {
-    margin-top: var(--space-4);
+  .day {
+    padding: 0;
+    border-bottom: var(--border-width) solid var(--border-strong);
+    list-style: none;
   }
 
-  .group {
-    margin-top: clamp(2rem, 4vw, 3.25rem);
+  .day li {
+    max-width: none;
+    border-top: var(--border-width) solid var(--border-strong);
   }
 
-  .group h2 {
-    margin-bottom: var(--space-3);
+  .day a {
+    display: grid;
+    grid-template-columns: var(--clock) var(--limit) minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: baseline;
+    color: var(--fg);
+    text-decoration: none;
+  }
+
+  time {
     color: var(--fg-muted);
-    font-size: var(--text-lg);
-    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    padding-block: var(--row);
+  }
+
+  .limit {
+    align-self: stretch;
+    width: 100%;
+    height: calc(100% + 2px);
+    margin-top: -1px;
+    background: color-mix(in oklab, var(--fg) 8%, var(--bg));
+    fill: var(--fg);
+  }
+
+  strong {
+    padding: var(--row) var(--space-5);
+    font-size: var(--text-2xl);
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+  }
+
+  .name {
+    padding-block: var(--row);
+    color: var(--fg-muted);
+  }
+
+  .gone time {
+    color: var(--accent);
+    font-weight: var(--weight-display);
+  }
+
+  .day a:hover strong {
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+
+  .film-line {
+    margin-top: var(--space-5);
+  }
+
+  @media (max-width: 56rem) {
+    .section {
+      --clock: 4rem;
+      --limit: 4.5rem;
+      --row: var(--space-4);
+    }
+
+    .day a {
+      grid-template-columns: var(--clock) var(--limit) minmax(0, 1fr);
+    }
+
+    .limit {
+      grid-row: 1 / 3;
+      grid-column: 2;
+    }
+
+    strong {
+      padding: var(--row) 0 0 var(--space-4);
+    }
+
+    .name {
+      grid-column: 3;
+      padding: var(--space-1) 0 var(--row) var(--space-4);
+      font-size: var(--text-sm);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .section {
+      --clock: 0rem;
+      --limit: 3rem;
+    }
+
+    .day a {
+      grid-template-columns: var(--limit) minmax(0, 1fr);
+    }
+
+    .limit {
+      grid-row: 1 / 4;
+      grid-column: 1;
+    }
+
+    time {
+      grid-column: 2;
+      padding: var(--row) 0 0 var(--space-4);
+      font-size: var(--text-sm);
+    }
+
+    strong,
+    .name {
+      grid-column: 2;
+    }
+
+    strong {
+      padding-top: 0;
+    }
   }
 </style>

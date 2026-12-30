@@ -207,10 +207,10 @@ dir = "apps/site"
 run = "corepack pnpm run validate:film"
 description = "Walk every chapter of the site's film in Unfold's demo, so a feature that changed stops the pull request"
 
-[tasks.site-share-images]
+[tasks.site-share-cards]
 dir = "apps/site"
-run = "node scripts/render-share-images.ts"
-description = "Render the image that a shared link to the site shows, per language; needs a local Chromium (CHROME_PATH)"
+run = "corepack pnpm run share-cards --required"
+description = "Draw the link preview of every page into the site that was just built; needs a Chromium (CHROME_PATH)"
 
 [tasks.demo-unified]
 dir = "apps/unfold"

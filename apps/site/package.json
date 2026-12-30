@@ -16,9 +16,10 @@
   "packageManager": "pnpm@12.16.1",
   "scripts": {
     "dev": "node scripts/write-releases.ts && astro dev",
-    "build": "node scripts/write-releases.ts && corepack pnpm run demo:build && corepack pnpm run build:pages",
-    "build:release": "node scripts/check-release-config.ts && node scripts/write-releases.ts --required && corepack pnpm run demo:build && corepack pnpm run build:pages",
+    "build": "node scripts/write-releases.ts && corepack pnpm run demo:build && corepack pnpm run build:pages && corepack pnpm run share-cards",
+    "build:release": "node scripts/check-release-config.ts && node scripts/write-releases.ts --required && corepack pnpm run demo:build && corepack pnpm run build:pages && corepack pnpm run share-cards --required",
     "build:pages": "astro build && node scripts/validate-csp.ts",
+    "share-cards": "node scripts/share-cards.ts",
     "demo:build": "node ../unfold/scripts/record-replay.ts && node scripts/build-demo.mjs",
     "preview": "astro preview",
     "astro": "astro",

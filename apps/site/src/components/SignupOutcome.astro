@@ -1,5 +1,5 @@
 ---
-import { CONTROLLER } from '../config/site.ts';
+import { CONTROLLER, DEMO_PRACTICE_PATH } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
@@ -10,38 +10,41 @@ interface Props {
 }
 
 const { locale, outcome } = Astro.props;
-const dict = dictionary(locale);
-const home = routePath('home', locale);
+const { thanks, problem } = dictionary(locale);
 const copy =
   outcome === 'thanks'
     ? {
-        title: dict.thanks.title,
-        text: dict.thanks.text,
-        mail: dict.thanks.withdraw,
-        action: dict.thanks.home,
-        href: home,
+        title: thanks.title,
+        text: thanks.text,
+        mail: thanks.withdraw,
+        action: thanks.action,
+        href: DEMO_PRACTICE_PATH,
       }
     : {
-        title: dict.problem.title,
-        text: dict.problem.text,
-        mail: dict.problem.contact,
-        action: dict.problem.retry,
-        href: `${home}#signup`,
+        title: problem.title,
+        text: problem.text,
+        mail: problem.contact,
+        action: problem.retry,
+        href: `${routePath('home', locale)}#signup`,
       };
 ---
 
-<div class="container section outcome">
-  <h1>{copy.title}</h1>
-  <p class="lede">{copy.text}</p>
-  <p>{copy.mail} <a href={`mailto:${CONTROLLER.email}`}>{CONTROLLER.email}</a>.</p>
-  <p><a class="button button--primary" href={copy.href}>{copy.action}</a></p>
-</div>
+<section class="section">
+  <div class="container">
+    <h1>{copy.title}</h1>
+    <p class="lede">{copy.text}</p>
+    <p class="action"><a class="button button--primary" href={copy.href}>{copy.action}</a></p>
+    <p class="mail">{copy.mail} <a href={`mailto:${CONTROLLER.email}`}>{CONTROLLER.email}</a>.</p>
+  </div>
+</section>
 
 <style>
-  .outcome {
-    display: grid;
-    gap: var(--space-5);
-    justify-items: start;
-    min-height: 50vh;
+  .action {
+    margin-top: var(--space-6);
+  }
+
+  .mail {
+    margin-top: var(--space-6);
+    color: var(--fg-muted);
   }
 </style>

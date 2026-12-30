@@ -3,6 +3,11 @@ title: Every alarm about our agents was false
 description: We read back 63 Runs on real tasks. "Repeating itself" was the name of an editor, and "shipped without testing" meant that CI runs the tests.
 published: 2026-12-25
 updated: 2026-12-30
+moment: steer
+counted:
+  hit: 0
+  of: 63
+  caption: '0 of 63 Runs had gone off course'
 ---
 
 Unfold shows with a percentage whether an agent is still on course. Someone who used it asked us why that number was always so bad. We read back 63 finished Runs on real tasks and found that none of the agents had gone off course. Our alarms were wrong.

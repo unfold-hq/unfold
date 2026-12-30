@@ -572,7 +572,9 @@ jobs:
           smoke-paths: |
             /
             /nl
+            /try
             /changes
+            /media/share/en/home.png
             /robots.txt
             /sitemap-index.xml
             /favicon.svg
@@ -629,7 +631,9 @@ jobs:
           smoke-paths: |
             /
             /nl
+            /try
             /changes
+            /media/share/en/home.png
             /robots.txt
             /sitemap-index.xml
             /favicon.svg

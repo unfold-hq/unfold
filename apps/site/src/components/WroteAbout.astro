@@ -1,0 +1,49 @@
+---
+import type { FeatureId } from '../data/features.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { articlesIn, cardOf } from '../lib/articles.ts';
+
+interface Props {
+  locale: Locale;
+  id: FeatureId;
+}
+
+const { locale, id } = Astro.props;
+const { wrote } = dictionary(locale).articles;
+const posts = (await articlesIn(locale))
+  .filter(({ data }) => data.moment === id)
+  .map((article) => cardOf(article, locale));
+---
+
+{posts.length > 0 && <div class="wrote">
+  <h2>{wrote}</h2>
+  <ul role="list">
+    {posts.map(({ title, path }) => <li><a href={path}>{title}</a></li>)}
+  </ul>
+</div>}
+
+<style>
+  .wrote {
+    margin-top: var(--space-7);
+  }
+
+  h2 {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-lg);
+  }
+
+  ul {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+</style>

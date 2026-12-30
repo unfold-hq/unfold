@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { en } from '../i18n/en.ts';
 import { nl } from '../i18n/nl.ts';
-import { FEATURES, RECOGNISED, proofOf } from './features.ts';
+import { FEATURES, LIMIT_GONE, RECOGNISED, proofOf } from './features.ts';
 import { STILLS } from './stills.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -22,6 +22,22 @@ test('every page points to two other pages', () => {
     for (const other of also) assert.ok(ids.includes(other), `${id} points to ${other}`);
   }
   for (const id of RECOGNISED) assert.ok(ids.includes(id));
+});
+
+test('every page is one step away from another one', () => {
+  const pointedTo = new Set<string>(FEATURES.flatMap(({ also }) => also));
+  assert.deepEqual(
+    ids.filter((id) => !pointedTo.has(id)),
+    [],
+  );
+});
+
+test('the pages follow one day, and the limit is gone halfway', () => {
+  const times = FEATURES.map(({ at }) => at);
+  assert.deepEqual(times, times.toSorted());
+  assert.equal(new Set(times).size, times.length);
+  const goneAt = ids.indexOf(LIMIT_GONE);
+  assert.ok(goneAt > 0 && goneAt < ids.length - 1);
 });
 
 test('every page is scanned by Lighthouse and axe in both languages', () => {

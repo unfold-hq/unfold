@@ -27,7 +27,7 @@ const rows = Object.entries(t.rows).map(([id, title]) => {
   <div class="container">
     <h2 id="works-title" class="section-title">{t.title}</h2>
     <dl>
-      {rows.map(({ title, names }) => <div>
+      {rows.map(({ title, names }) => <div class="rail rail--ruled">
         <dt>{title}</dt>
         <dd>
           <ul>
@@ -52,11 +52,6 @@ const rows = Object.entries(t.rows).map(([id, title]) => {
   }
 
   dl > div {
-    display: grid;
-    grid-template-columns: minmax(9rem, 15rem) minmax(0, 1fr);
-    gap: var(--space-2) var(--space-6);
-    padding-block: var(--space-4);
-    border-top: 1px solid var(--border-strong);
     align-items: baseline;
   }
 
@@ -90,11 +85,5 @@ const rows = Object.entries(t.rows).map(([id, title]) => {
     margin-top: var(--space-4);
     color: var(--fg-muted);
     font-size: var(--text-sm);
-  }
-
-  @media (max-width: 44rem) {
-    dl > div {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 </style>

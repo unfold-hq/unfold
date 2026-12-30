@@ -3,6 +3,11 @@ title: Elk alarm over onze agents was vals
 description: We lazen 63 Runs aan echte taken terug. "Herhaalt zichzelf" was de naam van een editor, en "geleverd zonder testen" betekende dat CI de tests draait.
 published: 2026-12-25
 updated: 2026-12-30
+moment: steer
+counted:
+  hit: 0
+  of: 63
+  caption: '0 van de 63 Runs waren van koers'
 ---
 
 Unfold toont met een percentage of een agent nog op koers ligt. Iemand die het gebruikte, vroeg ons waarom dat getal altijd zo slecht was. We lazen 63 afgeronde Runs aan echte taken terug, en geen enkele agent bleek van koers te zijn. Onze alarmen klopten niet.

@@ -66,9 +66,14 @@ jobs:
             /features
             /nl/features
             /nl/features/save-your-limit
+            /try
+            /nl/try
             /changes
             /nl/changes
             /articles
+            /articles/feed.xml
+            /nl/articles/feed.xml
+            /media/share/en/features/save-your-limit.png
             /media/unfold-film.mp4
             /robots.txt
             /sitemap-index.xml

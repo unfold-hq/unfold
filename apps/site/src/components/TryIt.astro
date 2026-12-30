@@ -20,20 +20,18 @@ const command =
   `docker run --rm -p 127.0.0.1:4080:4080 \\\n  -e UNFOLD_MODE=demo \\\n  ${DOCKER_IMAGE}:${IMAGE_VERSION}`;
 ---
 
-<section id="try" class="section" aria-labelledby="try-title">
+<section class="section" aria-labelledby="try-title">
   <div class="container">
-    <h2 id="try-title" class="section-title">{t.title}</h2>
-    <div class="ways">
-      <div class="way way--now">
-        <div>
-          <h3>{t.browser.title}</h3>
-          <p>{t.browser.text}</p>
-        </div>
-        <div class="way-act">
-          <a class="button start" href={DEMO_PRACTICE_PATH}>{t.browser.action}</a>
-          <a href={DEMO_REPLAY_PATH}>{t.browser.more}</a>
-        </div>
-      </div>
+    <h2 id="try-title">{t.title}</h2>
+    <div class="now">
+      <h3>{t.browser.title}</h3>
+      <p class="lede">{t.browser.text}</p>
+      <p class="now-act">
+        <a class="button button--primary" href={DEMO_PRACTICE_PATH}>{t.browser.action}</a>
+        <a href={DEMO_REPLAY_PATH}>{t.browser.more}</a>
+      </p>
+    </div>
+    <div class="split">
       {command && <div class="way">
         <h3>{t.docker.title}</h3>
         <p>{t.docker.text} <a href={LOCAL_DEMO_URL}>{LOCAL_DEMO_URL.replace('http://', '')}</a>.</p>
@@ -58,95 +56,53 @@ const command =
 </section>
 
 <style>
-  .ways {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0 clamp(2rem, 5vw, 5rem);
-    margin-top: clamp(1.75rem, 3vw, 2.75rem);
+  h2 {
+    font-size: var(--text-display);
+    letter-spacing: var(--tracking-tight);
   }
 
-  .way {
-    padding-block: var(--space-5) var(--space-6);
-    border-top: 1px solid var(--border-strong);
-  }
-
-  .way h3 {
-    font-size: var(--text-xl);
+  h3 {
     margin-bottom: var(--space-3);
+    font-size: var(--text-xl);
   }
 
-  .way > p {
-    color: var(--fg-muted);
-    margin-bottom: var(--space-4);
+  .now {
+    margin-block: var(--space-6) var(--space-7);
   }
 
-  .way--now {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) auto;
-    gap: var(--space-3) var(--space-6);
-    align-items: end;
-    margin-bottom: var(--space-6);
-    padding: clamp(1.5rem, 3.5vw, 3rem);
-    border: 0;
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
-    --focus-ring: var(--brand-on-accent);
-  }
-
-  .way--now h3 {
-    font-size: clamp(2rem, 4.4vw, 3.75rem);
-    letter-spacing: -0.05em;
-    line-height: 1;
-  }
-
-  .way--now > div > p {
-    max-width: 44ch;
-    color: inherit;
-    font-size: clamp(1.0625rem, 1.5vw, 1.3rem);
-    line-height: 1.5;
-  }
-
-  .way-act {
+  .now-act {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3) var(--space-5);
+    max-width: none;
+    margin-top: var(--space-5);
   }
 
-  .way-act a:not(.button) {
-    color: inherit;
+  .way {
+    padding-top: var(--space-5);
+    border-top: var(--border-width) solid var(--border-strong);
   }
 
-  .start {
-    min-width: 9rem;
-    background: var(--brand-on-accent);
-    color: var(--brand-ink);
-  }
-
-  .start:hover {
-    background: var(--brand-paper);
-    color: var(--brand-ink);
-  }
-
-  .command {
-    position: relative;
+  .way > p {
+    margin-bottom: var(--space-4);
+    color: var(--fg-muted);
   }
 
   pre {
     padding: var(--space-4);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     background: var(--code-bg);
-    font: 0.875rem/1.7 var(--font-mono);
+    font: var(--text-sm) / 1.7 var(--font-mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   .command button {
-    margin-top: var(--space-3);
     min-height: 44px;
+    margin-top: var(--space-3);
     padding: 0.5rem 0.9rem;
-    border: 1px solid var(--border-strong);
+    border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: none;
     color: var(--fg);
@@ -156,18 +112,6 @@ const command =
 
   .command button:hover {
     background: var(--bg-band);
-  }
-
-  @media (max-width: 52rem) {
-    .ways {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .way--now {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-5);
-      margin-bottom: var(--space-5);
-    }
   }
 </style>
 
