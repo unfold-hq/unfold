@@ -38,6 +38,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A list beside what is open | `split` | two scrolling boxes |
 | One sentence of explanation | `note` | a neutral `callout` |
 | Something that went wrong, or that a person must know before they act | `callout` with its tone | a toast |
+| What just happened, once a person pressed something | `toast` | a `callout` |
 | A decision that interrupts | `dialogFrame` in a `<dialog>`, with the question as its title and the action in the button | "Are you sure?" with OK |
 | Something to take elsewhere | `copyLine`, `copyButton` | a text field that is read-only |
 | A conversation | `messageList`, `message`, `composer` | |
@@ -102,3 +103,5 @@ The names are in the [glossary](../../../docs/reference/glossary.md). For compon
 Start from the question the screen answers and write its first line. Then pick components, in the order a person needs them. When you are about to write CSS for a screen, one of these is true: the component misses an argument (add it), the thing is new (make a component), or the screen says too much (take something away).
 
 A test counts what each screen still decides about its own look: the colours, lines, corners, shadows, type and breakpoints in its stylesheet. [`test/screen-look.json`](../test/screen-look.json) holds what each of them may have. A new screen may have none, and a screen that has more than its number fails `npm test`. When you moved a screen onto components, run `mise exec -- npm run look:lower`; it writes the lower numbers and never a higher one. Where things stand, such as a grid or a gap between two components, does not count.
+
+`test/component-styles.test.mjs` fails when a stylesheet in `public/components/` styles a class that no script or page draws, so a component leaves together with its style.

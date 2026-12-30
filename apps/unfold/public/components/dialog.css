@@ -58,7 +58,7 @@
   line-height: var(--leading-xs);
 }
 
-:is(.dialog-header, .dialog-heading) > :is(h2, .dialog-title) {
+:is(.dialog-header, .dialog-heading) > h2 {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -68,7 +68,7 @@
   letter-spacing: var(--tracking-snug);
 }
 
-.dialog-header > :is(.button, .icon-button, .dialog-close) {
+.dialog-header > .button {
   flex: none;
   margin-inline-start: auto;
   margin-top: calc(var(--space-1) * -1);

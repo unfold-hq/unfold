@@ -43,5 +43,6 @@ export * from './stat.js';
 export * from './table.js';
 export * from './tabs.js';
 export * from './time.js';
+export * from './toast.js';
 export * from './toggle.js';
 export * from './toolbar.js';

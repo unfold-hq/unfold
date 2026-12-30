@@ -190,7 +190,6 @@
   --dialog-sm: 25rem;
   --dialog-md: 35rem;
   --dialog-lg: 45rem;
-  --drawer-width: min(40rem, 100vw - 3rem);
   --toast-width: min(26.25rem, 100vw - 2rem);
 
   --radius-xs: 4px;

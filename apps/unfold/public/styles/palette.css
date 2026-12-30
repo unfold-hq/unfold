@@ -24,11 +24,6 @@
   flex-direction: column;
 }
 
-.palette::backdrop {
-  background: var(--bg-backdrop);
-  backdrop-filter: blur(2px);
-}
-
 .palette-frame {
   display: flex;
   flex: 1 1 auto;
