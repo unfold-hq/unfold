@@ -47,7 +47,7 @@ test('every job runs only in unfold-hq/unfold, on a GitHub-hosted runner, so the
       assert.equal(job['runs-on'], '${{ matrix.runner }}', name);
       assert.deepEqual(job.strategy.matrix.include.filter(entry => entry.runner).map(entry => [entry.arch, entry.runner]), [['amd64', 'ubuntu-24.04'], ['arm64', 'ubuntu-24.04-arm']], 'each platform builds natively on its own GitHub-hosted runner');
     } else if (file === 'on_desktop_installers.yml') {
-      assert.equal(job['runs-on'], { linux: 'ubuntu-24.04', homebrew: 'macos-15', windows: 'windows-2025' }[name], `${name} starts the app on its own system`);
+      assert.equal(job['runs-on'], { linux: 'ubuntu-24.04', fedora: 'ubuntu-24.04', homebrew: 'macos-26', windows: 'windows-2025' }[name], `${name} starts the app on its own system`);
     } else {
       assert.equal(job['runs-on'], 'ubuntu-24.04', `${file}: ${name}`);
     }

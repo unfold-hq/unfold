@@ -82,7 +82,7 @@ try {
   writeFileSync(values.picture, Buffer.from(data, 'base64'));
   if (ended !== null) throw new Error(`The app ended by itself: ${ended}`);
   if (!text.includes('Unfold')) throw new Error(`The first screen does not say Unfold:\n${text.slice(0, 800)}`);
-  console.log(`The app started, stayed up for ${values.seconds} seconds and says Unfold`);
+  console.log(`The app started, stayed up for ${values.seconds} seconds and says Unfold. Its first screen:\n${text.slice(0, 800)}`);
 } finally {
   if (ended === null) stop(child);
 }

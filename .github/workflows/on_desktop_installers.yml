@@ -6,6 +6,7 @@ on:
       - 'Casks/**'
       - 'bucket/**'
       - 'scripts/try-desktop-*'
+      - 'scripts/fetch-desktop-file.mjs'
       - '.github/workflows/on_desktop_installers.yml'
   workflow_dispatch:
 
@@ -16,12 +17,9 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  DOWNLOADS: https://unfoldhq.dev/desktop/download
-
 jobs:
   linux:
-    name: Start on Linux
+    name: Start on Linux and install on Ubuntu
     if: github.repository == 'unfold-hq/unfold'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -29,30 +27,59 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download the installer and check its checksum
+      - name: Start the AppImage
         run: |
-          version="$(jq -r .version bucket/unfold-desktop.json)"
-          curl -fsS --retry 3 -o release.json "$DOWNLOADS/release-$version.json"
-          jq -r '.files[] | select(.system == "linux") | "\(.sha256)  unfold.AppImage", "url = \"\(.url)\""' release.json > linux.txt
-          tail -n 1 linux.txt > download.cfg
-          curl -fsS --retry 3 -K download.cfg -o unfold.AppImage
-          head -n 1 linux.txt | sha256sum --check
+          node scripts/fetch-desktop-file.mjs .AppImage unfold.AppImage
           chmod +x unfold.AppImage
-      - name: Start the app
-        run: |
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum \
             node scripts/try-desktop-app.mjs --app "$PWD/unfold.AppImage" --picture picture-linux.png -- --no-sandbox --disable-gpu
+      - name: Install the package, start the app in Chromium's sandbox and remove it
+        run: |
+          node scripts/fetch-desktop-file.mjs .deb unfold.deb
+          sudo apt-get update
+          sudo apt-get install --yes ./unfold.deb
+          xvfb-run --auto-servernum \
+            node scripts/try-desktop-app.mjs --app /opt/Unfold/orca-ide --picture picture-ubuntu.png -- --disable-gpu
+          sudo apt-get remove --yes unfold-desktop
+          test ! -e /opt/Unfold/orca-ide
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: picture-linux
-          path: picture-linux.png
+          path: picture-*.png
+          retention-days: 7
+
+  fedora:
+    name: Install on Fedora
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/ublue-os/fedora-toolbox@sha256:152d578a893dc0d96239f92b50e46d3d238c0b4aebca89094ee118f3a407af77
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the package, start the app and remove it
+        run: |
+          dnf install --assumeyes nodejs xorg-x11-server-Xvfb
+          node scripts/fetch-desktop-file.mjs .rpm unfold.rpm
+          dnf install --assumeyes ./unfold.rpm
+          xvfb-run --auto-servernum \
+            node scripts/try-desktop-app.mjs --app /opt/Unfold/orca-ide --picture picture-fedora.png -- --no-sandbox --disable-gpu
+          dnf remove --assumeyes unfold-desktop
+          test ! -e /opt/Unfold/orca-ide
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-fedora
+          path: picture-*.png
           retention-days: 7
 
   homebrew:
     name: Install with Homebrew on a Mac
     if: github.repository == 'unfold-hq/unfold'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
