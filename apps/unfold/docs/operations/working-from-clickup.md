@@ -38,6 +38,16 @@ You can do it from ClickUp or from Unfold. Both do the same thing.
 
 A task works best with a clear description and the conditions that tell when it is done. The sheet has a link to open the task in ClickUp, so you can improve the description first.
 
+## Put tasks that change the same part after each other
+
+Two agents that change the same form at the same time give you two pull requests that conflict. When an administrator has switched on the [flag](feature-flags.md) `projects.task-order`, you can see beforehand which tasks do that:
+
+1. Open the project and go to **Order of tasks**. Choose **Check** and the name of the List. A model reads the titles and descriptions of the open tasks, which takes about a minute. The page says which model that is and where the text goes.
+2. Read each group: the part the tasks change, the words in each task that show it, and which one goes first. **Better one task** means that two tasks ask the same; merge them in ClickUp.
+3. Choose **Put them in this order in ClickUp** when you agree. Each task then says in ClickUp what it waits on, set by your own account.
+
+Ploeg does not start a task while it waits. You can hand it to a Team already: it starts once the one before it is closed in ClickUp. Remove the dependency in ClickUp when it does not have to wait after all.
+
 ## Take it back
 
 Until a worker starts the task, choose **Take back** on Now or on the Tasks page. Unfold removes the Team's user from the task in ClickUp again, and nothing was spent.

@@ -2,7 +2,8 @@ import { waitingQuestions } from '../shared/public/core/blackboard.js';
 import { detailReason, passedChecksText, waitingGroup } from '../shared/public/core/reasons.js';
 import { ciState, displayState, outcomeOf, runState, workItemState } from '../shared/public/core/states.js';
 import { handBackOffer, takeControlOffer } from '../shared/public/core/take-over-rules.js';
-import { answerPlan, approvePlan, askedQuestion, handBackPlan, notePlan, rejectPlan, retryPlan, spentOf, stopPlan, takeOverPlan, usd, WorkRefused, type SendChange, type WorkDone } from '../shared/src/work-plans.ts';
+import { usd } from '../shared/src/action-text.ts';
+import { answerPlan, approvePlan, askedQuestion, handBackPlan, notePlan, rejectPlan, retryPlan, spentOf, stopPlan, takeOverPlan, WorkRefused, type SendChange, type WorkDone } from '../shared/src/work-plans.ts';
 import { repositoryOf, toneOf } from './board.ts';
 import type { ActionKind, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts';
 

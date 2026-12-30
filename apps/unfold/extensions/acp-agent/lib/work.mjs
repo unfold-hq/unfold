@@ -3,8 +3,6 @@ const clip = (value, max) => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
-const whole = value => Number.isInteger(value) && value > 0 ? value : null;
-
 /** The prefix of an ACP session id that follows a Work Item, as `session/list` offers it and `session/resume` takes it. */
 export const workSessionPrefix = 'unfold-work-';
 
@@ -26,29 +24,6 @@ export function spentOf(detail) {
 export function pullRequestOf(item) {
   const url = String(item?.pullRequestUrl || item?.pullRequest?.url || item?.prUrl || '');
   return /^https?:\/\//.test(url) ? url : '';
-}
-
-/**
- * The questions a `needs_human` Work Item waits on a person for, oldest first, as Ploeg lists them under `questions`
- * (Ploeg ADR-0121): each has the id Unfold answers it under. A question without an id, from an older Ploeg, is not listed.
- * @returns {{ id: string, text: string, role: string, round: number | null }[]}
- */
-export function waitingQuestions(detail) {
-  if (detail?.item?.state !== 'needs_human') return [];
-  return (Array.isArray(detail.questions) ? detail.questions : [])
-    .filter(entry => entry && entry.to === 'person' && entry.waitingForPerson === true && typeof entry.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(entry.id) && typeof entry.text === 'string' && entry.text.trim())
-    .map(entry => ({ id: entry.id, text: String(entry.text).slice(0, 4096), role: typeof entry.role === 'string' ? entry.role.slice(0, 100) : '', round: whole(entry.round) }));
-}
-
-/** What resuming the Round that asked would do, as Ploeg offers it under `resume`, or null. */
-export function resumeOffer(detail) {
-  const offer = detail?.resume;
-  if (!offer || typeof offer !== 'object' || Array.isArray(offer)) return null;
-  const amount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-  const fromRound = whole(offer.fromRound), roundCapUsd = amount(offer.roundCapUsd), poolUsd = amount(offer.poolUsd);
-  if (!fromRound || roundCapUsd === null || poolUsd === null || typeof offer.ready !== 'boolean') return null;
-  const waiting = (Array.isArray(offer.waitingQuestionIds) ? offer.waitingQuestionIds : []).filter(id => typeof id === 'string');
-  return { fromRound, roundCapUsd, poolUsd, readyAfter: answered => offer.ready || waiting.every(id => answered.includes(id)) };
 }
 
 /**

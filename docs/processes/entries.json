@@ -126,6 +126,7 @@
       {"entries": "* /api/client-projects/{clientProjectId}/repositories*", "step": "connect.repository.register"},
       {"entries": "* /api/client-projects/{clientProjectId}/lists*", "step": "connect.board.bind"},
       {"entries": "* /api/client-projects/{clientProjectId}/start-permissions*", "step": "start.without-ticket.allow"},
+      {"entries": "* /api/client-projects/{clientProjectId}/order*", "step": "start.ticket.compare"},
       {"entries": "* /api/client-projects*", "step": "start.without-ticket.project"},
       {"entries": "POST /api/sessions/{sessionId}/permissions/*", "step": "session.talk.permission"},
       {"entries": "GET /api/sessions/{sessionId}/permissions", "step": "session.talk.permission"},

@@ -3,6 +3,7 @@ import { answerNote, resumeOffer, waitingQuestion, waitingQuestions } from '../p
 import { ownWorkOf, ownWorkRefusal, ownWorkStage } from '../public/core/own-work.js';
 import { detailReason } from '../public/core/reasons.js';
 import { harnessRefusal, runningRuns, takeOverOf, takeOverRefusal } from '../public/core/take-over-rules.js';
+import { cents, clip, demoSays, plain, quoted, usd } from './action-text.ts';
 
 type Json = Record<string, any>;
 
@@ -30,22 +31,6 @@ export class WorkRefused extends Error {
 /** A question a Work Item waits on, as {@link answerPlan} takes it. */
 export type AskedQuestion = { id: string; text: string; role?: string; round?: number | null; beforeStart?: 'ask' | 'too_big' };
 
-/** `value` cut after `max` characters. */
-export function clip(value: unknown, max: number): string {
-  const text = String(value ?? '').trim();
-  return text.length <= max ? text : `${text.slice(0, max)}…`;
-}
-
-/** An amount of US dollars, rounded to cents. */
-export function cents(value: unknown): number { return Math.round((Number(value) || 0) * 100) / 100; }
-/** An amount of US dollars as a confirmation writes it. */
-export function usd(value: number): string { return `$${value.toFixed(2)}`; }
-/** A state as people read it. */
-export const plain = (state: unknown): string => String(state ?? '').replaceAll('_', ' ');
-/** A Work Item by its number and title. */
-export const quoted = (item: Json): string => `Work Item ${item.id} "${clip(item.title, 120)}"`;
-/** What every confirmation starts with in the demo. */
-export const demoSays = (demo: boolean): string => demo ? 'Illustrative demo: nothing real changes. ' : '';
 /** What all attempts of a Work Item spent. */
 export const spentOf = (detail: Json): number => cents((detail.shifts ?? []).reduce((sum: number, shift: Json) => sum + (Number(shift.spentUsd) || 0), 0));
 
@@ -78,7 +63,7 @@ export function stopPlan(detail: Json, demo: boolean): WorkPlan {
   if (['done', 'withdrawn'].includes(item.state)) refuse(`Work Item ${item.id} is already ${plain(item.state)}.`);
   return { message: `${demoSays(demo)}Stop ${quoted(item)}, now ${plain(item.state)}? Ploeg withdraws it, stops its running Runs and blocks their model keys, so nothing more is spent. The ${usd(spentOf(detail))} spent so far stays spent.`, async perform(send, confirmation) {
     const result = await send(route(item.id, 'cancel'), {}, confirmation);
-    const stopped = typeof result.stoppedRuns === 'number' ? ` ${result.stoppedRuns} running Runs stopped.` : '';
+    const stopped = typeof result.stoppedRuns === 'number' ? ` ${result.stoppedRuns} running ${result.stoppedRuns === 1 ? 'Run' : 'Runs'} stopped.` : '';
     return { said: `Stopped Work Item ${item.id}; it is ${plain(result.state)}.${stopped}`, result };
   } };
 }

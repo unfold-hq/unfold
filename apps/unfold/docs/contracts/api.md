@@ -918,6 +918,9 @@ What people write once for the work they start: a [Client Project](../../../../d
 | `GET`, `PUT`, `DELETE /api/client-projects/:id/coordination` | `{on, live, others, mayEdit, answers, demo, introduced, messages, hidden}`: whether a coordinator is on, and the newest 50 messages it passed on. `PUT` with `{mode}` (`propose` or `answer`) switches it on for 30 days, `DELETE` stops it ([Agents that work together](#agents-that-work-together)) |
 | `POST /api/client-projects/:id/coordination/messages` with `{text, client?}` | 201 with the same. Tells every agent of the project what a person decided, in at most 1,000 characters, and with `client: true` also those of the projects in `others` |
 | `POST /api/client-projects/:id/coordination/messages/:messageId` with `{send}` | The same. Sends an answer that was shown first, or leaves the question to a person |
+| `GET /api/client-projects/:id/order` | `{lists, mayEdit, reader, checks}`: which open tasks change the same part and which goes first, as the caller's own last look at each List found ([The order of tasks](#the-order-of-tasks)) |
+| `POST /api/client-projects/:id/order` with `{list}` | 202 with the same. Compares the open tasks of a List; the check is `reading` until it is done |
+| `POST /api/client-projects/:id/order/waits` with `{list, group}` | The same. Puts the tasks of one group after each other in the tracker |
 
 A role on GitLab is asked for when the person acts, with their own linked account, and kept for at most fifteen seconds. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not; nothing changes then. Someone who may not connect a repository gets 403 `forbidden`.
 
@@ -966,6 +969,16 @@ A person can switch on a coordinator for one project ([ADR 0086](../adrs/0086-a-
 * **The same client.** `others` names the other projects of the same client that have a coordinator. They hear something only when a person sends it with `client: true`.
 * **Answers.** `answers` is false when no Ask or gateway is configured: then every question to a person stays with one. A found answer is `proposed` in the mode `propose`. In the mode `answer` it is sent, at most twice for one Work Item.
 * **Rights.** Reading needs what reading the project needs. Every change needs a browser session of someone who may change the project (403 `browser_only` or `forbidden`), because agents follow what is said here.
+
+#### The order of tasks
+
+Tasks that change the same part of a product give their agents merge conflicts. A person can have the open tasks of a List compared before agents start on them ([ADR 0104](../adrs/0104-a-person-has-the-open-tasks-of-a-list-compared-and-sets-their-order-in-the-tracker.md), proposed). `lists` is empty, and the changes answer 404 `order_off`, while the flag [`projects.task-order`](../operations/feature-flags.md) is off for the caller or no model for [refining](#refinements) is configured.
+
+* **What is read.** The title and description of at most 60 open tasks, the ones that changed last, with the caller's own linked account. The model is asked once. A task counts in a group only with `words` that really stand in it.
+* **The order.** `tasks` stands in the order to do them. A task an agent works on goes first, and waits that are in the tracker already are kept. `advice` is `after`, or `together` when the tasks are better one task: merging them is for a person, in the tracker.
+* **The waits.** `waits` holds what each task would wait on, with `set` true once the tracker holds it. `POST …/waits` sets the rest with the caller's own account. Ploeg holds a task that waits until the other is done.
+* **What is kept.** A check stays in memory for a day, for the person who asked. Nobody else sees it, because it was read with that person's account.
+* **Rights.** Only someone who may change the project sees `lists`. Both changes need a browser session (403 `browser_only`).
 
 ### Refinements
 

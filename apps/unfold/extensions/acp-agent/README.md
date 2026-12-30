@@ -1,6 +1,6 @@
 # unfold-acp-agent: Unfold as an Agent Client Protocol agent
 
-`unfold-acp-agent` is the agent `unfold` for editors that speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP): PhpStorm and the other JetBrains IDEs, JetBrains Air, Zed and the Neovim ACP plugins. The editor starts it as an agent. In its chat a person picks up the work they handed off, follows its Runs and spend, answers the questions and tool permissions it waits on, hands tracker tasks to a Team, asks about a Work Item and steers its session. The how-to, with each editor's configuration, is [Use Unfold from PhpStorm and other ACP editors](../../../../docs/how-to/use-unfold-from-an-acp-editor.md); the decision is [Unfold ADR 0058](../../docs/adrs/0058-an-acp-editor-uses-unfold-as-the-agent-unfold-which-follows-one-work-item.md).
+`unfold-acp-agent` is the agent `unfold` for editors that speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP): PhpStorm and the other JetBrains IDEs, JetBrains Air, Zed and the Neovim ACP plugins. The editor starts it as an agent. In its chat a person starts work or picks up what they handed off, follows its Runs and spend, answers the questions and tool permissions it waits on, approves, rejects, stops or takes over a Work Item, hands tracker tasks to a Team, asks about a Work Item and steers its session. The how-to, with each editor's configuration, is [Use Unfold from PhpStorm and other ACP editors](../../../../docs/how-to/use-unfold-from-an-acp-editor.md); the decisions are [Unfold ADR 0058](../../docs/adrs/0058-an-acp-editor-uses-unfold-as-the-agent-unfold-which-follows-one-work-item.md) and [0105](../../docs/adrs/0105-a-chat-in-an-editor-starts-and-decides-work-after-a-yes-to-the-whole-text.md).
 
 It needs Node.js 22 or later and has no dependencies. It is not published to npm yet; install it from a checkout with `npm install --global ./apps/unfold/extensions/acp-agent`.
 
@@ -10,6 +10,8 @@ unfold-acp-agent [--url <unfold>] [login | logout]
 
 Without a command it speaks ACP on stdin and stdout. `login` runs Unfold's editor sign-in and keeps the `vle_` editor credential in `$XDG_CONFIG_HOME/unfold/acp-agent.json` (mode 0600); `logout` forgets it. `UNFOLD_URL` names the Unfold when `--url` does not, `UNFOLD_TOKEN` overrides the kept credential, and `UNFOLD_WORK_ITEM` binds every new session to one Work Item.
 
+An editor may stop the agent between two messages, as Orca does after an interruption, and start it again for the same chat. So the agent keeps the id of what each chat follows, and the address of its Unfold, in `$XDG_STATE_HOME/unfold/acp-agent` (mode 0600), for ninety days after the last change. It keeps no text.
+
 ## ACP methods
 
 | Method | What it does |
@@ -18,9 +20,9 @@ Without a command it speaks ACP on stdin and stdout. `login` runs Unfold's edito
 | `authenticate` | Reads the credential again and checks it with Unfold |
 | `session/new` | A session that follows nothing yet, or the Work Item in `_meta.unfold.workItem` or `UNFOLD_WORK_ITEM`. Answers the modes `ask` and `steer` and a `work-item` select filled from Now. Without a credential Unfold accepts: error `-32000` |
 | `session/list` | The Work Items the person handed off on any channel (a tracker hand-off or an approval in Unfold's action record) and those that wait for them, newest first, at most 50. Each is the session `unfold-work-<id>`, titled with its id, state and title, under the `cwd` asked for; `_meta.unfold` has the Work Item, its state, Team and pull request |
-| `session/resume` | Follows the Work Item an `unfold-work-<id>` session names, or picks up a session the agent still holds. Unknown ids: `-32602` |
+| `session/resume` | Follows the Work Item an `unfold-work-<id>` session names, or picks up a chat again and follows what it followed, also one from an earlier start of the agent. Ids the agent never gave out: `-32602` |
 | `session/close` | Ends the prompt turn and forgets the session. It never touches the work |
-| `session/prompt` | A command (`/now`, `/work`, `/ask`, `/steer`, `/watch`, `/answer`, `/handoff`, `/propose`), "hand off <task> to <Team>", or, in the current mode, a question or a steer |
+| `session/prompt` | A command (`/now`, `/start`, `/work`, `/ask`, `/steer`, `/watch`, `/answer`, `/handoff`, `/approve`, `/reject`, `/retry`, `/takeover`, `/handback`, `/stop`), "hand off <task> to <Team>", or, in the current mode, a question or a steer |
 | `session/cancel` | Ends the prompt turn with `cancelled`. It never pauses, cancels or retries the work |
 | `session/set_mode` | `ask` or `steer` |
 | `session/set_config_option` | `work-item`: binds the session to a Work Item, or `none` |
@@ -49,10 +51,15 @@ All of it is in the stable ACP schema v1.28.0. The agent has no dependencies and
 | `/handoff <source>/<task> to <team>`, "hand off …" | `GET /api/task-sources/{source}/tasks/{task}` and `…/ploeg`, then `POST …/handoff`; `/watch` then waits on `…/ploeg` for the Work Item | yes |
 | `session/list` | `GET /api/ploeg/now`, `GET /api/actions?outcome=done`, `GET /api/task-sources/{source}/tasks/{task}/ploeg`, `GET /api/ploeg/work-items/{id}` | no |
 | A harness permission while watching | `GET /api/sessions/{id}/permissions`, `POST /api/sessions/{id}/permissions/{request}` with `once` or `reject` | yes: **Allow once** or **Deny**, the session's owner only |
-| `/propose` | none: it drafts and admits nothing | no |
+| `/start [in <project or repository>:] <title>`, with the brief on the lines below | `GET /api/ploeg/start-options`, then `POST /api/ploeg/work-items`, then watches. Without a place it reads the Git remotes of the session's `cwd`. When something is missing, a client with forms gets one to fill in | yes, naming the repository, the Team, the brief and what may be spent |
+| `/approve`, `/reject <why>`, `/retry [note]`, `/takeover`, `/handback [note]`, `/stop` | `POST /api/ploeg/work-items/{id}/approve`, `reject`, `requeue`, `take-over`, `hand-back` or `cancel` | yes |
 
 Every call carries `X-Unfold-Client: unfold-acp-agent`, and every confirmed action carries `X-Unfold-Confirmation` (`<id>:<SHA-256 of the text the person allowed>`), so Unfold's action record names the channel and the confirmation, as for `unfold-mcp`.
 
 ## The ACP registry entry
 
 `registry/unfold/agent.json` and `registry/unfold/icon.svg` are the entry for the [ACP registry](https://github.com/agentclientprotocol/registry), in its `agent.schema.json` format. It is not submitted: the registry checks that the npm package exists, and it is not published.
+
+## Develop
+
+`shared/` holds Unfold's own modules, with their types taken out: the texts and rules of a start and of every change, the same as in `unfold-mcp` and the Orca plugin. Change those in Unfold and run `npm run shared:sync` in `apps/unfold`.

@@ -125,6 +125,7 @@ import { EstimateStore } from './estimate/store.ts';
 import { isKnowledgeRoute, KnowledgeDesk, knowledgeRoute } from './refinement/knowledge.ts';
 import { RefinementDesk } from './refinement/desk.ts';
 import { StructuredModel } from './refinement/model.ts';
+import { TaskOrderDesk, taskOrderRoute } from './task-order/desk.ts';
 import { isRefinementRoute, refinementRoute } from './refinement/routes.ts';
 import { RefinementStore } from './refinement/store.ts';
 import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
@@ -628,6 +629,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     ...(askAuthority && config.litellm?.baseUrl ? { answerer: new Answerer(askAuthority, { gatewayUrl: config.litellm.baseUrl, secrets }) } : {}),
   });
   const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, talks: id => coordinator.talks(id), projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
+  const comparing = config.refiner?.checker ?? config.refiner;
+  const taskOrder = new TaskOrderDesk({
+    config, links, projects: projectDesk, enabled: user => flags.enabled('projects.task-order', flagContext(user)), work: (user, since) => ploeg.trackerTasks(user, since),
+    lists: project => trackerConnections.sources().filter(source => source.clientProject === project).map(source => ({ id: source.id, name: source.name, provider: trackerConnections.connection(source.connection)?.provider ?? '', project: source.project })),
+    ...(comparing ? { reader: { name: config.refiner!.name ?? config.refiner!.model, goesTo: config.refiner!.goesTo ?? '', readChars: config.refiner!.readChars, model: new StructuredModel(comparing) } } : {}),
+  });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
   outbound.start();
   const tenantExports = new TenantExports({
@@ -1238,6 +1245,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (permitted) return json(res, permitted.status, sanitize(permitted.body));
           const coordinated = await coordinationRoute(coordinationDesk, { method, path, user, body: () => body(req) });
           if (coordinated) return json(res, coordinated.status, sanitize(coordinated.body));
+          const ordered = await taskOrderRoute(taskOrder, { method, path, user, body: () => body(req) });
+          if (ordered) return json(res, ordered.status, sanitize(ordered.body));
           const answer = await clientProjectRoute(projectDesk, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);

@@ -29,7 +29,7 @@ Your sign-in is kept in Orca's encrypted store. A computer without a key store k
 
 ## Develop
 
-`src/worker.ts` is the worker and `src/panel.tsx` the panel; `src/contract.ts` is all they say to each other. `shared/` holds copies of Unfold's own modules: change those in Unfold and run `npm run orca:sync` in `apps/unfold`.
+`src/worker.ts` is the worker and `src/panel.tsx` the panel; `src/contract.ts` is all they say to each other. `shared/` holds copies of Unfold's own modules: change those in Unfold and run `npm run shared:sync` in `apps/unfold`.
 
 ```sh
 npx tsc --noEmit && node --test test/orca-*.test.ts   # in apps/unfold: the worker, against the real server
