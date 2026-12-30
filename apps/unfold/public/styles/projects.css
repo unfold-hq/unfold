@@ -429,6 +429,72 @@ select + .agent-choice {
   overflow-wrap: anywhere;
 }
 
+.task-order-groups,
+.task-order-tasks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-order-groups {
+  gap: var(--space-4);
+}
+
+.task-order-groups + .meta {
+  margin: var(--space-3) 0 0;
+}
+
+.task-order-group {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.task-order-group p,
+.task-order-part {
+  margin: 0;
+}
+
+.task-order-part {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.task-order-why {
+  max-width: var(--prose-max);
+}
+
+.task-order-tasks {
+  gap: var(--space-3);
+  counter-reset: place;
+}
+
+.task-order-task {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-6);
+  position: relative;
+  counter-increment: place;
+}
+
+.task-order-task::before {
+  content: counter(place);
+  position: absolute;
+  left: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.task-order-reading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .project-choices {
   display: grid;
   gap: var(--space-3);

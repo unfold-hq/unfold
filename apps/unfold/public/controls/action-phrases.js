@@ -71,6 +71,8 @@ const phrases = [
   ['DELETE', `client-projects/${id}/coordination`, 'stopped the agents of a project from working together'],
   ['POST', `client-projects/${id}/coordination/messages`, 'told every agent of a project something'],
   ['POST', `client-projects/${id}/coordination/messages/${id}`, 'decided on an answer the coordinator found'],
+  ['POST', `client-projects/${id}/order`, 'compared the open tasks of a List'],
+  ['POST', `client-projects/${id}/order/waits`, 'put tasks of a List after each other'],
   ['POST', `ploeg/work-items/${id}/approve`, 'approved'],
   ['POST', `ploeg/work-items/${id}/reject`, 'rejected'],
   ['POST', `ploeg/work-items/${id}/cancel`, 'stopped'],

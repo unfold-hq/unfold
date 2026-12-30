@@ -100,6 +100,7 @@ const entityRules: readonly EntityRule[] = [
   { method: 'PUT', pattern: /^\/api\/client-projects\/([^/]+)\/coordination$/, entity: 'Client Project', action: 'update', change: 'coordinator_on', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/coordination$/, entity: 'Client Project', action: 'update', change: 'coordinator_off', tenant: 'owner' },
   { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/coordination\/messages(?:\/[^/]+)?$/, entity: 'Client Project', action: 'update', change: 'coordinator_message', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/order\/waits$/, entity: 'Client Project', action: 'update', change: 'tasks_ordered', tenant: 'owner' },
 ];
 
 function createdId(request: TapRequest): string | undefined {

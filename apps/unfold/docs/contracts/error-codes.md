@@ -517,6 +517,13 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `coordination_off` | 409 | The project has no coordinator that is switched on. | Switch it on on the page of the project first. |
 | `coordination_message` | 404 | The project has no such message, or it is about work you may not read. | Reload the project. |
 | `coordination_settled` | 409 | Somebody already sent this answer or left the question to a person. | Reload the project. |
+| `order_off` | 404 | This Unfold does not compare the tasks of a List: no model is configured for it, or it is not switched on for you. | Ask an administrator to switch on the flag `projects.task-order`. |
+| `order_list` | 400 | The List is not one of this project, or its tracker cannot hold what a task waits on. | Send the id of a List that the project page offers. |
+| `order_busy` | 409 | Unfold is already looking through this List, or already sets these waits. | Wait for it and read the page again. |
+| `order_group` | 404 | The proposal is gone: it is kept for a day, and a new look replaces it. | Check the order again. |
+| `order_started` | 409 | An agent has started on a task that would have to wait. | Check the order again. |
+| `order_turned` | 409 | In the tracker the tasks wait on each other the other way round by now. | Check the order again. |
+| `order_refused` | 502 | The tracker refused to put one task after the other with your account. | Read the message: it names what the tracker asks for. |
 | `start_permission_invalid` | 400 | A limit of the permission is missing or outside what Unfold allows. | Correct the number or the day the message names. |
 | `start_permission_unavailable` | 409 | The project cannot let AI clients start work yet. | Do what the message asks for on the project first. |
 | `start_permission_changed` | 409 | The text you agreed to is not what Unfold would store: the project changed meanwhile. | Open it again, read what you allow, then agree. |
