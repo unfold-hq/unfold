@@ -70,7 +70,10 @@ export async function run({ page, app, assert, screenshot }) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open navigation' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
-  await drawer.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Insights', exact: true }).waitFor();
+  const menu = drawer.getByRole('navigation', { name: 'Primary navigation' });
+  assert.equal(await menu.getByRole('link', { name: 'Insights', exact: true }).isVisible(), false, 'what people seldom open stands under More');
+  await menu.getByRole('button', { name: 'More' }).click();
+  await menu.getByRole('link', { name: 'Insights', exact: true }).waitFor();
   await drawer.getByRole('group', { name: 'Theme' }).waitFor();
   await screenshot('navigation-drawer-390');
   await page.keyboard.press('Escape');

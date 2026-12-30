@@ -1,3 +1,5 @@
+import { projectSettings } from './navigate.mjs';
+
 /** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, a Team that leaves a choice asks for the harness, and work started from the project carries it all, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
@@ -5,17 +7,20 @@ export async function run({ app, page, assert, screenshot }) {
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#now`);
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Projects' }).first().click();
-  const example = page.getByRole('link', { name: /Order service \(example\)/ });
+  const example = page.locator('main').getByRole('link', { name: /Order service \(example\)/ });
   await example.getByText('example/order-service').waitFor();
   await screenshot('projects');
   await example.click();
   await page.getByRole('heading', { name: 'Order service (example)', level: 1 }).waitFor();
+  await page.getByRole('link', { name: 'terms.md' }).waitFor();
+  await screenshot('project');
+  await projectSettings(page);
   await page.getByText('Amounts are whole cents. Never add or compare them as floating-point numbers.').first().waitFor();
   await page.getByText('The exact text agents read').click();
   await page.getByText(/Where it and the task above disagree, follow the task\./).waitFor();
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
   await page.getByText(/At most \D+5[.,]00 for one attempt/).first().waitFor();
-  await screenshot('project');
+  await screenshot('project-settings');
 
   await page.goto(`${origin}/#projects`);
   await page.getByRole('link', { name: 'New project' }).click();
@@ -30,8 +35,9 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.waitForURL(/#projects\/cp-[0-9a-f]{12}$/);
   await page.getByRole('heading', { name: 'Payments', level: 1 }).waitFor();
-  await page.getByRole('heading', { name: 'Start the first work' }).waitFor();
+  await page.getByRole('heading', { name: 'What should change?' }).waitFor();
   await screenshot('project-made');
+  await projectSettings(page);
 
   const sheet = page.locator('dialog.sheet-dialog[open]');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -90,7 +96,14 @@ export async function run({ app, page, assert, screenshot }) {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/#projects`);
-  await page.getByRole('link', { name: /Payments/ }).click();
+  await page.locator('main').getByRole('link', { name: /Payments/ }).click();
+  await page.getByRole('heading', { name: 'What should change?' }).waitFor();
+  assert.ok(await noSidewaysScroll(), 'the conversation widens at 390px');
+  await page.getByRole('button', { name: /^Work/ }).click();
+  await page.getByRole('link', { name: 'terms.md' }).waitFor();
+  assert.ok(await noSidewaysScroll(), 'the work of a project widens at 390px');
+  await screenshot('project-work-phone');
+  await projectSettings(page);
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
   assert.ok(await noSidewaysScroll(), 'the project page widens at 390px');
   await screenshot('project-phone');

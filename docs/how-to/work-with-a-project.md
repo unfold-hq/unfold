@@ -14,7 +14,7 @@ You need a project with a repository that is ready for agents ([prepare a reposi
 
 ## Say what should change
 
-Open **Projects** and choose the project. Type it, or say it when your installation can write down speech.
+Choose the project in the menu, where a number says how much waits for you there. Older ones are under **Projects**. Type it, or say it when your installation can write down speech.
 
 > People can wrap a gift. They can also add a message, and support must see that message on the order.
 

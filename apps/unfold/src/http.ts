@@ -1705,7 +1705,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
               const corrected = corrections.underway();
-              return json(res, 200, sanitize({ ...now, waiting: now.waiting.filter(row => !corrected.has(row.id)), ...await courseAlerts.now(user, now.running) }));
+              return json(res, 200, sanitize({ ...now, ...projectDesk.atHand(user, now.waiting.filter(row => !corrected.has(row.id))), ...await courseAlerts.now(user, now.running) }));
             }
             if (path === '/api/ploeg/connections') {
               const { connections, registered } = await connectedRepositories(user, ploeg.connections(user, fresh), targets);

@@ -28,6 +28,7 @@ export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 
 /** The most notes a Client Project keeps, and how long one may be. */
 export const projectNoteLimits = { notes: 50, characters: 500 } as const;
 const workShown = 12;
+const projectsAtHand = 6;
 const waitsForLimit = 600;
 const waitingStates: ReadonlySet<string> = new Set(['needs_human', 'awaiting_review', 'stale']);
 const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -244,6 +245,16 @@ export class ProjectDesk {
   /** The projects of every Tenant the person reaches, Own work first. */
   list(user: User): TenantProjects[] {
     return this.reach.reachedTenants(user).map(tenant => ({ tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects: this.projects.list(tenant).map(project => this.present(project)) }));
+  }
+
+  /** The projects a person has at hand, for the menu: those with the newest work, and every one of `waiting` Work Items that belongs to a project they reach, with that project. */
+  atHand<Item extends { id: string }>(user: User, waiting: Item[]): { projects: { id: string; name: string }[]; waiting: (Item & { project?: string })[] } {
+    const reached = this.reach.reachedTenants(user);
+    const of = this.projects.projectOf(waiting.map(item => item.id));
+    const waits = [...new Set(of.values())].flatMap(id => this.projects.project(id) ?? []).filter(project => reached.includes(project.tenant));
+    const newest = this.projects.atHand(reached, projectsAtHand);
+    const projects = [...newest, ...waits.filter(({ id }) => !newest.some(project => project.id === id)).map(({ id, name }) => ({ id, name }))];
+    return { projects, waiting: waiting.map(item => projects.some(({ id }) => id === of.get(item.id)) ? { ...item, project: of.get(item.id) } : item) };
   }
 
   private async waitingForAPerson(user: User): Promise<{ ids: string[]; complete: boolean }> {
