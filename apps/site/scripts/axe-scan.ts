@@ -35,6 +35,9 @@ const SCREENS = [
 const DRAWING_ON_A_FEATURE_PAGE = /^\/features\/./;
 const ACTIONS_IN_IT = 'main :is([type=radio], [type=checkbox], [data-choice])';
 
+/** Between the two screens, on both sides of the places where the layout changes. */
+const WIDTHS_IN_BETWEEN = [390, 768, 1024];
+
 const AT_ONCE = 4;
 
 const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
@@ -85,6 +88,18 @@ async function problems(page: Page, part: string): Promise<string[]> {
   return lines;
 }
 
+/** Makes the window wider and says at which widths something sticks out. */
+async function sidewaysInBetween(page: Page): Promise<string[]> {
+  const lines: string[] = [];
+  for (const width of WIDTHS_IN_BETWEEN) {
+    await page.setViewportSize({ width, height: 800 });
+    if (!(await scrollsSideways(page))) continue;
+    blocking += 1;
+    lines.push(`    ✗ [reflow] the page scrolls sideways at ${width} pixels`);
+  }
+  return lines;
+}
+
 const settled = (page: Page): Promise<unknown> =>
   page.evaluate(() =>
     Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
@@ -118,6 +133,7 @@ async function scan(context: BrowserContext, name: string, path: string): Promis
     }
     lines.push(...(await problems(page, 'html')));
     if (DRAWING_ON_A_FEATURE_PAGE.test(path)) lines.push(...(await problemsAfterActions(page)));
+    if (name === SCREENS[1].name) lines.push(...(await sidewaysInBetween(page)));
     const sign = lines.length === 0 ? '✓' : lines.some((line) => line.includes('✗')) ? '✗' : '!';
     process.stdout.write([`${sign} ${path} (${name})`, ...lines].join('\n') + '\n');
   } finally {
