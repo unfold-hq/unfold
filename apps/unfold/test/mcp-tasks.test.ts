@@ -74,7 +74,7 @@ const handOffArgs = { source: 'board', task: '1505', team: 'silver' };
 async function handOff(server: ReturnType<typeof createMcpServer>, tasks = true): Promise<Json> {
   const asked = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'unfold_hand_off', arguments: handOffArgs, _meta: modern(tasks) } });
   assert.equal(asked?.result.resultType, 'input_required', JSON.stringify(asked));
-  const done = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_hand_off', arguments: handOffArgs, inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState: asked!.result.requestState, _meta: modern(tasks) } });
+  const done = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_hand_off', arguments: handOffArgs, inputResponses: { confirm_action: { action: 'accept', content: { confirm: 'Approve' } } }, requestState: asked!.result.requestState, _meta: modern(tasks) } });
   return done!.result;
 }
 
@@ -303,7 +303,7 @@ test('the key ring rotates every 30 days and keeps the previous key, so a live t
 const coreTasks = { list: {}, cancel: {}, requests: { elicitation: { create: {} } } };
 
 async function legacyClient(server: ReturnType<typeof createMcpServer>, capabilities: Json = { elicitation: { form: {} }, tasks: coreTasks }): Promise<{ init: Json; call(method: string, params?: Json): Promise<Json> }> {
-  server.connect(async () => ({ action: 'accept', content: { confirm: true } }));
+  server.connect(async () => ({ action: 'accept', content: { confirm: 'Approve' } }));
   const init = (await server.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities, clientInfo: { name: 'Visual Studio Code', version: '1.147.0' } } }))!;
   let sent = 0;
   return { init, call: (method, params) => server.handle({ jsonrpc: '2.0', id: ++sent, method, ...(params ? { params } : {}) }) as Promise<Json> };
