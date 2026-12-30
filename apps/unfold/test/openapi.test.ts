@@ -163,7 +163,6 @@ const operations = () => Object.entries(spec.paths).flatMap(([path, item]) => me
 test('the OpenAPI description is a valid OpenAPI 3.1 document whose references resolve', async () => {
   const validator = new Validator();
   const external = [...new Set([...text.matchAll(/\$ref: '([^#'][^'#]*)/g)].map(match => match[1]))];
-  assert(external.includes('card-theme.v1.schema.json'), 'the card theme body reuses the published card theme schema');
   for (const file of external) await validator.addSpecRef(JSON.parse(readFileSync(new URL(file, openApiDocument), 'utf8')), file);
   const result = await validator.validate(structuredClone(spec));
   assert.equal(result.valid, true, JSON.stringify(result.errors, null, 2));

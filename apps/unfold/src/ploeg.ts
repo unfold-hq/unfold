@@ -19,13 +19,12 @@ import { answerTaken, answerTakenRefused, type AnswerTaken } from './answer-take
 import { choiceRefused, chosenPullRequest, versionChoice, type VersionChoice, type VersionChosen } from './version-choice.ts';
 import { ownWork, ownWorkAnswer, ownWorkRefused, seenBy, waitsOnReader, type OwnWork, type OwnWorkAnswer, type OwnWorkCommand, type OwnWorkStart } from './ploeg-own-work.ts';
 import { descriptionMarkdown } from './rich-text.ts';
-import { cardKpis, playKpis } from './card-kpis.ts';
 import { sourceTaskUrl, type TaskSourceConfig } from './tasks.ts';
 import { TenantScope } from './tenant-scope.ts';
-import { FactsError, parseFactsPage, parseFactsResponse, type FactsPage, type FactsPullRequest, type WorkItemFacts } from './cards/facts.ts';
-import { CrackError } from './cards/cracks.ts';
+import { FactsError, parseFactsPage, parseFactsResponse, type FactsPage, type FactsPullRequest, type FactsQuery, type WorkItemFacts } from './cards/facts.ts';
+import { assembleCard, type RunCard } from './cards/assemble.ts';
+import { resolveCardRules, type CardRules } from './cards/settings.ts';
 import { valueStream, type ValueStream } from './value-stream.ts';
-import type { CardService, CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
 import { askedSince, PersonNotesReader, type PersonNote } from './person-notes.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
@@ -42,7 +41,6 @@ import type { MergeOrder, PullRequestBeside, PullRequestFit } from './review/mer
 import { changesBeside, type WaitingChange } from './review/same-files.ts';
 import type { NamedChange } from './review/look-first.ts';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
-import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, PloegPlayShape, PloegPlayTimeline } from './card-kpis.ts';
 
 export type PloegState = 'ingested' | 'queued' | 'leased' | 'done' | 'needs_human' | 'awaiting_review' | 'stale' | 'withdrawn' | 'proposed';
 /** An agent a Role may work with (Ploeg ADR-0098): the `key` an admission names it by, and whether the Role uses it when nobody chooses. */
@@ -214,56 +212,8 @@ export type PloegCancelledPullRequest = { url: string; state: 'open' | 'closed' 
 export type PloegRunFilter = { team?: string; state?: string; outcome?: string; before?: string; until?: string };
 /** Which audit events to list, newest first with `before` or `until` as in `PloegRunFilter`, or oldest first after `after`. */
 export type PloegEventFilter = { team?: string; before?: string; after?: string; until?: string };
-export type RunCardStyle = { skin: string; theme: string | null };
-export type RunCardCheck = { context: string; state: string };
-export type RunCardReview = { reviewer: string; state: string; receivedAt: string | null; headSha: string };
-export type RunCardPlay = { number: number; url: string; state: string; shiftId: string | null; branch: string; headSha: string; mergeCommitSha: string; mergedAt: string | null; mergedBy: string; closedAt: string | null; additions?: number; deletions?: number; changedFiles?: number; ci: { state: string; checks: RunCardCheck[]; headSha: string; capturedAt: string | null } | null; reviews: RunCardReview[]; deployments?: RunCardDeployment[]; timeline?: PloegPlayTimeline | null; ciTiming?: PloegPlayCITiming | null; shape?: PloegPlayShape | null };
-export type RunCardRole = { role: string; writes: boolean | null; runs?: number; costUsd?: number; inputTokens?: number; outputTokens?: number };
-export type RunCardTotals = { costStatus: 'observed' | 'reserved' | 'not_reported'; usageComplete: boolean | null; firstRunAt: string | null; lastRunAt: string | null } & Partial<Record<'costUsd' | 'authorizedUsd' | 'inputTokens' | 'outputTokens' | 'cacheReadInputTokens' | 'cacheCreationInputTokens' | 'turns' | 'toolCalls' | 'runs' | 'failedRuns' | 'rounds' | 'shifts' | 'runSeconds', number>>;
-export type RunCardEvent = { at: string; kind: string; actor: string; detail: Record<string, string | number | boolean> };
-/** The first deploy of a Work Item's merged plays to one environment. */
-export type RunCardDeployment = { environment: string; firstDeployedAt: string | null; sha: string; url: string };
-/** When the latest merged play reached production (`deploy`), or its merge when the project reports no deploys (`merge`). */
-export type RunCardRelease = { at: string; source: string; environment: string };
-/** The Work Item's usage so far while a Run is running (Ploeg ADR-0049): what finished Runs recorded plus the gateway's running total. A cost or token figure Ploeg could not read is absent. */
-export type RunCardLive = { runningRuns: number; observedAt: string | null; runSeconds: number; usageComplete: boolean } & Partial<Record<'costUsd' | 'inputTokens' | 'outputTokens', number>>;
-/** The facts a card's grade used, per subgrade (card contract P2b). `null` is a fact Ploeg does not know; `notCollected` names every input Ploeg has no source for yet, as `subgrade.input`. `missing` (formula 2026.3, Ploeg ADR-0061) names the inputs Ploeg can collect but has no fact for on this card, and is absent when Ploeg did not send it. */
-export type RunCardGradeInputs = { reliability: { crackWeight: number | null; reverted: boolean | null }; durability: { daysLive: number | null; liveSince: string | null; reverts: number | null; hotfixes: number | null; survival: number | null }; delivery: { budgetShare: number | null; defectBounces: number | null; extraPlays: number | null; failedRuns: number | null }; review: { ciFirstGreen: boolean | null; findings: number | null; changeRequests: number | null; reviewRounds: number | null; reworkRounds: number | null }; notCollected: string[]; missing?: string[] };
-/** A card's grade (card contract P2b): Ploeg computes it with a versioned formula (2026.1, 2026.2 with cracks, reverts and hotfixes, or 2026.3 counting rework rounds and missing inputs); Unfold only displays it. `inputs` is absent when Ploeg sent none or a shape Unfold cannot read. */
-export type RunCardGrade = { formula: string; overall: number; provisional: boolean; subgrades: Partial<Record<'reliability' | 'durability' | 'delivery' | 'review', number>>; label: 'black' | 'gold' | null; qualifiers: string[]; inputs?: RunCardGradeInputs };
-/** One confirmed crack (card contract P3): a bug traced back to this card, and its mend when someone fixed it. `weight`, `warranty` and the mend's `confirmedAt` stay absent when Ploeg does not send them. */
-export type RunCardCrack = { id: string; bug: { workItemId: string | null; ref: string; title: string } | null; severity: string; share: string; discovery: string; proposedAt: string | null; confirmedAt: string | null; confirmedBy: string[]; disputed: boolean; weight?: number; warranty?: 'full' | 'half' | 'history'; mended: { at: string | null; by: string; pr: number | null; bySteward: boolean; confirmedAt?: string | null } | null };
-/** A card's condition (card contract P3): cracked while a confirmed crack is open, mended once every crack was fixed. */
-export type RunCardCondition = { state: 'cracked' | 'mended'; cracks: RunCardCrack[] };
-/** A delivery gate on the Work Item's board (Ploeg ADR-0051). */
-export type PloegGate = 'development' | 'test' | 'acceptance' | 'done';
-/** Where the Work Item stands on its board's delivery gates and how it got there (Ploeg ADR-0051). `rightFirstTime` counts, per gate after development that the Work Item entered, the defect and unknown bounces that left it. */
-export type RunCardGates = { current: PloegGate; history: { gate: PloegGate; enteredAt: string; leftAt: string | null }[]; bounces: { from: PloegGate; to: PloegGate; at: string; reason: string; actor: string }[]; rightFirstTime: Partial<Record<'test' | 'acceptance' | 'done', number>> };
-/** The card's place in its epic's set (Ploeg ADR-0053). `children` is listed on the epic's own card only; `position` is null there. */
-export type RunCardSet = { role: 'epic' | 'child'; epic: { workItemId: string | null; ref: string; title: string }; position: number | null; size: number; children: { workItemId: string; title: string; state: string; settled: boolean; cracked: boolean }[]; complete: boolean };
-/** A Run card: one per Work Item, its pull requests as plays, as Unfold assembles it from Ploeg's delivery facts (root ADR-0030). Facts only; an unknown value is absent or null, never zero. `finish` is always `matte`; the browser derives the finish from `release`. `grade`, `condition`, `gates` and `set` are validated, and a shape the browser cannot read becomes null. `deployments`, `release`, `live`, `gates`, `evolved`, `set`, `flow`, `pipeline` and `shape`, and a play's `timeline`, `ciTiming` and `shape`, are absent when the card has none, and an unreadable one is null. */
-export type RunCard = { workItemId: string; title: string; externalRef: string; url: string; team: string; target: { forge: string; owner: string; repo: string } | null; style: RunCardStyle; state: string; finish: 'matte'; grade: RunCardGrade | null; condition: RunCardCondition | null; steward: { name: string; source: string } | null; roster: { name: string; roles: string[] }[]; roles: RunCardRole[]; /** @deprecated The same list as `roles`, sent for one release (system ADR-0036). */ crew: RunCardRole[]; plays: RunCardPlay[]; totals: RunCardTotals; events: RunCardEvent[]; deployments?: RunCardDeployment[]; release?: RunCardRelease | null; live?: RunCardLive | null; gates?: RunCardGates | null; evolved?: true; set?: RunCardSet | null; flow?: RunCardFlow | null; pipeline?: RunCardPipeline | null; shape?: RunCardShape | null; demo: boolean };
+/** The delivery facts of one Work Item, put together, and when Unfold read them. */
 export type RunCardView = { card: RunCard; demo: boolean; fetchedAt: string };
-/** A Work Item named in an attribution. */
-export type PloegCrackItem = { workItemId: string; title: string; externalRef: string };
-/** The state of an attribution (Ploeg ADR-0052): proposed by the fixer, confirmed by a second person, disputed by the steward, unlinked by a referee, or evolved when the requirement changed. */
-export type PloegCrackState = 'proposed' | 'confirmed' | 'disputed' | 'unlinked' | 'evolved';
-/** One attribution of a bug Work Item to the card whose play caused it (Ploeg ADR-0052), as the crack API shows it. */
-export type PloegCrack = { id: string; team: string; state: PloegCrackState; card: PloegCrackItem; bug: PloegCrackItem; play: number | null; severity: string | null; share: string | null; discovery: string | null; steward: string | null; note: string | null; proposedBy: string; proposedAt: string; confirmedBy: string[]; confirmedAt: string | null; disputeUntil: string | null; disputed: boolean; disputedBy: string | null; disputedAt: string | null; disputeReason: string | null; resolvedBy: string | null; resolvedAt: string | null; resolution: 'upheld' | 'unlinked' | null; evolvedBy: string | null; evolvedAt: string | null; mended: { at: string; by: string; pr: number; bySteward: boolean; confirmedAt: string | null; reopenedAt: string | null } | null };
-/** An earlier merged play that touched a path the bug's fix touched. Ploeg only proposes it; a crack needs people. */
-export type PloegCrackCandidate = { card: PloegCrackItem; play: number; repo: string; mergedAt: string; mergedBy: string; sharedFiles: number; share: number; files: string[]; reverted: boolean; attribution: PloegCrackState | null };
-/** The candidates for a bug Work Item's cause: plays merged between `since` and `until`, the bug's creation. */
-export type PloegCrackCandidates = { bug: PloegCrackItem; fixFiles: number; fixFilesTruncated: boolean; since: string; until: string; candidates: PloegCrackCandidate[] };
-/** The caller in the attribution flow: the forge login Ploeg compares with stewards and proposers, whether they may take a step at all, and why not. */
-export type PloegAttributionViewer = { login: string | null; canAct: boolean; reason: string };
-export type PloegCracksView = { workItemId: string; cracks: PloegCrack[]; viewer: PloegAttributionViewer; demo: boolean; fetchedAt: string };
-export type PloegCrackCandidatesView = { workItemId: string; crackCandidates: PloegCrackCandidates; demo: boolean; fetchedAt: string };
-/** An attribution step: `propose` and `evolved` act on a bug Work Item, `confirm`, `dispute` and `resolve` on one of its cracks. */
-export type PloegAttributionStep = 'propose' | 'evolved' | 'confirm' | 'dispute' | 'resolve';
-/** What an attribution step returns: the attribution as Ploeg recorded it, or in the demo as Ploeg would record it, with nothing kept. */
-export type PloegAttributionResult = { crack: PloegCrack; demo: boolean; message: string };
-/** Cards for a binder or team page, and where they came from: Ploeg's card list, a bounded scan of recent Work Items, or the demo. */
-export type RunCardList = { cards: RunCard[]; source: { kind: 'list' | 'scan' | 'demo'; scanned: number; truncated: boolean } };
 export type PloegOverview ={ configured: boolean; available: boolean; demo: boolean; teams: PloegTeam[]; selectedTeam?: string; lanes?: Record<PloegLane, PloegPresentedPage>; fetchedAt?: string; trackerUrl?: string; message: string };
 
 export class PloegError extends Error {
@@ -364,7 +314,6 @@ function logUnreachable(path: string, method: string, error: unknown, elapsedMs:
 function logCredentialRefused(path: string, method: string): void {
   console.error(JSON.stringify({ level: 'warn', event: 'ploeg.credential_refused', method, route: path.split('?')[0].slice(0, 200) }));
 }
-const forgeLogin = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const identifier = (value: unknown): string => { if (typeof value !== 'string' || !/^[1-9][0-9]{0,19}$/.test(value)) throw invalid(); return value; };
 function record(value: unknown): Record<string, unknown> { if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid(); return value as Record<string, unknown>; }
 function field(value: unknown, max = 512): string { if (typeof value !== 'string' || value.length > max || value.includes('\0')) throw invalid(); return value; }
@@ -1011,276 +960,8 @@ export function detail(value: unknown): PloegDetail {
   return result;
 }
 
-const defaultSkin = 'unfold-native';
-/** Skin names that Ploeg and saved card themes still send from before the product was named Unfold, with the skin that replaced each. */
-export const renamedSkins: Readonly<Record<string, string>> = Object.freeze({ 'vloer-native': 'unfold-native' });
-/** The current name of a card skin: `name` itself, or its replacement when it was renamed. */
-export function currentSkin(name: string): string { return renamedSkins[name] ?? name; }
-const cardEventKeys: Record<string, 'text' | 'number' | 'flag'> = { number: 'number', state: 'text', role: 'text', round: 'number', outcome: 'text', verdict: 'text', shiftId: 'text', runId: 'text', reviewer: 'text', reason: 'text', source: 'text', writes: 'flag' };
 const absent = (value: unknown) => value === undefined || value === null;
-function optionalNumbers<K extends string>(data: Record<string, unknown>, keys: readonly K[], integers: readonly string[] = []): Partial<Record<K, number>> {
-  return Object.fromEntries(keys.filter(key => !absent(data[key])).map(key => [key, numeric(data[key], integers.includes(key))])) as Partial<Record<K, number>>;
-}
-function looseId(value: unknown): string | null {
-  if (absent(value) || value === '') return null;
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value);
-  return identifier(value);
-}
-function cardToken(value: unknown, fallback = ''): string { if (absent(value) || value === '') return fallback; const text = field(value, 64); if (!/^[a-z][a-z0-9_]{0,63}$/.test(text)) throw invalid(); return text; }
-function cardText(value: unknown, max = 256): string { return absent(value) ? '' : field(value, max); }
-function cardTime(value: unknown): string | null { return absent(value) || value === '' ? null : timestamp(value); }
-function cardList<T>(value: unknown, parse: (value: unknown) => T, max: number): T[] { return absent(value) ? [] : array(value, parse, max); }
-function styleName(value: unknown): string | null { return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) ? value : null; }
-function cardPlay(value: unknown): RunCardPlay {
-  const data = record(value);
-  if (typeof data.number !== 'number' || !Number.isSafeInteger(data.number) || data.number < 1) throw invalid();
-  const status = absent(data.ci) ? null : record(data.ci);
-  const ci = status ? { state: cardToken(status.state, 'unknown'), checks: cardList(status.checks, entry => { const check = record(entry); return { context: field(check.context, 256), state: cardToken(check.state, 'unknown') }; }, 100), headSha: cardText(status.headSha, 64), capturedAt: cardTime(status.capturedAt) } : null;
-  const reviews = cardList(data.reviews, entry => { const review = record(entry); return { reviewer: cardText(review.reviewer), state: cardToken(review.state, 'commented'), receivedAt: cardTime(review.receivedAt), headSha: cardText(review.headSha, 64) }; }, 200);
-  const counts = ['additions', 'deletions', 'changedFiles'] as const;
-  return { number: data.number, url: absent(data.url) ? '' : link(data.url), state: cardToken(data.state), shiftId: looseId(data.shiftId), branch: cardText(data.branch, 512), headSha: cardText(data.headSha, 64), mergeCommitSha: cardText(data.mergeCommitSha, 64), mergedAt: cardTime(data.mergedAt), mergedBy: cardText(data.mergedBy), closedAt: cardTime(data.closedAt), ...optionalNumbers(data, counts, counts), ci, reviews, ...cardDeployments(data.deployments), ...playKpis(data) };
-}
-function cardRole(value: unknown): RunCardRole {
-  const data = record(value);
-  return { role: field(data.role, 100), writes: absent(data.writes) ? null : boolean(data.writes), ...optionalNumbers(data, ['runs', 'costUsd', 'inputTokens', 'outputTokens'] as const, ['runs', 'inputTokens', 'outputTokens']) };
-}
-function cardTotals(value: unknown): RunCardTotals {
-  const data = absent(value) ? {} : record(value);
-  const status = absent(data.costStatus) ? 'not_reported' : data.costStatus;
-  if (!['observed', 'reserved', 'not_reported'].includes(status as string)) throw invalid();
-  const counts = ['inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'turns', 'toolCalls', 'runs', 'failedRuns', 'rounds', 'shifts'] as const;
-  return { costStatus: status as RunCardTotals['costStatus'], usageComplete: absent(data.usageComplete) ? null : boolean(data.usageComplete), firstRunAt: cardTime(data.firstRunAt), lastRunAt: cardTime(data.lastRunAt), ...optionalNumbers(data, ['costUsd', 'authorizedUsd', 'runSeconds', ...counts] as const, counts) };
-}
-function cardEvent(value: unknown): RunCardEvent {
-  const data = record(value);
-  const raw = absent(data.detail) ? {} : record(data.detail);
-  const detail: Record<string, string | number | boolean> = {};
-  for (const [key, kind] of Object.entries(cardEventKeys)) {
-    const entry = raw[key];
-    if (kind === 'text' && typeof entry === 'string' && entry.length <= 4096 && !entry.includes('\0')) detail[key] = entry;
-    else if (kind === 'number' && typeof entry === 'number' && Number.isFinite(entry)) detail[key] = entry;
-    else if (kind === 'flag' && typeof entry === 'boolean') detail[key] = entry;
-  }
-  return { at: timestamp(data.at), kind: cardToken(data.kind, 'unknown'), actor: cardText(data.actor), detail };
-}
-function cardDeployment(value: unknown): RunCardDeployment {
-  const data = record(value);
-  return { environment: field(data.environment, 64).toLowerCase(), firstDeployedAt: cardTime(data.firstDeployedAt), sha: cardText(data.sha, 64), url: absent(data.url) ? '' : link(data.url) };
-}
-function cardDeployments(value: unknown): { deployments?: RunCardDeployment[] } {
-  return value === undefined ? {} : { deployments: cardList(value, cardDeployment, 50).filter(entry => entry.environment) };
-}
-function cardRelease(value: unknown): RunCardRelease | null {
-  if (value === null) return null;
-  const data = record(value);
-  return { at: timestamp(data.at), source: cardToken(data.source, 'deploy'), environment: absent(data.environment) || data.environment === '' ? 'production' : field(data.environment, 64).toLowerCase() };
-}
-function cardLive(value: unknown): RunCardLive | null {
-  if (value === null) return null;
-  const data = record(value);
-  const { runningRuns, runSeconds, ...usage } = optionalNumbers(data, ['runningRuns', 'runSeconds', 'costUsd', 'inputTokens', 'outputTokens'] as const, ['runningRuns', 'runSeconds', 'inputTokens', 'outputTokens']);
-  if (runningRuns === undefined || runSeconds === undefined) throw invalid();
-  return { runningRuns, runSeconds, observedAt: cardTime(data.observedAt), usageComplete: boolean(data.usageComplete), ...usage };
-}
-const gradeKeys = ['reliability', 'durability', 'delivery', 'review'] as const;
-const gradeQualifierCodes = ['RV', 'HF', 'OB', 'RT', 'MN'];
-function halfStep(value: unknown): number { if (typeof value !== 'number' || value < 1 || value > 10 || !Number.isInteger(value * 2)) throw invalid(); return value; }
-function readable<T>(parse: () => T): T | null { try { return parse(); } catch { return null; } }
-const gradeInputKeys = /^(?:reliability|durability|delivery|review)\.[A-Za-z]{1,64}$/;
-function maybe<T>(value: unknown, parse: (value: unknown) => T): T | null { return absent(value) ? null : parse(value); }
-function gradeInputs(value: unknown): RunCardGradeInputs | undefined {
-  if (absent(value)) return undefined;
-  return readable(() => {
-    const data = record(value);
-    const part = (key: string) => record(data[key]);
-    const count = (entry: unknown) => maybe(entry, item => numeric(item, true));
-    const reliability = part('reliability');
-    const durability = part('durability');
-    const delivery = part('delivery');
-    const review = part('review');
-    const survival = maybe(durability.survival, numeric);
-    if (survival !== null && survival > 1) throw invalid();
-    return {
-      reliability: { crackWeight: maybe(reliability.crackWeight, numeric), reverted: maybe(reliability.reverted, boolean) },
-      durability: { daysLive: count(durability.daysLive), liveSince: cardTime(durability.liveSince), reverts: count(durability.reverts), hotfixes: count(durability.hotfixes), survival },
-      delivery: { budgetShare: maybe(delivery.budgetShare, numeric), defectBounces: count(delivery.defectBounces), extraPlays: count(delivery.extraPlays), failedRuns: count(delivery.failedRuns) },
-      review: { ciFirstGreen: maybe(review.ciFirstGreen, boolean), findings: count(review.findings), changeRequests: count(review.changeRequests), reviewRounds: count(review.reviewRounds), reworkRounds: count(review.reworkRounds) },
-      notCollected: cardList(data.notCollected, entry => field(entry, 80), 40).filter(entry => gradeInputKeys.test(entry)),
-      ...(absent(data.missing) ? {} : { missing: cardList(data.missing, entry => field(entry, 80), 40).filter(entry => gradeInputKeys.test(entry)) }),
-    };
-  }) ?? undefined;
-}
-function cardGrade(value: unknown): RunCardGrade | null {
-  if (absent(value)) return null;
-  return readable(() => {
-    const data = record(value);
-    const parts = absent(data.subgrades) ? {} : record(data.subgrades);
-    const formula = field(data.formula, 32);
-    if (!/^[0-9A-Za-z][0-9A-Za-z.-]{0,31}$/.test(formula)) throw invalid();
-    const label = absent(data.label) ? null : data.label;
-    if (label !== null && label !== 'black' && label !== 'gold') throw invalid();
-    const inputs = gradeInputs(data.inputs);
-    return {
-      formula, overall: halfStep(data.overall), provisional: boolean(data.provisional),
-      subgrades: Object.fromEntries(gradeKeys.filter(key => !absent(parts[key])).map(key => [key, halfStep(parts[key])])),
-      label, qualifiers: cardList(data.qualifiers, entry => field(entry, 8), 10).filter(code => gradeQualifierCodes.includes(code)),
-      ...(inputs ? { inputs } : {}),
-    };
-  });
-}
-const warranties = ['full', 'half', 'history'] as const;
-function cardCrack(value: unknown): RunCardCrack {
-  const data = record(value);
-  const bug = absent(data.bug) ? null : record(data.bug);
-  const mended = absent(data.mended) ? null : record(data.mended);
-  const severity = field(data.severity, 4);
-  if (!/^S[1-4]$/.test(severity)) throw invalid();
-  if (data.warranty !== undefined && !warranties.includes(data.warranty as typeof warranties[number])) throw invalid();
-  return {
-    id: field(data.id, 128), bug: bug ? { workItemId: looseId(bug.workItemId), ref: cardText(bug.ref, 512), title: cardText(bug.title, 4096) } : null,
-    severity, share: cardToken(data.share, 'primary'), discovery: cardToken(data.discovery, 'discovered'),
-    proposedAt: cardTime(data.proposedAt), confirmedAt: cardTime(data.confirmedAt), confirmedBy: cardList(data.confirmedBy, entry => field(entry, 256), 10),
-    disputed: absent(data.disputed) ? false : boolean(data.disputed),
-    ...(absent(data.weight) ? {} : { weight: numeric(data.weight) }),
-    ...(data.warranty === undefined ? {} : { warranty: data.warranty as typeof warranties[number] }),
-    mended: mended ? { at: cardTime(mended.at), by: cardText(mended.by), pr: absent(mended.pr) ? null : numeric(mended.pr, true), bySteward: absent(mended.bySteward) ? false : boolean(mended.bySteward), ...(mended.confirmedAt === undefined ? {} : { confirmedAt: cardTime(mended.confirmedAt) }) } : null,
-  };
-}
-function cardCondition(value: unknown): RunCardCondition | null {
-  if (absent(value)) return null;
-  return readable(() => {
-    const data = record(value);
-    if (data.state !== 'cracked' && data.state !== 'mended') throw invalid();
-    return { state: data.state, cracks: cardList(data.cracks, cardCrack, 20) };
-  });
-}
-const gateNames: PloegGate[] = ['development', 'test', 'acceptance', 'done'];
-const bounceReasons = ['defect', 'requirement', 'misunderstood', 'environment', 'unknown'];
-function gate(value: unknown): PloegGate { if (!gateNames.includes(value as PloegGate)) throw invalid(); return value as PloegGate; }
-function cardGates(value: unknown): RunCardGates | null {
-  if (absent(value)) return null;
-  return readable(() => {
-    const data = record(value);
-    const rft = absent(data.rightFirstTime) ? {} : record(data.rightFirstTime);
-    return {
-      current: gate(data.current),
-      history: cardList(data.history, entry => { const visit = record(entry); return { gate: gate(visit.gate), enteredAt: timestamp(visit.enteredAt), leftAt: cardTime(visit.leftAt) }; }, 200),
-      bounces: cardList(data.bounces, entry => { const bounce = record(entry); const reason = absent(bounce.reason) ? 'unknown' : field(bounce.reason, 32); if (!bounceReasons.includes(reason)) throw invalid(); return { from: gate(bounce.from), to: gate(bounce.to), at: timestamp(bounce.at), reason, actor: cardText(bounce.actor) }; }, 200),
-      rightFirstTime: Object.fromEntries((['test', 'acceptance', 'done'] as const).filter(key => !absent(rft[key])).map(key => [key, numeric(rft[key], true)])),
-    };
-  });
-}
-const setStates = ['drafting', 'in_review', 'merged', 'closed', 'withdrawn'];
-function cardSet(value: unknown): RunCardSet | null {
-  if (absent(value)) return null;
-  return readable(() => {
-    const data = record(value);
-    if (data.role !== 'epic' && data.role !== 'child') throw invalid();
-    const epic = record(data.epic);
-    const size = numeric(data.size, true);
-    const position = absent(data.position) ? null : numeric(data.position, true);
-    if (size < 1 || (position !== null && (position < 1 || position > size))) throw invalid();
-    return {
-      role: data.role, epic: { workItemId: looseId(epic.workItemId), ref: cardText(epic.ref, 512), title: field(epic.title, 4096) }, position, size,
-      children: data.role === 'epic' ? cardList(data.children, entry => { const child = record(entry); const state = cardToken(child.state, 'drafting'); if (!setStates.includes(state)) throw invalid(); return { workItemId: identifier(typeof child.workItemId === 'number' ? String(child.workItemId) : child.workItemId), title: field(child.title, 4096), state, settled: boolean(child.settled), cracked: boolean(child.cracked) }; }, 100) : [],
-      complete: boolean(data.complete),
-    };
-  });
-}
-/** Validates a Run card Unfold assembled from Ploeg's delivery facts: known fields only, safe links, bounded lists, absent values kept absent. It drops Ploeg's finish, and keeps a grade, condition, gates or set only in the shape the card contract defines; KPI figures pass through figure by figure (`card-kpis.ts`). */
-export function parseCard(value: unknown): RunCard {
-  const data = record(value);
-  const style = absent(data.style) ? {} : record(data.style);
-  const stewardData = absent(data.steward) ? null : record(data.steward);
-  const steward = stewardData && cardText(stewardData.name) ? { name: cardText(stewardData.name), source: cardToken(stewardData.source) } : null;
-  const targetData = absent(data.target) ? null : record(data.target);
-  const workItemId = looseId(data.workItemId);
-  const roles = cardList(data.roles ?? data.crew, cardRole, 50);
-  if (!workItemId) throw invalid();
-  return {
-    workItemId,
-    title: field(data.title, 4096),
-    externalRef: cardText(data.externalRef, 512),
-    url: absent(data.url) ? '' : link(data.url),
-    team: field(data.team, 100),
-    target: targetData ? { forge: field(targetData.forge, 100), owner: field(targetData.owner), repo: field(targetData.repo) } : null,
-    style: { skin: currentSkin(styleName(style.skin) ?? defaultSkin), theme: styleName(style.theme) },
-    state: cardToken(data.state, 'drafting'),
-    finish: 'matte', grade: cardGrade(data.grade), condition: cardCondition(data.condition),
-    steward,
-    roster: cardList(data.roster, entry => { const person = record(entry); return { name: field(person.name, 256), roles: cardList(person.roles, role => cardToken(role), 10) }; }, 50),
-    roles,
-    crew: roles,
-    plays: cardList(data.plays, cardPlay, 100),
-    totals: cardTotals(data.totals),
-    events: cardList(data.events, cardEvent, 500),
-    ...cardDeployments(data.deployments),
-    ...(data.release === undefined ? {} : { release: cardRelease(data.release) }),
-    ...(data.live === undefined ? {} : { live: cardLive(data.live) }),
-    ...(data.gates === undefined ? {} : { gates: cardGates(data.gates) }),
-    ...(data.evolved === true ? { evolved: true as const } : {}),
-    ...(data.set === undefined ? {} : { set: cardSet(data.set) }),
-    ...cardKpis(data),
-    demo: data.demo === true,
-  };
-}
-
-const crackStates: PloegCrackState[] = ['proposed', 'confirmed', 'disputed', 'unlinked', 'evolved'];
-function crackItem(value: unknown): PloegCrackItem { const data = record(value); return { workItemId: identifier(typeof data.workItemId === 'number' ? String(data.workItemId) : data.workItemId), title: field(data.title, 4096), externalRef: cardText(data.externalRef, 512) }; }
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null { if (absent(value)) return null; if (!allowed.includes(value as T)) throw invalid(); return value as T; }
-function person(value: unknown): string | null { return absent(value) || value === '' ? null : field(value, 256); }
-/** Validates one attribution from Ploeg's crack API: known fields only, bounded text, states and enums from the operator contract. */
-export function parseCrack(value: unknown): PloegCrack {
-  const data = record(value);
-  const state = oneOf(data.state, crackStates);
-  if (!state) throw invalid();
-  const mended = absent(data.mended) ? null : record(data.mended);
-  return {
-    id: identifier(typeof data.id === 'number' ? String(data.id) : data.id), team: field(data.team, 100), state, card: crackItem(data.card), bug: crackItem(data.bug),
-    play: absent(data.play) ? null : numeric(data.play, true),
-    severity: oneOf(data.severity, ['S1', 'S2', 'S3', 'S4'] as const), share: oneOf(data.share, ['primary', 'contributing'] as const), discovery: oneOf(data.discovery, ['self', 'discovered', 'concealed'] as const),
-    steward: person(data.steward), note: absent(data.note) ? null : field(data.note, 4096), proposedBy: field(data.proposedBy, 256), proposedAt: timestamp(data.proposedAt),
-    confirmedBy: cardList(data.confirmedBy, entry => field(entry, 256), 2), confirmedAt: cardTime(data.confirmedAt), disputeUntil: cardTime(data.disputeUntil),
-    disputed: absent(data.disputed) ? state === 'disputed' : boolean(data.disputed), disputedBy: person(data.disputedBy), disputedAt: cardTime(data.disputedAt), disputeReason: absent(data.disputeReason) ? null : field(data.disputeReason, 4096),
-    resolvedBy: person(data.resolvedBy), resolvedAt: cardTime(data.resolvedAt), resolution: oneOf(data.resolution, ['upheld', 'unlinked'] as const),
-    evolvedBy: person(data.evolvedBy), evolvedAt: cardTime(data.evolvedAt),
-    mended: mended ? { at: timestamp(mended.at), by: cardText(mended.by), pr: numeric(mended.pr, true), bySteward: boolean(mended.bySteward), confirmedAt: cardTime(mended.confirmedAt), reopenedAt: cardTime(mended.reopenedAt) } : null,
-  };
-}
-/** Validates Ploeg's candidates for a bug Work Item's cause: at most 20, each a merged play with the paths it shares with the fix. */
-export function parseCrackCandidates(value: unknown): PloegCrackCandidates {
-  const data = record(value);
-  return {
-    bug: crackItem(data.bug), fixFiles: numeric(data.fixFiles, true), fixFilesTruncated: boolean(data.fixFilesTruncated), since: timestamp(data.since), until: timestamp(data.until),
-    candidates: array(data.candidates, entry => {
-      const candidate = record(entry);
-      const share = numeric(candidate.share);
-      if (share > 1) throw invalid();
-      return { card: crackItem(candidate.card), play: numeric(candidate.play, true), repo: field(candidate.repo, 512), mergedAt: timestamp(candidate.mergedAt), mergedBy: cardText(candidate.mergedBy), sharedFiles: numeric(candidate.sharedFiles, true), share, files: cardList(candidate.files, file => field(file, 1024), 20), reverted: boolean(candidate.reverted), attribution: oneOf(candidate.attribution, crackStates) };
-    }, 20),
-  };
-}
-
-const attributionRefusals: Record<string, [number, string]> = {
-  invalid_request: [400, 'Ploeg refused the attribution as invalid.'],
-  forbidden_actor: [403, 'Ploeg refused: this step is not yours to take on this crack.'],
-  invalid_state: [409, 'The attribution changed state. Refresh to see where it stands.'],
-  crack_limit: [409, 'A bug cracks at most three cards; more than that is a systemic bug, not a card’s.'],
-  already_attributed: [409, 'This card is already attributed to this bug.'],
-  not_merged: [409, 'The card has no merged play to attribute the bug to.'],
-  merged_after_bug: [409, 'That play merged after the bug was raised, so it cannot have caused it.'],
-  dispute_closed: [409, 'The five working days to dispute this crack have passed.'],
-  concealment_unproven: [409, 'Concealed needs the card’s steward to have merged the bug’s fix.'],
-};
-async function commentRefusal(response: Response, token: string): Promise<PloegError | null> {
-  if (!response.body || Number(response.headers.get('content-length')) > 65_536) return null;
-  let code = '';
-  let message = '';
-  try { const data = JSON.parse(await response.text()); code = typeof data?.error?.code === 'string' ? data.error.code : ''; message = typeof data?.error?.message === 'string' ? data.error.message : ''; } catch { return null; }
-  if (!/^[a-z_]{1,64}$/.test(code)) return null;
-  const plain = message.length > 0 && message.length <= 500 && !/[\u0000-\u001f\u007f]/.test(message) && !message.includes(token);
-  return new PloegError(response.status === 404 ? 404 : response.status >= 500 ? 502 : response.status, `comment_${code}`, plain ? message : 'Ploeg refused the pull request comment.');
-}
 const contextVersions = ['1.0', undefined];
 const contextFailures: Record<number, [string, string]> = {
   400: ['ploeg_context_refused', 'Ploeg refused the file.'],
@@ -1326,25 +1007,7 @@ export function contextInput(name: unknown, note: unknown): { name: string; note
   if (text === null || text.length > 500 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) throw new PloegError(400, 'context_note', 'Keep the note to at most 500 characters of text.');
   return { name: base, note: text };
 }
-const cardsFactsUnavailable = "Unfold builds Run cards from Ploeg's delivery facts, and the connected Ploeg did not supply them, so there are no cards or cracks to show. Ploeg may be down or older than v0.2.0-rc.10; an administrator should check the Ploeg connection on the Status page.";
-const demoAttribution = 'Demo: Ploeg recorded nothing. In a live workbench Ploeg checks the same rules, records this step under your forge login and writes it to its audit log.';
-const samePerson = (a: string | null | undefined, b: string | null | undefined) => Boolean(a) && Boolean(b) && a!.toLowerCase() === b!.toLowerCase();
-const attributionText = (value: unknown, label: string, required = false): string => {
-  if (value !== undefined && value !== null && typeof value !== 'string') throw new PloegError(400, 'crack_invalid_request', `${label} must be text.`);
-  const text = typeof value === 'string' ? value.trim() : '';
-  if (text.length > 2000 || (required && !text)) throw new PloegError(400, 'crack_invalid_request', required ? `${label} is required, at most 2000 characters.` : `${label} is at most 2000 characters.`);
-  return text;
-};
-const attributionChoice = <T extends string>(value: unknown, allowed: readonly T[], label: string, required = false): T | '' => {
-  if ((value === undefined || value === null || value === '') && !required) return '';
-  if (!allowed.includes(value as T)) throw new PloegError(400, 'crack_invalid_request', `${label} must be one of ${allowed.join(', ')}.`);
-  return value as T;
-};
-const attributionId = (value: unknown, label: string): string => {
-  const text = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
-  if (typeof text !== 'string' || !/^[1-9][0-9]{0,19}$/.test(text)) throw new PloegError(400, 'crack_invalid_request', `${label} must be a Ploeg Work Item identifier.`);
-  return text;
-};
+const cardsFactsUnavailable = "Unfold reads a Work Item's pull requests, checks, deploys and times from Ploeg's delivery facts, and the connected Ploeg did not supply them. Ploeg may be down or older than v0.2.0-rc.10; an administrator should check the Ploeg connection on the Status page.";
 
 /** Why a demo-mode Unfold refuses a `ploeg` block that is not `ploeg.demo`: demo mode signs every visitor in as an administrator. */
 export const demoRefusesRealPloeg = 'Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo';
@@ -1365,7 +1028,7 @@ function gatewayOrigin(value: unknown): string {
 export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig['ploeg'] {
   if (raw === undefined) return undefined;
   const data = record(raw);
-  if (Object.keys(data).some(key => !['url', 'computerGateway', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens', 'models'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
+  if (Object.keys(data).some(key => !['url', 'computerGateway', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'trackerUrl', 'demo', 'personTokens', 'models'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
   if (data.demo !== undefined && (data.demo !== true || mode !== 'demo')) throw new Error('ploeg.demo requires explicit application demo mode');
   if (mode === 'demo' && data.demo !== true) throw new Error(demoRefusesRealPloeg);
   if (mode === 'demo' && data.tokenEnv !== undefined) throw new Error('Demo mode gives every visitor admin; it cannot hold ploeg.tokenEnv, and the demo Ploeg needs no credential. Remove ploeg.tokenEnv, or set mode: live');
@@ -1384,18 +1047,15 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   const outside = teams && sharedTeams?.find(team => !teams.includes(team));
   if (outside !== undefined) throw new Error(`ploeg.sharedTeams names ${outside}, which is outside ploeg.teams`);
   const connects = data.connects === undefined ? undefined : parseConnects(data.connects);
-  if (data.forgeLogins !== undefined && (!data.forgeLogins || typeof data.forgeLogins !== 'object' || Array.isArray(data.forgeLogins))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
-  const forgeLogins = data.forgeLogins === undefined ? undefined : data.forgeLogins as Record<string, unknown>;
-  if (forgeLogins && (Object.keys(forgeLogins).length > 1000 || Object.entries(forgeLogins).some(([id, login]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) || typeof login !== 'string' || !forgeLogin.test(login)))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const trackerUrl = data.trackerUrl === undefined ? undefined : link(data.trackerUrl);
   if (data.trackerUrl !== undefined && !trackerUrl) throw new Error('ploeg.trackerUrl must be an HTTP(S) URL without credentials');
   if (data.personTokens !== undefined && data.demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
   const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, 'ploeg.personTokens');
   const models = data.models === undefined ? undefined : knownModels(data.models);
-  return { url: url.href.replace(/\/+$/, ''), ...(computerGateway ? { computerGateway } : {}), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+  return { url: url.href.replace(/\/+$/, ''), ...(computerGateway ? { computerGateway } : {}), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
-type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; ownWork?: boolean; choice?: boolean; answerTaken?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
+type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; ownWork?: boolean; choice?: boolean; answerTaken?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
 type PloegRequest = (path: string, fresh: boolean, options?: PloegRequestOptions) => Promise<unknown>;
 type PloegFileRequest = (path: string) => Promise<PloegProofFile>;
 
@@ -1426,19 +1086,12 @@ class HttpPloegPort implements PloegPort {
   }
   async factsPage(query: FactsQuery, fresh = false): Promise<FactsPage> {
     const params = new URLSearchParams();
-    for (const member of query.members ?? []) params.append('member', member);
     if (query.team) params.set('team', query.team);
     if (query.since) params.set('since', query.since);
     if (query.before) params.set('before', query.before);
     params.set('limit', String(Math.min(25, Math.max(1, query.limit ?? 25))));
     const data = await this.request(`facts?${params}`, fresh);
     try { return parseFactsPage(data); } catch (error) { if (error instanceof FactsError) throw new PloegError(502, 'ploeg_facts_invalid', `Ploeg returned delivery facts Unfold cannot read (${error.path}).`); throw error; }
-  }
-  async putPullRequestComment(id: string, key: string, body: CommentRequest): Promise<CommentResult> {
-    const data = envelope(await this.request(`work-items/${id}/pull-request-comments/${key}`, true, { actor: 'unfold-cards', body, method: 'PUT', comment: true }));
-    const comment = record(data.comment);
-    const pr = record(comment.pullRequest);
-    return { pullRequest: { id: identifier(pr.id), forge: field(pr.forge, 64), owner: field(pr.owner, 256), repo: field(pr.repo, 256), number: numeric(pr.number, true) }, commentId: comment.commentId === null || comment.commentId === undefined ? null : numeric(comment.commentId, true), imageUrl: comment.imageUrl === null || comment.imageUrl === undefined ? null : field(comment.imageUrl, 4096), created: comment.created === true };
   }
   async listContext(id: string, fresh: boolean): Promise<PloegContextItem[]> {
     const context = array(envelope(await this.request(`work-items/${id}/context`, fresh, { versions: contextVersions, context: true }), contextVersions).context, parseContextItem, 500);
@@ -1481,7 +1134,7 @@ export class PloegClient {
   private readonly targets = new Map<string, PloegItem['target']>();
   private readonly pathSettings: Parameters<typeof pathRulesOf>[1];
   private readonly demoDecisions = new Map<string, PloegDecision>();
-  private cardService: CardService | undefined;
+  private readonly cardRules: CardRules;
   private proof: PersonProof | undefined;
   private attribution: PloegAttribution | undefined;
   private nameOf: (id: string) => string | undefined = () => undefined;
@@ -1492,17 +1145,6 @@ export class PloegClient {
   private readonly contract: PloegContractGate | undefined;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
   refuseWhenIncompatible(): void { const refusal = contractRefusal(this.contract); if (refusal) throw refusal; }
-  /** Lets Unfold's own card domain (root ADR-0030) serve every card and crack route outside the demo. */
-  useCards(service: CardService): void { this.cardService = service; }
-  private async cards(fresh = false): Promise<CardService> {
-    if (!this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
-    if (!this.cardService || !(await this.cardService.available(fresh).catch(() => false))) throw new PloegError(503, 'cards_facts_unavailable', cardsFactsUnavailable);
-    return this.cardService;
-  }
-  private crackFailure(error: unknown): never {
-    if (error instanceof CrackError) throw new PloegError(error.status, error.code === 'not_found' ? 'ploeg_not_found' : `crack_${error.code}`, error.message);
-    throw error;
-  }
   /** Reads which contract majors the connected Ploeg serves (Ploeg ADR-0147); a Ploeg that predates the version route serves major 1 of each. */
   async served(): Promise<PloegServed> {
     let data: Record<string, unknown>;
@@ -1524,12 +1166,7 @@ export class PloegClient {
   }
   /** Reads one page of Ploeg's facts list, newest activity first. */
   factsPage(query: FactsQuery, fresh = false): Promise<FactsPage> { return this.port.factsPage(query, fresh); }
-  /** Writes Unfold's keyed comment on one of the Work Item's pull requests through Ploeg (Ploeg ADR-0079), as the `unfold-cards` actor. */
-  async putPullRequestComment(id: string, key: string, body: CommentRequest): Promise<CommentResult> {
-    if (!/^[1-9][0-9]{0,18}$/.test(id) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(key)) throw new PloegError(400, 'comment_invalid', 'Name a Work Item and a comment key.');
-    return this.port.putPullRequestComment(id, key, body);
-  }
-  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), path => this.requestFile(path), Boolean(this.config)); }
+  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.cardRules = resolveCardRules(config.cards?.rules ?? {}); this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), path => this.requestFile(path), Boolean(this.config)); }
   private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
   /**
    * Sends each operator change made for a person with that person's token when one can be had (RFC-0011, Unfold ADR
@@ -1582,7 +1219,7 @@ export class PloegClient {
     const started = Date.now();
     try {
       const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}`, ...(post ? { 'X-Ploeg-Actor': options.actor!, 'X-Ploeg-Acting-User': options.actingUser ?? options.actor!, ...ploegAttribution() } : {}), ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(options.raw !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...(options.ifMatch !== undefined ? { 'if-match': options.ifMatch } : {}) };
-      const send = (extra: Record<string, string>) => fetch(`${this.config!.url}/api/v1/operator/${path}`, { method: options.method ?? (post ? 'POST' : 'GET'), headers: { ...headers, ...extra }, ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}), ...(options.raw !== undefined ? { body: new Uint8Array(options.raw) } : {}), signal: AbortSignal.timeout(options.raw !== undefined ? 60_000 : options.comment || options.slow || options.ownWork || options.choice ? 45_000 : 5000), redirect: 'manual' });
+      const send = (extra: Record<string, string>) => fetch(`${this.config!.url}/api/v1/operator/${path}`, { method: options.method ?? (post ? 'POST' : 'GET'), headers: { ...headers, ...extra }, ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}), ...(options.raw !== undefined ? { body: new Uint8Array(options.raw) } : {}), signal: AbortSignal.timeout(options.raw !== undefined ? 60_000 : options.slow || options.ownWork || options.choice ? 45_000 : 5000), redirect: 'manual' });
       const response = options.proven ? await this.provenSend(options.actor!, send) : post && this.proof ? await this.proof.send(options.actor!, options.actingUser, send) : await send({});
       if (post) this.forgetReads();
       logPloegWarning(response, path.split('?')[0]);
@@ -1596,13 +1233,13 @@ export class PloegClient {
       }
       if (options.operator) return await operatorAnswer(response, token);
       if (!response.ok) {
-        const refusal = options.context ? await contextRefusal(response, token) : options.comment ? await commentRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.ownWork ? await ownWorkRefusalOf(response) : options.choice ? await choiceRefusalOf(response) : options.answerTaken ? await answerTakenRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
+        const refusal = options.context ? await contextRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.ownWork ? await ownWorkRefusalOf(response) : options.choice ? await choiceRefusalOf(response) : options.answerTaken ? await answerTakenRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
         if (options.answer) Object.assign(options.answer, { status: response.status, code: refusal?.code ?? await refusalCode(response) });
         await response.body?.cancel().catch(() => undefined);
         if (refusal) throw refusal;
         if (options.added && (response.status === 404 || (response.status === 400 && /^(?:events|work-items)\?/.test(path)))) throw unsupported();
         if (post && decisionFailures[response.status]) { const [code, message] = decisionFailures[response.status]; throw new PloegError(response.status, code, message); }
-        throw new PloegError(response.status === 404 ? 404 : 503, 'ploeg_unavailable', response.status === 404 ? 'Ploeg has no Work Item with this id in the Teams you can see.' : 'Ploeg could not provide its operator data. Check the connection and consumer access.');
+        throw response.status === 404 ? new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.') : new PloegError(503, 'ploeg_unavailable', 'Ploeg could not provide its operator data. Check the connection and consumer access.');
       }
       if (options.answer) options.answer.status = response.status;
       if (!(response.headers.get('content-type') ?? '').includes('application/json') || Number(response.headers.get('content-length')) > 16_777_216 || !response.body) { await response.body?.cancel(); throw new PloegError(502, 'ploeg_response_size', 'Ploeg returned an unsupported response type or a snapshot larger than 16 MiB.'); }
@@ -1786,36 +1423,18 @@ export class PloegClient {
     try { return { workItemId: id, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
     catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
   }
-  /** Reads a Work Item's Run card, assembled by Unfold from Ploeg's delivery facts. Without those facts it refuses with 503 `cards_facts_unavailable`. */
+  /** Reads a Work Item's delivery facts, put together by Unfold. A Ploeg without those facts gets 503 `cards_facts_unavailable`. */
   async card(user: User, id: string, fresh = false): Promise<RunCardView> {
     this.authorize(user);
     if (!/^[1-9][0-9]{0,19}$/.test(id)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
-    if (this.demo) {
-      const card = ploegDemo.cards[id];
-      if (!card || card.workItemId !== id || !this.allowed(user, card.team) || !this.reachesCard(user, card)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-      return { card: structuredClone(card), demo: true, fetchedAt: new Date().toISOString() };
-    }
-    const owned = parseCard(await (await this.cards(fresh)).card(id, fresh));
-    if (owned.workItemId !== id || !this.allowed(user, owned.team) || !this.reachesCard(user, owned)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-    return { card: owned, demo: false, fetchedAt: new Date().toISOString() };
+    const card = this.demo ? structuredClone(ploegDemo.cards[id]) : await this.assembledCard(id, fresh);
+    if (!card || card.workItemId !== id || !this.allowed(user, card.team) || !this.tenancy.reachesWorkItem(user, card.target)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
+    return { card, demo: this.demo, fetchedAt: new Date().toISOString() };
   }
-  /** Lists the cards whose roster or steward names any of `logins`, newest activity first, across the caller's teams. The demo lists the demo cards. Without Ploeg's delivery facts it refuses with 503 `cards_facts_unavailable`. */
-  async memberCards(user: User, logins: string[], fresh = false): Promise<RunCardList> {
-    this.authorize(user);
-    const wanted = new Set(logins.map(login => login.toLowerCase()));
-    const holds = (card: RunCard) => card.roster.some(person => wanted.has(person.name.toLowerCase())) || Boolean(card.steward && wanted.has(card.steward.name.toLowerCase()));
-    if (!wanted.size) return { cards: [], source: { kind: this.demo ? 'demo' : 'list', scanned: 0, truncated: false } };
-    if (this.demo) return { cards: Object.values(ploegDemo.cards).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)).map(card => structuredClone(card)), source: { kind: 'demo', scanned: 0, truncated: false } };
-    const owned = await (await this.cards(fresh)).memberCards([...wanted], fresh);
-    return { cards: owned.cards.map(card => parseCard(card)).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
-  }
-  /** Lists one Team's cards for its team page; the demo lists the demo cards. Without Ploeg's delivery facts it refuses with 503 `cards_facts_unavailable`. */
-  async teamCards(user: User, team: string, since: string | undefined, fresh = false): Promise<RunCardList> {
-    this.authorize(user);
-    if (!this.allowed(user, team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
-    if (this.demo) return { cards: Object.values(ploegDemo.cards).filter(card => card.team === team && this.reachesCard(user, card)).map(card => structuredClone(card)), source: { kind: 'demo', scanned: 0, truncated: false } };
-    const owned = await (await this.cards(fresh)).teamCards(team, since, fresh);
-    return { cards: owned.cards.map(card => parseCard(card)).filter(card => card.team === team && this.reachesCard(user, card)), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
+  private async assembledCard(id: string, fresh: boolean): Promise<RunCard> {
+    if (!this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (!(await this.factsSupported(fresh).catch(() => false))) throw new PloegError(503, 'cards_facts_unavailable', cardsFactsUnavailable);
+    return assembleCard(await this.workItemFacts(id, fresh), this.cardRules);
   }
   /** Reads per-team counts and spend for a window, scoped to the caller's teams. */
   async summary(user: User, window: string, fresh = false): Promise<PloegSummary> {
@@ -2614,45 +2233,6 @@ export class PloegClient {
     if (claimed.run.workItemId !== id || !claimed.credential.runToken) throw invalid();
     return claimed;
   }
-  /** The forge login Ploeg knows the caller by in the attribution flow: the administrator's `ploeg.forgeLogins` entry, in the demo the account id, otherwise null. Never a value the caller sets, because Ploeg compares it with the card's steward and the proposer. */
-  forgeLogin(user: User): string | null {
-    const login = this.demo ? user.id : this.config?.forgeLogins?.[user.id];
-    return login && forgeLogin.test(login) ? login : null;
-  }
-  /** Who the caller is in the attribution flow and whether they may take a step at all. Unfold's card domain decides each step; this only says why the browser offers none. */
-  attributionViewer(user: User): PloegAttributionViewer {
-    const login = this.forgeLogin(user);
-    if (user.role === 'viewer') return { login, canAct: false, reason: 'Viewers can read attributions but cannot propose, confirm, dispute or resolve one.' };
-    if (!login) return { login: null, canAct: false, reason: 'Your account has no forge login yet. Ploeg compares it with the card’s steward and the proposer, so an administrator must add yours under ploeg.forgeLogins.' };
-    return { login, canAct: true, reason: '' };
-  }
-  private actingLogin(user: User): string {
-    if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot change Ploeg work.');
-    this.connected(user);
-    const login = this.forgeLogin(user);
-    if (!login) throw new PloegError(403, 'ploeg_forge_login', this.attributionViewer(user).reason);
-    return login;
-  }
-  /** Lists the candidates for a bug Work Item's cause, for a caller who may read the Work Item. Unfold only proposes them. */
-  async crackCandidates(user: User, id: string, fresh = false): Promise<PloegCrackCandidatesView> {
-    const detail = await this.detail(user, id, fresh);
-    const crackCandidates: PloegCrackCandidates = this.demo
-      ? structuredClone(ploegDemo.crackCandidates[id] ?? { bug: { workItemId: id, title: detail.item.title, externalRef: detail.item.externalId }, fixFiles: 0, fixFilesTruncated: false, since: detail.item.createdAt, until: detail.item.createdAt, candidates: [] })
-      : parseCrackCandidates(await (await this.cards(fresh)).crackCandidates(id, fresh));
-    if (crackCandidates.bug.workItemId !== id) throw invalid();
-    const reached = await this.reachedIds(user, crackCandidates.candidates.map(entry => entry.card.workItemId), fresh);
-    crackCandidates.candidates = crackCandidates.candidates.filter(entry => reached.has(entry.card.workItemId));
-    return { workItemId: id, crackCandidates, demo: this.demo, fetchedAt: new Date().toISOString() };
-  }
-  /** Lists every attribution in which the Work Item is the bug or the card, within the caller's Teams, and who the caller is in that flow. */
-  async cracks(user: User, id: string, fresh = false): Promise<PloegCracksView> {
-    await this.detail(user, id, fresh);
-    const list = this.demo ? structuredClone(ploegDemo.cracks.filter(entry => entry.bug.workItemId === id || entry.card.workItemId === id)) : (await (await this.cards(fresh)).crackViews(id, fresh)).map(parseCrack);
-    if (list.some(entry => entry.bug.workItemId !== id && entry.card.workItemId !== id)) throw invalid();
-    const allowed = list.filter(entry => this.allowed(user, entry.team));
-    const reached = await this.reachedIds(user, allowed.map(entry => entry.bug.workItemId === id ? entry.card.workItemId : entry.bug.workItemId), fresh);
-    return { workItemId: id, cracks: allowed.filter(entry => reached.has(entry.bug.workItemId === id ? entry.card.workItemId : entry.bug.workItemId)), viewer: this.attributionViewer(user), demo: this.demo, fetchedAt: new Date().toISOString() };
-  }
   /** Lists the context files attached to Work Item `id` for a caller in its Team, in the order Ploeg added them. The demo stores none, so it lists none. */
   async listContext(user: User, id: string, fresh = false): Promise<PloegContextList> {
     await this.detail(user, id, fresh);
@@ -2673,109 +2253,6 @@ export class PloegClient {
     if (bytes.byteLength > contextUploadLimit) throw new PloegError(413, 'context_too_large', 'The file is larger than the 20 MiB upload limit.');
     await this.detail(user, id, true);
     return { ...await this.port.addContext(id, { actor: user.id, ...input, bytes }), demo: false };
-  }
-  /**
-   * Proposes a crack (`propose`: the bug Work Item `bug` caused by `input.card`'s play) or marks the bug as a changed requirement for that card
-   * (`evolved`), as the caller's forge login. Both Work Items must be in the caller's Teams and the same Team. Unfold's card domain applies the rules; the demo
-   * applies them and keeps nothing.
-   */
-  async attribute(user: User, bug: string, step: 'propose' | 'evolved', input: Record<string, unknown>): Promise<PloegAttributionResult> {
-    const login = this.actingLogin(user);
-    attributionId(bug, 'The bug');
-    const card = attributionId(input.card, 'card');
-    if (card === bug) throw new PloegError(400, 'crack_invalid_request', 'A bug cannot crack its own card.');
-    const note = attributionText(input.note, 'The note');
-    const body: Record<string, unknown> = { card };
-    if (step === 'propose') {
-      const play = input.play === undefined || input.play === null || input.play === 0 || input.play === '' ? 0 : Number(input.play);
-      if (!Number.isSafeInteger(play) || play < 0) throw new PloegError(400, 'crack_invalid_request', 'play must be a pull request number.');
-      if (play) body.play = play;
-      body.severity = attributionChoice(input.severity, ['S1', 'S2', 'S3', 'S4'] as const, 'Severity', true);
-      body.share = attributionChoice(input.share, ['primary', 'contributing'] as const, 'Share', true);
-      const discovery = attributionChoice(input.discovery, ['discovered', 'concealed'] as const, 'Discovery');
-      if (discovery) body.discovery = discovery;
-    }
-    if (note) body.note = note;
-    const [bugDetail, cardDetail] = [await this.detail(user, bug, true), await this.detail(user, card, true)];
-    if (bugDetail.item.team !== cardDetail.item.team) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-    if (this.demo) return { crack: this.demoAttribute(login, bugDetail.item, cardDetail.item, step, body), demo: true, message: demoAttribution };
-    const cards = await this.cards();
-    const by = { person: login, audit: `unfold:${user.id}` };
-    const recorded = await (step === 'propose'
-      ? cards.propose(bug, card, { play: typeof body.play === 'number' ? body.play : 0, severity: String(body.severity ?? ''), share: String(body.share ?? ''), discovery: String(body.discovery ?? ''), note: String(body.note ?? '') }, by)
-      : cards.evolved(bug, card, String(body.note ?? ''), by)).catch(error => this.crackFailure(error));
-    const crack = parseCrack(cards.view(recorded));
-    if (crack.bug.workItemId !== bug || crack.card.workItemId !== card || !this.allowed(user, crack.team)) throw invalid();
-    return { crack, demo: false, message: '' };
-  }
-  /**
-   * Confirms, disputes or resolves one attribution of the Work Item `workItem`, as the caller's forge login. Unfold first reads that Work Item's
-   * attributions within the caller's Teams, so a crack elsewhere is not found. Unfold's card domain decides who may take the step; the demo applies its rules and keeps nothing.
-   */
-  async decideCrack(user: User, workItem: string, crackId: string, step: 'confirm' | 'dispute' | 'resolve', input: Record<string, unknown>): Promise<PloegAttributionResult> {
-    const login = this.actingLogin(user);
-    attributionId(workItem, 'The Work Item');
-    attributionId(crackId, 'The attribution');
-    const body: Record<string, unknown> = {};
-    if (step === 'confirm') {
-      const severity = attributionChoice(input.severity, ['S1', 'S2', 'S3', 'S4'] as const, 'Severity');
-      const share = attributionChoice(input.share, ['primary', 'contributing'] as const, 'Share');
-      if (severity) body.severity = severity;
-      if (share) body.share = share;
-    }
-    if (step === 'dispute') body.reason = attributionText(input.reason, 'A reason', true);
-    if (step === 'resolve') body.resolution = attributionChoice(input.resolution, ['upheld', 'unlinked'] as const, 'The resolution', true);
-    if (step !== 'dispute') { const note = attributionText(input.note, 'The note'); if (note) body.note = note; }
-    const current = (await this.cracks(user, workItem, true)).cracks.find(entry => entry.id === crackId);
-    if (!current) throw new PloegError(404, 'ploeg_not_found', 'That attribution is not on this Work Item in your Teams.');
-    if (this.demo) return { crack: this.demoDecide(login, current, step, body), demo: true, message: demoAttribution };
-    const cards = await this.cards();
-    const recorded = await cards.decide(crackId, step, { severity: String(body.severity ?? ''), share: String(body.share ?? ''), reason: String(body.reason ?? ''), resolution: String(body.resolution ?? ''), note: String(body.note ?? '') }, { person: login, audit: `unfold:${user.id}` }, team => this.allowed(user, team)).catch(error => this.crackFailure(error));
-    const crack = parseCrack(cards.view(recorded));
-    if (crack.id !== crackId || !this.allowed(user, crack.team)) throw invalid();
-    return { crack, demo: false, message: '' };
-  }
-  private demoAttribute(login: string, bug: PloegItem, cardItem: PloegItem, step: 'propose' | 'evolved', body: Record<string, unknown>): PloegCrack {
-    const refuse = (status: number, code: string) => new PloegError(status, `crack_${code}`, attributionRefusals[code][1]);
-    const card = ploegDemo.cards[cardItem.id];
-    const steward = card?.steward?.name ?? null;
-    const existing = ploegDemo.cracks.find(entry => entry.bug.workItemId === bug.id && entry.card.workItemId === cardItem.id);
-    const item = (entry: PloegItem): PloegCrackItem => ({ workItemId: entry.id, title: entry.title, externalRef: entry.externalId });
-    const now = new Date().toISOString();
-    const base: PloegCrack = { id: String(9000 + Number(cardItem.id)), team: bug.team, state: 'proposed', card: item(cardItem), bug: item(bug), play: null, severity: null, share: null, discovery: null, steward, note: typeof body.note === 'string' ? body.note : null, proposedBy: login, proposedAt: now, confirmedBy: [], confirmedAt: null, disputeUntil: null, disputed: false, disputedBy: null, disputedAt: null, disputeReason: null, resolvedBy: null, resolvedAt: null, resolution: null, evolvedBy: null, evolvedAt: null, mended: null };
-    if (step === 'evolved') {
-      if (samePerson(login, existing?.steward ?? steward)) throw new PloegError(403, 'crack_forbidden_actor', 'The card’s steward does not decide that their own card evolved.');
-      if (existing && existing.state !== 'proposed') throw refuse(409, 'invalid_state');
-      return { ...(existing ?? base), state: 'evolved', evolvedBy: login, evolvedAt: now };
-    }
-    const merged = card?.plays.filter(play => play.state === 'merged' && play.mergedAt && Date.parse(play.mergedAt) <= Date.parse(bug.createdAt)).at(-1);
-    if (!merged) throw refuse(409, 'not_merged');
-    if (existing) throw refuse(409, 'already_attributed');
-    if (ploegDemo.cracks.filter(entry => entry.bug.workItemId === bug.id && ['proposed', 'confirmed', 'disputed'].includes(entry.state)).length >= 3) throw refuse(409, 'crack_limit');
-    let discovery = typeof body.discovery === 'string' ? body.discovery : 'discovered';
-    if (samePerson(login, steward)) discovery = 'self';
-    if (discovery === 'concealed' && !ploegDemo.cards[bug.id]?.plays.some(play => play.state === 'merged' && samePerson(play.mergedBy, steward))) throw refuse(409, 'concealment_unproven');
-    return { ...base, play: merged.number, severity: body.severity as string, share: body.share as string, discovery };
-  }
-  private demoDecide(login: string, crack: PloegCrack, step: 'confirm' | 'dispute' | 'resolve', body: Record<string, unknown>): PloegCrack {
-    const forbidden = (message: string) => new PloegError(403, 'crack_forbidden_actor', message);
-    const state = (message: string) => new PloegError(409, 'crack_invalid_state', message);
-    const now = new Date();
-    if (step === 'confirm') {
-      if (crack.state !== 'proposed') throw state('Only a proposed crack can be confirmed.');
-      if (samePerson(login, crack.steward) || samePerson(login, crack.proposedBy)) throw forbidden('The second person is neither the card’s steward nor the proposer.');
-      let until = now.getTime(); for (let days = 5; days > 0;) { until += 86_400_000; const weekday = new Date(until).getUTCDay(); if (weekday !== 0 && weekday !== 6) days--; }
-      return { ...crack, state: 'confirmed', severity: (body.severity as string) || crack.severity, share: (body.share as string) || crack.share, confirmedBy: [crack.proposedBy, login], confirmedAt: now.toISOString(), disputeUntil: new Date(until).toISOString() };
-    }
-    if (step === 'dispute') {
-      if (crack.state !== 'confirmed' || crack.resolution) throw state('Only a confirmed crack that no referee decided can be disputed.');
-      if (!samePerson(login, crack.steward)) throw forbidden('Only the card’s steward disputes a crack.');
-      if (crack.disputeUntil && now.getTime() > Date.parse(crack.disputeUntil)) throw new PloegError(409, 'crack_dispute_closed', attributionRefusals.dispute_closed[1]);
-      return { ...crack, state: 'disputed', disputed: true, disputedBy: login, disputedAt: now.toISOString(), disputeReason: body.reason as string };
-    }
-    if (crack.state !== 'disputed') throw state('Only a disputed crack is resolved.');
-    if ([crack.steward, crack.proposedBy, crack.confirmedBy[1], crack.disputedBy].some(involved => samePerson(login, involved))) throw forbidden('A referee took no part in the crack.');
-    return { ...crack, state: body.resolution === 'unlinked' ? 'unlinked' : 'confirmed', disputed: false, resolvedBy: login, resolvedAt: now.toISOString(), resolution: body.resolution as 'upheld' | 'unlinked' };
   }
   /** Admits an Ask on a Work Item the caller can see, as the caller (system ADR-0031, Ploeg ADR-0082). Throws {@link AskAllowanceUsedUp} when the Team's allowance is used up. The demo admits nothing. */
   async admitAsk(user: User, id: string, askId: string, question: string): Promise<PloegAskGrant> {
@@ -2850,7 +2327,6 @@ export class PloegClient {
     this.targets.set(item.id, item.target);
     return this.tenancy.reachesWorkItem(user, item.target);
   }
-  private reachesCard(user: User, card: Pick<RunCard, 'target'>): boolean { return this.tenancy.reachesWorkItem(user, card.target); }
   private async reachesId(user: User, id: string, fresh: boolean): Promise<boolean> {
     if (!this.tenancy.enforced) return true;
     if (this.targets.has(id)) return this.tenancy.reachesWorkItem(user, this.targets.get(id)!);

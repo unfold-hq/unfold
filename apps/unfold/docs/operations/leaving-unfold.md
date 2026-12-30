@@ -86,7 +86,7 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `action-records` | Every state-changing call a person made, with secrets already redacted. |
 | `product-events`, `product-event-daily` | Product events as stored: the actor is a pseudonym, and the key that made it is not exported, so it stays a pseudonym. |
 | `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides and their audit trail, and each person's Labs choices. `flag-rollouts` and `flag-segments` hold what an earlier version stored; this one no longer applies them. |
-| `card-themes`, `card-theme-versions`, `card-assets` and the other `card-*` entities | Run card themes, their uploaded images, and each person's card collection and the records behind it. |
+| The `card-*` entities | Only from a database that an earlier version made: Run card themes, their uploaded images, and each person's card collection and the records behind it. This version no longer reads them. |
 | `run-judgements`, `tripwire-hits`, `tripwire-runs`, `decider-kinds` | What Unfold's judges and decider said about Runs. |
 | `course-alerts` | When a running agent went off course, what was wrong, what ended it and what a person said. |
 | `run-corrections` | What people told a running agent to do instead, and whether it reached the agent. |

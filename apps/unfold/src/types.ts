@@ -75,10 +75,10 @@ export type AppConfig = {
   /** `unfold-mcp` served over Streamable HTTP on its own path, from `UNFOLD_MCP_*`; off when absent. */
   mcp?: McpHttpSettings;
   maxConcurrentSessions: number; maxBudgetUsd: number;
-  ploeg?: { url: string; /** The computer listener of Ploeg's credential gateway, for Runs on a person's own computer (Ploeg ADR-0232). */ computerGateway?: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings; models?: KnownModel[] };
+  ploeg?: { url: string; /** The computer listener of Ploeg's credential gateway, for Runs on a person's own computer (Ploeg ADR-0232). */ computerGateway?: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings; models?: KnownModel[] };
   links?: { gitlab?: { baseUrl: string; clientId?: string; scopes: string[] }; clickup?: { clientId?: string; clientSecret?: string; apiUrl: string; appUrl: string } };
   gatewayPolicy?: { providers?: string[]; regions?: string[] };
-  cards?: { backfillPeriods: number; teams: Record<string, { lengthDays: number; anchor: string }>; publishPullRequestComment?: boolean; rules?: CardRuleSettings };
+  cards?: { rules?: CardRuleSettings };
   /** The Run health judge's gateway models, in order of preference (RFC-0007). */
   runHealth?: { judgeModels: string[] };
   /** What each Team pinned of the Work Kind expectations Run health judges against (RFC-0009), by Team and Work Kind. */
@@ -91,7 +91,6 @@ export type AppConfig = {
   decider?: { baseUrl: string; keyEnv: string; model: string; name: string; requestsPerMinute: number };
   /** The model that writes down what a person says (ADR 0096). Absent, nobody is offered a microphone. */
   dictation?: DictationSettings;
-  cardThemes?: { directory?: string; assetQuotaMb: number; ai?: { baseUrl: string; model: string; keyEnv: string; maxTokens: number; timeoutMs: number; requestsPerHour: number } };
   observability?: { grafanaUrl?: string; dashboards?: Record<string, string>; tracesDatasource?: string; logsDatasource?: string; logsUrl?: string; logsFields?: { namespace?: string; pod?: string; container?: string }; metricsUrl?: string; traceQuery?: string; logsQuery?: string };
   insight?: InsightConfig;
   /** The security audit's retention and OTLP endpoint (`src/audit/settings.ts`). */

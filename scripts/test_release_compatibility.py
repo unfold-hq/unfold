@@ -159,12 +159,10 @@ class SurfaceTest(unittest.TestCase):
         mcp = 'apps/unfold/src/mcp.ts'
         environment = 'apps/unfold/docs/contracts/config.v1.environment.json'
         candidate = 'apps/unfold/docs/contracts/agent-candidate.v2.schema.json'
-        theme = 'apps/unfold/docs/contracts/card-theme.v1.schema.json'
         events = 'apps/unfold/docs/contracts/events.asyncapi.yaml'
         settings = json.loads(compatibility.in_checkout(extension))['contributes']['configuration']
         self.assertIsInstance(settings, dict)
         field = next(iter(json.loads(compatibility.in_checkout(candidate))['properties']))
-        look = next(iter(json.loads(compatibility.in_checkout(theme))['properties']))
         cases = [
             (changed(API, lambda d: d['paths'].pop('/api/sessions')), API, '/paths/~1api~1sessions'),
             (changed(API, lambda d: d['paths']['/api/sessions'].pop('post')), API, '/paths/~1api~1sessions/post'),
@@ -172,7 +170,6 @@ class SurfaceTest(unittest.TestCase):
             (changed(API, lambda d: d['paths']['/api/sessions']['post']['responses'].pop('201')), API, '/paths/~1api~1sessions/post/responses/201'),
             (changed(events, lambda d: d['components']['messages'].pop('runFinished')), events, '/components/messages/runFinished'),
             (changed(candidate, lambda d: d['properties'].pop(field)), candidate, f'/properties/{field}'),
-            (changed(theme, lambda d: d['properties'].pop(look)), theme, f'/properties/{look}'),
             (changed(CONFIG, lambda d: d['properties'].pop('crews')), CONFIG, '/properties/crews'),
             (changed(environment, lambda d: d['variables'].pop(0)), environment, '/variables/UNFOLD_CONFIG'),
             (changed(environment, lambda d: d['workspaceVariables']['names'].remove('WORK_BRANCH')), environment, '/workspaceVariables/WORK_BRANCH'),

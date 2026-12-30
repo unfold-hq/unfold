@@ -10,8 +10,8 @@ import { build } from 'vite';
 import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
-const firstPageScriptBudget = 180_000;
-const firstPageStyleBudget = 32_000;
+const firstPageScriptBudget = 170_000;
+const firstPageStyleBudget = 29_000;
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 function get(base: string, path: string, headers: Record<string, string> = {}): Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }> {
@@ -81,7 +81,7 @@ test('the image serves the browser app as a few files that browsers keep', { tim
   });
 
   await t.test('what the app fetches by its own address is still there', async () => {
-    for (const path of ['/site.webmanifest', '/sw.js', '/cards/skins/unfold-native/manifest.json', '/cards/skins/unfold-native/skin.css']) assert.equal((await get(server.url, path)).status, 200, path);
+    for (const path of ['/site.webmanifest', '/sw.js']) assert.equal((await get(server.url, path)).status, 200, path);
   });
 
   await t.test('the styles reach the browser as they were written, not rewritten for older browsers', async () => {
@@ -92,7 +92,7 @@ test('the image serves the browser app as a few files that browsers keep', { tim
 
   await t.test('no built file asks for a source module', async () => {
     const built = (await readdir(join(browserDir, 'assets'))).filter(name => name.endsWith('.js'));
-    for (const name of built) assert.doesNotMatch(await readFile(join(browserDir, 'assets', name), 'utf8'), /(?:from|import\()\s*["'`]\.\.?\/(?:core|views|components|screens|cards|controls|live)\//, name);
+    for (const name of built) assert.doesNotMatch(await readFile(join(browserDir, 'assets', name), 'utf8'), /(?:from|import\()\s*["'`]\.\.?\/(?:core|views|components|screens|controls|live)\//, name);
   });
 });
 

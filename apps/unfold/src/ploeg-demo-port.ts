@@ -1,6 +1,5 @@
 import { demoContextRefusal, PloegError } from './ploeg.ts';
 import type { FactsPage, WorkItemFacts } from './cards/facts.ts';
-import type { CommentResult } from './cards/service.ts';
 import type { PloegContextItem } from './ploeg.ts';
 import type { PloegPort, PloegProofFile } from './ploeg-port.ts';
 
@@ -13,7 +12,6 @@ export class DemoPloegPort implements PloegPort {
   async factsSupported(): Promise<boolean> { return false; }
   async workItemFacts(): Promise<WorkItemFacts> { throw new PloegError(503, 'cards_facts_unavailable', demoFactsRefusal); }
   async factsPage(): Promise<FactsPage> { throw new PloegError(503, 'cards_facts_unavailable', demoFactsRefusal); }
-  async putPullRequestComment(): Promise<CommentResult> { throw new PloegError(409, 'ploeg_demo', 'The demo opens no pull requests, so there is nothing to comment on.'); }
   async changeProofFile(): Promise<PloegProofFile> { throw new PloegError(404, 'change_proof_gone', 'The demo has no film: no application ran.'); }
   async listContext(): Promise<PloegContextItem[]> { return []; }
   async addContext(): Promise<{ context: PloegContextItem; created: boolean }> { throw new PloegError(409, 'ploeg_demo', demoContextRefusal); }

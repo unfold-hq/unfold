@@ -122,6 +122,7 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `baseUrl` | string |  | Public URL people reach Unfold at; an https URL turns on secure cookies and HSTS. UNFOLD_BASE_URL overrides it. |
 | `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
 | `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
+| `cardThemes` | refused |  | Removed in 0.5. Unfold has no card themes any more. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
 | `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
@@ -353,7 +354,7 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |
 | `ploeg.sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
 | `ploeg.connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
-| `ploeg.forgeLogins` | map of user id to string |  | Forge login of each Unfold user, by user id. |
+| `ploeg.forgeLogins` | refused |  | Removed in 0.5. Only the card binder used it; a person links their own forge account. |
 | `ploeg.models` | list of object (at most 100 entries) |  | What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name. |
 | `ploeg.models[].names` | list of string (1–20 entries) |  | Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers. |
 | `ploeg.models[].label` | string |  | Name people know the model by, such as Qwen4 35B. |
@@ -461,55 +462,35 @@ The S3-compatible bucket Unfold backs its own database up to. Off without a URL.
 
 ### `cards`
 
-Run cards and their binders and packs.
+How the delivery facts of a Work Item are read: its pull requests, deploys and times.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `cards.backfillPeriods` | integer, 0–12 | `1` | Closed periods a person's packs reach back before their first visit; 4 in demo mode. |
-| `cards.teams` | map of team to object |  | A sprint per Team in place of the ISO week. |
-| `cards.teams.<team>.lengthDays` | integer, 7–42 |  | Sprint length in days. |
-| `cards.teams.<team>.anchor` | string |  | A date a sprint starts on, such as 2026-09-28. |
-| `cards.publishPullRequestComment` | boolean | `false` | Whether Unfold comments a Run's card on its pull request. |
-| `cards.rules` | object |  | The card rules Unfold owns (root ADR-0030); each unset rule takes Ploeg's old default. |
+| `cards.backfillPeriods` | refused |  | Removed in 0.5. Unfold has no card packs any more. |
+| `cards.teams` | refused |  | Removed in 0.5. Unfold has no card packs any more. |
+| `cards.publishPullRequestComment` | refused |  | Removed in 0.5. Unfold comments no card on a pull request any more. |
+| `cards.rules` | object |  | The rules Unfold reads delivery facts with. Each is optional. |
 | `cards.rules.bots` | list of string (at most 50 entries) |  | Forge logins counted as bots. |
-| `cards.rules.flow` | boolean | `true` | Whether cards show flow (status time and gates). |
-| `cards.rules.rarity` | refused |  | Removed in 0.5. A Run card has no rarity any more. |
-| `cards.rules.repositories` | map of owner/name to object |  | Card rules per repository. |
-| `cards.rules.repositories.<owner/name>.style` | object |  | The repository's card skin and theme. |
-| `cards.rules.repositories.<owner/name>.style.skin` | string |  | Skin name. |
-| `cards.rules.repositories.<owner/name>.style.theme` | string |  | Theme name. |
+| `cards.rules.flow` | boolean | `true` | Whether Unfold works out how long the work took: lead time, cycle time and blocked time. |
+| `cards.rules.rarity` | refused |  | Removed in 0.5. Unfold rates no Work Item any more. |
+| `cards.rules.repositories` | map of owner/name to object |  | Rules per repository. |
+| `cards.rules.repositories.<owner/name>.style` | refused |  | Removed in 0.5. Unfold has no card skins or themes any more. |
 | `cards.rules.repositories.<owner/name>.releaseEnvironment` | string |  | Deployment environment that counts as a release. |
-| `cards.rules.repositories.<owner/name>.rarity` | object |  | Sensitive and uncounted paths: Look first and a play's size read them. |
+| `cards.rules.repositories.<owner/name>.rarity` | object |  | Sensitive paths, which Look first reads. |
 | `cards.rules.repositories.<owner/name>.rarity.sensitivePaths` | list of string (at most 100 entries) |  | Paths that make a change sensitive. |
 | `cards.rules.repositories.<owner/name>.rarity.attentionPaths` | list of string (at most 100 entries) |  | Paths that need attention. |
-| `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | list of string (at most 100 entries) |  | Paths left out of the change size. |
-| `cards.rules.repositories.<owner/name>.shape` | object |  | Path patterns of a play's shape. |
+| `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | refused |  | Removed in 0.5. Unfold rates no Work Item any more. |
+| `cards.rules.repositories.<owner/name>.shape` | object |  | Test and documentation paths, which Look first reads. |
 | `cards.rules.repositories.<owner/name>.shape.testPaths` | list of string (at most 100 entries) |  | Paths that hold tests. |
 | `cards.rules.repositories.<owner/name>.shape.docPaths` | list of string (at most 100 entries) |  | Paths that hold documentation. |
-| `cards.rules.boards` | map of provider:board to object |  | Card rules per board, keyed <provider>:<board id> such as vikunja:10. |
-| `cards.rules.boards.<provider:board>.statusKinds` | object |  | Kind of each board status. |
-| `cards.rules.boards.<provider:board>.gates` | object |  | Gate labels by status. |
-| `cards.rules.teams` | map of team to object |  | Card rules per Team. |
-| `cards.rules.teams.<team>.referees` | list of string (at most 50 entries) |  | Forge logins whose review counts as the referee's. |
-| `cards.rules.teams.<team>.hotfixLabels` | list of string (at most 20 entries) | `["hotfix"]` | Labels that mark a hotfix. |
-| `cards.rules.teams.<team>.pullRequestComment` | boolean | `false` | Whether the Team's pull requests get a card comment. |
+| `cards.rules.boards` | map of provider:board to object |  | Rules per board, keyed <provider>:<board id> such as vikunja:10. |
+| `cards.rules.boards.<provider:board>.statusKinds` | object |  | The statuses that are active, waiting, blocked or done. |
+| `cards.rules.boards.<provider:board>.gates` | object |  | The statuses of each stage: development, test, acceptance and done. |
+| `cards.rules.teams` | map of team to object |  | Rules per Team. |
+| `cards.rules.teams.<team>.referees` | refused |  | Removed in 0.5. Unfold links no bug to the change that caused it any more. |
+| `cards.rules.teams.<team>.hotfixLabels` | refused |  | Removed in 0.5. Unfold rates no Work Item any more. |
+| `cards.rules.teams.<team>.pullRequestComment` | refused |  | Removed in 0.5. Unfold comments no card on a pull request any more. |
 | `cards.rules.teams.<team>.workingHours` | object |  | The Team's working hours, which flow time counts. |
-
-### `cardThemes`
-
-Card themes administrators make, and optional generated art.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `cardThemes.directory` | string |  | Read-only folder of extra themes; it must exist. |
-| `cardThemes.assetQuotaMb` | number, 1–4096 | `256` | Space theme assets may take, in MiB. |
-| `cardThemes.ai` | object |  | Art generation through an OpenAI-compatible endpoint; ignored in demo mode. |
-| `cardThemes.ai.baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
-| `cardThemes.ai.model` | string |  | Model the endpoint serves. |
-| `cardThemes.ai.keyEnv` | string |  | UNFOLD_ environment variable holding Unfold's own low-budget virtual key. |
-| `cardThemes.ai.maxTokens` | number, 256–16000 | `4096` | Most tokens one generation may produce. |
-| `cardThemes.ai.timeoutMs` | number, 5000–300000 | `90000` | How long one generation may take, in milliseconds. |
-| `cardThemes.ai.requestsPerHour` | number, 1–500 | `30` | Generations allowed per hour. |
 
 ### `decider`
 

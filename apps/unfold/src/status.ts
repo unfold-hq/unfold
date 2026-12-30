@@ -47,7 +47,7 @@ export function ploegProbeFailure(error: unknown): PloegProbe {
   if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
   return error.status === 403 ? 'ok' : 'down';
 }
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; models?(user: User): Promise<ModelsUsed>; cards?(): string | null; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; models?(user: User): Promise<ModelsUsed>; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
 
 const hour = 3_600_000;
 export const failureWindowMs = 24 * hour;
@@ -183,12 +183,10 @@ export class StatusBoard {
     const probe = this.ploegCache.probe;
     base.checkedAt = new Date(this.ploegCache.at).toISOString();
     if (probe === 'unconfigured') return { ...base, state: 'not_used', summary: 'This workbench is not connected to Ploeg.' };
-    const cards = this.probes.cards?.() ?? null;
-    const detail = cards ? { detail: `Run cards: ${cards}` } : {};
-    if (probe === 'credential') return { ...base, state: 'down', summary: 'Unfold has no credential that Ploeg accepts. Runs that Ploeg started go on, but Unfold cannot read or start work until an administrator gives both the same token.', ...detail };
+    if (probe === 'credential') return { ...base, state: 'down', summary: 'Unfold has no credential that Ploeg accepts. Runs that Ploeg started go on, but Unfold cannot read or start work until an administrator gives both the same token.' };
     return probe === 'ok'
-      ? { ...base, state: 'ok', summary: 'Ploeg answered. Work Items and Runs are up to date.', ...detail }
-      : { ...base, state: 'down', summary: 'Ploeg did not answer. Work it dispatches waits, and pages show the last data they read.', ...detail, ...this.repair(user.role === 'admin', 'ploeg') };
+      ? { ...base, state: 'ok', summary: 'Ploeg answered. Work Items and Runs are up to date.' }
+      : { ...base, state: 'down', summary: 'Ploeg did not answer. Work it dispatches waits, and pages show the last data they read.', ...this.repair(user.role === 'admin', 'ploeg') };
   }
 
   addNote(user: User, input: { severity?: unknown; text?: unknown }): StatusNote {

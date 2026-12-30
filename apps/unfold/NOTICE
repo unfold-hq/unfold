@@ -11,11 +11,6 @@ This product bundles the Archivo typeface (public/fonts/), Copyright 2020 The
 Archivo Project Authors, licensed under the SIL Open Font License 1.1. Its
 licence text is public/fonts/OFL.txt and is served at /fonts/OFL.txt.
 
-This product bundles three.js 0.186.1 (public/vendor/three/), Copyright 2010-2026
-three.js authors, licensed under the MIT License. Its licence text is
-public/vendor/three/LICENSE and travels with the copy. scripts/vendor-three.mjs
-copies it from the pinned npm package.
-
 This product bundles html-to-image 1.11.13 (public/vendor/html-to-image/),
 Copyright 2017-2025 W.Y., licensed under the MIT License. Its licence text is
 public/vendor/html-to-image/LICENSE and travels with the copy.

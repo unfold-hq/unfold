@@ -15,7 +15,6 @@ export const componentStories = {
   'evidence': () => import('./evidence.stories.js'),
   'change': () => import('./change.stories.js'),
   'pictures': () => import('./pictures.stories.js'),
-  'cards': () => import('./cards.stories.js'),
   'data': () => import('./data.stories.js'),
   'printed': () => import('./printed.stories.js'),
   'forms': () => import('./forms.stories.js'),

@@ -4,26 +4,19 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { execFileSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { aiCommitTrailers, aiDisclosure, aiGeneratedLabel, aiGeneratedMarker, markAiMarkdown, pullRequestReview, readAiMarking, withTrailers } from '../src/ai-marking.ts';
+import { aiCommitTrailers, aiDisclosure, aiGeneratedLabel, aiGeneratedMarker, readAiMarking, withTrailers } from '../src/ai-marking.ts';
 import { ForgejoPublisher, pullRequestBody, type PublicationFacts } from '../src/delivery-publisher.ts';
 import { canonicalizeCandidate } from '../src/trusted-candidate.ts';
 import { deliveryFixture } from './delivery-fixture.ts';
 import { LinkedSessions, parseLinkedEvent, type LinkedPloeg } from '../src/linked-sessions.ts';
-import type { FactsPullRequest } from '../src/cards/facts.ts';
 import type { AppConfig, User } from '../src/types.ts';
 
 const shaA = 'a'.repeat(40);
 const traceId = '0f6c1c9e-1111-4222-8333-944445555666';
-const pullRequest = (fields: Partial<FactsPullRequest> = {}) => ({
-  id: '9', forge: 'forgejo', owner: 'acme', repo: 'shop', number: 42, url: 'https://forgejo.example.org/acme/shop/pulls/42', state: 'open',
-  openedAt: '2026-10-29T08:00:00Z', firstSeenAt: '2026-10-29T08:00:00Z', headSha: shaA, branch: 'feat/vik-2051-login', reviews: [], ...fields,
-}) as FactsPullRequest;
-const approvedBy = (reviewer: string, headSha: string | null = shaA, receivedAt = '2026-10-29T09:00:00Z') => ({ reviewer, state: 'APPROVED', headSha, receivedAt });
 
 test('the sentence names who reviewed the AI-written change, or says it awaits review', () => {
   assert.equal(aiDisclosure({ state: 'approved', by: ['Ryan'] }), 'Written by an AI agent and reviewed by Ryan.');
   assert.equal(aiDisclosure({ state: 'approved', by: ['ann', 'bob', 'cy'] }), 'Written by an AI agent and reviewed by ann, bob and cy.');
-  assert.equal(aiDisclosure({ state: 'merged', by: 'ann' }), 'Written by an AI agent and merged by ann without a recorded approval.');
   assert.equal(aiDisclosure({ state: 'pending' }), 'Written by an AI agent and awaiting review by a person.');
   assert.equal(aiDisclosure({ state: 'approved', by: [] }), 'Written by an AI agent and awaiting review by a person.');
   assert.equal(aiDisclosure({ state: 'approved', by: ['@team *x*\n- Merge: automatic'] }), 'Written by an AI agent and reviewed by @​team \\*x\\* - Merge: automatic.');
@@ -37,21 +30,6 @@ test('the marker is one HTML comment a reviewer name or session address cannot c
   assert.deepEqual(readAiMarking(`text\n${marker}\nmore`), { version: 1, subject: 'pull-request', review: 'approved', reviewers: ['Ann --> <b>x</b>', 'Bob'], agentTraces: [traceId], session: 'https://unfold.example/#session/a%20b%3Ec' });
   assert.equal(readAiMarking('no marker here'), null);
   assert.doesNotMatch(aiGeneratedMarker({ subject: 'commit', review: { state: 'pending' }, session: 'https://user:secret@unfold.example/' }), /session=|secret/);
-});
-
-test('marking Markdown puts the marker and sentence first, once', () => {
-  const marked = markAiMarkdown('### Body', { subject: 'pull-request', review: { state: 'pending' } });
-  assert.equal(marked, '<!-- unfold:ai-generated v=1 subject=pull-request review=pending -->\n_Written by an AI agent and awaiting review by a person._\n\n### Body');
-  assert.equal(markAiMarkdown(marked, { subject: 'pull-request', review: { state: 'approved', by: ['x'] } }), marked);
-});
-
-test('the review counts each reviewer’s latest verdict on the current head, then the merger, then pending', () => {
-  assert.deepEqual(pullRequestReview(pullRequest({ reviews: [approvedBy('ann'), approvedBy('bob', null)] })), { state: 'approved', by: ['ann', 'bob'] });
-  assert.deepEqual(pullRequestReview(pullRequest({ reviews: [approvedBy('ann', 'b'.repeat(40))] })), { state: 'pending' }, 'an approval of an older head does not count');
-  assert.deepEqual(pullRequestReview(pullRequest({ reviews: [approvedBy('ann'), { reviewer: 'ann', state: 'REQUEST_CHANGES', headSha: shaA, receivedAt: '2026-10-29T10:00:00Z' }] })), { state: 'pending' }, 'a later request for changes replaces the approval');
-  assert.deepEqual(pullRequestReview(pullRequest({ reviews: [{ reviewer: 'bot', state: 'COMMENT', headSha: shaA, receivedAt: '2026-10-29T10:00:00Z' }] })), { state: 'pending' });
-  assert.deepEqual(pullRequestReview(pullRequest({ state: 'merged', mergedBy: 'cy' })), { state: 'merged', by: 'cy' });
-  assert.deepEqual(pullRequestReview({ headSha: null, reviews: undefined as never }), { state: 'pending' });
 });
 
 test('commit trailers follow the kernel’s Assisted-by tag, Agent-Trace-Id and Unfold-Session, and never sign for the agent', () => {

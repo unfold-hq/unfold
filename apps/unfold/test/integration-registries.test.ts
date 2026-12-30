@@ -11,7 +11,6 @@ import { assignmentEvent, canHandOff, commentOnIssue, createIssue, describeIssue
 import { registerTaskProvider, taskProvider, taskProviders, trackerReference, ploegTrackerReference, referencePrefixes, type TaskProviderAdapter } from '../src/task-providers/index.ts';
 import { readOne, listPage } from '../src/task-providers/shared.ts';
 import { descriptionMarkdown } from '../src/rich-text.ts';
-import { itemRef } from '../src/cards/assemble.ts';
 import { branchReferences, trackerReferences } from '../src/linked-sessions.ts';
 import { Links, LinkError, isLinkProvider, linkProviderLabel, linkProviders } from '../src/links.ts';
 import { createDeliveryPublisher, GitHubPublisher, GitLabPublisher, publicationMarker, type PublicationRecord } from '../src/delivery-publisher.ts';
@@ -101,10 +100,6 @@ test('a tracker reference is the adapter\'s format: Vikunja keeps its prefix, Pl
   assert.equal(trackerReference('github', '12'), undefined);
   assert.equal(trackerReference('jira', 'OPS-12'), 'OPS-12', 'a Jira issue key is its own reference');
   assert.equal(trackerReference('jira', '12'), undefined, 'a bare number is no Jira key');
-  assert.equal(itemRef('vikunja', '12'), 'VIK-12');
-  assert.equal(itemRef('', '12'), 'VIK-12');
-  assert.equal(itemRef('github', '12'), 'github-12');
-  assert.equal(itemRef('manual', '12'), '');
   assert.deepEqual(referencePrefixes(), { vik: 'vikunja' });
   assert.deepEqual(branchReferences('feat/vik-2051-login').map(entry => entry.ref), ['VIK-2051']);
   assert.deepEqual(branchReferences('feat/gh-12-login'), [], 'a prefix no adapter supplies names no tracker');

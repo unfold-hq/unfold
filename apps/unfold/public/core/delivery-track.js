@@ -1,7 +1,7 @@
 import { dateTime } from './format.js';
 
 /**
- * The delivery track of a Work Item's change, from its Run card's facts only: the pull request opening, CI on its head,
+ * The delivery track of a Work Item's change, from its delivery facts only: the pull request opening, CI on its head,
  * a person's approval, the merge, and the first deploy to each environment, in that order. Each stage is
  * `{ id, label, status, detail, at }` where `status` is `done`, `current` (the next stage to happen), `failed` or
  * `ahead`. A stage without a fact is never `done`. `known` is false when the card carries no deploy facts, as an older

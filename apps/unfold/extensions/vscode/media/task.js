@@ -124,7 +124,7 @@ function latestVerdict(detail) {
   return readers.length ? verdict(readers.at(-1).verdict) : null;
 }
 
-/** The pull request on the Run card the panel reviews: the one at the review link, else the newest open one; null without one. */
+/** The pull request in the delivery facts the panel reviews: the one at the review link, else the newest open one; null without one. */
 export function reviewPlay(current) {
   const { card } = subject(current);
   const plays = (card?.plays || []).filter(play => play && amount(play.number)).sort((a, b) => b.number - a.number);
@@ -325,7 +325,7 @@ export function headFacts(current) {
     stat('Team', { value: item.team || notReported, note: '' }));
 }
 
-/** The cost per role table from the Run card's Roles. Null without a card or a named role. */
+/** The cost per role table from the Roles in the delivery facts. Null without a card or a named role. */
 export function rolesTable(current) {
   if (progressOf(current)) return null;
   const { card, demo } = subject(current);
@@ -655,7 +655,7 @@ function playRow(play) {
     text(play.branch) ? element('p', { className: 'small muted' }, 'Branch ', element('code', {}, play.branch)) : null);
 }
 
-/** The pull requests on the Run card, newest first, with their state, CI and human reviews. Null without plays. */
+/** The pull requests in the delivery facts, newest first, with their state, CI and human reviews. Null without plays. */
 export function pullRequestsSection(current) {
   const { card } = subject(current);
   const plays = (card?.plays || []).filter(play => play && amount(play.number)).sort((a, b) => b.number - a.number);

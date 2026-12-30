@@ -111,7 +111,7 @@ async function recordViews() {
   const query = (entries: Record<string, string | undefined>) => new URLSearchParams(Object.entries(entries).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
   try {
     const bootstrap = (await get('/api/bootstrap')).body as any;
-    for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity', '/api/binder', '/api/packs/odds', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
+    for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
     const teams: string[] = (await get('/api/ploeg/teams')).body && ((await get('/api/ploeg/teams')).body as any).teams;
     for (const team of teams) await get(`/api/ploeg?${query({ team })}`);
     for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); await get(`/api/ploeg/course-alerts?${query({ window })}`); await get(`/api/ploeg/deliveries?${query({ window })}`); }
@@ -149,16 +149,6 @@ async function recordViews() {
       await get(`${base}/estimate`);
       for (const { path } of refinement?.materials ?? []) await get(`${base}/files?${query({ name: path })}`);
     }
-    const packs = (await get('/api/packs')).body as any;
-    for (const pack of packs?.packs ?? []) await get(`/api/packs/${encodeURIComponent(pack.id)}`);
-    const season = (await get('/api/season')).body as any;
-    for (const team of ['', ...(season?.teams ?? [])]) for (const quarter of ['', ...(season?.quarters ?? []).map((entry: { id: string }) => entry.id)]) await get(`/api/season?${query({ team, quarter })}`);
-    const themes = (await get('/api/card-themes')).body as any;
-    for (const theme of themes?.themes ?? []) {
-      await get(`/api/card-themes/${encodeURIComponent(theme.id)}`);
-      const versions = (await get(`/api/card-themes/${encodeURIComponent(theme.id)}/versions`)).body as any;
-      for (const version of versions?.versions ?? []) await get(`/api/card-themes/${encodeURIComponent(theme.id)}/versions/${encodeURIComponent(version.version)}`);
-    }
     for (const source of bootstrap.taskSources ?? []) {
       let page: number | null = 1;
       while (page) {
@@ -176,8 +166,7 @@ async function recordViews() {
       for (const id of fresh) {
         visited.add(id);
         const base = `/api/ploeg/work-items/${encodeURIComponent(id)}`;
-        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `${base}/course`, `${base}/look-first`, `${base}/wording`, `${base}/change-proof`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
-        if (routes.get(replayKey('GET', `${base}/card`))!.status === 200) await get(`/api/cards/${encodeURIComponent(id)}/seen`);
+        for (const path of [base, `${base}/card`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `${base}/course`, `${base}/look-first`, `${base}/wording`, `${base}/change-proof`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
         for (const run of ((routes.get(replayKey('GET', base))?.body as any)?.runs ?? []).filter((run: any) => run?.state === 'running')) await get(`${base}/runs/${encodeURIComponent(String(run.id))}/health`);
       }
     }

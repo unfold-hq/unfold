@@ -1,6 +1,6 @@
 # Run cards: what trading-card design teaches
 
-Status: research record, 2026-10-01. It informs the proposed [Run cards](../concepts/run-cards.md) and is not current guidance.
+Status: research record, 2026-10-01. It informs the proposed [Run cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) and is not current guidance.
 
 **Question.** Which trading-card conventions make a card feel meaningful and readable, and which of them fit a card that records one delivered change?
 
@@ -96,4 +96,4 @@ Status: research record, 2026-10-01. It informs the proposed [Run cards](../conc
 
 ## Where the design departed from this record
 
-The owner's later decisions, recorded on the [Run cards](../concepts/run-cards.md) page, changed three points. A ticket, not a pull request, is the unit, with its pull requests as plays. A failed Shift is a scuff on its ticket card instead of a separate error card. And the proposal adds **sprint packs** whose random pulls are cosmetic only, earned, never bought, with published odds; recommendation 6 is kept for everything that carries meaning.
+The owner's later decisions, recorded on the [Run cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) page, changed three points. A ticket, not a pull request, is the unit, with its pull requests as plays. A failed Shift is a scuff on its ticket card instead of a separate error card. And the proposal adds **sprint packs** whose random pulls are cosmetic only, earned, never bought, with published odds; recommendation 6 is kept for everything that carries meaning.

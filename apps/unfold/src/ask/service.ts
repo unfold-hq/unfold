@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { User } from '../types.ts';
 import { sessionForWorkItem } from '../../public/core/progress.js';
-import type { RunCard, RunCardView, PloegCostStatus, PloegDetail } from '../ploeg.ts';
+import type { RunCardView, PloegCostStatus, PloegDetail } from '../ploeg.ts';
+import type { RunCard } from '../cards/assemble.ts';
 import { AskAllowanceUsedUp, PloegError, type PloegAskAllowance } from '../ploeg.ts';
 import { gatewayError } from '../gateway-errors.ts';
 import { withoutKnownSecrets } from '../redaction.ts';

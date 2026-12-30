@@ -80,7 +80,7 @@ function branchToOpen(detail, card) {
  * What an app opens for a Work Item: the branch somebody works on themselves, the branch an agent pushed, or, while no
  * agent is on it and none pushed one, a new branch for the person. Null for a demo, for work without a repository, and while agents have yet to push.
  * @param {any} detail
- * @param {{ card?: any, reference?: string, address?: string }} [options] `card` is the Run card the page has, `reference` the tracker's own name for the task and `address` the Work Item's page.
+ * @param {{ card?: any, reference?: string, address?: string }} [options] `card` holds the delivery facts the page has, `reference` the tracker's own name for the task and `address` the Work Item's page.
  * @returns {WorkToOpen | null}
  */
 export function workToOpen(detail, { card = null, reference = '', address = '' } = {}) {

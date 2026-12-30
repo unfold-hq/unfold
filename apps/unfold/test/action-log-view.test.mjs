@@ -33,7 +33,6 @@ test('a route template reads as a short phrase, and an unknown route falls back 
   assert.equal(actionPhrase('POST /api/sessions/:id/messages'), 'sent a message');
   assert.equal(actionPhrase('POST /api/task-sources/board/tasks/:id/handoff'), 'handed to a Team');
   assert.equal(actionPhrase('DELETE /api/task-sources/board/tasks/:id/handoff'), 'took back from a Team');
-  assert.equal(actionPhrase('POST /api/ploeg/work-items/:id/cracks/:id/confirm'), 'confirmed the cause of a bug');
   assert.equal(actionPhrase('POST /api/ploeg/work-items/:id/asks'), 'asked a question');
   assert.equal(actionPhrase('PATCH /api/something/new'), 'PATCH /api/something/new');
   assert.equal(actionPhrase('GET /api/ploeg/work-items/:id/approve'), 'GET /api/ploeg/work-items/:id/approve', 'the method is part of the match');

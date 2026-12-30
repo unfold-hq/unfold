@@ -45,7 +45,6 @@ test('Settings lists every page under the section it belongs to', () => {
 test('a page that opens from another page keeps that page marked', () => {
   const current = view => settingsNavMarkup(view, { admin: true }).match(/aria-current="true">([^<]+)</)?.[1];
   assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'].map(current), Array(7).fill('Connections'));
-  assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('Preferences'));
 });
 
 test('Environment names the Ploeg that runs, and the tested one only when that is another', () => {

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import type { FactsPage, FactsPullRequest, FactsRun, WorkItemFacts } from '../src/cards/facts.ts';
-import type { FactsQuery } from '../src/cards/service.ts';
+import type { FactsQuery } from '../src/cards/facts.ts';
 import { deliveryEconomics, economicsWindows, freshReadingMs, isEconomicsWindow, minimumMergedSample, readDeliveryEconomics, sharedReadingMs } from '../src/delivery-economics.ts';
 import { readDeliveryLedger } from '../src/delivery-ledger.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
@@ -21,8 +21,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
   return {
     id: '1', forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 1, url: 'https://forge.example/pulls/1', shiftId: '1', branch: 'ploeg/1', baseBranch: 'development',
     state: 'merged', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: 'def', openedAt: iso(until - 3_000_000), firstSeenAt: iso(until - 3_000_000), mergedAt: iso(until - 60_000), mergedBy: 'ryan', closedAt: null, updatedAt: iso(until),
-    additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+    additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
     ...extra,
   };
 }
@@ -30,8 +30,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
 function item(id: string, { team = 'bronze', runs = [run(`${id}-1`)], pullRequests = [pr()], extra = {} }: { team?: string; runs?: FactsRun[]; pullRequests?: FactsPullRequest[]; extra?: Partial<WorkItemFacts> } = {}): WorkItemFacts {
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title: `Work Item ${id}`, state: 'done', team, createdAt: iso(since), updatedAt: iso(until), trackerCreatedAt: null, estimateSeconds: null, target: null, epics: [], withdrawals: [] },
-    activityAt: iso(until), shifts: [], runs, liveUsage: [], pullRequests, statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    activityAt: iso(until), shifts: [], runs, liveUsage: [], pullRequests, statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
     ...extra,
   };
 }
@@ -168,7 +168,7 @@ test('the facts are read page by page within the window, kept to the caller’s 
   const cut = await readDeliveryEconomics(source, { window: '7d', teams: ['bronze'], now: until, maxPages: 2 });
   assert.equal(cut.truncated, true);
   assert.equal(cut.scanned, 2);
-  const runsCut = measure([item('1', { extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false, gateTransitions: false } } })]);
+  const runsCut = measure([item('1', { extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false } } })]);
   assert.deepEqual([runsCut.truncated, runsCut.runsTruncated], [true, 1]);
 });
 
