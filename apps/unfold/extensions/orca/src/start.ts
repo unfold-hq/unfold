@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { startRequestId } from '../shared/public/core/start-request.js';
 import { listedProjects, startChoice } from '../shared/src/mcp-start-work.ts';
+import { placeHere } from '../shared/src/start-place.ts';
 import { startPlan } from '../shared/src/start-plan.ts';
 import { WorkRefused } from '../shared/src/work-plans.ts';
 import type { StartForm, StartInput } from './contract.ts';
@@ -8,18 +9,14 @@ import type { Planned } from './work.ts';
 
 type Json = Record<string, any>;
 
-const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
-
 /** What the person can choose from, with the repository of the workspace they look at filled in. */
 export function startForm(options: Json, repositoriesHere: string[]): StartForm {
   const projects = listedProjects(options as never).map(({ id, name, repositories, team }) => ({ id, name, repositories, team }));
   const repositories = (options.targets as Json[]).map(target => String(target.repository));
-  const here = repositories.find(repository => repositoriesHere.some(entry => same(entry, repository))) ?? '';
-  const project = here ? projects.filter(entry => entry.repositories.some(repository => same(repository, here))) : projects;
   return {
     problem: String(options.message ?? ''),
     projects, repositories, teams: (options.teams as Json[]).map(team => ({ id: String(team.id), agents: ((team.agents?.choices ?? []) as Json[]).map(agent => String(agent.name)) })),
-    suggested: { repository: here || (repositories.length === 1 ? repositories[0] : ''), project: project.length === 1 ? project[0].id : '' },
+    suggested: placeHere(options as never, repositoriesHere),
   };
 }
 

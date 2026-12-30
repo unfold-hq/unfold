@@ -1,8 +1,8 @@
 // @ts-nocheck
+import { clip, demoSays, plain } from './action-text.ts';
 import { startSpend, teamSpendCap } from './hand-off-spend.ts';
 import { buildersSay, startExtras, type StartChoice } from './mcp-start-work.ts';
 import type { StartAgent } from './start-agents.ts';
-import { clip, demoSays, plain } from './work-plans.ts';
 
 type Json = Record<string, any>;
 
