@@ -2,7 +2,7 @@ import { createServer, get, type Server } from 'node:http';
 import { connect } from 'node:net';
 import { release } from 'node:os';
 import type { Finding } from './preflight.ts';
-import type { KubernetesClient } from './runtime/kubernetes.ts';
+import type { KubernetesClient } from './kubernetes-client.ts';
 
 /** The pod that stands in for an agent workspace: it runs under the workspace RuntimeClass, and its NetworkPolicy lets the check call one port and lets it call nothing. */
 export type StandIn = { namespace: string; name: string; runtimeClassName?: string };

@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync, existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
-import type { Session, Event, PermissionRequest, User } from './types.ts';
+import type { User } from './types.ts';
 import type { Ask } from './ask/types.ts';
 import type { RunJudgement } from './run-health/judge.ts';
 import type { DeciderKindGuess, TripwireHit, TripwireRunState, TripwireVerdict } from './tripwire/reader.ts';
@@ -42,10 +42,6 @@ function restoreAsk(body: string): Ask {
   const ask: Ask = JSON.parse(body);
   if ((ask.costStatus as string) === retiredCostStatus) ask.costStatus = 'provisional';
   return ask;
-}
-
-function eventFromRow(row: Record<string, unknown>): Event {
-  return { id: Number(row.id), sessionId: String(row.session_id), type: String(row.type), at: String(row.at), actor: String(row.actor), ...(row.run_id ? { runId: String(row.run_id) } : {}), data: JSON.parse(String(row.data)) };
 }
 
 /**
@@ -145,11 +141,6 @@ export class Store {
       PRAGMA synchronous=NORMAL;
       PRAGMA foreign_keys=ON;
       PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, updated_at TEXT NOT NULL, body TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner_id);
-      CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), type TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, run_id TEXT, data TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS events_session ON events(session_id,id);
-      CREATE TABLE IF NOT EXISTS permissions (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, password_hash TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS user_memberships (user_id TEXT PRIMARY KEY REFERENCES users(id), memberships TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS logins (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL);
@@ -181,7 +172,6 @@ export class Store {
       CREATE TABLE IF NOT EXISTS report_notes (report_id TEXT NOT NULL REFERENCES reports(id), user_id TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS report_notes_report ON report_notes(report_id, at);
       CREATE TABLE IF NOT EXISTS agent_host_views (user_id TEXT NOT NULL, session_id TEXT NOT NULL, session_flags INTEGER NOT NULL, chat_flags INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id));
-      CREATE TABLE IF NOT EXISTS changeset_reviews (user_id TEXT NOT NULL, session_id TEXT NOT NULL, file_id TEXT NOT NULL, digest TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id, file_id));
       CREATE TABLE IF NOT EXISTS flag_choices (user_id TEXT NOT NULL, flag_key TEXT NOT NULL, enabled INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, flag_key));
       CREATE TABLE IF NOT EXISTS now_snoozes (user_id TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL, until_at TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, key));
       CREATE TABLE IF NOT EXISTS flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, teams TEXT, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
@@ -254,57 +244,6 @@ export class Store {
     this.db.exec('BEGIN IMMEDIATE');
     try { const value = fn(); this.db.exec('COMMIT'); return value; }
     catch (error) { if (this.db.isTransaction) this.db.exec('ROLLBACK'); throw error; }
-  }
-
-  saveSession(session: Session): void {
-    const body = { ...session };
-    if (body.workspace) this.setSecret(`workspace:${session.id}`, body.workspace);
-    delete body.workspace;
-    this.db.prepare('INSERT INTO sessions(id,owner_id,updated_at,body) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET owner_id=excluded.owner_id,updated_at=excluded.updated_at,body=excluded.body')
-      .run(session.id, session.ownerId, session.updatedAt, JSON.stringify(body));
-  }
-
-  getSession(id: string): Session | undefined {
-    const row = this.db.prepare('SELECT body FROM sessions WHERE id=?').get(id) as { body: string } | undefined;
-    return row ? this.restoreSession(row.body) : undefined;
-  }
-
-  listSessions(): Session[] {
-    return (this.db.prepare('SELECT body FROM sessions ORDER BY updated_at DESC,id').all() as { body: string }[]).map(row => this.restoreSession(row.body));
-  }
-
-  /** The owner of every session that is running, waiting for input or exporting its candidate, once per session. */
-  activeSessionOwners(): string[] {
-    return (this.db.prepare("SELECT owner_id AS owner FROM sessions WHERE json_extract(body,'$.status') IN ('running','waiting_input','exporting')").all() as { owner: string }[]).map(row => row.owner);
-  }
-
-  private restoreSession(body: string): Session {
-    const session: Session = JSON.parse(body);
-    if ((session.costStatus as string) === retiredCostStatus) session.costStatus = 'observed';
-    if (!session.teamId && session.crewId) session.teamId = session.crewId;
-    session.crewId = session.teamId;
-    const workspace = this.getSecret<Session['workspace']>(`workspace:${session.id}`);
-    if (workspace) session.workspace = workspace;
-    return session;
-  }
-
-  appendEvent(sessionId: string, type: string, actor: string, data: Record<string, unknown>, runId?: string): Event {
-    const at = new Date().toISOString();
-    const result = this.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)')
-      .run(sessionId, type, at, actor, runId ?? null, JSON.stringify(data));
-    return { id: Number(result.lastInsertRowid), sessionId, type, at, actor, ...(runId ? { runId } : {}), data };
-  }
-
-  /** Every event of a session after the `after` cursor, oldest first. */
-  events(sessionId: string, after = 0): Event[] {
-    const rows = this.db.prepare('SELECT * FROM events WHERE session_id=? AND id>? ORDER BY id').all(sessionId, after) as Record<string, unknown>[];
-    return rows.map(eventFromRow);
-  }
-
-  /** At most `limit` events of a session after the `after` cursor, oldest first; a page shorter than `limit` is the last one. */
-  eventPage(sessionId: string, after: number, limit: number): Event[] {
-    const rows = this.db.prepare('SELECT * FROM events WHERE session_id=? AND id>? ORDER BY id LIMIT ?').all(sessionId, after, limit) as Record<string, unknown>[];
-    return rows.map(eventFromRow);
   }
 
   /** Inserts or replaces one Ask. Asks live apart from Session events, so no Ask can become an instruction to an agent. */
@@ -438,22 +377,8 @@ export class Store {
     return (this.db.prepare('SELECT body FROM asks WHERE asker_id=? AND created_at>=? AND created_at<? ORDER BY created_at DESC, id DESC LIMIT ?').all(askerId, since, until, limit) as { body: string }[]).map(row => restoreAsk(row.body));
   }
 
-  /** The spend facts of at most `limit` sessions one person owns that changed from `since`, newest change first, without their workspace. */
-  sessionSpendSince(ownerId: string, since: string, limit: number): Pick<Session, 'id' | 'budgetUsd' | 'spentUsd' | 'observedUsd' | 'costStatus' | 'createdAt' | 'updatedAt'>[] {
-    return (this.db.prepare('SELECT body FROM sessions WHERE owner_id=? AND updated_at>=? ORDER BY updated_at DESC, id LIMIT ?').all(ownerId, since, limit) as { body: string }[]).map(row => {
-      const { id, budgetUsd, spentUsd, observedUsd, costStatus, createdAt, updatedAt } = JSON.parse(row.body) as Session;
-      return { id, budgetUsd, spentUsd, observedUsd, costStatus: (costStatus as string) === retiredCostStatus ? 'observed' : costStatus, createdAt, updatedAt };
-    });
-  }
-
   /** Runs one trivial query, proving the database answers without reading or decrypting any stored record. */
   ping(): void { this.db.prepare('SELECT 1').get(); }
-
-  /** When an event of `type` was last recorded for any session. */
-  lastEventAt(type: string): string | undefined {
-    const row = this.db.prepare('SELECT at FROM events WHERE type=? ORDER BY id DESC LIMIT 1').get(type) as { at: string } | undefined;
-    return row?.at;
-  }
 
   addStatusNote(note: StatusNote): void {
     this.db.prepare('INSERT INTO status_notes(id,severity,text,author,created_at) VALUES(?,?,?,?,?)').run(note.id, note.severity, note.text, note.author, note.createdAt);
@@ -493,36 +418,6 @@ export class Store {
   }
 
   deleteAgentHostViews(sessionId: string): void { this.db.prepare('DELETE FROM agent_host_views WHERE session_id=?').run(sessionId); }
-
-  /** The files one person marked as reviewed in a session's changeset whose content still has the digest it had when marked; a mark on changed content is dropped. */
-  reviewedFiles(userId: string, sessionId: string, current: ReadonlyMap<string, string>): Set<string> {
-    const rows = this.db.prepare('SELECT file_id, digest FROM changeset_reviews WHERE user_id=? AND session_id=?').all(userId, sessionId) as { file_id: string; digest: string }[];
-    const stale = rows.filter(row => current.get(row.file_id) !== row.digest);
-    for (const row of stale) this.db.prepare('DELETE FROM changeset_reviews WHERE user_id=? AND session_id=? AND file_id=?').run(userId, sessionId, row.file_id);
-    return new Set(rows.filter(row => current.get(row.file_id) === row.digest).map(row => row.file_id));
-  }
-
-  setReviewedFiles(userId: string, sessionId: string, files: ReadonlyMap<string, string>, reviewed: boolean, at: string): void {
-    this.transaction(() => {
-      for (const [fileId, digest] of files) {
-        if (reviewed) this.db.prepare('INSERT INTO changeset_reviews(user_id,session_id,file_id,digest,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id, session_id, file_id) DO UPDATE SET digest=excluded.digest, updated_at=excluded.updated_at').run(userId, sessionId, fileId, digest, at);
-        else this.db.prepare('DELETE FROM changeset_reviews WHERE user_id=? AND session_id=? AND file_id=?').run(userId, sessionId, fileId);
-      }
-    });
-  }
-
-  savePermission(request: PermissionRequest): void {
-    this.db.prepare('INSERT INTO permissions(id,session_id,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body').run(request.id, request.sessionId, JSON.stringify(request));
-  }
-
-  permissions(sessionId: string): PermissionRequest[] {
-    return (this.db.prepare('SELECT body FROM permissions WHERE session_id=? ORDER BY rowid').all(sessionId) as { body: string }[]).map(row => JSON.parse(row.body));
-  }
-
-  getPermission(id: string): PermissionRequest | undefined {
-    const row = this.db.prepare('SELECT body FROM permissions WHERE id=?').get(id) as { body: string } | undefined;
-    return row ? JSON.parse(row.body) : undefined;
-  }
 
   addUser(user: StoredUser): void {
     const insert = () => this.db.prepare('INSERT INTO users(id,name,role,password_hash) VALUES(?,?,?,?)').run(user.id, user.name, user.role, user.passwordHash);
@@ -1005,13 +900,6 @@ export type StoredProductEvent = { tenantId: string; actor: string; session: str
  */
 export type ProductEventTally = { name: string; subject: string; count: number; occasions: number };
 export type ProductEventDaily = { tenantId: string; day: string; name: string; screen: string; count: number; actors: number };
-
-export function publicSession(session: Session): Session {
-  const copy = structuredClone(session);
-  delete copy.workspace;
-  for (const run of copy.runs) delete run.nativeId;
-  return copy;
-}
 
 /** Database file names this application used before it was named Unfold, newest first. */
 export const renamedDatabaseFiles = Object.freeze(['vloer.sqlite']);

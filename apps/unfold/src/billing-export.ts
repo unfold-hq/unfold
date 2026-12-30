@@ -52,7 +52,7 @@ export type BillingTargetField = { key: string; label: string; required: boolean
 /** What an adapter receives besides its own settings. */
 export type BillingDependencies = { fetch: typeof fetch; env: NodeJS.ProcessEnv; dataDir: string; timeoutMs: number };
 /** What an adapter's settings parser may check against. */
-export type BillingSettingsContext = { env: NodeJS.ProcessEnv; dataDir: string; agentEnvironment: readonly string[] };
+export type BillingSettingsContext = { env: NodeJS.ProcessEnv; dataDir: string; };
 
 /** A billing tool adapter, registered by name (system ADR-0050, rule 1). */
 export type BillingExporterDefinition = {

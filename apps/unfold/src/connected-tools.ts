@@ -1,4 +1,4 @@
-import { findDeliveryPublisher } from './delivery-publishers/index.ts';
+import { findForge } from './forges.ts';
 import type { PloegConnections } from './ploeg.ts';
 import { findTaskProvider } from './task-providers/index.ts';
 
@@ -31,7 +31,7 @@ export function lostAccounts(accounts: ToolAccount[]): string[] {
 /** Whether a connection in this state of Ploeg's works again only after a person repairs it. */
 export const asksRepair = (state: string): boolean => needsRepair.has(state);
 
-const adapterOf = (role: ToolRole, kind: string) => role === 'code' ? findDeliveryPublisher(kind) : findTaskProvider(kind);
+const adapterOf = (role: ToolRole, kind: string) => role === 'code' ? findForge(kind) : findTaskProvider(kind);
 const nameOf = (role: ToolRole, kind: string) => adapterOf(role, kind)?.label ?? `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
 
 type ConfiguredTool = { role: ToolRole; kind: string; reaches: string[]; silent: boolean };

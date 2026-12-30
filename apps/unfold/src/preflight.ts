@@ -2,7 +2,7 @@ import type { FenceValues } from './preflight-fences.ts';
 import type { ReachValues } from './preflight-reach.ts';
 import type { StandIn } from './preflight-stand-in.ts';
 import { checkSecrets, secretFact, type SecretFact, type SecretReference } from './preflight-secrets.ts';
-import type { KubernetesClient } from './runtime/kubernetes.ts';
+import type { KubernetesClient } from './kubernetes-client.ts';
 
 /** The chart values the preflight reads, at the paths a person sets them. The chart passes names, switches and addresses, never a credential. */
 export type PreflightValues = {

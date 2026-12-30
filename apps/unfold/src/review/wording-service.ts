@@ -3,7 +3,7 @@ import type { PloegDetail } from '../ploeg.ts';
 import { openPullRequest } from './open-pull-request.ts';
 import type { FactsPullRequest, WorkItemFacts } from '../cards/facts.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
-import { findDeliveryPublisher } from '../delivery-publisher.ts';
+import { findForge } from '../forges.ts';
 import { LinkError, type Links } from '../links.ts';
 import { wordsSince, type PersonNote } from '../person-notes.ts';
 import type { ChangedDiff } from '../link-providers/index.ts';
@@ -69,7 +69,7 @@ export class WordingService {
   private worded(files: ChangedDiff[], task: string, pullRequest: FactsPullRequest | null): Pick<WorkWording, 'changes' | 'hidden' | 'files' | 'unread' | 'otherLines'> {
     const rules = pathRulesOf(pullRequest, this.options.repositories);
     const { changes, files: read, unread, otherLines } = wordingOf(files, task, rules);
-    const address = (path: string) => pullRequest && (findDeliveryPublisher(pullRequest.forge)?.changedFileUrl(pullRequest.url, path) ?? null);
+    const address = (path: string) => pullRequest && (findForge(pullRequest.forge)?.changedFileUrl(pullRequest.url, path) ?? null);
     return { changes: changes.slice(0, mostChanges).map(change => ({ ...change, url: address(change.path) })), hidden: Math.max(0, changes.length - mostChanges), files: read, unread: unread.length, otherLines };
   }
 }

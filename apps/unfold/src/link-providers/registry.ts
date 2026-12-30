@@ -1,5 +1,5 @@
 import type { ApprovedTokens, DeviceApplication } from '../device-approvals.ts';
-import type { AppConfig, RepositoryAccess } from '../types.ts';
+import type { AppConfig } from '../types.ts';
 
 /** A person's stored link: the tokens, how they were obtained, and the account they belong to. */
 export type LinkRecord = { accessToken: string; refreshToken?: string; expiresAt?: string; verifier?: string; scopes: string[]; login: string; webUrl: string; linkedAt: string; method?: 'oauth' | 'token' };
@@ -53,8 +53,6 @@ export interface LinkProviderAdapter {
   /** Revokes an OAuth link upstream where the provider allows it, and logs when it cannot. */
   revoke(context: LinkContext, record: LinkRecord, log: LinkLog): Promise<void>;
   token(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void): Promise<LinkedToken | undefined>;
-  /** Git credentials for a repository on the provider, refreshing an OAuth token that is about to expire. */
-  repositoryAccess?(context: LinkContext, repositoryUrl: string, record: LinkRecord | undefined, save: (record: LinkRecord) => void): Promise<RepositoryAccess | undefined>;
   /** The provider's page where a person makes the token they paste, with its name and scopes filled in. Absent when it has no such address. */
   tokenPage?(config: AppConfig): string;
   /** Absent when the provider cannot tell Unfold who maintains a repository. */

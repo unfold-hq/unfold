@@ -1,9 +1,8 @@
 import { connect } from 'node:net';
-import { deliveryPublishers, findDeliveryPublisher } from './delivery-publishers/index.ts';
-import { underAddress } from './delivery-publishers/shared.ts';
+import { findForge, forges, underAddress } from './forges.ts';
 import { modelsWithoutPrice } from './gateway-prices.ts';
 import type { Finding } from './preflight.ts';
-import type { KubernetesClient } from './runtime/kubernetes.ts';
+import type { KubernetesClient } from './kubernetes-client.ts';
 
 type Credential = { namespace: string; name: string; key: string };
 type Forge = { value: string; kind: string; url: string; token?: Credential };
@@ -135,8 +134,8 @@ async function issuer({ value, url }: ReachValues['issuers'][number]): Promise<F
 
 async function forge({ value, kind, url, token }: Forge, read: ReadCredential): Promise<Finding> {
   const credential = token && await read(token);
-  const adapter = findDeliveryPublisher(kind);
-  if (!adapter) return fail(value, `Unfold knows no forge called ${printable(kind)}.`, `Use one of ${deliveryPublishers().map(known => known.kind).join(', ')}.`);
+  const adapter = findForge(kind);
+  if (!adapter) return fail(value, `Unfold knows no forge called ${printable(kind)}.`, `Use one of ${forges.map(known => known.kind).join(', ')}.`);
   const request = adapter.accountRequest(url, credential ?? '');
   const answer = await get(request.url, credential ? request.headers : {});
   if ('failure' in answer) return fail(value, `${answer.failure}.`, answer.fix);

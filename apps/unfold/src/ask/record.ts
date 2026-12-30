@@ -1,6 +1,6 @@
 import { money } from '../../public/core/format.js';
 import { costStatusWord } from '../../public/core/states.js';
-import type { BriefProgress, WorkItemBrief } from './brief.ts';
+import type { WorkItemBrief } from './brief.ts';
 import type { AskAudience } from './types.ts';
 
 /** A standing question about a Work Item that Unfold answers from the record, with no model call (system ADR-0031, update 2026-10-10). */
@@ -180,21 +180,6 @@ export function matchIntent(question: string): RecordIntent | null {
 
 const capital = (value: string) => value ? value[0].toUpperCase() + value.slice(1) : value;
 const list = (items: string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-const finished = new Set(['accepted', 'rejected']);
-
-function statusLine(progress: BriefProgress): string {
-  const rest = progress.headline === progress.label ? '' : progress.headline.startsWith(`${progress.label} · `) ? progress.headline.slice(progress.label.length + 3) : progress.headline;
-  return `${progress.label}${rest ? `: ${rest}` : ''}.`;
-}
-
-function pullRequestNumber(brief: WorkItemBrief): number | null {
-  return brief.pullRequest?.number ?? brief.progress?.pullRequest ?? null;
-}
-
-function stepsLine(progress: BriefProgress): string {
-  if (!progress.steps.length) return 'No Role has run yet.';
-  return `${progress.steps.map(step => `${capital(step.role)}: ${step.label.toLowerCase()}${step.verdict ? `, ${step.verdict.toLowerCase()}${step.verdictRecorded ? '' : ' in its transcript, not recorded'}` : ''}`).join('; ')}.`;
-}
 
 function runningRoles(brief: WorkItemBrief): string[] {
   return brief.state === 'leased' ? brief.runs.filter(run => run.state === 'running').map(run => run.role) : [];
@@ -206,38 +191,21 @@ function blockedBy(brief: WorkItemBrief, audience: AskAudience): string {
 
 const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience) => string | null> = {
   doing(brief, audience) {
-    const progress = brief.progress;
-    if (progress) return `${statusLine(progress)}${progress.stop ? ` ${progress.stop}` : ''}`;
     const roles = runningRoles(brief);
     return `It is ${brief.stateText}.${blockedBy(brief, audience)}${brief.stoppedBecause ? ` It stopped because ${brief.stoppedBecause}.` : ''}${roles.length ? ` Running now: ${list(roles)}.` : ''}`;
   },
   stopped(brief, audience) {
-    const progress = brief.progress;
-    if (progress) {
-      if (['stopped', 'failed', 'paused', 'cancelled'].includes(progress.phase)) return progress.stop ?? `It ${progress.phase === 'failed' ? 'failed' : 'stopped'}, and the record does not say why.`;
-      if (progress.phase === 'asking') return `It has not stopped; it is waiting for an answer. ${statusLine(progress)}`;
-      return `It has not stopped. ${statusLine(progress)}`;
-    }
     if (brief.stoppedBecause) return `It stopped because ${brief.stoppedBecause}.`;
     if (brief.state === 'needs_human' || brief.state === 'withdrawn') return `It is ${brief.stateText}. Its Work Item page shows what Ploeg recorded.`;
     return `It has not stopped. It is ${brief.stateText}.${blockedBy(brief, audience)}`;
   },
   spend(brief) {
-    if (brief.spend.status === 'demo' || brief.progress?.spend.status === 'demo') return 'This is a demo, so no model ran and nothing was spent.';
-    const apart = ' Questions asked about it are counted apart.';
-    const spend = brief.progress?.spend;
-    if (spend) return spend.status === 'unknown' ? `Spend on the work is ${costStatusWord('unknown')}.${spend.note ? ` Its budget: ${spend.note.replace(/^of /, '')}.` : ''}` : `Spend on the work so far: ${spend.text} (${spend.note}).${apart}`;
+    if (brief.spend.status === 'demo') return 'This is a demo, so no model ran and nothing was spent.';
     if (brief.spend.deliveryUsd === null) return `Spend on the work is ${costStatusWord('unknown')}.`;
-    return `Spend on the work so far: ${money(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)}).${apart}`;
+    return `Spend on the work so far: ${money(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)}). Questions asked about it are counted apart.`;
   },
   next(brief, audience) {
     if (audience !== 'internal') return null;
-    const progress = brief.progress;
-    if (progress) {
-      if (progress.next) return progress.next;
-      if (finished.has(progress.phase)) return `Nothing is needed; a person ${progress.phase} it.`;
-      return `Nothing runs again by itself. ${progress.actions.length ? `From its session you can: ${list(progress.actions)}.` : 'Its session shows the evidence.'}`;
-    }
     switch (brief.state) {
       case 'leased': return 'Nothing is needed now.';
       case 'queued': case 'ingested': return 'Nothing is needed now. To change its priority, change it in the tracker; Unfold never re-ranks work.';
@@ -248,23 +216,18 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
     }
   },
   who(brief) {
-    const progress = brief.progress;
-    if (progress) return progress.working ? `The ${progress.working.role} is working on it now${progress.working.round ? `, in Round ${progress.working.round}` : ''}.` : `No Role is working on it now. ${stepsLine(progress)}`;
     const roles = runningRoles(brief);
     if (roles.length) return `${capital(list(roles))} ${roles.length === 1 ? 'is' : 'are'} working on it now.`;
     const last = brief.runs.at(-1);
     return `No Role is working on it now. It is ${brief.stateText}.${last ? ` The last Run was the ${last.role}, in round ${last.round}.` : ''}`;
   },
   done(brief) {
-    const number = pullRequestNumber(brief);
+    const number = brief.pullRequest?.number;
     const pull = number ? `pull request #${number}` : 'the pull request';
     if (brief.state === 'done') return 'Yes, it is done.';
-    const progress = brief.progress;
-    if (progress?.phase === 'accepted') return 'Yes. A person accepted it.';
-    if (progress?.phase === 'rejected') return 'It is finished, and a person rejected it.';
-    if (progress?.phase === 'review' || (!progress && brief.state === 'awaiting_review')) return `The agents finished. It is waiting for a person to review ${pull}.`;
+    if (brief.state === 'awaiting_review') return `The agents finished. It is waiting for a person to review ${pull}.`;
     if (brief.state === 'withdrawn') return 'No. It was withdrawn; no more work will happen on it.';
-    return `No. ${progress ? statusLine(progress) : `It is ${brief.stateText}.`}`;
+    return `No. It is ${brief.stateText}.`;
   },
   pull_request(brief) {
     if (brief.pullRequest) {
@@ -275,7 +238,6 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
       if (brief.state === 'withdrawn') return `${number} was left as it was when the work was withdrawn; the record does not say whether it is still open.`;
       return `${number} is open${brief.pullRequest.status === 'conflicted' ? ' and has merge conflicts' : ''}. It is linked on the Work Item page.`;
     }
-    if (brief.progress?.pullRequest) return `Pull request #${brief.progress.pullRequest} belongs to it. It is linked on the Work Item page.`;
     return `The record shows no pull request${brief.state === 'done' ? '' : ' yet'}.`;
   },
   preview(brief) {

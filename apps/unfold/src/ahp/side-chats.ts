@@ -228,7 +228,7 @@ export class WorkItemSideChats {
   }
 
   private entry(askId: string, turn: SideTurn, allowance: ChatAskEntry['allowance']): ChatAskEntry {
-    return { askId, afterEvent: 0, placement: 'turn', turnId: turn.turnId, text: turn.text, at: this.now().toISOString(), allowance };
+    return { askId, turnId: turn.turnId, text: turn.text, at: this.now().toISOString(), allowance };
   }
 }
 

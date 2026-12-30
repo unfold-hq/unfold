@@ -1,9 +1,9 @@
-import { deliveryPublishers } from './delivery-publishers/index.ts';
+import { forges } from './forges.ts';
 import { taskProviders } from './task-providers/index.ts';
 import type { AppConfig } from './types.ts';
 
 /** The forges Unfold has a page to connect, by Ploeg's adapter kind. */
-const connectForges = (): string[] => deliveryPublishers().filter(adapter => adapter.connectPage).map(adapter => adapter.kind);
+const connectForges = (): string[] => forges.filter(adapter => adapter.connectPage).map(adapter => adapter.kind);
 /** The forges and trackers Unfold has a page to connect, by Ploeg's adapter kind. */
 export const connectKinds = (): string[] => [...connectForges(), ...taskProviders().filter(adapter => adapter.connectPage).map(adapter => adapter.name)];
 

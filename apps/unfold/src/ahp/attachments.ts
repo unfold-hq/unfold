@@ -1,8 +1,5 @@
 type Json = Record<string, any>;
 
-/** The event the host records when the first message of a session carried attachments no Team receives. Later messages carry the names on their own `message` event. */
-export const unsentAttachmentsEvent = 'attachments.unsent';
-
 const quoted = (name: string) => `\`${name.replace(/[`\r\n]+/g, ' ').trim()}\``;
 
 function listed(names: readonly string[]): string {

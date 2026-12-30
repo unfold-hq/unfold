@@ -63,7 +63,6 @@ export function validateTaskSources(raw: unknown, repositories: Repository[], mo
     if (adapter.fixture && mode !== 'demo') throw new Error('Fixture task sources require explicit demo mode');
     if (typeof source.repositoryId !== 'string' || !repositories.some(repository => repository.id === source.repositoryId)) throw new Error('Task source must map to a registered repository');
     if (source.executionOwner !== 'interactive' && source.executionOwner !== 'ploeg') throw new Error('Task source executionOwner must explicitly be interactive or ploeg');
-    if (source.executionOwner === 'interactive' && repositories.find(repository => repository.id === source.repositoryId)?.executionOwner === 'ploeg') throw new Error('An interactive task source cannot override a Ploeg-owned repository');
     const baseUrl = apiRoot(source.baseUrl, provider);
     const project = configuredProject(source.project, provider);
     let ploeg: TaskSourceConfig['ploeg'];
@@ -231,10 +230,6 @@ export function heldSnapshot(source: HeldSource, item: { id: string; url: string
   const url = /^https?:\/\//.test(item.url) ? item.url : sourceTaskUrl(source, id);
   const labels = (item.labels ?? []).filter(name => name.trim()).map(name => ({ name }));
   return { key, sourceId: source.id, provider: source.provider, id, revision: digest({ key, title, description, status, updatedAt, url }), title, description, url, status, ...(updatedAt ? { updatedAt } : {}), repositoryId: source.repositoryId, ...(labels.length ? { labels } : {}), ...(item.description === undefined ? { titleOnly: true as const } : {}) };
-}
-
-export function taskBindingConfiguration(source: TaskSourceConfig, repository: Repository): string {
-  return digest({ provider: source.provider, baseUrl: source.baseUrl, project: source.project, repositoryId: source.repositoryId, executionOwner: source.executionOwner, ploeg: source.ploeg, repositoryUrl: repository.url, baseBranch: repository.baseBranch });
 }
 
 function reading(source: TaskSourceConfig): TaskReading {

@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { createApplication } from './main.ts';
-import { loadConfig, requirePloegExecution } from './config.ts';
+import { loadConfig, requirePloeg } from './config.ts';
 import { applicationVersion } from './http.ts';
 
 /** What the check cannot see: `awaited` variables whose Secret the upgrade itself creates, and `unmounted` directories only the workbench has. */
@@ -17,7 +17,7 @@ const staysInside: typeof fetch = async () => { throw new Error('The start check
 async function startOnce(): Promise<void> {
   const ownFetch = globalThis.fetch;
   const config = loadConfig([]);
-  requirePloegExecution(config);
+  requirePloeg(config);
   globalThis.fetch = staysInside;
   try {
     const app = await createApplication(config);

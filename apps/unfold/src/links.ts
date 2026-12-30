@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { AppConfig, RepositoryAccess } from './types.ts';
+import type { AppConfig } from './types.ts';
 import type { Store } from './store.ts';
 import { DeviceApprovals, type ApprovalRequest } from './device-approvals.ts';
 import { findLinkProvider, linkAdapters, type ChangedDiff, type LinkContext, type LinkProviderAdapter, type LinkRecord } from './link-providers/index.ts';
@@ -178,14 +178,5 @@ export class Links {
     const links = findLinkProvider(provider);
     const record = links ? this.record(provider, userId) : undefined;
     return links && record ? links.token(this.context(provider), record, this.saver(provider, userId)) : undefined;
-  }
-
-  async access(userId: string, repositoryUrl: string): Promise<RepositoryAccess | undefined> {
-    for (const links of linkAdapters()) {
-      if (!links.repositoryAccess) continue;
-      const access = await links.repositoryAccess(this.context(links.name), repositoryUrl, this.record(links.name, userId), this.saver(links.name, userId));
-      if (access) return access;
-    }
-    return undefined;
   }
 }

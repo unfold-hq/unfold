@@ -3,7 +3,7 @@ import { agentPattern } from './client-projects.ts';
 import { PloegError, PloegOperatorRefusal, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
-import { findDeliveryPublisher } from './delivery-publishers/index.ts';
+import { findForge } from './forges.ts';
 import { asksRepair, lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
 import type { HandOverList } from './first-task.ts';
 import { matchListStatuses, type ListStatuses } from './list-statuses.ts';
@@ -572,6 +572,6 @@ export function sourceLine(source: ConnectionSource, manage: boolean): Checklist
 }
 
 function repositoryAction(forge: string): ChecklistAction {
-  const adapter = findDeliveryPublisher(forge);
+  const adapter = findForge(forge);
   return adapter?.connectPage ? { label: `Open the ${adapter.label} connection`, href: adapter.connectPage, kind: 'link' } : { label: 'Open Connections', href: '#settings/connections', kind: 'link' };
 }
