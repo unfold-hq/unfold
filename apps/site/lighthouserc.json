@@ -55,7 +55,9 @@
         "http://localhost:4173/articles/your-agent-can-read-your-git-token",
         "http://localhost:4173/nl/articles/your-agent-can-read-your-git-token",
         "http://localhost:4173/articles/what-if-nobody-reads-the-diff",
-        "http://localhost:4173/nl/articles/what-if-nobody-reads-the-diff"
+        "http://localhost:4173/nl/articles/what-if-nobody-reads-the-diff",
+        "http://localhost:4173/articles/json-schema-field-order-changes-the-answer",
+        "http://localhost:4173/nl/articles/json-schema-field-order-changes-the-answer"
       ],
       "numberOfRuns": 3,
       "settings": {
