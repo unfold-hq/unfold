@@ -10,7 +10,7 @@ export const Kinds = story(() => cluster([button({ label: 'Merge', variant: 'pri
 
 export const BusyAndOff = story(() => cluster([button({ label: 'Merging', busy: true, variant: 'primary' }), button({ label: 'Refreshing', busy: true }), button({ label: 'Merge', disabled: true, variant: 'primary' }), button({ label: 'Send back', disabled: true })]));
 
-export const Links = story(() => cluster([button({ label: 'Open Work Item', href: '#design', icon: 'arrow' }), button({ label: 'Open GitLab', href: 'https://gitlab.com', external: true }), button({ label: 'Download', icon: 'download', href: '/robots.txt', download: 'unfold.csv' }), button({ label: 'Unsafe address', href: 'javascript:alert(1)' })]));
+export const Links = story(() => cluster([button({ label: 'Open Work Item', href: '#design', icon: 'arrow' }), button({ label: 'Open GitLab', href: 'https://gitlab.com', external: true }), button({ label: 'Download', icon: 'download', href: '/robots.txt', download: 'unfold.csv' }), button({ label: 'Open in VS Code', icon: 'code', program: 'vscode://unfold-hq.unfold-workbench' }), button({ label: 'Unsafe address', href: 'javascript:alert(1)' })]));
 
 export const Sizes = story(() => cluster([['xs', 'Extra small'], ['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']].map(([size, label]) => button({ label, size }))));
 

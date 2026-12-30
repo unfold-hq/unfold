@@ -1,7 +1,6 @@
 import { api } from './core/api.js';
 import { $, escape } from './core/dom.js';
-import { icon } from './core/icons.js';
-import { callout, skeleton } from './core/ui.js';
+import { button, callout, cluster, dialogFrame, note, skeleton } from './core/ui.js';
 import { agentsWindowLink } from './core/vscode.js';
 
 const subjects = { sessions: 'session', 'work-items': 'Work Item' };
@@ -13,8 +12,8 @@ export function agentsWindowAvailable(bootstrap) {
 
 /** The header tool that opens the Agents window dialog: on the session page for a session (`kind` `sessions`), on the Work Item page for a Ploeg Work Item (`work-items`). */
 export function agentsWindowButton(kind, id, { size = 'sm' } = {}) {
-  const action = kind === 'sessions' ? 'data-action="session-agents-window"' : 'data-action="work-agents-window"';
-  return `<button type="button" class="button ghost${size === 'md' ? '' : ` ${size}`}" ${action} data-kind="${escape(kind)}" data-id="${escape(id)}">${icon('code')}<span class="button-label">Open in Agents window</span></button>`;
+  const press = kind === 'sessions' ? { action: 'session-agents-window' } : { action: 'work-agents-window' };
+  return button({ label: 'Open in Agents window', icon: 'code', variant: 'ghost', size, ...press, data: { kind, id } });
 }
 
 function refusal(kind, error) {
@@ -24,13 +23,31 @@ function refusal(kind, error) {
   return { title: 'The link could not be built', body: error?.message || 'Try again in a moment.' };
 }
 
-function connectMarkup(origin) {
-  return callout({
-    tone: 'attention',
-    title: 'No Agents window of yours is attached right now',
-    body: `<p>${escape('The link only finds the session once VS Code’s Agents window has this workbench as a remote agent host. If you have not added it yet, connect VS Code first. Once added, the Agents window reconnects by itself when it opens.')}</p>`,
-    actions: `<a class="button primary sm" href="${escape(agentsWindowLink(origin))}">${icon('code')}<span class="button-label">Connect VS Code</span></a><a class="button ghost sm" href="#settings/editors">Other ways to connect</a>`,
-  });
+const connectFirst = origin => callout({
+  tone: 'attention', title: 'No Agents window of yours is attached right now',
+  body: '<p>The link only finds the session once VS Code’s Agents window has this workbench as a remote agent host. If you have not added it yet, connect VS Code first. Once added, the Agents window reconnects by itself when it opens.</p>',
+  actions: [button({ label: 'Connect VS Code', icon: 'code', size: 'sm', variant: 'primary', program: agentsWindowLink(origin) }), button({ label: 'Other ways to connect', size: 'sm', variant: 'ghost', href: '#settings/editors' })],
+});
+
+function opening({ links, attached }, subject, origin) {
+  return [
+    attached ? '' : connectFirst(origin),
+    cluster([
+      button({ label: 'Open in VS Code', icon: 'code', variant: attached ? 'primary' : 'secondary', program: links.stable }),
+      links.insiders ? button({ label: 'Open in VS Code Insiders', variant: 'ghost', program: links.insiders }) : '',
+    ]),
+    note({ text: `Opens this ${subject} in VS Code’s Agents window, through the Unfold host it is attached to. Needs VS Code 1.142 or later. If VS Code cannot find the ${subject}, the Agents window says so after about 15 seconds; this page stays as it is.` }),
+  ];
+}
+
+function refused(kind, error) {
+  const { title, body } = refusal(kind, error);
+  return callout({ tone: error?.status && error.status < 500 ? 'neutral' : 'danger', title, body: `<p>${escape(body)}</p>` });
+}
+
+function dialogBody({ kind, loading, error, link }, origin) {
+  if (loading) return `<div aria-busy="true">${skeleton({ variant: 'text', rows: 3 })}</div>`;
+  return error || !link?.links?.stable ? refused(kind, error) : opening(link, subjects[kind] || 'session', origin);
 }
 
 /**
@@ -39,19 +56,7 @@ function connectMarkup(origin) {
  * workbench, which the connect link hands the Unfold extension.
  */
 export function agentsWindowDialogMarkup(view, { origin = '' } = {}) {
-  const subject = subjects[view.kind] || 'session';
-  let body;
-  if (view.loading) body = skeleton({ variant: 'text', rows: 3 });
-  else if (view.error || !view.link?.links?.stable) {
-    const shown = refusal(view.kind, view.error);
-    body = callout({ tone: view.error?.status && view.error.status < 500 ? 'neutral' : 'danger', title: shown.title, body: `<p>${escape(shown.body)}</p>` });
-  } else {
-    const { links, attached } = view.link;
-    const open = `<div class="agents-window-part"><div class="agents-window-actions"><a class="button ${attached ? 'primary' : 'secondary'}" href="${escape(links.stable)}">${icon('code')}<span class="button-label">Open in VS Code</span></a>${links.insiders ? `<a class="button ghost" href="${escape(links.insiders)}"><span class="button-label">Open in VS Code Insiders</span></a>` : ''}</div><p class="meta">${escape(`Opens this ${subject} in VS Code’s Agents window, through the Unfold host it is attached to. Needs VS Code 1.142 or later. If VS Code cannot find the ${subject}, the Agents window says so after about 15 seconds; this page stays as it is.`)}</p></div>`;
-    body = `${attached ? '' : connectMarkup(origin)}${open}`;
-  }
-  const heading = view.title ? `<p><strong>${escape(view.title)}</strong></p>` : '';
-  return `<form method="dialog" class="agents-window-form"><header class="dialog-header"><h2 id="confirm-title">Open in Agents window</h2><button type="submit" class="button ghost icon-only sm" value="close" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"${view.loading ? ' aria-busy="true"' : ''}>${heading}${body}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="close" autofocus>Close</button></footer></form>`;
+  return dialogFrame({ title: 'Open in Agents window', subtitle: view.title, answers: true, body: dialogBody(view, origin), actions: button({ label: 'Close', type: 'submit', value: 'close', autofocus: true }) });
 }
 
 /** Opens the Agents window dialog for the control's `data-kind` and `data-id`, then asks the workbench for the person's link. */
@@ -60,15 +65,15 @@ export async function openAgentsWindow(control, title) {
   const id = control?.dataset?.id;
   if (!subjects[kind] || !id) return;
   const dialog = $('#confirm-dialog');
-  const previousClass = dialog.className;
   const view = { kind, title, loading: true };
-  const draw = () => { dialog.innerHTML = agentsWindowDialogMarkup(view, { origin: location.origin }); };
-  dialog.className = 'dialog agents-window-dialog';
+  let drawn = null;
+  const draw = () => { dialog.innerHTML = agentsWindowDialogMarkup(view, { origin: location.origin }); drawn = dialog.firstElementChild; };
+  dialog.className = 'dialog';
   draw();
-  dialog.addEventListener('close', () => { dialog.className = previousClass; control.isConnected && control.focus(); }, { once: true });
+  dialog.addEventListener('close', () => { control.isConnected && control.focus(); }, { once: true });
   dialog.showModal();
   try { view.link = await api(`/api/agent-host/${kind}/${encodeURIComponent(id)}/link`); }
   catch (error) { view.error = error; }
   view.loading = false;
-  if (dialog.open && dialog.classList.contains('agents-window-dialog')) draw();
+  if (dialog.open && drawn && dialog.contains(drawn)) draw();
 }

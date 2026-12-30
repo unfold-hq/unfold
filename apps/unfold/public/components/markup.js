@@ -34,6 +34,12 @@ export function linkTarget(href, external) {
   return safeUrl(text);
 }
 
+const programs = new Set(['vscode:', 'vscode-insiders:', 'ntfy:']);
+
+export function programTarget(address) {
+  try { const url = new URL(String(address)); return programs.has(url.protocol) ? String(address) : null; } catch { return null; }
+}
+
 export function externalAttrs(external) {
   return external ? ' target="_blank" rel="noopener noreferrer"' : '';
 }
