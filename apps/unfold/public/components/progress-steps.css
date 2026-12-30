@@ -1,0 +1,100 @@
+.progress-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.progress-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.progress-steps[data-detailed] > .progress-step {
+  align-items: flex-start;
+}
+
+.progress-step[data-state="now"] {
+  color: var(--text);
+}
+
+.progress-step-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-step-mark > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.progress-step[data-state="now"] > .progress-step-mark {
+  border-color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.progress-step[data-state="done"] > .progress-step-mark {
+  border-color: var(--border-subtle);
+  background: var(--bg-sunken);
+  color: var(--text-muted);
+}
+
+.progress-step[data-tone] > .progress-step-mark {
+  border-color: var(--tone-border);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+}
+
+.progress-step-text {
+  display: grid;
+  min-width: 0;
+}
+
+.progress-step-title {
+  overflow-wrap: anywhere;
+}
+
+.progress-step[data-state="now"] .progress-step-title {
+  font-weight: var(--weight-medium);
+}
+
+.progress-step-detail {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+@media (max-width: 40rem) {
+  .progress-steps:not([data-detailed]) {
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+  }
+
+  .progress-steps:not([data-detailed]) > .progress-step:not([data-state="now"]) > .progress-step-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .progress-steps[data-detailed] {
+    display: grid;
+  }
+}

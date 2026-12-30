@@ -1,0 +1,135 @@
+.pick-list {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.pick-list:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.pick-list-head {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pick-list-items {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pick-list-items > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pick-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  inline-size: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.pick-list-item > svg.icon,
+.pick-list-item > input {
+  flex: none;
+  margin: 0;
+}
+
+.pick-list-item > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-subtle);
+}
+
+.pick-list-name {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pick-list-note {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+:is(button, label).pick-list-item:not(:disabled) {
+  cursor: pointer;
+}
+
+:is(button, label).pick-list-item:not(:disabled):hover {
+  background: var(--bg-hover);
+}
+
+button.pick-list-item:focus-visible,
+label.pick-list-item:has(:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.pick-list-item:is([data-fixed], :disabled) {
+  color: var(--text-muted);
+}
+
+.pick-list-empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.pick-list-reading,
+.pick-list-foot {
+  padding: var(--space-2) var(--space-3);
+}
+
+.pick-list-items + :is(.pick-list-reading, .pick-list-foot) {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pick-list-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.pick-list-trail > svg.icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--text-subtle);
+}
+
+.pick-list-trail > [aria-current] {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.pick-list-trail > button {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pick-list-trail > button:hover {
+  text-decoration: underline;
+}
