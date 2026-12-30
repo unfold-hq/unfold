@@ -2,7 +2,8 @@ import { ploegAttribution } from './action-records.ts';
 import type { PersonProof } from './person-proof.ts';
 import { personTokenSettings } from './person-tokens.ts';
 import { logPloegWarning, personUnprovenCode, unprovenAnswer, unprovenMessage, type PloegAttribution } from './ploeg-attribution.ts';
-import { legacyServed, type PloegCompatibility, type PloegContractGate, type PloegContractRequirement, type PloegServed, type PloegServedContract } from './ploeg-compatibility.ts';
+import { featureTooNew } from './ploeg-features.ts';
+import { connectedRelease, legacyServed, type PloegCompatibility, type PloegContractGate, type PloegContractRequirement, type PloegServed, type PloegServedContract } from './ploeg-compatibility.ts';
 import type { AppConfig, User } from './types.ts';
 import { ploegDemo } from './ploeg-demo.ts';
 import { DemoPloegPort } from './ploeg-demo-port.ts';
@@ -387,6 +388,7 @@ function blocker(value: unknown): PloegBlocker {
 }
 function item(value: unknown): PloegItem {
   const data = record(value);
+  if (!inKnownState(data)) throw new PloegError(501, 'ploeg_state_unknown', `Ploeg says this Work Item is ${shortText(data.state, 64) || 'in a state'}, which this Unfold does not know yet. A newer Unfold does.`);
   const state = ploegState(data.state);
   if (!state || typeof data.priority !== 'number' || !Number.isSafeInteger(data.priority)) throw invalid();
   const result = { id: identifier(data.id), provider: field(data.provider, 100), externalId: field(data.externalId, 512), revision: field(data.revision, 512), team: field(data.team, 100), state, title: field(data.title, 4096), description: field(data.description, 16384), url: link(data.url), priority: data.priority, attempts: numeric(data.attempts, true), infraFailures: numeric(data.infraFailures, true), nextEligibleAt: nullable(data.nextEligibleAt, timestamp), createdAt: timestamp(data.createdAt), updatedAt: timestamp(data.updatedAt), target: nullable(data.target, value => { const target = record(value); return { forge: field(target.forge, 100), owner: field(target.owner), repo: field(target.repo), baseBranch: field(target.baseBranch) }; }), latestShift: nullable(data.latestShift, shift), lease: nullable(data.lease, value => { const lease = record(value); return { expiresAt: timestamp(lease.expiresAt), renewedAt: timestamp(lease.renewedAt) }; }), ...(data.pullRequest === undefined ? {} : { pullRequest: nullable(data.pullRequest, pullRequest) }) };
@@ -451,12 +453,13 @@ const reportedModels = (value: unknown) => {
   const models = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter(model => model.trim() && model.length <= 256) : [];
   return models.length ? { models } : {};
 };
+function runStateOf(data: Record<string, unknown>): PloegRun['state'] { return known(data.state, runStates, data.finishedAt ? 'finished' : data.startedAt ? 'running' : 'pending'); }
 function run(value: unknown): PloegRun {
   const data = record(value);
-  if (!(runStates as string[]).includes(data.state as string) || !(runCostStatuses as string[]).includes(data.costStatus as string)) throw invalid();
+  const state = runStateOf(data), costStatus = known(data.costStatus, runCostStatuses, 'unknown');
   const usage = nullable(data.usage, (value): NonNullable<PloegRun['usage']> => { const usage = record(value); return { ...Object.fromEntries(['inputTokens', 'outputTokens', 'costUsd'].filter(key => usage[key] !== undefined).map(key => [key, numeric(usage[key], key !== 'costUsd')])), ...reportedCacheReads(usage.cacheReadInputTokens), ...reportedModels(usage.modelUsage) }; });
-  if (data.costStatus !== 'unknown' && usage?.costUsd === undefined) throw invalid();
-  return { id: identifier(data.id), workItemId: identifier(data.workItemId), shiftId: nullable(data.shiftId, identifier), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state: data.state as PloegRun['state'], startedAt: nullable(data.startedAt, timestamp), finishedAt: nullable(data.finishedAt, timestamp), expiresAt: nullable(data.expiresAt, timestamp), outcome: nullable(data.outcome, value => field(value, 100)), summary: field(data.summary, 64000), stuckReason: field(data.stuckReason, 16000), links: array(data.links, link, 100).filter(Boolean), findings: field(data.findings, 64000), verdict: field(data.verdict, 100), problem: optionalText(data.problem, 16000), solution: optionalText(data.solution, 16000), failureReason: nullable(data.failureReason, value => field(value, 16000)), authorizedUsd: numeric(data.authorizedUsd), usage, costStatus: data.costStatus as PloegRun['costStatus'], keyAlias: nullable(data.keyAlias, value => field(value, 512)), ...limitsOf(data.limits), ...harnessOf(data.harness), ...harnessDetailOf(data), ...configuredModelOf(data), ...insteadOfModel(data), ...runMadeAgent(data.agent), ...runEquipment(data.equipment), ...blackboardOf(data) };
+  if (costStatus !== 'unknown' && usage?.costUsd === undefined) throw invalid();
+  return { id: identifier(data.id), workItemId: identifier(data.workItemId), shiftId: nullable(data.shiftId, identifier), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state, startedAt: nullable(data.startedAt, timestamp), finishedAt: nullable(data.finishedAt, timestamp), expiresAt: nullable(data.expiresAt, timestamp), outcome: nullable(data.outcome, value => field(value, 100)), summary: field(data.summary, 64000), stuckReason: field(data.stuckReason, 16000), links: array(data.links, link, 100).filter(Boolean), findings: field(data.findings, 64000), verdict: field(data.verdict, 100), problem: optionalText(data.problem, 16000), solution: optionalText(data.solution, 16000), failureReason: nullable(data.failureReason, value => field(value, 16000)), authorizedUsd: numeric(data.authorizedUsd), usage, costStatus, keyAlias: nullable(data.keyAlias, value => field(value, 512)), ...limitsOf(data.limits), ...harnessOf(data.harness), ...harnessDetailOf(data), ...configuredModelOf(data), ...insteadOfModel(data), ...runMadeAgent(data.agent), ...runEquipment(data.equipment), ...blackboardOf(data) };
 }
 function markAsking<T extends { id: string }>(entry: T, askingRuns: ReadonlySet<string>): T & PloegAskingRun { return askingRuns.has(entry.id) ? { ...entry, askedPerson: true } : entry; }
 const questionRecipients = ['person', 'reviewer', 'next_run'] as const;
@@ -629,9 +632,7 @@ export function summaryTotals(teams: PloegTeamSummary[]): PloegSummary['totals']
 const unsettledStates = ['minting', 'issued', 'unknown', 'blocked'] as const;
 function unsettledAccount(value: unknown): PloegUnsettledAccount {
   const data = record(value);
-  const state = oneOf(data.accountState, unsettledStates);
-  if (!state) throw invalid();
-  return { runId: identifier(data.runId), workItemId: data.workItemId === null || data.workItemId === undefined ? null : identifier(data.workItemId), team: field(data.team, 100), accountState: state, heldUsd: numeric(data.heldUsd), since: timestamp(data.since) };
+  return { runId: identifier(data.runId), workItemId: data.workItemId === null || data.workItemId === undefined ? null : identifier(data.workItemId), team: field(data.team, 100), accountState: known(data.accountState, [...unsettledStates], 'unknown'), heldUsd: numeric(data.heldUsd), since: timestamp(data.since) };
 }
 /** Sums unsettled accounts into the count and held total a caller sees. */
 export function unsettledTotals(accounts: PloegUnsettledAccount[]): PloegUnsettled {
@@ -946,7 +947,9 @@ const decisionFailures: Record<number, [string, string]> = {
   409: ['ploeg_decision_conflict', 'Ploeg did not apply this: the Work Item changed state or is bound to an execution. Refresh to see where it stands.'],
 };
 
-function page(value: unknown): PloegPage { const data = envelope(value); return { items: array(data.items, item, 100), nextCursor: nullable(data.nextCursor, identifier) }; }
+/** Whether a Work Item is in a state this Unfold knows. A newer Ploeg may send another one, and a list goes on without it. */
+const inKnownState = (value: unknown): boolean => { const { state } = record(value); return typeof state !== 'string' || ploegState(state) !== undefined; };
+function page(value: unknown): PloegPage { const data = envelope(value); return { items: array(data.items, entry => entry, 100).filter(inKnownState).map(item), nextCursor: nullable(data.nextCursor, identifier) }; }
 /** Parses a Work Item detail from Ploeg's operator API. Every Shift, Run, checkpoint and event must belong to the Work Item and carry its team, except an earlier closed Shift and its finished Runs, which keep the team the item had then. */
 export function detail(value: unknown): PloegDetail {
   const data = envelope(value);
@@ -961,8 +964,6 @@ export function detail(value: unknown): PloegDetail {
   return result;
 }
 
-const absent = (value: unknown) => value === undefined || value === null;
-function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null { if (absent(value)) return null; if (!allowed.includes(value as T)) throw invalid(); return value as T; }
 const contextVersions = ['1.0', undefined];
 const contextFailures: Record<number, [string, string]> = {
   400: ['ploeg_context_refused', 'Ploeg refused the file.'],
@@ -1146,6 +1147,11 @@ export class PloegClient {
   private readonly contract: PloegContractGate | undefined;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
   refuseWhenIncompatible(): void { const refusal = contractRefusal(this.contract); if (refusal) throw refusal; }
+  private refuseWhenOlder(method: string, path: string, body: unknown): void {
+    const release = connectedRelease(this.contract);
+    const feature = release && body !== undefined ? featureTooNew(release, method, `/api/v1/operator/${path}`, body) : undefined;
+    if (feature) throw new PloegError(501, 'ploeg_feature_missing', `This Ploeg (${release}) cannot do this yet: ${feature.name}. It comes with Ploeg ${feature.since}, so Unfold sent nothing.`);
+  }
   /** Reads which contract majors the connected Ploeg serves (Ploeg ADR-0147); a Ploeg that predates the version route serves major 1 of each. */
   async served(): Promise<PloegServed> {
     let data: Record<string, unknown>;
@@ -1217,6 +1223,7 @@ export class PloegClient {
   }
   private async send(path: string, token: string, options: PloegRequestOptions): Promise<unknown> {
     const post = options.actor !== undefined;
+    this.refuseWhenOlder(options.method ?? (post ? 'POST' : 'GET'), path, options.body);
     const started = Date.now();
     try {
       const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}`, ...(post ? { 'X-Ploeg-Actor': options.actor!, 'X-Ploeg-Acting-User': options.actingUser ?? options.actor!, ...ploegAttribution() } : {}), ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(options.raw !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...(options.ifMatch !== undefined ? { 'if-match': options.ifMatch } : {}) };

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isPloegRelease } from './ploeg-features.ts';
 
 export type PloegContractRequirement = { contract: string; version: number };
 export type PloegServedContract = { name: string; versions: number[] };
@@ -10,6 +11,11 @@ export type PloegCompatibility =
   | { state: 'incompatible'; unfold: string; ploeg: string | null; missing: PloegContractRequirement[]; served: PloegServedContract[]; checkedAt: string; message: string };
 /** Where Unfold reads whether it may send a call to Ploeg; `PloegCompatibilityMonitor` is the one source. */
 export type PloegContractGate = { readonly status: PloegCompatibility };
+/** The release the connected Ploeg says it is; undefined while it has not answered, and for a development build, which names none. */
+export function connectedRelease(gate: PloegContractGate | undefined): string | undefined {
+  const version = gate && 'ploeg' in gate.status ? gate.status.ploeg : null;
+  return version && isPloegRelease(version) ? version : undefined;
+}
 type LogLine = { level: 'info' | 'warn' | 'error'; event: string; message: string } & Record<string, unknown>;
 
 /** The expectation set Unfold records for Ploeg's CI; Ploeg keeps it at `docs/contracts/consumers/unfold/<line>.json` (system ADR-0044). */
@@ -34,7 +40,7 @@ const named = (contract: string, versions: number[]) => versions.map(version => 
 /** The sentence an operator reads when the Ploeg does not serve what this Unfold requires. */
 export function incompatibleMessage(unfoldVersion: string, served: PloegServed, missing: PloegContractRequirement[]): string {
   const offered = missing.map(requirement => { const contract = served.contracts.find(each => each.name === requirement.contract); return contract ? named(contract.name, contract.versions) : `no ${requirement.contract}`; }).join('; ');
-  return `Unfold ${unfoldVersion} requires Ploeg contract ${missing.map(requirement => named(requirement.contract, [requirement.version])).join(', ')}, but this Ploeg (${served.ploeg ?? 'a release without the version route'}) serves ${offered}. Run the Ploeg this Unfold release carries or the minor before it, or upgrade Unfold.`;
+  return `Unfold ${unfoldVersion} requires Ploeg contract ${missing.map(requirement => named(requirement.contract, [requirement.version])).join(', ')}, but this Ploeg (${served.ploeg ?? 'a release without the version route'}) serves ${offered}. Upgrade Unfold, or run a Ploeg release that serves it.`;
 }
 
 const writeLog = (line: LogLine) => (line.level === 'info' ? console.log : console.error)(JSON.stringify(line));

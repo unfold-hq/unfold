@@ -9,6 +9,7 @@ import { connectedTools, type ConnectedTool, type ScreenTool } from './connected
 import { defaultTenant } from './tenancy.ts';
 import { offeredKinds, offersForge } from './connect-kinds.ts';
 import { connects } from './tenant-scope.ts';
+import { compareReleases } from './ploeg-features.ts';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 
 /** One onboarding step a later slice builds, with the Ploeg read route that tells whether Ploeg serves it and the release that adds it. */
@@ -108,7 +109,7 @@ type Recorder = { ingest(events: InsightEvent[], user: User): number };
 export type StepLines = (manage: boolean, context: { otherForges: string[]; user: User }) => Partial<Record<StepId, ChecklistLine>>;
 type Readiness = { lines(user: User, input: { repositories: PloegConnectionRepository[]; unread: boolean; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> };
 type FirstTaskStages = { lines(user: User, input: { manage: boolean; fresh: boolean }): Promise<FirstTaskLines> };
-type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy' | 'ploeg'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]>; provesPeople?: boolean };
+type Options = { /** The release of the connected Ploeg. */ release?: () => string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy' | 'ploeg'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]>; provesPeople?: boolean };
 
 const stateId = (tenant: string) => `onboarding:${tenant}`;
 /** Who may connect a repository, for someone who may not. */
@@ -125,24 +126,9 @@ const readNeedsPermission: ReadonlySet<StepId> = new Set(['connect-github', 'con
 /** The onboarding steps that spend or lead to spend, refused with `409 budget_missing` for a Team without a spend cap. */
 export const capGatedSteps: ReadonlySet<StepId> = new Set(['prepare-repository', 'bind-lists']);
 
-/** Whether the pinned Ploeg resolves a Run's forge from its Work Target (Ploeg ADR-0192), so an installation that serves another forge may add the onboarding forge. */
-export function secondForgeOpen(steps: PloegSteps, pinned: string): boolean {
-  return steps.secondForge.release !== null && pinned !== 'unknown' && compareReleases(pinned, steps.secondForge.release) >= 0;
-}
-
-/**
- * Compares two Ploeg release versions such as `0.2.0` and `0.2.0-rc.108`: negative when `a` is older. A release
- * without a pre-release part is newer than its candidates.
- */
-export function compareReleases(a: string, b: string): number {
-  const parse = (value: string) => { const [core, pre = ''] = value.replace(/^v/, '').split('-', 2); return { core: core.split('.').map(Number), pre }; };
-  const left = parse(a); const right = parse(b);
-  for (let index = 0; index < 3; index++) if ((left.core[index] ?? 0) !== (right.core[index] ?? 0)) return (left.core[index] ?? 0) - (right.core[index] ?? 0);
-  if (left.pre === right.pre) return 0;
-  if (!left.pre) return 1;
-  if (!right.pre) return -1;
-  const number = (pre: string) => Number(pre.split('.').at(-1));
-  return number(left.pre) - number(right.pre);
+/** Whether a Ploeg of `release` resolves a Run's forge from its Work Target (Ploeg ADR-0192), so an installation that serves another forge may add the onboarding forge. */
+export function secondForgeOpen(steps: PloegSteps, release: string): boolean {
+  return steps.secondForge.release !== null && release !== 'unknown' && compareReleases(release, steps.secondForge.release) >= 0;
 }
 
 /**
@@ -158,7 +144,7 @@ export class Onboarding {
   private readonly now: () => Date;
   private readonly steps: PloegSteps;
   private readonly stored: StoredEntries;
-  private readonly pinned: string;
+  private readonly release: () => string;
   private readonly targets: (user: User) => Promise<PloegWorkTarget[]>;
   private readonly provesPeople: boolean;
   private stepLines: StepLines | undefined;
@@ -170,7 +156,7 @@ export class Onboarding {
     this.store = options.store; this.ploeg = options.ploeg; this.config = options.config; this.insight = options.insight;
     this.now = options.now ?? (() => new Date()); this.steps = options.steps ?? ploegSteps;
     this.stored = options.stored ?? { repositories: () => [], sources: () => 0 };
-    this.pinned = options.pinned ?? pinnedRelease();
+    this.release = options.release ?? pinnedRelease;
     this.stepLines = options.stepLines;
     this.targets = options.targets ?? (async () => []);
     this.provesPeople = options.provesPeople ?? false;
@@ -226,7 +212,7 @@ export class Onboarding {
   }
 
   /**
-   * The step record for `id`, and whether this Ploeg serves it now: from its read route, or from the pinned bundle
+   * The step record for `id`, and whether this Ploeg serves it now: from its read route, or from its release
    * where the step has none. `refused` is the code of a served step Ploeg refuses because the installation has not
    * opted in; any other refusal of the read leaves `served` unknown.
    */
@@ -238,13 +224,13 @@ export class Onboarding {
       if (read === null || typeof read === 'boolean') return { step, served: read, refused: null };
       return isOptInRefusal(read.refused) ? { step, served: true, refused: read.refused } : { step, served: null, refused: null };
     }
-    return { step, refused: null, served: step.release !== null && this.pinned !== 'unknown' && compareReleases(this.pinned, step.release) >= 0 };
+    return { step, refused: null, served: step.release !== null && this.release() !== 'unknown' && compareReleases(this.release(), step.release) >= 0 };
   }
 
   /**
    * Admits one step that writes to Ploeg, before anything is sent: 403 for someone who does not manage the Tenant,
    * and `503 ploeg_step_unavailable` naming the release that adds it when this Ploeg does not serve the step. It
-   * learns that from the step's read route or the pinned bundle, never by sending the write. A step on the
+   * learns that from the step's read route or from Ploeg's release, never by sending the write. A step on the
    * repositories `keys` names is also open to whoever {@link connects} them.
    */
   async admit(user: User, id: StepId, team?: string, keys: readonly string[] = []): Promise<void> {
@@ -267,7 +253,7 @@ export class Onboarding {
     if (served === true) return;
     if (served === null) throw new PloegError(503, 'ploeg_unavailable', 'Ploeg could not be reached to check this step. Try again in a minute.');
     this.refused(user, step.id, step.release ?? 'unreleased', 'not_served');
-    throw new PloegError(503, 'ploeg_step_unavailable', `${unavailableText(step, this.pinned)} Use the configuration entry for this step instead.`);
+    throw new PloegError(503, 'ploeg_step_unavailable', `${unavailableText(step, this.release())} Use the configuration entry for this step instead.`);
   }
 
   /**
@@ -281,11 +267,11 @@ export class Onboarding {
     const found = (await this.ploeg.routing(user, true)).all.find(entry => entry.id === team);
     if (!found) throw new PloegError(404, 'ploeg_not_found', `Ploeg reports no Team ${team}.`);
     if (found.spendCap === null) {
-      this.refused(user, id, this.pinned, 'budget_missing');
+      this.refused(user, id, this.release(), 'budget_missing');
       throw new PloegError(409, 'budget_missing', `Team ${team} has no spend cap, so Unfold starts no onboarding work for it and sent Ploeg nothing. Ask your installer to set the Team’s spend cap: ${installValues[1].value}.`);
     }
     if (id !== 'prepare-repository' || matches(this.read().caps?.[team], found.spendCap)) return;
-    this.refused(user, id, this.pinned, 'spend_cap_unconfirmed');
+    this.refused(user, id, this.release(), 'spend_cap_unconfirmed');
     throw new PloegError(409, 'spend_cap_unconfirmed', found.spendCap ? `Confirm Team ${team}’s spend cap of ${amount(found.spendCap)} on Settings → Connections first.` : `This Ploeg does not report Team ${team}’s spend cap, so there is no cap to confirm and Unfold starts no readiness work.`);
   }
 
@@ -325,7 +311,7 @@ export class Onboarding {
     if (code === 'person_claim_required' && !this.manages(user)) return;
     const state = this.read();
     if (state.optInRefused[step] !== code) { state.optInRefused[step] = code; this.write(state); }
-    this.refused(user, step, this.pinned, code);
+    this.refused(user, step, this.release(), code);
   }
 
   /** Notes that Ploeg accepted `step`, so its earlier opt-in refusal no longer keeps an installation line red. */
@@ -339,7 +325,7 @@ export class Onboarding {
   private noteReads(user: User, answers: Availability[]): void {
     const held = this.read().optInRefused;
     for (const { step, served, refused } of answers) {
-      if (refused) this.refused(user, step.id, this.pinned, refused);
+      if (refused) this.refused(user, step.id, this.release(), refused);
       else if (served === true && readNeedsPermission.has(step.id) && held[step.id] === 'permission_required') this.optedIn(step.id);
     }
   }
@@ -403,7 +389,7 @@ export class Onboarding {
     if (readiness || firstTask) Object.assign(state, this.read());
     const stages = this.stages({ user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask, connected: screenTools.some(tool => tool.state === 'works') });
     this.track(user, state, stages);
-    return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: this.pinned, stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget, tools: connectedTools(screenTools, connections) };
+    return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: pinnedRelease(), stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget, tools: connectedTools(screenTools, connections) };
   }
 
   private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; optInRefused: Record<StepId, OptInRefusal | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null; firstTask: FirstTaskLines | null; connected: boolean }): ChecklistLine[] {
@@ -425,7 +411,7 @@ export class Onboarding {
       if (refusal) return { id, stage: record.stage, title, status: 'pending', text: `Waits for the installation: “${optInRefusals[refusal].title}” is not set yet (${refusal}).${extra}`, fix: manage ? 'Send the missing install value to the person who installed Unfold and Ploeg, then check again.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
       if (known === true && own[id]) return own[id];
       if (known === null) return { id, stage: record.stage, title, status: 'unknown', text: `Ploeg could not be asked whether it serves this step.${extra}`, fix: manage ? 'Check again in a minute.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
-      const text = known ? `This Ploeg serves the step; Unfold adds its screen in a later release.${extra}` : `${unavailableText(record, this.pinned)}${extra}`;
+      const text = known ? `This Ploeg serves the step; Unfold adds its screen in a later release.${extra}` : `${unavailableText(record, this.release())}${extra}`;
       return { id, stage: record.stage, title, status: 'unavailable', text, reason: known ? 'unfold_step_pending' : 'ploeg_step_unavailable', waitsFor: { record: known ? 'a later Unfold release' : record.record, release: known ? null : record.release }, configEntry, fix: manage ? 'Until then, add it to the configuration the person who installed Ploeg and Unfold keeps.' : askAdmin, action: action({ label: 'Show the configuration entry', kind: 'config-entry' }) };
     };
 
@@ -438,7 +424,7 @@ export class Onboarding {
       { id: 'installation', stage: 1, title: 'Installation', status: installStatus, text: installStatus === 'ok' ? 'Every install value Unfold can read is set.' : installStatus === 'problem' ? 'An install value is missing. The person who installed Unfold and Ploeg sets it.' : 'Ploeg does not report every install value; the first step that needs one tells.', checks: installation, ...(manage ? { action: { label: 'Show the install values', kind: 'install-values' as const } } : readOnly) },
     ];
 
-    const secondForge = otherForges.length && !secondForgeOpen(this.steps, this.pinned) ? ` This installation pushes to ${list(otherForges)}. Adding ${pair.forgeName} needs Ploeg ${this.steps.secondForge.release ?? `with ${this.steps.secondForge.record}, not released yet`}.` : '';
+    const secondForge = otherForges.length && !secondForgeOpen(this.steps, this.release()) ? ` This installation pushes to ${list(otherForges)}. Adding ${pair.forgeName} needs Ploeg ${this.steps.secondForge.release ?? `with ${this.steps.secondForge.record}, not released yet`}.` : '';
     const github = repositories.filter(repository => repository.forge === pair.forge);
     lines.push(github.length
       ? { id: 'connect-github', stage: 2, title: 'Connect GitHub', status: 'ok', configured: true, text: `Configured by the installation: Ploeg pushes to ${pair.forgeName} for ${github.length === 1 ? '1 repository' : `${github.length} repositories`}.` }
@@ -610,8 +596,8 @@ function budgetOf(team: PloegTeam, state: StepState, manage: boolean): TeamBudge
   return { team: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), confirmed, changed: !confirmed && team.spendCap ? shown : null, bindable: team.spendCap !== null };
 }
 
-/** "This Ploeg does not … yet (Unfold is built against Ploeg `<pinned>`). Ploeg `<release>` adds it." for a step Ploeg does not serve. */
-export function unavailableText(step: PloegStep, pinned: string): string {
+/** "This Ploeg (`<connected>`) does not … yet. Ploeg `<release>` adds it." for a step Ploeg does not serve. */
+export function unavailableText(step: PloegStep, connected: string): string {
   const what: Record<StepId, string> = {
     'connect-github': 'connect GitHub from the screen',
     'connect-gitlab': 'connect GitLab from the screen',
@@ -624,5 +610,5 @@ export function unavailableText(step: PloegStep, pinned: string): string {
     'bind-lists': 'bind Lists to a Team at runtime',
     'connect-claude': 'start Runs through your own Claude routine',
   };
-  return `This Ploeg does not ${what[step.id]} yet (Unfold is built against Ploeg ${pinned}). ${step.release ? `Ploeg ${step.release} adds it.` : `It waits for ${step.record}, not released yet.`}`;
+  return `This Ploeg${connected === 'unknown' ? '' : ` (${connected})`} does not ${what[step.id]} yet. ${step.release ? `Ploeg ${step.release} adds it.` : `It waits for ${step.record}, not released yet.`}`;
 }

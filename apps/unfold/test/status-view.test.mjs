@@ -28,7 +28,7 @@ test('the navigation signal shows only while new work is affected', () => {
 });
 
 test('a Ploeg whose version does not match puts a banner on every page that names both versions and says managed actions are paused', () => {
-  const message = 'Unfold 0.4.0 requires Ploeg contract operator-api v1, but this Ploeg (0.3.0) serves operator-api v2. Run the Ploeg this Unfold release carries or the minor before it, or upgrade Unfold.';
+  const message = 'Unfold 0.4.0 requires Ploeg contract operator-api v1, but this Ploeg (0.3.0) serves operator-api v2. Upgrade Unfold, or run a Ploeg release that serves it.';
   const contract = contractFrom({ overall: 'down', ploegContract: { state: 'incompatible', unfold: '0.4.0', ploeg: '0.3.0', missing: [{ contract: 'operator-api', version: 1 }], message } });
   assert.deepEqual(contract, { state: 'incompatible', message });
   const banner = contractBanner(contract);

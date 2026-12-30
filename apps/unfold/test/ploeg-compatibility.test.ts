@@ -236,5 +236,12 @@ test('the expectation set records every operator route Unfold calls', () => {
   const client = readFileSync(join(unfold, 'src/ploeg.ts'), 'utf8');
   const called = [...client.matchAll(/this\.request\(\s*(['`])(.*?)\1/g)].map(match => `/api/v1/operator/${match[2].split('?')[0].replace(/\$\{[^}]*\}/g, '{}')}`);
   assert(called.length > 20, 'the scan of src/ploeg.ts found too few requests; update this test with the client');
+  for (const file of ['src/ploeg-connection-api.ts', 'src/forge-connections.ts', 'src/gitlab-connections.ts']) {
+    const source = readFileSync(join(unfold, file), 'utf8');
+    const connecting = [...source.matchAll(/(?:operatorCall|\.(?:call|attempt|pages?))\(user, (['`])(.*?)\1/g), ...source.matchAll(/const path = ()(`teams\/.*?)`;/g)]
+      .map(match => match[2].replace(/^`/, '').split('?')[0].replace(/\$\{[^}]*\}/g, '{}').replace(/\$\{.*$/, '')).filter(path => !path.startsWith('{}'));
+    assert(connecting.length > 1, `the scan of ${file} found too few requests; update this test with it`);
+    for (const path of new Set(connecting)) assert(covers('*', `/api/v1/operator/${path}`), `${file} requests ${path}, which src/ploeg-expectations.json does not record. Record it, with what Unfold reads, so Ploeg's CI keeps it working.`);
+  }
   for (const path of new Set(called)) assert(covers('*', path), `src/ploeg.ts requests ${path}, which src/ploeg-expectations.json does not record. Record it, with what Unfold reads, so Ploeg's CI keeps it working.`);
 });

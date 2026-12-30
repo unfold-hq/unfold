@@ -283,7 +283,7 @@ test('with a Ploeg that serves gitlab_service_account, the Owner token and group
     },
     steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
-    usedBy: () => [], audit: (_user, fact) => { facts.push(fact); }, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    usedBy: () => [], audit: (_user, fact) => { facts.push(fact); }, release: () => '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   const admin = { id: 'admin-1', name: 'Admin', role: 'admin' as const };
   const done = await gitlab.connect(admin, { method: 'service_account', token: ownerToken, group: '/acme/' });
@@ -309,7 +309,7 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitl
   ensureIntegrationSchema(store.db, '2026-11-26T10:00:00.000Z');
   t.after(async () => { try { store.close(); } catch {} await rm(directory, { recursive: true, force: true }); });
   const connections = async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: otherForge ? [{ key: 'site', label: 'site', forge: 'github', owner: 'acme', repo: 'site', baseBranch: 'main', readiness: 'ready' as const, reason: '', lastForgeEventAt: null, boards: [] }] : [], boards: [], unrouted: [], fetchedAt: '' });
-  const steps = new Onboarding({ store, pinned, ploeg: { connections, routing: async () => ({ all: [] }), serves: async () => true }, config: { repositories: [], taskSources: [] } });
+  const steps = new Onboarding({ store, release: () => pinned, ploeg: { connections, routing: async () => ({ all: [] }), serves: async () => true }, config: { repositories: [], taskSources: [] } });
   const gitlab = new GitlabConnections({
     db: store.db, store,
     ploeg: {
@@ -326,7 +326,7 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitl
     },
     steps,
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
-    usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl,
+    usedBy: () => [], audit: () => undefined, release: () => pinned, plan: ploegSteps, gitlabUrl,
   });
   return { gitlab, sent, waitedLongFor, store };
 }
@@ -525,7 +525,7 @@ test('listing a connection’s repositories asks Ploeg with the slow timeout, be
     },
     steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
-    usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    usedBy: () => [], audit: () => undefined, release: () => '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   const listed = await gitlab.granted({ id: 'admin-1', name: 'Admin', role: 'admin' as const }, 'gitlab-acme');
   assert.deepEqual(listed.repositories.map(entry => entry.repository), ['acme/web/shop']);
@@ -593,7 +593,7 @@ async function approving(t: TestContext, options: { refuse?: (reach: string) => 
     },
     steps: { manages: user => user.role === 'admin', offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: (_user, id, connection) => { through.set(id, connection); }, repositories: () => (options.targets ?? []).map(({ key, repository }) => ({ id: key, key: `gitlab.example.com/${repository}`, tenant: 'default', name: repository, provider: 'gitlab', url: `https://gitlab.example.com/${repository}`, baseBranch: 'main', source: 'stored', ploeg: { target: key, connection: through.get(key)! } })) as never },
-    usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.240', plan: ploegSteps,
+    usedBy: () => [], audit: () => undefined, release: () => '0.2.0-rc.240', plan: ploegSteps,
     pause: async ms => { pauses.push(ms); },
     gitlabUrl: 'https://gitlab.example.com', application: { name: 'GitLab', origin: fake.base, clientId: 'application-id-1234', scope: 'api' },
     fetch: ((input: string, init?: RequestInit) => fetch(input.replace('https://gitlab.example.com', fake.base), init)) as typeof fetch,

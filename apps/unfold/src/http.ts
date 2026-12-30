@@ -40,7 +40,7 @@ import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
-import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
+import { connectedRelease, type PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { isEconomicsWindow, readDeliveryEconomics, type EconomicsWindow } from './delivery-economics.ts';
 import { deliveriesCsv, readDeliveryLedger } from './delivery-ledger.ts';
 import { FocusQueryError, focusExportQuery, focusFile, readFocusExport } from './focus-export.ts';
@@ -460,11 +460,12 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
+  const ploegRelease = () => connectedRelease(ploegCompatibility) ?? testedPloeg;
   const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
-  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
+  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, release: ploegRelease, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
-    steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo,
+    steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo, release: ploegRelease,
     personal: user => { try { const login = links?.describe(user.id, 'clickup').login; return { ids: [], names: login ? [user.name, login] : [user.name] }; } catch { return { ids: [], names: [user.name] }; } },
     audit: change => audit.record({ actor: auditActor(change.user), tenants: [change.tenant], fact: { kind: 'entity', action: change.action, entity: { type: change.entity, uid: change.uid, name: change.name, data: change.data }, outcome: 'success' } }),
   });
@@ -503,12 +504,12 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const github = new GithubConnections({
     db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
-    baseUrl: config.baseUrl, pinned: pinnedRelease(), plan: ploegSteps,
+    baseUrl: config.baseUrl, release: ploegRelease, plan: ploegSteps,
   });
   const gitlab = new GitlabConnections({
     db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
-    gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), pinned: pinnedRelease(), plan: ploegSteps,
+    gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), release: ploegRelease, plan: ploegSteps,
   });
   const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
   const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], standing: (user, project, team, versions) => placementDesk.choicesFor(user, project, team, versions), joinRepositories: () => trackerConnections.sync() });

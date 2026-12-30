@@ -30,11 +30,15 @@ const groups = [
   { name: 'unfold-extension', inputs: ['apps/unfold'], gates: ['extension:build', 'extension:test', 'extension:package', 'extension:verify'].map(unfold) },
   {
     name: 'ploeg',
-    inputs: ['apps/unfold/ploeg-release.json', 'apps/unfold/scripts/unified-demo', 'apps/unfold/ops/helm/unfold/Chart.yaml', 'apps/unfold/ops/helm/unfold/Chart.lock', 'scripts/ploeg-contract.py', 'scripts/ploeg-contract.test.py'],
+    inputs: ['apps/unfold/ploeg-release.json', 'apps/unfold/scripts/unified-demo', 'apps/unfold/ops/helm/unfold/Chart.yaml', 'apps/unfold/ops/helm/unfold/Chart.lock', 'scripts/ploeg-contract.py', 'scripts/ploeg-contract.test.py', 'scripts/ploeg-range', 'scripts/ploeg-range.mjs', 'apps/unfold/src/ploeg-expectations.json', 'apps/unfold/src/ploeg-features.json', 'apps/unfold/src/ploeg-features.ts'],
     gates: [
       gate('.', 'python3', ['scripts/ploeg-contract.py', 'check']),
       gate('.', 'python3', ['scripts/ploeg-contract.test.py']),
       gate('apps/unfold/scripts/unified-demo', 'go', ['build', '-o', devNull, 'github.com/ploeg-hq/ploeg/cmd/ploegd']),
+      gate('scripts/ploeg-range', 'go', ['vet', '.']),
+      gate('scripts/ploeg-range', 'go', ['test', '.']),
+      gate('.', process.execPath, ['--test', 'scripts/ploeg-range/releases.test.mjs']),
+      gate('.', process.execPath, ['scripts/ploeg-range.mjs']),
     ],
   },
   { name: 'site-film', inputs: ['apps/site', 'apps/unfold/public', 'apps/unfold/src', 'apps/unfold/examples', 'apps/unfold/package.json'], gates: [site('validate:film')] },
