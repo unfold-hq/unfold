@@ -21,14 +21,14 @@ const unkept: typeof fetch = (input, init) => {
 };
 
 /** Unfold with a Ploeg that keeps own work, in front of a real clone and real worktrees. */
-async function ownWork(t: test.TestContext, options: { older?: boolean } = {}) {
+async function ownWork(t: test.TestContext, { fetch: reading = unkept, ...options }: { older?: boolean; fetch?: typeof fetch } = {}) {
   const code = await forgeAndClone(t), ploeg = await ploegWithOwnWork(t, options);
   const server = await application('live', config => { config.ploeg = ploeg.config; });
   t.after(() => server.close());
   const me = server.app.store.getUserByName('admin')!.id;
   const vault = { value: JSON.stringify({ server: server.url, user: 'admin', demo: false, token: credential(server, me) }) as string | null, async read() { return this.value; }, async write(next: string) { this.value = next; }, async forget() { this.value = null; } };
   for (const detail of Object.values(ploeg.details)) Object.assign(detail.item, { target: { forge: 'github.com', owner: 'example', repo: 'order-service', baseBranch: 'main' } });
-  const started = await plugin(t, code.orca, { vault, run: code.run, fetch: unkept });
+  const started = await plugin(t, code.orca, { vault, run: code.run, fetch: reading });
   const say = async (kind: ActionKind, text = '') => {
     const { token, message } = await started.ask('preview', { id, kind, text, questionId: '' });
     return { message, ...await started.ask('confirm', { token }) };
@@ -57,6 +57,23 @@ test('a person takes on work agents stopped on, and its branch opens with Unfold
 
   const agent = await ask('agent-preview', { id });
   assert.match(agent.firstMessage, new RegExp(`do it on ${own}, push that branch and open a pull request against main\\. Unfold finds it by its branch\\.$`));
+});
+
+test('the board shows what the person just did, also when an older read of Unfold comes in late', async t => {
+  let arrive = () => {};
+  const late = new Promise<void>(resolve => { arrive = resolve; });
+  let reads = 0;
+  const slowFirstRead: typeof fetch = async (input, init) => {
+    const first = String(input).includes('/api/ploeg/now') && reads++ === 0;
+    const answer = await unkept(input, init);
+    if (first) await late;
+    return answer;
+  };
+  const { say, group } = await ownWork(t, { fetch: slowFirstRead });
+  await say('do-myself');
+  const own = group('own');
+  arrive();
+  assert.deepEqual((await own)?.rows.map(row => row.id), [id]);
 });
 
 test('the person names their pull request, has it read, and hands it over or ends it', async t => {

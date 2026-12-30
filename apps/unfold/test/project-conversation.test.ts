@@ -216,6 +216,24 @@ test('a restart ends the answer that was being written and never repeats a press
   assert.deepEqual([finished.length, performed.length], [1, 0], 'the message is settled in Ploeg');
 });
 
+test('an answer cut off because Unfold stops writes nothing more, and the next start says it was interrupted', async () => {
+  const { desk, make, chats, replies, requests } = setup();
+  let answer = () => {};
+  replies.push({ calls: [start('Gift wrapping')] }, { before: () => new Promise<void>(resolve => { answer = resolve; }) });
+  desk.send(ann, project, { text: 'Gift wrapping' });
+  for (const deadline = deadlineAfter(5_000); requests.length < 2 && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 1));
+  const save = chats.saveTurn.bind(chats);
+  const late: string[] = [];
+  desk.close();
+  chats.saveTurn = turn => { late.push(turn.state); };
+  answer();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(late, [], 'the database may be closed by now');
+  chats.saveTurn = save;
+  const after = make().shown(ann, project);
+  assert.deepEqual([after.turns[0].state, (after.turns[0].parts.at(-1) as Json).code, offers(after).length], ['error', 'interrupted', 1]);
+});
+
 test('a person can stop an answer, not send two at once, and a viewer or an agent cannot talk', async () => {
   const { desk, replies } = setup();
   replies.push({ before: () => new Promise(resolve => setTimeout(resolve, 20)) });
