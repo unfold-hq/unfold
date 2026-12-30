@@ -335,6 +335,49 @@
     {
       "contract": "operator-api",
       "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/take",
+      "response": "takeResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/run", "types": ["object"], "required": true},
+        {"pointer": "/run/id", "types": ["string"], "required": true},
+        {"pointer": "/run/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/run/role", "types": ["string"], "required": true},
+        {"pointer": "/run/round", "types": ["integer"], "required": true},
+        {"pointer": "/work", "types": ["object"], "required": true},
+        {"pointer": "/work/branch", "types": ["string"], "required": true},
+        {"pointer": "/work/branchExists", "types": ["boolean"], "required": true},
+        {"pointer": "/work/prompt", "types": ["string"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/hand-in",
+      "request": {"definition": "handInRequest", "example": {"runId": "12", "report": {"outcome": "pr_opened", "summary": "The order page greets the customer."}}},
+      "response": "handInResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/runId", "types": ["string"], "required": true},
+        {"pointer": "/outcome", "types": ["string"], "required": true},
+        {"pointer": "/pullRequest", "types": ["string", "null"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/hand-back",
+      "request": {"definition": "handBackRequest", "example": {"runId": "12", "toAgent": true}},
+      "response": "handBackResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/runId", "types": ["string"], "required": true},
+        {"pointer": "/toAgent", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
       "path": "/api/v1/operator/work-items/{id}/take-over",
       "request": {"definition": "takeOverRequest", "example": {"commandId": "take-over-command-1", "expectedShiftId": "12"}},
       "response": "takeOverResponse",
