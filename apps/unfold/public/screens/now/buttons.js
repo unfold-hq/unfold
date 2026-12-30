@@ -4,13 +4,13 @@ import { changeRequest } from '../../core/change-request.js';
 import { trackerName } from '../../core/trackers.js';
 import { heldByTracker } from '../../core/terms.js';
 import { grafanaTeam } from '../../core/observability.js';
-import { button } from '../../core/ui.js';
+import { button } from '../../components/index.js';
 import { asksItsPerson } from '../../core/own-work.js';
 import { openTarget, lastFailureOf } from './words.js';
 import { snoozeSlot } from './snoozed.js';
 
 const pullRequestCodes = new Set(['checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'pull_request_closed', 'merged_untracked']);
-const secondary = options => button({ variant: 'ghost', size: 'sm', ...options });
+const secondary = options => button({ size: 'sm', ...options });
 
 function drivingSession(entry, sessions) {
   return (sessions || []).filter(session => String(session.execution?.workItemId ?? '') === String(entry.id)).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] || null;
@@ -43,7 +43,7 @@ export function waitingButtons(entry, context, reason) {
   const retryButton = variant => button({ id: `now-retry-item-${entry.id}`, label: 'Try again', icon: 'refresh', size: 'sm', variant, action: 'loop-retry', data: { id: entry.id }, ariaLabel: `Try “${title}” again` });
   if (retry && infra) {
     primary = button({ variant: lead, id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status before you try “${title}” again` });
-    more.push(retryButton('ghost'));
+    more.push(retryButton('secondary'));
   } else if (retry) primary = retryButton(lead);
   else if (infra && !primary && !session) primary = button({ variant: lead, id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status for “${title}”` });
   if (asksItsPerson(entry) && openTarget(entry)?.label === 'pull request') primary = button({ variant: lead, id: `now-pr-${entry.id}`, label: `Open ${request.noun}`, icon: 'pull-request', size: 'sm', href: openTarget(entry).href, external: true, ariaLabel: `Open the ${request.noun} for “${title}” (opens in a new tab)` });

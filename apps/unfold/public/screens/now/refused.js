@@ -1,11 +1,7 @@
-import { escape, safeUrl } from '../../core/dom.js';
-import { icon } from '../../core/icons.js';
-import * as format from '../../core/format.js';
+import { safeUrl } from '../../core/dom.js';
+import { domKey } from './words.js';
 import { trackerName } from '../../core/trackers.js';
-import { button, listRow } from '../../core/ui.js';
-import { moment } from './reading.js';
-import { joinDots, reference } from './words.js';
-import { domKey, snoozeSlot } from './snoozed.js';
+import { button } from '../../components/index.js';
 
 const sentenceEnd = text => String(text ?? '').trim().replace(/[.\s]+$/, '');
 
@@ -55,15 +51,4 @@ export function refusedButton(entry, context) {
   const tracker = trackerName(entry.provider);
   const label = entry.link === 'task' ? `Open in ${tracker || 'its tracker'}` : `Open ${tracker || 'the tracker'}`;
   return href && entry.link !== 'none' ? button({ id: `now-refused-open-${refusedKey(entry)}`, label, variant: context.leads ? 'primary' : 'secondary', size: 'sm', href, external: true, ariaLabel: `${label}: “${entry.title || entry.externalId}” (opens in a new tab)` }) : '';
-}
-
-export function refusalRow(entry, context) {
-  const sentence = refusalSentence(entry);
-  const ref = entry.externalId ? reference(entry) : '';
-  const meta = `${joinDots([escape(entry.team), ref])}<span class="now-why now-why-fix" title="${escape(sentence)}">${escape(sentence)}</span>`;
-  const when = moment(entry.refusedAt);
-  const row = listRow({ id: `now-row-x-${refusedKey(entry)}`, tone: 'attention', lead: icon('alert'), title: entry.title || `Task ${entry.externalId}`, meta, trail: when === null ? '' : `<span class="now-when"><span class="now-when-label">Refused </span>${format.timeHtml(when, { now: context.now })}</span>` });
-  const primary = refusedButton(entry, context);
-  const snooze = snoozeSlot(entry, 'task', entry.title || entry.externalId, context);
-  return `<li class="now-item">${row}<div class="now-item-actions"${primary ? ' data-primary' : ''}><span class="now-action-primary">${primary}</span><span class="now-action-links">${snooze.toggle}</span></div>${snooze.options}</li>`;
 }
