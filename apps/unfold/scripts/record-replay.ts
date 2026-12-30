@@ -108,7 +108,7 @@ async function recordViews() {
     for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity', '/api/binder', '/api/packs/odds', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
     const teams: string[] = (await get('/api/ploeg/teams')).body && ((await get('/api/ploeg/teams')).body as any).teams;
     for (const team of teams) await get(`/api/ploeg?${query({ team })}`);
-    for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); }
+    for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); await get(`/api/ploeg/course-alerts?${query({ window })}`); await get(`/api/ploeg/deliveries?${query({ window })}`); }
     for (const team of ['', ...teams]) for (const state of ['', ...Object.keys(runStates)]) for (const outcome of ['', ...Object.keys(runOutcomes)]) {
       let before: string | undefined = '';
       while (before !== undefined) {
@@ -128,6 +128,19 @@ async function recordViews() {
         let after = page?.nextCursor;
         while (after) after = ((await get(`/api/ploeg/work-items?${query({ team: overview.selectedTeam, state: lane, after: String(after) })}`)).body as any)?.nextCursor;
       }
+    }
+    for (const path of ['/api/client-projects/options', '/api/client-projects/unfinished', '/api/ploeg/start-options', '/api/agents', '/api/agent-placements', '/api/prepared-starts', '/api/now/snoozes', '/api/reports', '/api/reports/inbox']) await get(path);
+    for (const tenant of ((await get('/api/client-projects')).body as any)?.tenants ?? []) for (const project of tenant.projects) {
+      const base = `/api/client-projects/${encodeURIComponent(project.id)}`;
+      for (const path of [base, `${base}/links`]) await get(path);
+    }
+    const steps = [...new Set<string>(((await get('/api/agents')).body as any)?.steps.map((step: { team: string }) => step.team) ?? [])];
+    for (const { tenant, projects } of ((await get('/api/agent-placements')).body as any)?.tenants ?? []) for (const project of ['', ...projects.map((entry: { id: string }) => entry.id)]) for (const team of steps) await get(`/api/agent-results?${new URLSearchParams({ tenant, project, team })}`);
+    for (const { id } of ((await get('/api/refinements')).body as any)?.refinements ?? []) {
+      const base = `/api/refinements/${encodeURIComponent(id)}`;
+      const { refinement } = (await get(base)).body as any;
+      await get(`${base}/estimate`);
+      for (const { path } of refinement?.materials ?? []) await get(`${base}/files?${query({ name: path })}`);
     }
     const packs = (await get('/api/packs')).body as any;
     for (const pack of packs?.packs ?? []) await get(`/api/packs/${encodeURIComponent(pack.id)}`);
@@ -156,7 +169,7 @@ async function recordViews() {
       for (const id of fresh) {
         visited.add(id);
         const base = `/api/ploeg/work-items/${encodeURIComponent(id)}`;
-        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
+        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `${base}/course`, `${base}/look-first`, `${base}/wording`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
         if (routes.get(replayKey('GET', `${base}/card`))!.status === 200) await get(`/api/cards/${encodeURIComponent(id)}/seen`);
         for (const run of ((routes.get(replayKey('GET', base))?.body as any)?.runs ?? []).filter((run: any) => run?.state === 'running')) await get(`${base}/runs/${encodeURIComponent(String(run.id))}/health`);
       }

@@ -124,7 +124,7 @@ test('a filed GitHub issue is followed: comments, the merged pull request of the
   assert.equal(state.open, false);
   assert.deepEqual(state.labels, ['bug']);
   assert.equal(state.assigned, true);
-  assert.deepEqual(state.comments.map(comment => [comment.author, comment.text, comment.mine]), [['ada', 'Thanks, **looking**. [image]', false], ['unfold-reports', '**Someone** adds, from Unfold', true]]);
+  assert.deepEqual(state.comments.map(comment => [comment.author, comment.text, comment.mine]), [['ada', 'Thanks, looking. [image]', false], ['unfold-reports', 'Someone adds, from Unfold', true]]);
   assert.deepEqual(state.fix, { number: '80', url: 'https://github.example/Acme/Unfold/pull/80', merged: true, mergedAt: state.fix?.mergedAt }, 'a pull request of another repository or a plain issue is no fix');
   assert.deepEqual({ tag: state.release?.tag, live: state.release?.live }, { tag: 'v0.0.1-rc.2', live: true });
 

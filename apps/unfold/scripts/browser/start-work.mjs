@@ -1,18 +1,10 @@
-/** Start work without a ticket: nothing shows while work.start is off; after opting in under Labs the sheet opens from Now, Work and the palette, names every choice before the start, keeps its draft, is refused by the demo, and against a stubbed admission sends the files, repeats its request id on a retry and opens the Work Item. */
+/** Start work without a ticket: the sheet opens from Now, Work and the palette, names every choice before the start, keeps its draft, is refused by the demo, and against a stubbed admission sends the files, repeats its request id on a retry and opens the Work Item. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#now`);
   await page.locator('[data-now-row]').first().waitFor();
   const open = page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true });
-  assert.equal(await open.count(), 0, 'Start work shows while the flag is off');
-
-  await page.goto(`${origin}/#settings/labs`);
-  const choice = page.getByRole('group', { name: 'Start work without a ticket: your choice' });
-  await choice.getByRole('button', { name: 'On', exact: true }).click();
-  await page.getByText(/On for you · Your choice: on/).first().waitFor();
-
-  await page.goto(`${origin}/#now`);
   await open.click();
   const sheet = page.locator('dialog.sheet-dialog[open]');
   const brief = sheet.getByLabel('What should be done?');
@@ -33,6 +25,10 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByLabel('Files').setInputFiles([{ name: 'webhooks.md', mimeType: 'text/markdown', buffer: Buffer.from('# Webhooks') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
   await sheet.getByText('empty.md: The file is empty.').waitFor();
   await sheet.getByText('1 file you added, as evidence and not as instructions').waitFor();
+  assert.equal(await sheet.getByLabel('Harness', { exact: true }).locator('option:checked').textContent(), 'The Team’s own: OpenCode');
+  await sheet.getByLabel('Harness', { exact: true }).selectOption({ label: 'Claude Code' });
+  assert.match(await sheet.getByLabel('Review').locator('option').first().textContent(), /^Default: Claude Code with /, 'a step without an agent does not follow the harness of the task');
+  assert.match(await sheet.getByLabel('Review').locator('option:checked').textContent(), /^Careful reviewer: /, 'the agent that stands on a step is not chosen');
   await screenshot('start-work');
 
   await page.keyboard.press('Escape');
@@ -56,13 +52,15 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByRole('button', { name: 'Start work' }).click();
   await sheet.getByText(/Unfold is not reachable right now/).waitFor();
   await sheet.getByRole('button', { name: 'Start work' }).click();
-  await page.waitForURL(/#work\/101$/);
+  await page.waitForURL(/#work\/101(\?|$)/);
   await page.getByText('Ploeg queued Work Item 101 for delivery.').first().waitFor();
   assert.equal(await sheet.count(), 0, 'the sheet stays open after the start');
   assert.deepEqual(files, ['webhooks.md']);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].requestId, requests[1].requestId, 'a retry after a lost answer could start the work twice');
-  assert.deepEqual({ ...requests[1], requestId: '', brief: '' }, { team: 'delivery', target: 'order-service', title: 'Webhook retries', brief: '', requestId: '' });
+  const { requestId: _request, brief: _brief, projectRevision: _revision, project, ...where } = requests[1];
+  assert.deepEqual({ ...where, steps: where.steps.map(({ role, version }) => [role, version]) }, { team: 'delivery', target: 'order-service', agent: 'claude-code', title: 'Webhook retries', steps: [['reviewer', 1]] });
+  assert.match(project, /^cp-[0-9a-f]{12}$/, 'the only project there is was not filled in');
   await page.unroute('**/api/ploeg/work-items');
   await page.unroute('**/api/ploeg/work-items/101/context?name=*');
 
@@ -80,9 +78,4 @@ export async function run({ app, page, assert, screenshot }) {
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1440, height: 1040 });
-  await page.goto(`${origin}/#settings/labs`);
-  await choice.getByRole('button', { name: 'Default' }).click();
-  await page.goto(`${origin}/#now`);
-  await page.locator('[data-now-row]').first().waitFor();
-  await open.waitFor({ state: 'detached' });
 }

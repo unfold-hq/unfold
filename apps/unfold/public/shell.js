@@ -1,3 +1,4 @@
+import { administrator } from './core/administrators.js';
 import { state } from './core/state.js';
 import { $, escape, announce } from './core/dom.js';
 import { icon } from './core/icons.js';
@@ -8,7 +9,7 @@ import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
 import { sessionsNeedingYou } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
 import { avatar } from './core/ui.js';
-import { enabled } from './core/flags.js';
+import { readsReports } from './core/report-follow.js';
 import { contractBanner } from './core/status-signal.js';
 import { unreadReleases } from './views/whats-new.js';
 
@@ -20,12 +21,14 @@ const mark = markSvg({ className: 'app-mark' });
 const groups = [
   { id: 'home', items: [{ id: 'now', href: '#now', glyph: 'inbox', label: 'Now', count: 'waiting', describe: n => `${n} waiting on you`, tone: 'attention' }] },
   { id: 'work', items: [
-    { id: 'projects', href: '#projects', glyph: 'folder', label: 'Projects', when: () => enabled('work.projects') },
+    { id: 'projects', href: '#projects', glyph: 'folder', label: 'Projects' },
+    { id: 'agents', href: '#agents', glyph: 'bot', label: 'Agents' },
+    { id: 'refine', href: '#refine', glyph: 'spark', label: 'Refine' },
     { id: 'work', href: '#work', glyph: 'work', label: 'Work' },
     { id: 'proposed', href: '#proposed', glyph: 'proposed', label: 'Proposed', count: 'proposed', describe: n => `${n} proposed`, tone: 'neutral' },
+    { id: 'reports', href: '#reports', glyph: 'flag', label: 'Reports', count: 'reports', describe: n => `${n} waiting for an answer`, tone: 'attention', shown: readsReports },
     { id: 'take-on', href: '#take-on', glyph: 'check-circle', label: 'Take on' },
     { id: 'tasks', href: '#tasks', glyph: 'tasks', label: 'Tasks' },
-    { id: 'teams', href: '#teams', glyph: 'layers', label: 'Teams', when: () => enabled('teams.builder') },
   ] },
   { id: 'follow', items: [
     { id: 'runs', href: '#runs', glyph: 'runs', label: 'Runs' },
@@ -38,11 +41,12 @@ const groups = [
 ];
 const cardPages = [['binder', '#binder', 'cards', 'Binder'], ['packs', '#packs', 'pack', 'Packs'], ['season', '#season', 'calendar', 'Season']];
 const quick = ['now', 'take-on', 'work', 'runs'];
-const settingsGroups = [
-  { id: 'yours', label: 'Yours', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['labs', '#settings/labs', 'Labs'], ['account', '#settings/accounts', 'Linked accounts'], ['editors', '#settings/editors', 'Signed-in editors'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['card-identity', '#settings/cards', 'Card logins']] },
-  { id: 'workbench', label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['connections', '#settings/connections', 'Connections'], ['task-setup', '#settings/task-setup', 'Connect a tracker'], ['connect-clickup', '#settings/connect-clickup', 'Connect ClickUp', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin'], ['intake', '#settings/intake', 'Request intake', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['admin', '#settings/admin', 'Administration', 'admin'], ['designer', '#settings/card-designer', 'Card designer']] },
+const settingsSections = [
+  { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: ['card-identity', 'designer'] },
+  { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
+  { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin']], within: [] },
 ];
-const areas = { admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', webhooks: 'settings', scim: 'settings', intake: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', usage: 'settings' };
+const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
 const groupOf = { binder: 'Your cards', card: 'Your cards', packs: 'Your cards', season: 'Your cards', settings: 'Settings' };
 const themes = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
 const ploegStates = {
@@ -50,8 +54,9 @@ const ploegStates = {
   connected: ['success', 'Ploeg connected', 'Ploeg answered the last check.'],
   partial: ['attention', 'Ploeg partly unavailable', 'Some of Ploeg’s data could not be read in the last check.'],
   unavailable: ['danger', 'Ploeg unreachable', 'Ploeg did not answer the last check. Pages show the last data they read.'],
+  credential: ['danger', 'Ploeg refuses Unfold', 'Unfold has no credential that Ploeg accepts. Pages show the last data they read.'],
   unconfigured: ['neutral', 'Ploeg not configured', 'No Ploeg connection is configured for this workbench.'],
-  'no-access': ['neutral', 'No Ploeg teams', 'Your account has no Ploeg teams. Ask an administrator for access.'],
+  get 'no-access'() { return ['neutral', 'No Ploeg teams', `Your account has no Ploeg teams. Ask ${administrator()} for access.`]; },
 };
 let lastTitle = 'Unfold';
 
@@ -96,7 +101,7 @@ function hrefOf(item) {
 
 function itemMarkup(item, where) {
   const current = area() === item.id;
-  return `<li><a class="app-nav-item" href="${hrefOf(item)}" aria-label="${escape(item.label)}" data-tip="${escape(item.label)}" ${item.count ? `aria-describedby="${where}-count-${item.id}"` : item.signal ? `aria-describedby="${where}-signal-${item.id}"` : ''} ${current ? 'aria-current="page"' : ''}>${icon(item.glyph)}<span class="app-nav-label" aria-hidden="true">${escape(item.label)}</span>${countMarkup(item, where)}${signalMarkup(item, where)}</a></li>`;
+  return `<li${item.shown ? ` data-nav-shown="${item.id}"${item.shown() ? '' : ' hidden'}` : ''}><a class="app-nav-item" href="${hrefOf(item)}" aria-label="${escape(item.label)}" data-tip="${escape(item.label)}" ${item.count ? `aria-describedby="${where}-count-${item.id}"` : item.signal ? `aria-describedby="${where}-signal-${item.id}"` : ''} ${current ? 'aria-current="page"' : ''}>${icon(item.glyph)}<span class="app-nav-label" aria-hidden="true">${escape(item.label)}</span>${countMarkup(item, where)}${signalMarkup(item, where)}</a></li>`;
 }
 
 function navMarkup(where) {
@@ -155,7 +160,7 @@ function themeSwitch() {
 
 function accountItems() {
   const demo = state.bootstrap.mode === 'demo';
-  return `${themeSwitch()}<p class="app-menu-heading">Your cards</p>${cardPages.map(([, href, glyph, label]) => `<a class="app-menu-item" href="${href}">${icon(glyph)}<span>${label}</span></a>`).join('')}<hr class="app-menu-rule"><a class="app-menu-item" href="#settings/preferences">${icon('settings')}<span>Preferences</span></a><a class="app-menu-item" href="#settings/editors">${icon('code')}<span>Connect VS Code</span></a><button class="app-menu-item" type="button" data-action="whats-new-open">${icon('spark')}<span>What’s new</span><span class="app-version-dot" data-whats-new aria-hidden="true"${unreadReleases() ? '' : ' hidden'}></span></button><button class="app-menu-item" type="button" data-action="shortcuts-open">${icon('keyboard')}<span>Keyboard shortcuts</span>${singleKeysEnabled() ? '<kbd class="app-kbd">?</kbd>' : ''}</button>${demo ? '' : `<button class="app-menu-item" type="button" data-action="logout">${icon('logout')}<span>Sign out</span></button>`}`;
+  return `${themeSwitch()}<p class="app-menu-heading">Your cards</p>${cardPages.map(([, href, glyph, label]) => `<a class="app-menu-item" href="${href}">${icon(glyph)}<span>${label}</span></a>`).join('')}<hr class="app-menu-rule"><a class="app-menu-item" href="#settings/preferences">${icon('settings')}<span>Preferences</span></a><a class="app-menu-item" href="#settings/connections">${icon('link')}<span>Connections</span></a><button class="app-menu-item" type="button" data-action="whats-new-open">${icon('spark')}<span>What’s new</span><span class="app-version-dot" data-whats-new aria-hidden="true"${unreadReleases() ? '' : ' hidden'}></span></button><button class="app-menu-item" type="button" data-action="shortcuts-open">${icon('keyboard')}<span>Keyboard shortcuts</span>${singleKeysEnabled() ? '<kbd class="app-kbd">?</kbd>' : ''}</button>${demo ? '' : `<button class="app-menu-item" type="button" data-action="logout">${icon('logout')}<span>Sign out</span></button>`}`;
 }
 
 function userAvatar(size) {
@@ -186,7 +191,7 @@ function backMarkup(page) {
 }
 
 function topbarMarkup(page) {
-  return `<header class="app-topbar"><button class="app-icon-button app-menu-button" type="button" data-action="nav-open" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer">${icon('menu')}</button><a class="app-home" href="#now" aria-label="Unfold home">${mark}</a>${backMarkup(page)}${breadcrumbs(page)}<div class="app-topbar-end"><button class="app-search" type="button" data-action="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span class="app-search-text" aria-hidden="true">Search or jump to…</span><kbd class="app-kbd" aria-hidden="true">${escape(keyLabel('Mod'))} K</kbd></button>${statusMarkup()}<button class="app-icon-button app-report" type="button" data-action="report-open" data-report-flag aria-label="${escape(reportLabel())}" title="${escape(reportLabel())}">${icon('flag')}<span class="app-signal app-report-signal" data-report-signal aria-hidden="true" ${state.reportUpdates ? '' : 'hidden'}></span></button>${userMenuMarkup()}</div></header>`;
+  return `<header class="app-topbar" aria-label="Top bar"><button class="app-icon-button app-menu-button" type="button" data-action="nav-open" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer">${icon('menu')}</button><a class="app-home" href="#now" aria-label="Unfold home">${mark}</a>${backMarkup(page)}${breadcrumbs(page)}<div class="app-topbar-end"><button class="app-search" type="button" data-action="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span class="app-search-text" aria-hidden="true">Search or jump to…</span><kbd class="app-kbd" aria-hidden="true">${escape(keyLabel('Mod'))} K</kbd></button>${statusMarkup()}<button class="app-icon-button app-help" type="button" data-action="help-open" data-help-button aria-expanded="${Boolean(state.helpOpen)}" aria-controls="help" aria-label="Help" title="Help">${icon('help-circle')}<span class="app-help-text" aria-hidden="true">Help</span></button><button class="app-icon-button app-report" type="button" data-action="report-open" data-report-flag aria-label="${escape(reportLabel())}" title="${escape(reportLabel())}">${icon('flag')}<span class="app-report-text">Report</span><span class="app-signal app-report-signal" data-report-signal aria-hidden="true" ${state.reportUpdates ? '' : 'hidden'}></span></button>${userMenuMarkup()}</div></header>`;
 }
 
 function headerMarkup(page) {
@@ -195,25 +200,34 @@ function headerMarkup(page) {
 }
 
 /**
- * The Settings sub-navigation: the person's own pages under "Yours" and the workbench's under "Workbench". A page
- * marked `admin` shows to administrators only, and Request intake also needs the `intake.requests` flag.
+ * The Settings sub-navigation: one row with the sections You, Connections and Workbench, and under it the pages of
+ * the section the person is in. A section with one page takes that page's name and needs no second row. A page marked
+ * `admin` shows to administrators only.
  * @param {string} view The current view id.
- * @param {{ admin: boolean, intake: boolean }} access
+ * @param {{ admin: boolean }} access
  */
-export function settingsNavMarkup(view, { admin, intake }) {
-  const offered = ([id, , , only]) => (only !== 'admin' || admin) && (id !== 'intake' || intake);
-  const groups = settingsGroups.map(group => {
-    const pages = group.pages.filter(offered);
-    if (!pages.length) return '';
-    return `<div class="app-subnav-group"><p class="app-subnav-heading" id="subnav-${group.id}">${escape(group.label)}</p><ul aria-labelledby="subnav-${group.id}">${pages.map(([id, href, label]) => `<li><a href="${href}" ${view === id ? 'aria-current="page"' : ''}>${escape(label)}</a></li>`).join('')}</ul></div>`;
+export function settingsNavMarkup(view, { admin }) {
+  const offered = ([, , , only]) => only !== 'admin' || admin;
+  const sections = settingsSections.map(section => ({ ...section, pages: section.pages.filter(offered) }));
+  const current = sections.find(section => section.within.includes(view) || section.pages.some(([id]) => id === view));
+  const link = (href, label, state) => `<li><a href="${href}"${state ? ` aria-current="${state}"` : ''}>${escape(label)}</a></li>`;
+  const top = sections.map(({ label, pages, within }) => {
+    const [[id, href, name]] = pages;
+    const alone = pages.length === 1;
+    const inside = pages.some(page => page[0] === view) || within.includes(view);
+    return link(href, alone ? name : label, !inside ? '' : alone && id === view ? 'page' : 'true');
   }).join('');
-  return `<nav class="app-subnav" aria-label="Settings">${groups}</nav>`;
+  const pages = current?.pages.length > 1 ? `<ul class="app-subnav-pages" aria-label="${escape(current.label)}">${current.pages.map(([id, href, label]) => link(href, label, view === id ? 'page' : '')).join('')}</ul>` : '';
+  return `<nav class="app-subnav" aria-label="Settings"><ul class="app-subnav-sections">${top}</ul>${pages}</nav>`;
 }
+
+/** The back link and breadcrumbs of a page reached from Connections, for {@link shell}. */
+export const underConnections = title => ({ title, back: { label: 'Back', href: '#settings/connections' }, breadcrumbs: [{ label: 'Settings', href: '#settings/preferences' }, { label: 'Connections', href: '#settings/connections' }, { label: title }] });
 
 function settingsMarkup() {
   if (area() !== 'settings') return '';
   const admin = state.bootstrap?.user?.role === 'admin';
-  return settingsNavMarkup(state.view, { admin, intake: admin && enabled('intake.requests') });
+  return settingsNavMarkup(state.view, { admin });
 }
 
 function tabbarMarkup() {
@@ -246,6 +260,9 @@ export function shell(content, titleOrOptions, subtitle) {
   document.title = documentTitle(lastTitle);
   return `<div class="app-shell" data-area="${escape(area())}">${sidebarMarkup()}<div class="app-body">${topbarMarkup(page)}${contractBannerMarkup()}<main id="main" class="app-main${page.wide ? ' is-wide' : ''}" tabindex="-1">${headerMarkup(page)}${settingsMarkup()}${content}</main></div>${tabbarMarkup()}</div>`;
 }
+
+/** Names the browser tab anew without drawing the page again, for a page that says there how its work goes. */
+export function nameTab(title) { lastTitle = title; document.title = documentTitle(title); }
 
 function contractBannerMarkup() {
   return `<div class="app-contract-banner" data-ploeg-contract="${escape(state.ploegContract?.message ?? '')}" role="status" aria-live="polite" ${state.ploegContract ? '' : 'hidden'}>${contractBanner(state.ploegContract)}</div>`;
@@ -291,6 +308,7 @@ export function updateChrome() {
   }
   for (const dot of document.querySelectorAll('[data-signal]')) { dot.hidden = !state.statusSignal; dot.dataset.tone = state.statusSignal === 'down' ? 'danger' : 'attention'; }
   for (const description of document.querySelectorAll('[data-signal-describe]')) description.textContent = state.statusSignal ? signals[state.statusSignal] : '';
+  for (const row of document.querySelectorAll('[data-nav-shown="reports"]')) row.hidden = !readsReports();
   for (const dot of document.querySelectorAll('[data-report-signal]')) dot.hidden = !state.reportUpdates;
   for (const dot of document.querySelectorAll('[data-whats-new]')) dot.hidden = !unreadReleases();
   for (const description of document.querySelectorAll('[data-whats-new-describe]')) description.textContent = whatsNewDescription();

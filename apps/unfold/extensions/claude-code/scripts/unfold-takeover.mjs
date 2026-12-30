@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { remoteName, workItemArgument } from './unfold-start.mjs';
+import { isCloneOf, workItemArgument } from './unfold-start.mjs';
 import { resolveCredential } from './credentials.mjs';
 
 const unfoldUrl = (process.env.UNFOLD_URL ?? '').trim().replace(/\/+$/, '');
@@ -74,6 +74,14 @@ function notHeld(status, id) {
   return `Nobody holds Work Item ${id} after a take-over. Take control in Unfold first (${unfoldUrl}/#work/${id}), or with the unfold_take_over tool.`;
 }
 
+/** Brings the branch checked out at `path` to `upstream`, also after an agent replaced its commits, and answers false when that would drop a person's own commits or edits. */
+function followsUpstream(path, upstream) {
+  if (gitOk(['merge', '--ff-only', upstream], path)) return true;
+  let seen = '';
+  try { seen = git(['merge-base', '--fork-point', upstream, 'HEAD'], path); } catch { return false; }
+  return seen === git(['rev-parse', 'HEAD'], path) && gitOk(['reset', '--keep', upstream], path);
+}
+
 async function takeover(argument) {
   const id = workItemArgument(argument);
   if (!id) { say('Name the Work Item: /unfold:takeover 184, or paste its Unfold link.'); return 2; }
@@ -83,13 +91,14 @@ async function takeover(argument) {
   const wanted = status.repository ? `${status.repository.owner}/${status.repository.repo}`.toLowerCase() : '';
   let remote = '';
   try { remote = git(['remote', 'get-url', 'origin']); } catch { remote = ''; }
-  if (!wanted || remoteName(remote) !== wanted) { say(`Run /unfold:takeover in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was checked out.`); return 1; }
+  if (!isCloneOf(remote, wanted)) { say(`Run /unfold:takeover in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was checked out.`); return 1; }
   try { git(['fetch', 'origin', branch]); } catch (error) { say(`Could not fetch ${branch} from origin: ${plain(String(error?.stderr || error?.message), 300)}`); return 1; }
   const path = worktreePath(mainCheckout(process.cwd()), id);
-  if (existsSync(path)) say(`Using the existing worktree ${path}.`);
-  else if (gitOk(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])) {
-    git(['worktree', 'add', path, branch]);
-    if (!gitOk(['merge', '--ff-only', `origin/${branch}`], path)) say(`Your local ${branch} differs from Ploeg's; the worktree is on your local branch. Compare it with origin/${branch} first.`);
+  const checkedOut = existsSync(path);
+  if (checkedOut) say(`Using the existing worktree ${path}.`);
+  if (checkedOut || gitOk(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])) {
+    if (!checkedOut) git(['worktree', 'add', path, branch]);
+    if (!followsUpstream(path, `origin/${branch}`)) say(`Your local ${branch} has commits or edits that origin/${branch} lacks, so it stays as it is. Commit them, then run git pull --rebase origin ${branch} there before you start.`);
   } else git(['worktree', 'add', '--track', '-b', branch, path, `origin/${branch}`]);
   const head = git(['rev-parse', 'HEAD'], path);
   say(`Work Item ${id} is yours: ${branch} is checked out at ${head.slice(0, 12)} in ${path}.`);

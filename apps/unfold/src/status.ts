@@ -3,12 +3,18 @@ import { EngineError, type Provisioning } from './engine.ts';
 import { executionFailure, type FailureCategory } from './failures.ts';
 import type { StatusNote, Store } from './store.ts';
 import type { AppConfig, User } from './types.ts';
+import { PloegError } from './ploeg.ts';
 import type { PloegCompatibility } from './ploeg-compatibility.ts';
 import type { PersonProofStatus } from './person-proof.ts';
+import type { ModelsUsed } from './models-used.ts';
 import { residencyReport, type Residency } from './residency.ts';
+import type { TicketStarts, TicketStartState } from './ticket-starts.ts';
+import type { BrokenConnection } from './broken-connections.ts';
+import type { ReadingCheck } from './decider/watch.ts';
 
 export type CheckState = 'ok' | 'degraded' | 'down' | 'idle' | 'not_used';
-export type StatusCheck = { id: 'workspaces' | 'gateway' | 'ploeg'; title: string; state: CheckState; summary: string; checkedAt: string; detail?: string };
+/** One check of the Status page. `detail` and `next`, what to look at to repair it, are for administrators only. */
+export type StatusCheck = { id: 'workspaces' | 'gateway' | 'ploeg'; title: string; state: CheckState; summary: string; checkedAt: string; detail?: string; next?: string };
 export type WaitingSession = { sessionId?: string; title?: string; own: boolean; phase: Provisioning['phase']; since: string; reason?: string };
 export type FailureCause = { category: FailureCategory; message: string; count: number; lastAt: string; sessions: { id: string; title: string }[] };
 /** What the Status page shows: whether sessions can start now, what waits, what failed recently and what administrators wrote. */
@@ -16,6 +22,12 @@ export type StatusReport = {
   generatedAt: string;
   overall: 'operational' | 'degraded' | 'down';
   checks: StatusCheck[];
+  /** Whether agents start on the Work Items of the reader's Teams; absent without a Ploeg that answers. */
+  tickets?: TicketStarts;
+  /** The forges and trackers that stopped working until a person connects them again, with the page that repairs each for a reader who may; absent while none did. */
+  brokenConnections?: BrokenConnection[];
+  /** Whether the model that reads along with the agents answers; absent without one, or while it was asked nothing in the last day. */
+  reading?: ReadingCheck;
   startLimitSeconds?: number;
   waiting: WaitingSession[];
   failures: { since: string; total: number; causes: FailureCause[] };
@@ -27,8 +39,15 @@ export type StatusReport = {
   /** Where model requests went against the gateway policy, and where each part runs; it does not change `overall`. */
   residency: Residency;
 };
-export type PloegProbe = 'ok' | 'unconfigured' | 'down';
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; cards?(): string | null; contract?(): PloegCompatibility };
+export type PloegProbe = 'ok' | 'unconfigured' | 'credential' | 'down';
+/** What a failed read of Ploeg's Teams says about the connection: an account without a Team still proves Ploeg answers. */
+export function ploegProbeFailure(error: unknown): PloegProbe {
+  if (!(error instanceof PloegError)) return 'down';
+  if (error.code === 'ploeg_unconfigured') return 'unconfigured';
+  if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
+  return error.status === 403 ? 'ok' : 'down';
+}
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; models?(user: User): Promise<ModelsUsed>; cards?(): string | null; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
 
 const hour = 3_600_000;
 export const failureWindowMs = 24 * hour;
@@ -39,7 +58,13 @@ const noteSeverities = new Set<StatusNote['severity']>(['info', 'degraded', 'out
 const notPlatformFailures = new Set<FailureCategory>(['cancelled', 'review_incomplete']);
 /** Causes that describe the workbench rather than one session's work, counted for everyone on the Status page. */
 export const workbenchCauses: ReadonlySet<FailureCategory> = new Set<FailureCategory>(['capacity', 'timeout', 'connectivity', 'missing_executable', 'gateway_rejected', 'workspace_setup']);
-const rank: Record<CheckState, number> = { not_used: 0, idle: 0, ok: 0, degraded: 1, down: 2 };
+const repairs = {
+  ploeg: 'Check that Ploeg runs and reaches its database. Its log says why it does not answer.',
+  gateway: 'Check that the gateway runs and that Unfold may reach it over the network.',
+  capacity: 'Add a machine, or stop something that takes up the room.',
+  image: 'Check the name of the workspace image and the secret that pulls it.',
+} as const;
+const rank: Record<CheckState | TicketStartState, number> = { not_used: 0, idle: 0, ok: 0, budget: 0, degraded: 1, down: 2 };
 
 function ago(from: string, now: Date): string {
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(from)) / 60_000));
@@ -82,12 +107,16 @@ export class StatusBoard {
     const failed = sessions.filter(session => session.status === 'failed' && session.failure && !notPlatformFailures.has(session.failure.category) && session.updatedAt >= since && (visible(session.id) || workbenchCauses.has(session.failure.category)));
     const contract = this.probes.contract?.();
     const [gateway, ploeg] = await Promise.all([this.gatewayCheck(admin), contract?.state === 'incompatible' ? this.mismatchCheck(contract) : this.ploegCheck(user)]);
+    const [tickets, broken, models] = ploeg.state === 'ok'
+      ? await Promise.all([this.probes.tickets?.(user).catch(() => null) ?? null, this.probes.brokenConnections?.(user).catch(() => []) ?? [], this.probes.models?.(user).catch(() => null) ?? null])
+      : [null, [], null];
+    const reading = this.probes.reading?.(admin) ?? null;
     const checks = [ploeg, gateway, this.workspaceCheck(waits, failed, admin, now)];
     const backend = this.config.runtime.backend;
     const startLimitMs = backend === 'kubernetes' ? this.config.kubernetes?.provisionTimeoutMs ?? 180_000 : backend === 'docker' ? this.config.docker?.provisionTimeoutMs ?? 180_000 : undefined;
     const notes = this.store.statusNotes(new Date(now.getTime() - resolvedNoteWindowMs).toISOString());
     const noted = notes.filter(note => !note.resolvedAt).reduce((worst, note) => Math.max(worst, note.severity === 'outage' ? 2 : note.severity === 'degraded' ? 1 : 0), 0);
-    const worst = Math.max(noted, ...checks.map(check => rank[check.state]));
+    const worst = Math.max(noted, tickets ? rank[tickets.state] : 0, broken.length ? rank.degraded : 0, reading && reading.state !== 'ok' ? rank.degraded : 0, ...checks.map(check => rank[check.state]));
     const causes = new Map<FailureCategory, FailureCause>();
     for (const session of failed) {
       const category = session.failure!.category;
@@ -101,24 +130,29 @@ export class StatusBoard {
       generatedAt: now.toISOString(),
       overall: worst === 2 ? 'down' : worst === 1 ? 'degraded' : 'operational',
       checks,
+      ...(tickets ? { tickets } : {}),
+      ...(broken.length ? { brokenConnections: broken } : {}),
+      ...(reading ? { reading } : {}),
       ...(this.config.mode !== 'demo' && startLimitMs ? { startLimitSeconds: Math.round(startLimitMs / 1000) } : {}),
       waiting: waits.map(wait => visible(wait.sessionId)
         ? { sessionId: wait.sessionId, title: titles.get(wait.sessionId)?.title, own: titles.get(wait.sessionId)?.owner === user.id, phase: wait.phase, since: wait.since, ...(admin && wait.reason ? { reason: wait.reason } : {}) }
         : { own: false, phase: wait.phase, since: wait.since }),
       failures: { since, total: failed.length, causes: [...causes.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt)) },
       notes,
-      residency: residencyReport({ config: this.config, sessions, now, admin, visible }),
+      residency: residencyReport({ config: this.config, sessions, now, admin, visible, models }),
       ...(contract ? { ploegContract: contract } : {}),
     };
   }
+
+  private repair(admin: boolean, of: keyof typeof repairs): { next?: string } { return admin ? { next: repairs[of] } : {}; }
 
   private workspaceCheck(waits: Provisioning[], failed: { updatedAt: string; failure?: { category: FailureCategory; detail?: string } }[], admin: boolean, now: Date): StatusCheck {
     const base = { id: 'workspaces' as const, title: 'Starting workspaces', checkedAt: now.toISOString() };
     if (this.config.mode === 'demo') return { ...base, state: 'not_used', summary: 'The demo prepares its repository fixture on this machine.' };
     const full = waits.filter(wait => wait.phase === 'capacity');
-    if (full.length) return { ...base, state: 'down', summary: `Every machine is busy. ${full.length === 1 ? 'A workspace has' : `${full.length} workspaces have`} been waiting since ${ago(full.map(wait => wait.since).sort()[0], now)}.`, ...(admin && full[0].reason ? { detail: full[0].reason } : {}) };
+    if (full.length) return { ...base, state: 'down', summary: `Every machine is busy. ${full.length === 1 ? 'A workspace has' : `${full.length} workspaces have`} been waiting since ${ago(full.map(wait => wait.since).sort()[0], now)}.`, ...(admin && full[0].reason ? { detail: full[0].reason } : {}), ...this.repair(admin, 'capacity') };
     const image = waits.find(wait => wait.phase === 'image_unavailable');
-    if (image) return { ...base, state: 'down', summary: 'The workspace image cannot be downloaded, so new workspaces cannot start.', ...(admin && image.reason ? { detail: image.reason } : {}) };
+    if (image) return { ...base, state: 'down', summary: 'The workspace image cannot be downloaded, so new workspaces cannot start.', ...(admin && image.reason ? { detail: image.reason } : {}), ...this.repair(admin, 'image') };
     const ready = this.store.lastEventAt('workspace.ready');
     const recentCapacity = failed.filter(session => session.failure?.category === 'capacity' && now.getTime() - Date.parse(session.updatedAt) < capacityMemoryMs).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     if (recentCapacity && (!ready || ready < recentCapacity.updatedAt)) return { ...base, state: 'degraded', summary: `A workspace found no free machine ${ago(recentCapacity.updatedAt, now)}, and none has started since.`, ...(admin && recentCapacity.failure?.detail ? { detail: recentCapacity.failure.detail } : {}) };
@@ -135,7 +169,7 @@ export class StatusBoard {
     const host = admin ? { detail: `LiteLLM at ${new URL(this.config.litellm.adminUrl).host}` } : {};
     return this.gatewayCache.up
       ? { ...base, state: 'ok', summary: 'The gateway answered.', ...host }
-      : { ...base, state: 'down', summary: 'The gateway did not answer. Sessions cannot call a model until it is back.', ...host };
+      : { ...base, state: 'down', summary: 'The gateway did not answer. Nothing can call a model through it until it is back.', ...host, ...this.repair(admin, 'gateway') };
   }
 
   private mismatchCheck(contract: Extract<PloegCompatibility, { state: 'incompatible' }>): StatusCheck {
@@ -151,9 +185,10 @@ export class StatusBoard {
     if (probe === 'unconfigured') return { ...base, state: 'not_used', summary: 'This workbench is not connected to Ploeg.' };
     const cards = this.probes.cards?.() ?? null;
     const detail = cards ? { detail: `Run cards: ${cards}` } : {};
+    if (probe === 'credential') return { ...base, state: 'down', summary: 'Unfold has no credential that Ploeg accepts. Runs that Ploeg started go on, but Unfold cannot read or start work until an administrator gives both the same token.', ...detail };
     return probe === 'ok'
       ? { ...base, state: 'ok', summary: 'Ploeg answered. Work Items and Runs are up to date.', ...detail }
-      : { ...base, state: 'down', summary: 'Ploeg did not answer. Work it dispatches waits, and pages show the last data they read.', ...detail };
+      : { ...base, state: 'down', summary: 'Ploeg did not answer. Work it dispatches waits, and pages show the last data they read.', ...detail, ...this.repair(user.role === 'admin', 'ploeg') };
   }
 
   addNote(user: User, input: { severity?: unknown; text?: unknown }): StatusNote {

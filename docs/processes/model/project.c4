@@ -1,0 +1,166 @@
+model {
+  project = process 'Run the project in public' {
+    description 'Unfold and Ploeg are open source. These are the rules for people outside the team as well.'
+    metadata {
+      begins 'Someone finds a security hole, wants a bigger role, or wants Unfold or Ploeg to go another way'
+      ends 'The decision and its reason are public, apart from security holes and conduct reports'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:GOVERNANCE.md', 'unfold:SECURITY.md', 'unfold:CONTRIBUTING.md']
+    }
+
+    hole = part 'Report a security hole' {
+
+      report-hole = step 'Report it in private' {
+        description 'GitHub has a form that only the maintainers can read. A normal issue would tell everyone.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:SECURITY.md'
+        }
+      }
+
+      answer-report = step 'Answer within seven days' {
+        description '''
+          The maintainer and the reporter agree how bad it is. Seven days is a goal and no promise.
+
+          **Watch out:** There is one maintainer. Nobody else can read a report.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'unfold:SECURITY.md'
+        }
+      }
+
+      fix-hole = step 'Publish the fix and name the finder' {
+        description 'The fixed version comes first, then the notice that says what was wrong.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:SECURITY.md'
+        }
+      }
+    }
+
+    roles = part 'Give someone a bigger role' {
+
+      nominate = step 'Nominate someone' {
+        description 'Anyone can do this in a public issue, with links to the work. Unfold uses the same way for a maintainer.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:CONTRIBUTOR_LADDER.md'
+        }
+      }
+
+      decide-role = step 'Decide after seven days' {
+        description 'Nobody objecting is a yes for a reviewer. A new maintainer needs a vote.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:GOVERNANCE.md'
+        }
+      }
+
+      give-access = step 'Give the access' {
+        description '''
+          A second maintainer becomes owner of every account within 30 days.
+
+          **Watch out:** This has not happened yet.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'unfold:GOVERNANCE.md'
+        }
+      }
+    }
+
+    direction = part 'Choose what comes next' {
+
+      propose-idea = step 'Propose an idea' {
+        description 'Ploeg takes ideas in its public discussions. Unfold takes them as issues.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:GOVERNANCE.md'
+        }
+      }
+
+      monthly = step 'Decide once a month' {
+        description '''
+          This is Ploeg's rule. One public issue lists the ideas, stays open for seven days and records each decision with its reason.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'ploeg:GOVERNANCE.md'
+        }
+      }
+
+      yearly-check = step 'Check the accounts every January' {
+        description 'The maintainers compare the list of accounts and keys in the rules with what is really there.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:GOVERNANCE.md'
+        }
+      }
+    }
+  }
+
+  contributor -[does]-> project.hole.report-hole
+  project.hole.report-hole -[uses]-> forge
+  maintainer -[does]-> project.hole.answer-report
+  project.hole.answer-report -[uses]-> forge
+  maintainer -[does]-> project.hole.fix-hole
+  project.hole.fix-hole -[uses]-> forge
+  contributor -[does]-> project.roles.nominate
+  project.roles.nominate -[uses]-> forge
+  maintainer -[does]-> project.roles.decide-role
+  project.roles.decide-role -[uses]-> forge
+  maintainer -[does]-> project.roles.give-access
+  project.roles.give-access -[uses]-> forge
+  contributor -[does]-> project.direction.propose-idea
+  project.direction.propose-idea -[uses]-> forge
+  maintainer -[does]-> project.direction.monthly
+  project.direction.monthly -[uses]-> forge
+  maintainer -[does]-> project.direction.yearly-check
+  project.direction.yearly-check -[uses]-> forge
+}
+
+views {
+  dynamic view project_hole {
+    title 'Report a security hole'
+    variant sequence
+    contributor -> forge 'Report it in private' {
+      notes '[[project.hole.report-hole]]'
+    }
+    maintainer -> forge 'Answer within seven days' {
+      notes '[[project.hole.answer-report]]'
+    }
+    maintainer -> forge 'Publish the fix and name the finder' {
+      notes '[[project.hole.fix-hole]]'
+    }
+  }
+
+  dynamic view project_roles {
+    title 'Give someone a bigger role'
+    variant sequence
+    contributor -> forge 'Nominate someone' {
+      notes '[[project.roles.nominate]]'
+    }
+    maintainer -> forge 'Decide after seven days' {
+      notes '[[project.roles.decide-role]]'
+    }
+    maintainer -> forge 'Give the access' {
+      notes '[[project.roles.give-access]]'
+    }
+  }
+
+  dynamic view project_direction {
+    title 'Choose what comes next'
+    variant sequence
+    contributor -> forge 'Propose an idea' {
+      notes '[[project.direction.propose-idea]]'
+    }
+    maintainer -> forge 'Decide once a month' {
+      notes '[[project.direction.monthly]]'
+    }
+    maintainer -> forge 'Check the accounts every January' {
+      notes '[[project.direction.yearly-check]]'
+    }
+  }
+}

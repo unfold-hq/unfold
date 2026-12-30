@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { agentsText, attributionLine, linkedSessionPage, linkedSessionsMarkup, linkedStatusLine } from '../public/core/linked-sessions.js';
-import { setupSteps } from '../public/views/linked-sessions.js';
+import { setupSteps } from '../public/views/claude-code.js';
 
 const now = Date.parse('2026-10-17T10:00:00.000Z');
 const session = { id: 'abcd1234-session', harness: 'claude-code', harnessVersion: '2.1.301', ownerName: 'sam', mine: false, title: '<img src=x onerror=alert(1)>', repository: 'forgejo.example.org:acme/unfold.git', branch: 'feat/vik-2051-login', model: 'claude-opus-5-5', remoteUrl: '', state: 'waiting', waitingFor: 'permission_prompt', startedAt: '2026-10-17T09:00:00.000Z', lastSeenAt: '2026-10-17T09:58:00.000Z', endedAt: null, workItems: [{ id: '184', how: 'branch', linkedAt: '2026-10-17T09:00:00.000Z', linkedBy: 'sam' }], pullRequests: [], commits: [{ sha: 'a'.repeat(40), subject: 'feat: login', at: '2026-10-17T09:30:00.000Z', trailer: true, aiLines: 12, files: 2 }, { sha: 'b'.repeat(40), subject: 'docs', at: '2026-10-17T09:40:00.000Z', trailer: false, aiLines: null, files: null }], aiLines: 12, link: 'https://unfold.example.org/#linked-session/abcd1234-session', resume: 'claude --resume abcd1234-session' };
@@ -46,11 +46,12 @@ test('a session page calls the cost an API-price estimate, offers resume only to
   assert.match(linkedStatusLine({ ...session, state: 'stale' }, now), /^Not heard from · last heard/);
 });
 
-test('the setup steps name this workbench and never show a real token', () => {
+test('Claude Code is connected with this address and an approval in the browser, without a token to paste', () => {
   const steps = setupSteps('https://unfold.example.org');
-  assert.match(steps, /UNFOLD_URL=https:\/\/unfold\.example\.org npm --prefix apps\/unfold run mcp -- login/);
+  assert.match(steps, /&quot;UNFOLD_URL&quot;: &quot;https:\/\/unfold\.example\.org&quot;/);
   assert.match(steps, /\/plugin install unfold@unfold/);
-  assert.match(steps, /vle_…/);
+  assert.match(steps, /<strong>Approve<\/strong>/);
+  assert.doesNotMatch(steps, /token/i);
 });
 
 test('a commit row says which agents wrote its AI lines', () => {
@@ -59,15 +60,13 @@ test('a commit row says which agents wrote its AI lines', () => {
   assert.match(linkedSessionPage({ ...session, commits: [{ ...session.commits[0], agents: { 'code-reviewer': 12 } }] }, { now }), /code-reviewer 12/);
 });
 
-test('with linked.split-page a session page heads with where it works and its cost, and puts what its owner acts on before the reference cards', () => {
+test('a session page heads with where it works and its cost, and puts what its owner acts on before the reference cards', () => {
   const telemetry = { available: true, reason: null, costUsd: 1.5, tokens: null, activeSeconds: null, events: null, tools: [] };
-  const page = linkedSessionPage({ ...session, mine: true, telemetry }, { now, workItems: { 184: 'Fix login' }, act: '<section id="act-probe"></section>', split: true });
+  const page = linkedSessionPage({ ...session, mine: true, telemetry }, { now, workItems: { 184: 'Fix login' }, act: '<section id="act-probe"></section>' });
   assert.match(page, /forgejo\.example\.org:acme\/unfold\.git @ feat\/vik-2051-login/);
   assert.match(page, /≈ US\$\s1,50 API-price estimate/);
   assert.match(page, /linked-session-layout has-act[\s\S]*act-probe[\s\S]*linked-session-rail[\s\S]*id="linked-session-work"[\s\S]*id="linked-session-about"/);
   assert.ok(page.indexOf('Resume it on your machine') < page.indexOf('act-probe'), 'resume sits in the head, above the actions');
-  assert.doesNotMatch(linkedSessionPage({ ...session, mine: true }, { now, act: '<section id="act-probe"></section>' }), /linked-session-header|has-act/, 'with the flag off the page keeps its single column');
-  assert.match(linkedSessionPage({ ...session, mine: true }, { now, act: '<section id="act-probe"></section>' }), /id="linked-session-commits"[\s\S]*act-probe/);
-  const theirs = linkedSessionPage(session, { now, split: true });
+  const theirs = linkedSessionPage(session, { now });
   assert.doesNotMatch(theirs, /has-act/, 'with nothing to act on the reference cards take the whole width');
 });

@@ -51,8 +51,7 @@ config:
     url: https://ploeg.internal.example
     tokenEnv: PLOEG_OPERATOR_UNFOLD_TOKEN
     teams: [delivery]
-    userTeams:
-      replace-with-user-id: [delivery]
+    sharedTeams: [delivery]
   execution:
     team: delivery
 ploeg:

@@ -318,8 +318,9 @@ export class OpenCodeRuntime implements AgentRuntime {
           hiccups = 0;
           unreadable = undefined;
         } catch (error) {
-          if (operation.aborted || !transient(error) || ++hiccups > maxObservationHiccups) throw error;
+          if (operation.aborted || !transient(error)) throw error;
           unreadable = error;
+          if (++hiccups > maxObservationHiccups) throw error;
           console.error(JSON.stringify({ level: 'warn', event: 'runtime.observation_retried', session: context.session.id, run: context.run.id, attempt: hiccups, category: (error as RuntimeFailure).category, status: (error as RuntimeFailure).httpStatus ?? null, message: 'Reading the turn\'s state from the workspace failed; reading it again.' }));
           await delay(1000 * hiccups, undefined, { signal: operation }).catch(() => {});
           continue;
@@ -379,7 +380,7 @@ export class OpenCodeRuntime implements AgentRuntime {
       const cause = timeout.aborted && unreadable ? unreadable : error;
       if (timeout.aborted && !unreadable) throw new RuntimeFailure('timeout', 'execution', promptAcceptance, undefined, turnTimedOut('the turn did not finish'));
       const failure = classifyFailure(cause, 'execution', promptAcceptance);
-      throw new RuntimeFailure(failure.category, 'execution', promptAcceptance, cause instanceof RuntimeFailure ? cause.httpStatus : undefined, failure.detail);
+      throw new RuntimeFailure(cause === unreadable ? 'connectivity' : failure.category, 'execution', promptAcceptance, cause instanceof RuntimeFailure ? cause.httpStatus : undefined, failure.detail, cause instanceof RuntimeFailure ? cause.gatewayCause : undefined);
     } finally { completion.abort(); await watching; }
   }
 
@@ -387,8 +388,9 @@ export class OpenCodeRuntime implements AgentRuntime {
     const name = error && typeof error === 'object' && 'name' in error ? error.name : undefined;
     const message = error && typeof error === 'object' && 'message' in error ? String(error.message ?? '') : '';
     const gateway = ['APIError', 'APICallError', 'ProviderAuthError', 'ModelNotFoundError'].includes(String(name));
-    const exhausted = gatewayError(0, `${String(name ?? '')}: ${message}`).kind === 'budget_exceeded';
-    return new RuntimeFailure(exhausted ? 'budget_exhausted' : gateway ? 'gateway_rejected' : 'harness_rejected', 'execution', 'accepted', undefined, message ? `${String(name ?? 'error')}: ${message.slice(0, 300)}` : undefined);
+    const data = (error as { data?: { message?: unknown; statusCode?: unknown } } | null)?.data;
+    const cause = gatewayError(typeof data?.statusCode === 'number' ? data.statusCode : 0, `${String(name ?? '')}: ${String(message || (data?.message ?? ''))}`).kind;
+    return new RuntimeFailure(cause === 'budget_exceeded' ? 'budget_exhausted' : gateway ? 'gateway_rejected' : 'harness_rejected', 'execution', 'accepted', undefined, message ? `${String(name ?? 'error')}: ${message.slice(0, 300)}` : undefined, cause);
   }
 
   async respond(workspace: Workspace, request: PermissionRequest, answer: { decision?: 'once' | 'always' | 'reject'; answers?: string[][] }): Promise<void> {

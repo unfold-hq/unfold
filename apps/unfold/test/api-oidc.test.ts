@@ -53,6 +53,15 @@ test('a token for another audience or another sign-in is rejected', async t => {
   assert.equal(bad.callback.headers.get('location'), '/?login_error=oidc_exchange');
 });
 
+test('an identity provider that does not answer sends the browser back to the sign-in page', async t => {
+  const { server, idp } = await workbench(t);
+  await idp.close();
+  const start = await fetch(`${server.url}/api/auth/oidc`, { redirect: 'manual' });
+  assert.equal(start.status, 303);
+  assert.equal(start.headers.get('location'), '/?login_error=oidc_discovery');
+  assert.equal(start.headers.get('set-cookie'), null);
+});
+
 test('OIDC rejects a callback in another browser before exchanging its code', async t => {
   const { server, idp } = await workbench(t);
   const first = await fetch(`${server.url}/api/auth/oidc`, { redirect: 'manual' });

@@ -9,7 +9,6 @@ import { Auth } from '../src/auth.ts';
 import { Store } from '../src/store.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
 import { TenantScope } from '../src/tenant-scope.ts';
-import { flagSettings, loadRegistry } from '../src/flags.ts';
 import { workspaceManifests } from '../src/runtime/kubernetes.ts';
 import { managedConfig } from '../src/runtime/workspace.ts';
 import type { Membership } from '../src/tenancy.ts';
@@ -21,7 +20,6 @@ const agencyHome: Repository = { id: 'agency-home', name: 'Agency home', descrip
 const otherShop: Repository = { id: 'other-shop', name: 'Other shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [], tenant: 'other' };
 
 function enforcedWithStoredRepositories(config: AppConfig): void {
-  config.flags = flagSettings({ flags: { 'repositories.stored': { defaultVariant: 'on' } } }, loadRegistry(), {});
   config.tenancy = { enforce: true };
   config.repositories.push(agencyHome, otherShop);
 }
@@ -65,7 +63,6 @@ test('a Tenant cannot take over another Tenant\'s owner/name, and a stored repos
   const connections = new TrackerConnections(store, config, { enforced: true, log: () => undefined });
   const scope = new TenantScope(config);
   connections.onSync(() => scope.rebuild());
-  connections.joinStoredRepositories(true);
   const olga: User = { id: 'olga', name: 'olga', role: 'admin', memberships: admin('agency') };
 
   const hijack = connections.repositories.create(olga, { tenant: 'agency', url: 'https://forge.example.test/acme/shop-copy' });
@@ -86,7 +83,6 @@ test('a configured repository with a stored repository\'s id, or another Tenant\
   const store = new Store(path, { key });
   const config = { mode: 'live', dataDir: dir, taskSources: [], tenancy: { enforce: true }, repositories: [{ ...agencyHome }] } as unknown as AppConfig;
   const connections = new TrackerConnections(store, config, { enforced: true, log: () => undefined });
-  connections.joinStoredRepositories(true);
   const olga: User = { id: 'olga', name: 'olga', role: 'admin', memberships: admin('agency') };
   const stored = connections.repositories.create(olga, { tenant: 'agency', url: 'https://forge.example.test/agency/site' });
   connections.sync();

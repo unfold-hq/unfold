@@ -5,10 +5,11 @@ const moved = {
   'ploeg/activity': 'activity',
   'ploeg/runs': 'runs',
   'ploeg/proposed': 'proposed',
-  account: 'settings/accounts',
+  account: 'settings/connections',
+  'settings/accounts': 'settings/connections',
   system: 'settings/environment',
   settings: 'settings/preferences',
-  'settings/claude': 'settings/accounts',
+  'settings/claude': 'settings/accounts/claude',
 };
 
 /**
@@ -34,6 +35,17 @@ export function buildHash(path, query = {}) {
   const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== '').map(([key, value]) => [key, String(value)]));
   const search = params.toString();
   return search ? `${path}?${search}` : path;
+}
+
+/**
+ * Puts the filters of the page at `path` in the address, without a step to go back over. A page whose answer arrives
+ * after the person followed a link elsewhere leaves the address alone, so nobody is pulled back.
+ * @param {string} path
+ * @param {Record<string, unknown>} query
+ * @param {{ location: { hash: string }, history: { replaceState(state: null, unused: string, url: string): void } }} [browser]
+ */
+export function keepInAddress(path, query, { location, history } = globalThis) {
+  if (parseHash(location.hash).path === path) history.replaceState(null, '', `#${buildHash(path, query)}`);
 }
 
 /**

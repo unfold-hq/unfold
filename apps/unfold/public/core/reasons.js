@@ -1,7 +1,8 @@
 import { trackerOr } from './tracker-registry.js';
+import { heldByTracker } from './terms.js';
 import { money, plural } from './format.js';
 import { ciState, failureReason, runFailure, parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason } from './states.js';
-import { detailQuestions } from './blackboard.js';
+import { detailQuestions, startCheck } from './blackboard.js';
 
 export { parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason };
 
@@ -44,14 +45,14 @@ const copy = {
     fix: 'Open the Work Item to see whether the writer changed nothing or the reviewer still wants changes.',
   },
   nothing_changed: {
-    chip: 'The writer changed nothing',
-    sentence: 'The writer ended without changing anything, so there is no pull request to review.',
-    fix: 'Read why the writer changed nothing. If the change is already there, close the task; otherwise say in the task what must change and where.',
+    chip: 'An answer, no change',
+    sentence: 'The agent changed nothing and wrote its answer instead, so there is no pull request to review.',
+    fix: 'Read the answer. If it settles the task, close the task; otherwise say in the task what is missing.',
   },
   fix_round_cap_reached: {
     chip: 'Reviewer still wants changes',
     sentence: 'The reviewer still asked for changes when the Team’s fix Rounds ran out.',
-    fix: 'Read the findings. Finish the branch by hand, or sharpen the ticket.',
+    fix: 'Read the findings. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again.',
   },
   budget_exhausted_before_fix_round: {
     chip: 'Budget ran out',
@@ -108,10 +109,25 @@ const copy = {
     sentence: 'Not the Work Item’s fault: the cluster stopped the writer before it could finish, so the work was never really tried.',
     fix: 'Look at the cluster (evictions, node pressure, image pulls), not the ticket.',
   },
+  start_from_claude_code: {
+    chip: 'Waits for Claude Code',
+    sentence: 'The next Run has not started. It waits for the Claude Code of the person it acts for.',
+    fix: 'Start it from your own Claude Code. If a machine of yours picks up Runs by itself, wait for it.',
+  },
   person_question: {
     chip: 'Question for you',
     sentence: 'An agent asked a question only a person can answer, instead of guessing.',
-    fix: 'Answer it here. Unfold restarts the Work Item with your answer, so its next Runs read it.',
+    fix: 'Answer it here. The agents then go on with your answer.',
+  },
+  start_question: {
+    chip: 'Question for you',
+    sentence: 'Ploeg read the task before starting it and has a question first. No agent has run and nothing was spent.',
+    fix: 'Answer it here. The work then starts, and every agent reads the question with your answer.',
+  },
+  start_too_big: {
+    chip: 'Too big for one go',
+    sentence: 'Ploeg read the task before starting it and thinks it is too big for one pull request. No agent has run and nothing was spent.',
+    fix: 'Say here how to go on, for example which part to do first. The work then starts, and every agent reads your answer.',
   },
   taken_over: {
     chip: 'Taken over by a person',
@@ -122,6 +138,7 @@ const copy = {
     chip: 'Agent is stuck',
     sentence: 'An agent reported that it cannot finish without a person.',
     fix: 'Read the stuck reason on that Run. Usually the ticket needs clarifying or splitting.',
+    fixWithoutTicket: 'Open it to read what stopped it and to try again.',
   },
   plan_removed: {
     chip: 'Team plan removed',
@@ -131,7 +148,7 @@ const copy = {
   approved_to_merge: {
     chip: 'Approved: merge it',
     sentence: 'The agent reviewers approved and the pull request is still open. Ploeg leaves the merge to you.',
-    fix: 'Read the pull request and merge it on the forge. Merging finishes the Work Item.',
+    fix: 'Open the pull request, look at the change and press Merge there. Merging finishes the Work Item.',
   },
   merged_untracked: {
     chip: 'Merged',
@@ -216,7 +233,7 @@ const planVariants = {
   },
   changes_unresolved: {
     sentence: 'Every planned Round ran and the last reviewer still asked for changes. This Team’s plan has no fix Rounds left.',
-    fix: 'Read the reviewer’s findings. Finish the branch by hand, or sharpen the ticket.',
+    fix: 'Read the reviewer’s findings. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again.',
   },
 };
 
@@ -224,7 +241,7 @@ const number = value => typeof value === 'number' && Number.isFinite(value);
 
 const held = (spent, reserved) => number(spent) && number(reserved) && reserved > 0 && reserved >= spent;
 
-const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input']);
+const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'start_from_claude_code']);
 
 const sessionCodes = new Set(['operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'operator_stopped']);
 
@@ -233,7 +250,12 @@ export function sessionDriven(item) {
   return String(item?.latestShift?.branch ?? '').startsWith('operator/');
 }
 
-const answeredHere = new Set(['person_question', 'taken_over', 'approved_to_merge', 'merged_untracked']);
+const answeredHere = new Set(['start_from_claude_code', 'person_question', 'start_question', 'start_too_big', 'taken_over', 'approved_to_merge', 'merged_untracked']);
+
+/** Whether a question to a person is why the work waits, so the next step is an answer in Unfold. */
+export function asksAPerson(reason) {
+  return ['person_question', 'start_question', 'start_too_big'].includes(reason?.code);
+}
 
 /** Whether the reason is about the Unfold session that drives the Work Item, so the next step happens on that session's page. */
 export function sessionReason(reason) {
@@ -296,7 +318,10 @@ const reasonGlyphs = Object.freeze({
   shared_budget_spent: 'coins',
   writing_run_failed_repeatedly: 'x-circle',
   writing_run_killed_repeatedly: 'zap',
+  start_from_claude_code: 'terminal',
   person_question: 'help-circle',
+  start_question: 'help-circle',
+  start_too_big: 'help-circle',
   taken_over: 'pause-circle',
   run_stuck: 'pause-circle',
   plan_removed: 'settings',
@@ -322,14 +347,15 @@ export function reasonGlyph(reason) {
 
 function build(code, item, text = '', demo = false) {
   const entry = copy[code === 'unknown' && text ? 'recorded' : code];
+  const fix = !heldByTracker(item) && entry.fixWithoutTicket || entry.fix;
   const requeue = sessionCodes.has(code) || answeredHere.has(code) ? '' : `Then assign the task to the Team again in ${trackerOf(item.provider)}.`;
   return {
     code,
     chip: code === 'unrecognised' ? `Unrecognised: ${text}` : entry.chip,
     sentence: sentenceFor(code, text, item, demo),
-    fix: entry.fix,
+    fix,
     requeue,
-    action: requeue ? `${entry.fix} ${requeue}` : entry.fix,
+    action: requeue && heldByTracker(item) ? `${fix} ${requeue}` : fix,
     trackerUrl: typeof item.url === 'string' ? item.url : '',
     tone: code.startsWith('stale_') ? 'severe' : 'attention',
     glyph: reasonGlyphs[code] || 'alert',
@@ -345,7 +371,8 @@ function build(code, item, text = '', demo = false) {
  * sentence names the budget but no spend, because the demo spends nothing. An `awaiting_review` Work Item gets
  * its `reviewHold`, so a pull request whose CI did not pass or still runs says so. A `needs_human` item whose `question`
  * is a typed question to a person (Now attaches it), or whose Shift closed `question_for_person` (Ploeg ADR-0121), reads
- * "Question for you".
+ * "Question for you". So does one Ploeg asked about before its first Run (see `startCheck`), with its own sentence. One whose pull request merged after its last Shift closed reads "Merged" whatever stopped it, except
+ * a leaked credential, because starting it again would spend on work that is already in.
  * @param {object | null | undefined} item
  * @param {{ demo?: boolean }} [options]
  * @returns {Reason | null}
@@ -354,11 +381,24 @@ export function listReason(item, { demo = false } = {}) {
   if (item?.state === 'awaiting_review') return reviewHold(item);
   if (!item || !['needs_human', 'stale'].includes(item.state)) return null;
   if (item.state === 'stale') return build(number(item.infraFailures) && item.infraFailures >= 10 ? 'stale_infrastructure' : 'stale_attempts', item);
-  if (item.question?.typed === true) return build('person_question', item);
   const closeReason = item.latestShift?.closeReason ?? item.closeReason ?? '';
+  if (mergedAfterItStopped(item) && !sessionDriven(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
+  if (waitsForClaudeCode(item)) return build('start_from_claude_code', item);
+  const check = startCheck(item);
+  if (check) return build(check.tooBig ? 'start_too_big' : 'start_question', item);
+  if (item.question?.typed === true) return build('person_question', item);
   const { code, text } = item.latestShift && !item.latestShift.closedAt && !item.closeReason ? { code: 'unknown', text: '' } : classify(closeReason);
   if (sessionDriven(item) && !sessionCodes.has(code)) return build('operator_stopped', item);
   return build(approvedCode(code, item), item, text, demo);
+}
+
+/** Whether a Work Item's next Run waits for a person's own Claude Code to start it, so nothing stopped and Ploeg decides nothing. */
+export function waitsForClaudeCode(item) {
+  return item?.state === 'needs_human' && Boolean(item.waitingForClient);
+}
+
+function mergedAfterItStopped(item) {
+  return Date.parse(item.pullRequest?.mergedAt ?? '') > Date.parse(item.latestShift?.closedAt ?? '');
 }
 
 function approvedCode(code, item) {
@@ -387,6 +427,23 @@ const pullNumber = item => {
  */
 export function failingChecks(ci) {
   return (Array.isArray(ci?.checks) ? ci.checks : []).filter(check => check?.state === 'failure' || check?.state === 'error').map(check => String(check.context ?? '').trim()).filter(Boolean);
+}
+
+const namedChecks = 3;
+/**
+ * What ran when CI passed, in words a person can judge the change by. Few checks are named, because a single passing
+ * one may be a review bot and not a test. A check that failed without holding back the merge is always named.
+ * @param {{ checks?: { context?: string, state?: string }[] } | null | undefined} ci
+ * @returns {string}
+ */
+export function passedChecksText(ci) {
+  const names = (Array.isArray(ci?.checks) ? ci.checks : []).filter(check => check?.state === 'success').map(check => String(check.context ?? '').trim()).filter(Boolean);
+  const optional = failingChecks(ci);
+  const ran = !names.length ? '' : names.length === 1 ? `Only one check ran: ${names[0]}.` : names.length > namedChecks ? `${names.length} checks ran.` : `These checks ran: ${names.join(', ')}.`;
+  return [
+    ran,
+    optional.length ? `Did not pass, and may fail without stopping the merge: ${optional.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 /**
@@ -507,6 +564,47 @@ export function cloneFailure(run, headline = '') {
   return 'unknown';
 }
 
+const refusedTarget = /^target "[^"]*" is not ready: (.+)$/s;
+
+/**
+ * Why Ploeg refused to start a Run on its repository, such as one that is archived, has no `AGENTS.md` or was renamed,
+ * or '' when the Run stopped for another reason. Ploeg writes this itself before the agent starts.
+ * @param {{ outcome?: string | null, summary?: string | null, stuckReason?: string | null } | null | undefined} run
+ * @returns {string}
+ */
+export function refusedRepository(run) {
+  return run?.summary === 'target not ready' ? refusedTarget.exec(String(run.stuckReason ?? ''))?.[1] ?? '' : '';
+}
+
+const undeliveredSummaries = Object.freeze({
+  'the writer changed the checkout but delivered none of it': 'left_behind',
+  "the writer's push was refused": 'push_refused',
+  'the writer pushed its branch but opened no pull request': 'no_pull_request',
+  'the writer opened a pull request without a change': 'empty_pull_request',
+  'the pull request targets another branch than this work': 'other_base',
+});
+const refusedPush = /^the writer's last push did not arrive, (the forge|Ploeg) refused it: (.+?)\. The writer (?:opened|pushed)/s;
+const pushedBranch = /^the work is on branch (\S+) at commit /;
+const otherBase = /pull request (\d+) \(\S*\) merges \S+ into (\S+), but this work is for (\S+?)\.(?:\s|$)/;
+
+/**
+ * How the work of a writing Run got lost on its way to a person, or null when the Run stopped for another reason. Ploeg
+ * finds this after the agent ended, and its summary says which: `left_behind` never left the agent's checkout,
+ * `push_refused` was refused by the forge or by Ploeg (`by`, `why`), `no_pull_request` is on `branch` without a pull
+ * request, `empty_pull_request` has one without a change, and `other_base` has one (`number`) that merges into `into`
+ * instead of `branch`.
+ * @param {{ summary?: string | null, stuckReason?: string | null } | null | undefined} run
+ * @returns {{ kind: string, by: string, why: string, branch: string, number: string, into: string } | null}
+ */
+export function undeliveredWork(run) {
+  const summary = String(run?.summary ?? '');
+  if (!Object.hasOwn(undeliveredSummaries, summary)) return null;
+  const said = String(run.stuckReason ?? '');
+  const [, by = '', why = ''] = refusedPush.exec(said) ?? [];
+  const [, number = '', into = '', target = ''] = otherBase.exec(said) ?? [];
+  return { kind: undeliveredSummaries[summary], by, why, branch: pushedBranch.exec(said)?.[1] ?? target, number, into };
+}
+
 const cloneCauses = {
   unreachable: {
     cause: 'the cluster could not reach the repository’s host',
@@ -545,6 +643,9 @@ export function retryable(reason) {
 
 const infrastructureCodes = new Set(['writing_run_killed_repeatedly', 'stale_infrastructure']);
 
+/** Whether the work stopped on something outside itself that stops other work as well, so that repairing it once clears the whole group. */
+export const sharedCause = reason => reason?.code === 'shared_budget_spent' || infrastructureCodes.has(reason?.code);
+
 /**
  * What the failed Runs given have in common: `infra` when every one failed on infrastructure, and the `owner` of the
  * newest one's fault. Shadow Runs and Runs that did not fail are left out. Null when none failed.
@@ -572,7 +673,7 @@ export function infraFault(reason, lastFailure = null) {
 /**
  * The one sentence that warns a person before Try again that a new attempt is likely to end the same way, for Now and
  * the Work Item page alike; empty when nothing says so. A failed clone (`variant` `clone_failed`) is worded by its
- * `cause`; a leaked credential and a spent shared budget, after which Ploeg never retries, say what has to happen first;
+ * `cause`; an agent the system killed says it needs more memory; a leaked credential and a spent shared budget, after which Ploeg never retries, say what has to happen first;
  * an infrastructure fault (`infraFault`) names the part that has to be healthy. A page that shows it makes
  * Try again the quieter button.
  * @param {{ code?: string, variant?: string | null, cause?: string | null } | null | undefined} reason
@@ -581,7 +682,10 @@ export function infraFault(reason, lastFailure = null) {
  */
 export function retryCaution(reason, lastFailure = null) {
   if (reason?.variant === 'clone_failed') return retryCautions[reason.cause] || retryCautions.unknown;
+  if (reason?.variant === 'repository_refused') return 'Ploeg refuses it again until the repository is repaired.';
+  if (reason?.variant === 'not_delivered' && reason.cause === 'push_refused') return 'It is refused again until somebody settles the reason.';
   if (Object.hasOwn(parkedCautions, reason?.code ?? '')) return parkedCautions[reason.code];
+  if (reason?.run?.failure?.retryCaution) return reason.run.failure.retryCaution;
   const infra = infraFault(reason, lastFailure);
   return infra ? `Not the Work Item’s fault. Trying again is likely to fail the same way until ${infra.owner} is healthy, so check Status first.` : '';
 }
@@ -591,6 +695,43 @@ function cloneFailed(kind, run) {
   const who = run?.role ? `the ${run.role}’s Run` : 'the Run';
   const sentence = `Not the Work Item’s fault: ${cause}, so ${who} stopped${run?.round ? ` in Round ${run.round}` : ''} before any agent work was tried. It asks you nothing, and an answer cannot fix it.`;
   return { sentence, fix };
+}
+
+function notDelivered({ kind, by, why, branch, number, into }, run) {
+  const who = run.role ? `The ${run.role}` : 'The agent';
+  const round = run.round ? ` in Round ${run.round}` : '';
+  if (kind === 'push_refused') return {
+    sentence: `${who} made a change${round}, but ${why ? `${by} refused it: ${why.replace(/[.\s]+$/, '')}` : 'it was refused'}. There is nothing new to review.`,
+    fix: 'Show that reason to whoever manages the repository. Either they change the rule, or you say on the task how to meet it.',
+  };
+  if (kind === 'no_pull_request') return {
+    sentence: `${who} put its change${round} on ${branch ? `branch ${branch}` : 'its branch'} but opened no pull request, so there is nothing to review yet.`,
+    fix: 'A new attempt goes on from that branch. You can also open the pull request yourself.',
+  };
+  if (kind === 'other_base') return {
+    sentence: `${number ? `Pull request #${number}` : 'The pull request'} merges into ${into || 'another branch'}, but this work is for ${branch || 'the branch of the task'}.`,
+    fix: `Point the pull request at ${branch || 'that branch'}, or finish it yourself.`,
+  };
+  if (kind === 'empty_pull_request') return {
+    sentence: `${who} opened a pull request${round} without a change in it.`,
+    fix: 'When the code already does what the task asks, close the pull request and the task. Otherwise say on the task what is missing.',
+  };
+  return {
+    sentence: `${who} changed the code${round} but never handed the change in, so there is nothing new to review. A new attempt makes the change again.`,
+    fix: 'Nothing on the task has to change.',
+  };
+}
+
+function repositoryRefused(why, run) {
+  const who = run.role ? `the ${run.role}` : 'the agent';
+  const sentence = `Ploeg did not start ${who}${run.round ? ` in Round ${run.round}` : ''}: ${why.replace(/[.\s]+$/, '')}. It asks you nothing, and an answer cannot fix it.`;
+  return { sentence, fix: 'Repair the repository on the forge, or correct it in Ploeg’s configuration.' };
+}
+
+function agentFailed(failure, run) {
+  const who = run.role ? `The ${run.role}’s Run` : 'The Run';
+  const sentence = `${who} stopped${run.round ? ` in Round ${run.round}` : ''}: ${failure.label.replace(/^The /, 'the ')}. It asks you nothing, and an answer cannot fix it.`;
+  return { sentence, fix: failure.next || failure.action };
 }
 
 const budgetCodes = new Set(['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held']);
@@ -609,6 +750,14 @@ function heldDetail(detail, shift, reason) {
   return { sentence: parts.join(' '), fix, action: `${fix} ${reason.requeue}` };
 }
 
+/** Whether every writing Run of the attempt ended without a change, so its pull request is the one an earlier attempt left. */
+function changedNothing(detail, shift) {
+  const writers = (detail.runs || []).filter(entry => entry.writes && !entry.shadow && (!shift?.id || entry.shiftId === shift.id));
+  return writers.length > 0 && writers.every(entry => entry.outcome === 'no_change_needed');
+}
+
+const killedWriters = (detail, shift) => (detail.runs || []).filter(entry => entry.writes && (!shift?.id || entry.shiftId === shift.id) && failureReason(entry.failureReason)?.infra).length;
+
 /**
  * The detail-level reason: the list reason, with the same `code` and `chip` as every list shows, refined with what the
  * detail shows. It carries Ploeg's own sentence from the latest `work_item.needs_human` event as a quote (`headline`,
@@ -621,7 +770,10 @@ function heldDetail(detail, shift, reason) {
  * whose every named check was cancelled it sets `variant` `ci_cancelled` and points the fix at re-running CI. For `run_stuck`
  * whose Run could not clone the repository (`cloneFailure`) it sets `variant` `clone_failed`: the sentence says the Work Item
  * is not at fault and no agent work was tried, and the fix points at the network or the bot's access; `cause` is then
- * `unreachable`, `access` or `unknown` (null for every other reason). `caution` is the `retryCaution` of a reason that
+ * `unreachable`, `access` or `unknown` (null for every other reason). A `run_stuck` Run that carries a failure reason did not
+ * ask for a person: its harness broke. It sets `variant` `agent_failed`, and the sentence and the fix come from that failure. A Run
+ * Ploeg refused to start on its repository (`refusedRepository`) sets `variant` `repository_refused`, and the sentence says why.
+ * A writing Run whose change never reached a person (`undeliveredWork`) sets `variant` `not_delivered` and its kind as `cause`. `caution` is the `retryCaution` of a reason that
  * names a restart, read with the failed Runs of the latest Shift, and empty otherwise. Returns null unless the item is
  * `needs_human` or `stale`.
  */
@@ -637,7 +789,7 @@ export function detailReason(detail) {
   const closeReason = shift?.closeReason ?? '';
   const run = relevantRun(detail, reason, closeReason);
   if (reason.code === 'writing_run_killed_repeatedly' && !(number(item.infraFailures) && item.infraFailures > 0)) {
-    const killed = (detail.runs || []).filter(entry => entry.writes && (!shift?.id || entry.shiftId === shift.id) && failureReason(entry.failureReason)?.infra).length;
+    const killed = killedWriters(detail, shift);
     if (killed > 1) reason = { ...reason, sentence: sentenceFor(reason.code, '', { ...item, infraFailures: killed }) };
   }
   if ((reason.code === 'unknown' || reason.code === 'operator_stopped') && headline) {
@@ -648,15 +800,24 @@ export function detailReason(detail) {
     reason = build('approved_to_merge', item, closeReason, Boolean(detail.demo));
     headline = null;
   }
-  if (budgetCodes.has(reason.code)) headline = null;
+  if (reason.code === 'approved_to_merge' && changedNothing(detail, shift)) reason = { ...reason, sentence: 'The last attempt changed nothing, and the agent reviewers approved the pull request as it already was. Changes you asked for are not in it.' };
+  if (budgetCodes.has(reason.code) || ['merged_untracked', 'start_from_claude_code'].includes(reason.code) || startCheck(item)) headline = null;
   if (reason.code === 'writing_run_failed_repeatedly') {
     headline = null;
     const sentence = `${run?.role ? `The ${run.role}` : 'The writer'} failed three times ${run?.round ? `in Round ${run.round}` : 'in one Round'} without writing the branch, so Ploeg stopped trying.`;
     const fix = runFailure(run)?.next || reason.fix;
     reason = { ...reason, sentence, fix, action: `${fix} ${reason.requeue}` };
   }
+  if (reason.code === 'shared_budget_spent' && run?.failureReason === reason.code) reason = { ...reason, sentence: `${runFailure(run).label}, so the model gateway refused the agent and Ploeg stopped instead of retrying.` };
   if (reason.code === 'budget_held') reason = { ...reason, ...heldDetail(detail, shift, reason) };
   let variant = null;
+  const fault = reason.code === 'writing_run_killed_repeatedly' ? runFailure(run) : null;
+  if (fault?.remedy) {
+    variant = 'forge_fault';
+    headline = null;
+    const count = number(item.infraFailures) && item.infraFailures > 0 ? item.infraFailures : killedWriters(detail, shift);
+    reason = { ...reason, sentence: `Not the Work Item’s fault: ${fault.label.replace(/^The /, 'the ')}${count > 1 ? ` ${count} times` : ''}, so the work was never really tried.`, fix: fault.remedy, action: `${fault.remedy} ${reason.requeue}` };
+  }
   const cancelled = reason.code === 'ci_not_passed' ? ciCancelled(headline) : null;
   if (cancelled) {
     variant = 'ci_cancelled';
@@ -667,6 +828,27 @@ export function detailReason(detail) {
     variant = 'clone_failed';
     headline = null;
     const refined = cloneFailed(clone, run);
+    reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
+  }
+  const refusal = reason.code === 'run_stuck' && !clone ? refusedRepository(run) : '';
+  if (refusal) {
+    variant = 'repository_refused';
+    headline = null;
+    const refined = repositoryRefused(refusal, run);
+    reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
+  }
+  const failure = reason.code === 'run_stuck' && !clone && !refusal ? runFailure(run) : null;
+  if (failure) {
+    variant = 'agent_failed';
+    headline = null;
+    const refined = agentFailed(failure, run);
+    reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
+  }
+  const undelivered = reason.code === 'run_stuck' && !clone && !refusal && !failure ? undeliveredWork(run) : null;
+  if (undelivered) {
+    variant = 'not_delivered';
+    headline = null;
+    const refined = notDelivered(undelivered, run);
     reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
   }
   if (reason.code === 'plan_exhausted') {
@@ -682,9 +864,9 @@ export function detailReason(detail) {
   const refined = {
     ...reason,
     variant,
-    cause: clone,
+    cause: clone ?? undelivered?.kind ?? null,
     headline,
-    run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: failureReason(run.failureReason) } : null,
+    run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: runFailure(run) } : null,
   };
   const attempt = (detail.runs || []).filter(entry => !shift?.id || !entry.shiftId || entry.shiftId === shift.id).sort(newestFirst);
   return { ...refined, caution: retryable(refined) ? retryCaution(refined, failedRunsFault(attempt)) : '' };

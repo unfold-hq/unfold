@@ -36,6 +36,7 @@ function ploegCheck() {
     connected: { status: 'ok', label: 'Connected', detail: 'Ploeg answered the last check. Now, Work, Runs and Activity read from it.' },
     partial: { status: 'setup', label: 'Partly unavailable', detail: 'Some of Ploeg’s data could not be read in the last check. Pages show what did load.', next: isAdmin() ? 'Check Ploeg’s logs and the connection from Unfold, then check again.' : 'Try again in a minute. If it stays like this, tell an administrator.', action: refresh },
     unavailable: { status: 'failing', label: 'Unreachable', detail: 'Ploeg did not answer. Nothing new was started, and pages show the last data they read.', next: isAdmin() ? `Check that Ploeg is running and that ${code('ploeg.url')} points at it.` : 'Tell an administrator; nothing is lost while Ploeg is away.', action: refresh },
+    credential: { status: 'failing', label: 'Credential refused', detail: 'Ploeg runs, but Unfold has no credential that it accepts. Runs that Ploeg started go on; Unfold cannot read or start work.', next: isAdmin() ? `Give the variable in ${code('ploeg.tokenEnv')} and this consumer’s token in Ploeg the same value, then restart both.` : askAdmin, action: refresh },
     unconfigured: { status: 'setup', label: 'Not configured', detail: 'Unfold has no Ploeg connection, so Now, Work and Runs stay empty.', next: isAdmin() ? `Set ${code('ploeg.url')} and ${code('ploeg.tokenEnv')} in the server configuration, then restart Unfold. ${code('docs/operations/live.md')} walks through it.` : askAdmin },
     'no-access': { status: 'setup', label: 'No Teams for you', detail: 'Ploeg is connected, but your account may not read any of its Teams.', next: isAdmin() ? `Add your account to ${code('ploeg.userTeams')} in the server configuration.` : 'Ask an administrator to give your account access to a Team.' },
   };
@@ -81,8 +82,25 @@ function sourcesCheck() {
   if (!sources.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'None yet', detail: 'Tasks stays empty until a tracker project is connected.', next: isAdmin() ? `Add a ${code('taskSources')} entry for each tracker project. ${code('docs/operations/task-connections.md')} has examples for every tracker.` : askAdmin, action: how };
   const list = sources.map(source => `${escape(source.name)} (${escape(providerName(source.provider))} to ${escape(repoName(source.repositoryId))})`).join(' · ');
   const unlinked = sources.filter(source => source.needsLink && state.links && !state.links.some(link => link.provider === source.needsLink && link.linked));
-  if (unlinked.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'Needs your link', detail: `${list}.`, next: `${unlinked.map(source => escape(source.name)).join(', ')} ${unlinked.length === 1 ? 'reads' : 'read'} tasks with your own ${escape(providerLabels[unlinked[0].needsLink] || unlinked[0].needsLink)} account. Link it once.`, action: button({ label: 'Open Linked accounts', href: '#settings/accounts', size: 'sm' }) };
+  if (unlinked.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'Needs your link', detail: `${list}.`, next: `${unlinked.map(source => escape(source.name)).join(', ')} ${unlinked.length === 1 ? 'reads' : 'read'} tasks with your own ${escape(providerLabels[unlinked[0].needsLink] || unlinked[0].needsLink)} account. Link it once.`, action: button({ label: 'Link it', href: `#settings/accounts/${encodeURIComponent(unlinked[0].needsLink)}`, size: 'sm' }) };
   return { id: 'sources', title: 'Task connections', status: 'ok', label: plural(sources.length, 'connection'), detail: `${list}.`, action: button({ label: 'Check the wiring', href: '#settings/connections', size: 'sm' }) };
+}
+
+/**
+ * The health check of the backups of Unfold's own database, or null for somebody who is told nothing about them.
+ * @param {{ state: 'off' | 'none' | 'made' | 'failed' | 'late', last: string | null } | undefined} backup
+ */
+export function backupsCheck(backup) {
+  if (!backup) return null;
+  const newest = backup.last ? `The newest one was made ${relativeWords(backup.last)}.` : 'There is none yet.';
+  const cases = {
+    off: { status: 'setup', label: 'None', detail: 'If the data volume of Unfold is lost, so is everything people did in Unfold.', next: `Give Unfold a bucket in ${code('backup.url')}, or make sure your platform copies its volume.` },
+    none: { status: 'info', label: 'Not made yet', detail: 'Unfold makes the first one within minutes after it starts.' },
+    made: { status: 'ok', label: 'Backed up', detail: newest },
+    failed: { status: 'setup', label: 'The last try failed', detail: newest, next: 'Administration says why. Unfold tries again every half hour.' },
+    late: { status: 'failing', label: 'No recent backup', detail: newest, next: 'Administration says why.' },
+  };
+  return { id: 'backups', title: 'Backups of Unfold', ...cases[backup.state], action: button({ label: 'Open Administration', href: '#settings/admin', size: 'sm' }) };
 }
 
 function dashboardLinks() {
@@ -109,7 +127,7 @@ function checkRow(check) {
 
 function checklist() {
   if (loading && !state.health) return `<header class="card-header health-summary"><div class="card-heading"><h2 class="card-title" id="health-title">Health checks</h2><p class="card-subtitle">Checking the workbench…</p></div></header><div class="health-loading">${skeleton({ rows: 5 })}</div>`;
-  const checks = [ploegCheck(), gatewayCheck(), runtimeCheck(), placementCheck(), sourcesCheck(), dashboardsCheck()];
+  const checks = [ploegCheck(), gatewayCheck(), runtimeCheck(), placementCheck(), sourcesCheck(), backupsCheck(state.health?.backup), dashboardsCheck()].filter(check => check !== null);
   const ready = checks.filter(check => ['ok', 'listed'].includes(check.status)).length;
   const open = checks.filter(check => toDo.includes(check.status)).length;
   const unused = checks.filter(check => check.status === 'info').length;
@@ -125,6 +143,16 @@ function moment(value, title) {
   return `<time class="num" datetime="${escape(value)}" title="${escape(title)}">${escape(when)}</time> <span class="muted">(${escape(relativeWords(value))})</span>`;
 }
 
+/**
+ * The version of the Ploeg that runs, and the one this Unfold was tested with when that is another; null when Ploeg says neither.
+ * @param {{ version: string | null, testedWith: string } | undefined} ploeg
+ */
+export function ploegVersion(ploeg) {
+  if (!ploeg?.version) return null;
+  const other = ploeg.version !== ploeg.testedWith && ploeg.testedWith !== 'unknown';
+  return `<span class="num">${escape(ploeg.version)}</span>${other ? ` <span class="muted">(this Unfold was tested with ${escape(ploeg.testedWith)})</span>` : ''}`;
+}
+
 function facts() {
   const boot = state.bootstrap;
   const policy = boot.gatewayPolicy;
@@ -134,6 +162,7 @@ function facts() {
     ['Version', state.health?.version ? `<span class="num">${escape(state.health.version)}</span>` : null],
     ['Released', moment(state.health?.releasedAt, 'When this release was published')],
     ['Deployed', moment(state.health?.startedAt, 'When this server started: its last deploy or restart')],
+    ['Ploeg', ploegVersion(state.health?.ploeg)],
     ['Session ceiling', `<span class="num">${escape(money(boot.maxBudgetUsd))}</span> per session`],
     ['Sessions at once', `<span class="num">${escape(boot.maxConcurrentSessions)}</span>`],
     ['Shared execution', boot.sharedExecution ? 'On: tasks continue Ploeg Work Items' : 'Off'],

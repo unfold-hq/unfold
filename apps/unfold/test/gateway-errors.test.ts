@@ -35,6 +35,7 @@ test('budget wording decides without LiteLLM\'s JSON shape', () => {
     [422, '{"error":{"message":"Budget has been exceeded! Model access group=g-1 Current cost: 2.0, Max budget: 1.0","type":"budget_exceeded","param":null,"code":"422"}}', 'budget_exceeded', 'model_group'],
     [418, '{"error":{"message":"over the limit","type":"budget_exceeded"}}', 'budget_exceeded', null],
     [402, '', 'budget_exceeded', null],
+    [429, '{"error":{"message":"No deployments available - crossed budget: Exceeded budget for provider anthropic: 10.1 >= 10.0","type":"None","code":"429"}}', 'budget_exceeded', 'provider'],
   ];
   for (const [status, body, kind, owner] of cases) assert.deepEqual([gatewayError(status, body).kind, gatewayError(status, body).budgetOwner], [kind, owner], body || `HTTP ${status}`);
 });

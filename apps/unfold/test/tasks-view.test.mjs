@@ -52,6 +52,20 @@ test('the current Work Item is the one still in progress, and settled work can b
   assert.equal(ploegSituation(status({ workItems: [item('stale')] }), open).tone, 'severe');
 });
 
+test('cancelled work on a task that is still assigned says so and how to start again, instead of waiting for a pick-up that never comes', () => {
+  const cancelled = status({ assignedTeams: ['bronze'], workItems: [item('withdrawn', { closeReason: 'withdrawn_by_operator' })] });
+  const situation = ploegSituation(cancelled, open);
+  assert.equal(situation.headline, 'Withdrawn from team bronze.');
+  assert.equal(situation.next, 'An operator cancelled it. The task is still assigned to bronze, so take it back first and then hand it over again.');
+  assert.equal(canTakeBack(cancelled), true);
+  assert.equal(canHandOff(cancelled, open), false);
+  const gaveUp = ploegSituation(status({ assignedTeams: ['bronze'], workItems: [item('stale')] }), open);
+  assert.equal(gaveUp.headline, 'Stopped retrying in team bronze.');
+  assert.match(gaveUp.next, /still assigned to bronze, so take it back first/);
+  const again = { assignedTeams: ['bronze'], workItems: [item('withdrawn', { closeReason: 'withdrawn_unassigned' })] };
+  assert.equal(ploegSituation(status(again), open).headline, 'Assigned to bronze. Waiting for Ploeg to queue it.', 'unassigned and assigned again');
+});
+
 test('an unavailable Ploeg says so and offers nothing', () => {
   const down = { available: false, message: 'Ploeg could not be reached.', demo: false, handoff: { allowed: false, reason: 'Ploeg could not be reached.' }, teams: [], assignedTeams: [], workItems: [], fetchedAt: '2026-09-30T12:00:00Z' };
   assert.deepEqual(ploegSituation(down, open), { tone: 'neutral', headline: 'Ploeg could not be reached.', next: '' });

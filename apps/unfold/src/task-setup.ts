@@ -12,7 +12,7 @@ import { apiRoot, handoffUnsupported, listTasks, memberName, presentTask, tracke
 /** How to make the tracker account Unfold acts as, in plain steps, when people may add a connection from the screen. */
 export type SetupServiceAccount = { noun: string; steps: string[]; docs: string; tokenLabel: string };
 /** A tracker a person can set a task source up for by name, with whether their account on it is linked, and how to make Unfold's own account there. */
-export type SetupProvider = { provider: string; label: string; linkProvider: string; linked: boolean; login?: string; levels: { kind: string; label: string }[]; serviceAccount?: SetupServiceAccount };
+export type SetupProvider = { provider: string; label: string; linkProvider: string; linked: boolean; login?: string; levels: { kind: string; label: string }[]; board?: true; serviceAccount?: SetupServiceAccount };
 /** The tracker connection a checked project would be saved under: the account Unfold hands tasks off as. */
 export type SetupConnection = { id: string; tenant: string; account?: string; token?: { token: string; tokenType?: 'bearer' } };
 /** One finding of a connection check, worded for a person: `ok`, `warning` (works, but read this) or `problem` (does not work), with the fix under a problem. */
@@ -29,12 +29,12 @@ const cacheSize = 500;
 const previewSize = 5;
 const cache = new Map<string, { at: number; value: unknown; headers: Headers }>();
 
-/** A request that answers a repeat of the same read within a minute from memory, so clicking back and forth through pickers spends little of the tracker's rate limit. */
-function cached(source: TaskSourceConfig): TaskRequest {
+/** A request that answers a repeat of the same read within a minute from memory, so clicking back and forth through pickers spends little of the tracker's rate limit. `fresh` always asks. */
+export function cached(source: TaskSourceConfig, { fresh = false } = {}): TaskRequest {
   return async (path, query = {}) => {
     const key = createHash('sha256').update(JSON.stringify([source.baseUrl, source.token ?? '', path, query])).digest('hex');
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < cacheTtlMs) return { value: hit.value, headers: hit.headers };
+    if (!fresh && hit && Date.now() - hit.at < cacheTtlMs) return { value: hit.value, headers: hit.headers };
     const answer = await request(source, path, query);
     if (cache.size >= cacheSize) cache.delete(cache.keys().next().value!);
     cache.set(key, { at: Date.now(), ...answer });
@@ -58,15 +58,16 @@ export function setupProviders(config: AppConfig, links: Links | undefined, user
       const linked = links?.describe(userId, link);
       const guide = adapter.setup!.serviceAccount;
       const serviceAccount = guide ? { serviceAccount: { noun: guide.noun, steps: [...guide.steps], docs: guide.docs, tokenLabel: guide.tokenLabel } } : {};
-      return [{ provider: adapter.name, label: adapter.label, linkProvider: link, linked: Boolean(linked?.linked), ...(linked?.login ? { login: linked.login } : {}), levels: [...adapter.setup!.levels], ...serviceAccount }];
+      return [{ provider: adapter.name, label: adapter.label, linkProvider: link, linked: Boolean(linked?.linked), ...(linked?.login ? { login: linked.login } : {}), levels: [...adapter.setup!.levels], ...(adapter.board ? { board: true as const } : {}), ...serviceAccount }];
     } catch { return []; }
   });
 }
 
-async function linkedSource(config: AppConfig, links: Links | undefined, userId: string, provider: string, project = ''): Promise<{ source: TaskSourceConfig; adapter: TaskProviderAdapter }> {
+/** A source that reads and writes `provider` with the person's own linked account; 409 `setup_unlinked` without one. */
+export async function linkedSource(config: AppConfig, links: Links | undefined, userId: string, provider: string, project = ''): Promise<{ source: TaskSourceConfig; adapter: TaskProviderAdapter }> {
   const { adapter, link, root } = setupTarget(config, provider);
   const token = links ? await links.token(userId, link) : undefined;
-  if (!token) throw new TaskError(409, 'setup_unlinked', `Link your ${adapter.label} account under Linked accounts first. Unfold looks through ${adapter.label} with it, so you see only what your account sees.`);
+  if (!token) throw new TaskError(409, 'setup_unlinked', `Link your ${adapter.label} account under Settings › Connections first. Unfold looks through ${adapter.label} with it, so you see only what your account sees.`);
   return { adapter, source: { id: 'setup', name: adapter.label, provider: adapter.name, baseUrl: root, project, repositoryId: '', executionOwner: 'interactive', token: token.token, ...(token.type === 'bearer' ? { tokenType: 'bearer' as const } : {}) } };
 }
 
@@ -106,7 +107,7 @@ async function check(source: TaskSourceConfig, adapter: TaskProviderAdapter, plo
       if (account) result.account = account;
       checks.push({ id: 'account', status: 'ok', title: `${label} account`, text: account ? `Unfold reads as ${account}.` : `${label} accepted the token.` });
     } catch (error) {
-      checks.push(failed('account', `${label} account`, error, `Link your ${label} account again under Linked accounts, or ask an administrator to renew the connection's token.`));
+      checks.push(failed('account', `${label} account`, error, `Link your ${label} account again under Settings › Connections, or ask an administrator to renew the connection's token.`));
       return result;
     }
     try {

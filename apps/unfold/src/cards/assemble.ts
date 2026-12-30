@@ -4,8 +4,8 @@ import type { FactsPullRequest, FactsRun, WorkItemFacts } from './facts.ts';
 import { walk, bounceCounts, type GateMap, type Journey, type Transition, type Reason } from './gate.ts';
 import { computeFlow, type Calendar, type Flow, type FlowFacts, type KindMap } from './flow.ts';
 import { derive, shownShape, summarize, measureFromFiles, type CardShape, type Pipeline, type Play, type Shape, type ShapeMatcher, type Timeline, type CI } from './playkpi.ts';
-import { compileRarityRules, formula as rarityFormula, moduleOf, notCollected as rarityNotCollected, noveltyWindowMs, quarter as rarityQuarter, score as rarityScore, sortedUnique, tier as rarityTier, type FileLines, type RarityMatcher, type Facts as RarityFacts } from './rarity.ts';
-import { compareStrings } from './rarity-go.ts';
+import { compileFileRules, type FileMatcher } from './file-rules.ts';
+import { compareStrings } from './go-strings.ts';
 import { computeGrade, crackWeight, warranty, crackedCeiling, type CardGrade } from './grade.ts';
 
 /** The environment whose first deploy releases a merged change when the repository names none. */
@@ -24,7 +24,6 @@ const runLimit = 1000;
 const crackListLimit = 100;
 const setMemberLimit = 100;
 const epicRefLimit = 20;
-const rarityPathLimit = 20;
 
 /** One crack attribution as Unfold stores it; the field names follow Ploeg's `legacyCrack` export so an import is a copy. */
 export type CrackRecord = {
@@ -39,22 +38,14 @@ export type CrackRecord = {
 };
 /** A pull request named by Ploeg's id, forge, repository and number. */
 export type PullRequestRef = { id: string; forge: string; owner: string; repo: string; number: number };
-/** One frozen rarity, as Unfold stores it; the field names follow Ploeg's `legacyRarity` export. */
-export type RarityRecord = {
-  workItemId: string; formula: string; revealedTier: string; predictedTier: string; score: number; predictedScore: number; percentile: number | null;
-  cohortTarget: string; cohortQuarter: string; cohortSize: number; inputs: CardRarityInputs; revealedAt: string; recordedAt: string; checkedAt: string;
-};
-/** A rarity about to be frozen: everything but the tiers, which the cohort decides when it is stored. */
-export type RarityReveal = { target: string; quarter: string; score: number; predictedScore: number; inputs: CardRarityInputs; revealedAt: string };
 
 /** The card rules of one Unfold deployment, resolved: what Ploeg's card configuration used to say. */
 export type CardRules = {
   releaseEnvironment(repo: string): string;
   hotfixLabels(team: string): string[];
-  rarityMatcher(repo: string): RarityMatcher;
+  fileMatcher(repo: string): FileMatcher;
   shapeMatcher(repo: string): ShapeMatcher;
   style(repo: string | null): CardStyle;
-  rarity: boolean;
   flow: null | { kinds(provider: string, scope: string): KindMap | null; calendar(team: string): Calendar; gates?(provider: string, scope: string): GateMap | null };
 };
 
@@ -68,12 +59,8 @@ export type CardContext = {
   workItemByExternal(provider: string, externalId: string, team: string): { id: string; title: string } | null;
   cracksOnCard(cardId: string): CrackRecord[];
   cracksOfBug(bugId: string): CrackRecord[];
-  storedRarity(workItemId: string): RarityRecord | null;
-  cohort(formula: string, target: string, quarter: string, exclude: string): number[];
-  freezeRarity?(workItemId: string, reveal: RarityReveal): RarityRecord | null;
   legacyShape(pullRequestId: string): Shape | null;
   storedKpis?(pullRequestId: string): { timeline?: Timeline | null; ci?: CI | null } | null;
-  touchedBefore(repo: string, path: string, from: number, until: number, exclude: string): boolean;
   liveUsage: boolean;
   taskUrl?(provider: string, externalId: string): string;
 };
@@ -96,13 +83,6 @@ export type CardTotals = {
   costUsd?: number; authorizedUsd: number; costStatus: string; inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number;
   turns?: number; toolCalls?: number; usageComplete: boolean; runs: number; failedRuns: number; rounds: number; shifts: number; firstRunAt?: string; lastRunAt?: string; runSeconds?: number;
 };
-/** A card's rarity inputs. */
-export type CardRarityInputs = {
-  reach: { modules: number | null; repos: number | null }; sensitive: { files: number | null; paths: string[] }; novelty: { share: number | null; files: number | null; novel: number | null };
-  size: { countedLines: number | null }; set: boolean | null; truncated: boolean; notCollected: string[];
-};
-/** A card's rarity. */
-export type CardRarity = { formula: string; predicted: string | null; revealed: string | null; tier: string; score: number | null; percentile: number | null; cohort: { target: string; quarter: string; size: number } | null; inputs: CardRarityInputs; revealedAt: string | null };
 /** One confirmed crack on the card. */
 export type CardCrack = {
   id: string; bug: { workItemId: string; ref?: string; title: string }; severity: string; share: string; discovery: string; proposedAt: string; confirmedAt: string; confirmedBy: string[];
@@ -115,7 +95,7 @@ export type CardSetChild = { workItemId: string; title: string; state: string; s
 /** A Run card as Ploeg's `store.OperatorCard` encodes it (Ploeg ADR-0046): the browser contract Unfold's `parseCard` reads. */
 export type CardJson = {
   workItemId: string; title: string; externalRef?: string; url?: string; team: string; target: { forge: string; owner: string; repo: string } | null; style: CardStyle;
-  state: string; rarity: CardRarity | null; finish: 'matte'; grade: CardGrade | null; condition: { state: string; cracks: CardCrack[] } | null;
+  state: string; finish: 'matte'; grade: CardGrade | null; condition: { state: string; cracks: CardCrack[] } | null;
   steward: { name: string; source: string } | null; roster: { name: string; roles: string[] }[];
   roles: { role: string; writes: boolean; runs: number; costUsd?: number; inputTokens?: number; outputTokens?: number }[];
   plays: CardPlay[]; totals: CardTotals; events: { at: string; kind: string; actor?: string; detail: Record<string, string | number | boolean> }[];
@@ -206,7 +186,7 @@ class Assembly {
       workItemId: item.id, title: item.title.slice(0, 4096), team: item.team,
       target: item.target && item.target.owner && item.target.repo ? { forge: item.target.forge, owner: item.target.owner, repo: item.target.repo } : null,
       style: ctx.rules.style(item.target && item.target.owner && item.target.repo ? `${item.target.owner}/${item.target.repo}` : null),
-      state: '', rarity: null, finish: 'matte', grade: null, condition: null, steward: null, roster: [], roles: [], plays: [],
+      state: '', finish: 'matte', grade: null, condition: null, steward: null, roster: [], roles: [], plays: [],
       totals: { authorizedUsd: 0, costStatus: 'not_reported', usageComplete: true, runs: 0, failedRuns: 0, rounds: 0, shifts: facts.shifts.length },
       events: [], deployments: [], release: null, live: null, gates: null, demo: false,
     };
@@ -284,7 +264,7 @@ class Assembly {
     if (legacy) return legacy;
     if (pr.state !== 'merged' || pr.filesCapturedAt === null || pr.files.length === 0 || pr.files.some(f => f.indentation === null)) return null;
     const total = pr.additions !== null && pr.deletions !== null ? pr.additions + pr.deletions : null;
-    return measureFromFiles({ files: pr.files, filesTruncated: pr.filesTruncated === true, total, size: this.ctx.rules.rarityMatcher(repo), paths: this.ctx.rules.shapeMatcher(repo), capturedAt: us(pr.filesCapturedAt) });
+    return measureFromFiles({ files: pr.files, filesTruncated: pr.filesTruncated === true, total, size: this.ctx.rules.fileMatcher(repo), paths: this.ctx.rules.shapeMatcher(repo), capturedAt: us(pr.filesCapturedAt) });
   }
 
   latestMerged(): Play_ | null {
@@ -619,151 +599,6 @@ class Assembly {
     const known = f.deployEnvironments.some(e => e.forge === p.forge && e.owner.toLowerCase() === p.owner.toLowerCase() && e.repo.toLowerCase() === p.repo.toLowerCase() && e.environment === environment);
     return known ? null : usOrNull(p.mergedAt);
   }
-
-  rarityTarget(): string {
-    if (this.card.target) return `${this.card.target.owner}/${this.card.target.repo}`.toLowerCase();
-    const latest = this.latestMerged();
-    if (latest) return latest.repo.toLowerCase();
-    return this.plays.length > 0 ? this.plays[this.plays.length - 1]!.repo.toLowerCase() : '';
-  }
-
-  touches(plays: Play_[]): { repo: string; path: string; at: number }[] {
-    const first = new Map<string, number>();
-    for (const p of plays) {
-      if (p.facts.filesCapturedAt === null || p.mergedAtUs === null) continue;
-      const m = this.ctx.rules.rarityMatcher(p.repo);
-      for (const f of p.facts.files) {
-        if (m.excluded(f.path)) continue;
-        const key = `${p.repo.toLowerCase()}\u0000${f.path}`;
-        const at = first.get(key);
-        if (at === undefined || p.mergedAtUs < at) first.set(key, p.mergedAtUs);
-      }
-    }
-    return [...first.entries()].map(([key, at]) => { const [repo, path] = key.split('\u0000') as [string, string]; return { repo, path, at }; })
-      .sort((a, b) => compareStrings(a.repo, b.repo) || compareStrings(a.path, b.path));
-  }
-
-  mergedPlays(): Play_[] { return this.plays.filter(p => p.state === 'merged'); }
-  previousPlays(): Play_[] { return this.plays.length < 2 ? [] : this.plays.slice(0, -1).filter(p => p.state === 'merged'); }
-
-  countedLines(p: Play_): number | null {
-    if (p.facts.filesCapturedAt === null) return null;
-    const files: FileLines[] = [...p.facts.files].sort((a, b) => compareStrings(a.path, b.path)).map(f => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
-    const total = p.additions !== undefined && p.deletions !== undefined ? p.additions + p.deletions : null;
-    return this.ctx.rules.rarityMatcher(p.repo).countedLines(files, total, p.facts.filesTruncated === true);
-  }
-
-  newRarityInputs(): CardRarityInputs {
-    return { reach: { modules: null, repos: null }, sensitive: { files: null, paths: [] }, novelty: { share: null, files: null, novel: null }, size: { countedLines: null }, set: null, truncated: false, notCollected: [...rarityNotCollected] };
-  }
-
-  fileFacts(plays: Play_[], seen: Set<string>, inputs: CardRarityInputs, facts: RarityFacts): void {
-    const touched = this.touches(plays);
-    if (touched.length === 0) return;
-    const modules = new Set<string>();
-    const sensitive: string[] = [];
-    let novel = 0;
-    for (const touch of touched) {
-      modules.add(`${touch.repo}\u0000${moduleOf(touch.path)}`);
-      if (this.ctx.rules.rarityMatcher(touch.repo).sensitive(touch.path)) sensitive.push(touch.path);
-      if (!seen.has(`${touch.repo}\u0000${touch.path}\u0000${touch.at}`)) novel++;
-    }
-    facts.modules = modules.size; facts.sensitiveFiles = sensitive.length; facts.files = touched.length; facts.novelFiles = novel;
-    inputs.reach.modules = modules.size;
-    inputs.sensitive.files = sensitive.length;
-    inputs.sensitive.paths = sortedUnique(sensitive).slice(0, rarityPathLimit);
-    inputs.novelty = { share: novel / touched.length, files: touched.length, novel };
-    if (plays.some(p => p.facts.filesTruncated === true)) inputs.truncated = true;
-  }
-
-  distinctRepos(plays: Play_[]): number | null {
-    return plays.length === 0 ? null : new Set(plays.map(p => p.repo.toLowerCase())).size;
-  }
-
-  revealedFacts(seen: Set<string>): { facts: RarityFacts; inputs: CardRarityInputs } | null {
-    const merged = this.mergedPlays();
-    if (!this.release || this.card.state !== 'merged' || merged.length === 0 || merged.some(p => p.facts.filesCapturedAt === null)) return null;
-    const r = { facts: {} as RarityFacts, inputs: this.newRarityInputs() };
-    this.fileFacts(merged, seen, r.inputs, r.facts);
-    r.facts.repos = this.distinctRepos(merged);
-    r.inputs.reach.repos = r.facts.repos;
-    let lines = 0, known = true;
-    for (const p of merged) { const n = this.countedLines(p); if (n === null) { known = false; break; } lines += n; }
-    if (known) { r.facts.countedLines = lines; r.inputs.size.countedLines = lines; }
-    return r;
-  }
-
-  predictedFacts(seen: Set<string>): { facts: RarityFacts; inputs: CardRarityInputs } {
-    const r = { facts: {} as RarityFacts, inputs: this.newRarityInputs() };
-    const previous = this.previousPlays();
-    this.fileFacts(previous, seen, r.inputs, r.facts);
-    if (this.plays.length > 0) r.facts.repos = this.distinctRepos(this.plays);
-    else if (this.card.target) r.facts.repos = 1;
-    r.inputs.reach.repos = r.facts.repos ?? null;
-    if (this.plays.length > 0) {
-      let lines = 0, known = true;
-      for (const p of previous) { const n = this.countedLines(p); if (n === null) { known = false; break; } lines += n; }
-      const current = this.plays[this.plays.length - 1]!;
-      if (current.additions !== undefined && current.deletions !== undefined) lines += current.additions + current.deletions;
-      else if (previous.length === 0) known = false;
-      if (known) { r.facts.countedLines = lines; r.inputs.size.countedLines = lines; }
-    }
-    const set = this.card.set !== undefined;
-    r.facts.set = set;
-    r.inputs.set = set;
-    return r;
-  }
-
-  noveltySeen(): Set<string> {
-    const seen = new Set<string>();
-    const touched = new Map<string, { repo: string; path: string; at: number }>();
-    for (const x of [...this.touches(this.mergedPlays()), ...this.touches(this.previousPlays())]) touched.set(`${x.repo}\u0000${x.path}\u0000${x.at}`, x);
-    const window = noveltyWindowMs * 1000;
-    for (const [key, x] of touched) if (this.ctx.touchedBefore(x.repo, x.path, x.at - window, x.at, this.facts.workItem.id)) seen.add(key);
-    return seen;
-  }
-
-  fromStored(s: RarityRecord, setComplete: boolean): CardRarity {
-    return { formula: s.formula, predicted: s.predictedTier, revealed: s.revealedTier, tier: setComplete ? 'legendary' : s.revealedTier, score: s.score, percentile: s.percentile, cohort: { target: s.cohortTarget, quarter: s.cohortQuarter, size: s.cohortSize }, inputs: s.inputs, revealedAt: t(us(s.revealedAt)) };
-  }
-
-  rarity(): CardRarity | null {
-    const id = this.facts.workItem.id;
-    const setComplete = this.card.set !== undefined && this.card.set.role === 'epic' && this.card.set.complete;
-    const stored = this.ctx.storedRarity(id);
-    if (stored) return this.fromStored(stored, setComplete);
-    const target = this.rarityTarget();
-    const minted = this.started().length > 0;
-    const seen = this.plays.length > 0 ? this.noveltySeen() : new Set<string>();
-    const revealed = this.revealedFacts(seen);
-    if (revealed && target !== '') {
-      const predicted = this.predictedFacts(seen);
-      const reveal: RarityReveal = { target, quarter: rarityQuarter(us(this.release!.at)), score: rarityScore(revealed.facts, false)[0], predictedScore: rarityScore(predicted.facts, true)[0], inputs: revealed.inputs, revealedAt: this.release!.at };
-      const frozen = this.ctx.freezeRarity ? this.ctx.freezeRarity(id, reveal) : null;
-      return frozen ? this.fromStored(frozen, setComplete) : null;
-    }
-    if (!minted && !setComplete) return null;
-    const out: CardRarity = { formula: rarityFormula, predicted: null, revealed: null, tier: '', score: null, percentile: null, cohort: null, inputs: this.newRarityInputs(), revealedAt: null };
-    if (minted) {
-      const quarter = rarityQuarter(this.ctx.now);
-      const predicted = this.predictedFacts(seen);
-      const score = rarityScore(predicted.facts, true)[0];
-      const cohort = target !== '' ? this.ctx.cohort(rarityFormula, target, quarter, id) : [];
-      const [tierName, percentile, size] = rarityTier(score, cohort);
-      Object.assign(out, { predicted: tierName, tier: tierName, score, percentile, inputs: predicted.inputs });
-      if (target !== '') out.cohort = { target, quarter, size };
-    }
-    if (setComplete) out.tier = 'legendary';
-    return out;
-  }
-}
-
-/** Tiers a reveal against its cohort and builds the row to freeze, as Ploeg's `freezeRarity` does inside its lock. */
-export function rarityRecord(workItemId: string, reveal: RarityReveal, cohort: readonly number[], now: number): RarityRecord {
-  const [revealedTier, percentile, size] = rarityTier(reveal.score, cohort);
-  const [predictedTier] = rarityTier(reveal.predictedScore, cohort);
-  const at = t(now);
-  return { workItemId, formula: rarityFormula, revealedTier, predictedTier, score: reveal.score, predictedScore: reveal.predictedScore, percentile, cohortTarget: reveal.target, cohortQuarter: reveal.quarter, cohortSize: size, inputs: reveal.inputs, revealedAt: reveal.revealedAt, recordedAt: at, checkedAt: at };
 }
 
 /** Assembles one Work Item's Run card from Ploeg's delivery facts and Unfold's card state, exactly as Ploeg's `store.OperatorCard` assembled it from its own tables (Ploeg ADR-0046 and the card ADRs after it). */
@@ -794,16 +629,15 @@ export function assembleCard(facts: WorkItemFacts, ctx: CardContext): CardJson {
   if (flow) card.flow = flow;
   const set = a.set();
   if (set) card.set = set;
-  if (ctx.rules.rarity) card.rarity = a.rarity();
   return clean(JSON.parse(JSON.stringify(card)), '') as CardJson;
 }
 
-/** The rules Ploeg applied when its configuration said nothing: production releases, the `hotfix` label, default path rules, the default skin, no flow figures and no rarity. */
+/** The rules Ploeg applied when its configuration said nothing: production releases, the `hotfix` label, default path rules, the default skin, and no flow figures. */
 export function defaultCardRules(overrides: Partial<CardRules> = {}): CardRules {
-  const matcher = compileRarityRules();
+  const matcher = compileFileRules();
   return {
-    releaseEnvironment: () => defaultReleaseEnvironment, hotfixLabels: () => [defaultHotfixLabel], rarityMatcher: () => matcher,
-    shapeMatcher: () => ({ test: () => false, doc: () => false }), style: () => ({ skin: defaultCardSkin, theme: null }), rarity: false, flow: null, ...overrides,
+    releaseEnvironment: () => defaultReleaseEnvironment, hotfixLabels: () => [defaultHotfixLabel], fileMatcher: () => matcher,
+    shapeMatcher: () => ({ test: () => false, doc: () => false }), style: () => ({ skin: defaultCardSkin, theme: null }), flow: null, ...overrides,
   };
 }
 

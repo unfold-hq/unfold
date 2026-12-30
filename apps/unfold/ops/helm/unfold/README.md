@@ -30,31 +30,39 @@ helm test unfold-preflight -n unfold --logs
 helm uninstall unfold-preflight -n unfold
 ```
 
+When you may only change your own namespaces, add `--set preflight.clusterRights=false`. The check then renders no ClusterRole, and each line it cannot answer becomes a `WARN` with the command that whoever runs the cluster can answer it with ([Install on a cluster other people run](../../../../../docs/how-to/install-on-a-cluster-other-people-run.md)).
+
 Without a values file yet, use `--set mode=live,install=false`: the check then lists what this cluster offers for each value. It works on incomplete values, which an installation refuses.
 
 | Subject | `FAIL` when |
 | --- | --- |
 | Kubernetes version | It is older than 1.30, or the API server does not answer from a pod |
+| Node architecture | No ready node is amd64: Ploeg's released images run on amd64 only, Unfold's on arm64 too. A cluster with other nodes as well is a `WARN` until `ploeg.nodeSelector` and `ploeg.executor.nodeSelector` hold `kubernetes.io/arch: amd64` |
+| `config.ploeg.url`, `config.ploeg.tokenEnv`, `config.execution.team` | One is empty in mode live. Unfold does not start without them, so `helm install` and `helm upgrade` refuse the values too, before they change anything |
 | `ingress.className`, `ingress.host` | Ingress is on, and the class does not exist, is empty without a default class, or the host is empty. Ingress off is a `WARN` |
 | `storage.className`, `workspaceStorageClass` | The StorageClass does not exist, or is empty without a default class |
 | `workspacePodRuntimeClassName` or `workspaceRuntimeClassName`, `delivery.verifier.runtimeClassName`, and every RuntimeClass under `ploeg.executor` and `ploeg.security.workerAdmission` | It does not exist, or no ready node matches its node selector. A handler the check does not know as Kata Containers or gVisor is a `WARN` |
 | `ploeg.executor.type`, `workspaceProvisioner`, `externalSecrets.enabled`, `ploeg.monitoring.*.enabled` | The value needs KEDA, agent-sandbox, External Secrets Operator or the Prometheus Operator, and the cluster does not serve its API |
-| `createWorkspaceNamespace`, `delivery.verifier.createNamespace` | The chart should create a namespace that already exists outside Helm, which stops the installation, or should not create one that is missing |
+| `createWorkspaceNamespace`, `delivery.verifier.createNamespace` | The chart should create a namespace that already exists outside Helm or belongs to an installation in another namespace, which stops the installation, or should not create one that is missing |
 | Every Secret the values name, Ploeg's defaults included | It does not exist, lacks a key a value or a `tokenEnv` or `clientSecretEnv` in `config` names, or holds a store key, operator token, worker signing key or bootstrap registry the program refuses at startup. A missing pull Secret or `ingress.tlsSecret`, a Secret in a namespace that does not exist yet, and a credential that ends in a line break are a `WARN` |
 | `ploeg.operator.consumers` | It is empty, or none of its Secrets holds the token Unfold sends |
 | `ploeg.executor.litellm.adminUrl`, models | LiteLLM does not answer, has no database, is older than 1.103.0, or does not let the master key manage keys; or it lacks a model that `config.models`, a Ploeg Team, Role or policy names |
 | `config.litellm.baseUrl` | Nothing answers there, or not as a model gateway |
 | `config.auth.oidc.issuer`, `ploeg.operator.personTokens.issuer` | The provider does not answer with its OpenID configuration, or names another issuer |
-| `ploeg.executor.<forge>.url` | The forge does not answer, or refuses Ploeg's token |
+| `ploeg.executor.<forge>.url`, `ploeg.config.connections.instances.<name>.url` | The forge does not answer, or refuses Ploeg's token. A forge that people connect on screen has no token yet, so it only has to answer |
 | `config.repositories` | Git could not clone a repository, through `workspaceGitRewrites` and with the account in `workspaceGitSecretName`, or it lacks its `baseBranch` |
 | `ploeg.database.existingSecret` | The Secret holds no connection URI, or PostgreSQL takes no connection there |
+| `ploeg.executor.scaler` | `dbName` is not the database in Ploeg's connection URI. Another `host` or `port` is a `WARN`, because two names can lead to one database |
+| NetworkPolicy rules | The rules these values lead to leave out an address that Ploeg, its workers or agent workspaces call: PostgreSQL in another namespace, a forge on a private address, or one missing from `ploeg.networkPolicy.runtimeForgeUrls`. The line gives the value to set. A rule it cannot judge, such as one that selects a namespace by another label, counts as good |
 | A pod under the workspace RuntimeClass | It did not start under that class. A pod with the same kernel as the check is a `WARN`: Kata Containers and gVisor show a kernel of their own |
 | NetworkPolicy | The cluster does not enforce it: a pod could still be called on a port its policy leaves out, or could still call out |
 | `auth.localLogin` | `UNFOLD_ADMIN_PASSWORD` is shorter than 12 characters. No password and no `config.auth.oidc` is a `WARN`: nobody can sign in to a new installation |
 
 `helm test` exits with an error when a line says `FAIL`. A `WARN` never fails it. When a node cannot pull the image, `helm test` stops after three minutes with `trying and failing to pull image` instead of a report; that node cannot run Unfold either.
 
-The check reads the cluster through its own ServiceAccount, which may list ingress classes, storage classes, runtime classes and nodes, and get the namespaces above, the Secrets the values name and its own test pod, one by one. The chart passes it names, switches and addresses from your values, never a credential. Where a value pairs an address with a credential, the check sends that credential to that address, reads only and follows no redirect. The report never shows a credential; from a Secret it shows key names and, for PostgreSQL, the host. A cluster that denies egress by default must let the check's pod (`app.kubernetes.io/name: unfold-preflight`) reach what Unfold and Ploeg will reach. Secrets the External Secrets Operator will create from `externalSecrets`, and those of Ploeg workers in a separate `ploeg.executor.namespace`, are not checked. The report ends with what else it did not check.
+The check reads the cluster through its own ServiceAccount, which may list ingress classes, storage classes, runtime classes and nodes, and get the namespaces above (none of these with `preflight.clusterRights: false`), the Secrets the values name and its own test pod, one by one. The chart passes it names, switches and addresses from your values, never a credential. Where a value pairs an address with a credential, the check sends that credential to that address, reads only and follows no redirect. The report never shows a credential; from a Secret it shows key names and, for PostgreSQL, the host. A cluster that denies egress by default must let the check's pod (`app.kubernetes.io/name: unfold-preflight`) reach what Unfold and Ploeg will reach. Secrets the External Secrets Operator will create from `externalSecrets`, and those of Ploeg workers in a separate `ploeg.executor.namespace`, are not checked. The report ends with what else it did not check.
+
+The check's own pod has no NetworkPolicy, so an address can answer the check while Ploeg may not call it. The `NetworkPolicy rules` line covers that by comparing the rules with the addresses the names lead to. When a private address belongs to an ingress controller or load balancer in this cluster, some network plugins, Cilium among them, look at the pods behind it: name their namespace as the peer instead of the address.
 
 In live mode `helm upgrade` also starts the pod `<release>-check-workspace-<revision>`, which stands in for an agent workspace. It runs the workbench image under the workspace RuntimeClass, holds no credential and no Kubernetes access, and has a NetworkPolicy that lets the check call one port and lets the pod call nothing. The check tries that port, a port the policy leaves out, and a call from the pod back to the check. The pod tries one node only, so it does not prove that every node has the runtime. It stops after an hour; run the `helm upgrade` command again to start a new one. `helm uninstall` removes it. As with every Helm test, the finished pod of the check itself stays; `kubectl delete pod <release>-check -n <namespace>` removes that one.
 
@@ -106,6 +114,66 @@ Each check prints `PASS`, `SKIP` or `FAIL` with its reason. No answer, a status 
 | `tests.networkPolicy.enabled` | `false` | Adds the NetworkPolicy `<release>-smoke-test`, created before the pod and removed with it, which admits the test pod to the workbench pods' `http` port. The chart renders no NetworkPolicy for the workbench itself, so turn this on only where a policy of your own already isolates the workbench pods: on a workbench no policy selects, this one would isolate it and refuse every other caller while the test runs. A namespace that also denies egress must allow the test pod DNS and the workbench port. |
 | `tests.resources` | 10m/64Mi requests, 500m/128Mi limits | The test container. |
 
+## Start check on upgrade
+
+Unfold runs one replica with the `Recreate` strategy, because its SQLite database has one writer. The old pod therefore stops before the new one starts, and a version that does not start with your settings would leave nothing running. So `helm upgrade` first starts the new version next to the running one: the pre-upgrade hook pod `<release>-start-check` runs the new image with the new configuration, the same environment variables and the same Secrets as the workbench, on an empty data directory in memory. It answers its own `/readyz`, stops, and only then does Helm change anything.
+
+When it does not start, the upgrade fails, the running version keeps working, and the pod stays for you to read:
+
+```sh
+kubectl logs <release>-start-check -n <namespace>
+kubectl describe pod <release>-start-check -n <namespace>
+```
+
+The log says in one line what Unfold refused. Without a log the pod never started, and `describe` says why: an image that cannot be pulled, or a Secret or key that does not exist. Fix the values and upgrade again; the next upgrade replaces the pod.
+
+The pod has no Kubernetes token, does not mount the data volume and makes no HTTP call to anything your settings name, so it never acts on Ploeg, the gateway, a forge or a tracker. It prefers the node the workbench runs on, so the new image is already there when the workbench moves.
+
+What it does not show:
+
+- Whether the new version opens your database, such as a valid store key that is not the key the database was written with. Back up before you upgrade, and let the upgrade [go back by itself](#an-upgrade-that-goes-back-by-itself).
+- Whether Ploeg, the gateway or a tracker answers. The [smoke test](#smoke-test) and the Status page show that after the upgrade.
+- A setting that depends on a Secret this same upgrade creates through `externalSecrets`, or on a folder that only the workbench mounts. A failure that may come from there is logged as `start_check.undecided` and does not stop the upgrade.
+
+There is no check on a first install or on `helm rollback`, and Argo CD, which renders the chart as an install, has none.
+
+| Value | Default | Sets |
+| --- | --- | --- |
+| `startCheck.enabled` | `true` | Runs the check before an upgrade. |
+| `startCheck.timeoutSeconds` | `240` | How long the pod may take, image pull and waiting for a Secret included. Keep it below the timeout of `helm upgrade` or your HelmRelease, five minutes by default. |
+| `startCheck.resources` | 10m/128Mi requests, 1/512Mi limits | The check container. |
+
+## An upgrade that goes back by itself
+
+The start check stops most bad upgrades before anything changes. For the rest, let the tool that upgrades return to the release that ran before when the new one does not become ready.
+
+With Helm 4 (Helm 3 calls the flag `--atomic`):
+
+```sh
+helm upgrade unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold \
+  -f values.live.local.yaml --rollback-on-failure --timeout 5m
+```
+
+With Flux, in the HelmRelease. `test.enable` also runs the [smoke test](#smoke-test) and goes back when that fails:
+
+```yaml
+spec:
+  timeout: 5m
+  test:
+    enable: true
+  upgrade:
+    remediation:
+      remediateLastFailure: true
+```
+
+Unfold does not answer from the moment its old pod stops until the tool gives up and starts it again. The timeout is therefore about as long as a failed upgrade keeps Unfold down. Keep it above `startCheck.timeoutSeconds`. Flux adds that time once more for every number in `remediation.retries`, so leave it out: a version that does not start once rarely starts the second time.
+
+What does not go back:
+
+- Unfold's database. The older version starts on it as the newer one left it. That is the promise from one stable release to the one before it ([compatibility](../../../../../docs/operations/compatibility.md)), and it held when 0.4.0-rc.226 started on a database that newer versions had used, twenty candidates later. Older than that: restore the backup.
+- Ploeg's database, on which the release before still runs ([Recover from a failed upgrade](../../../../ploeg/docs/how-to/recover-from-a-failed-upgrade.md)).
+- A Secret you changed. The older version reads the new content.
+
 ## Product events and export
 
 Unfold records product events from the browser in its own database ([RFC-0001](../../../../../docs/design/rfc-0001-product-events-and-confusion-signals.md)). Recording is on by default and nothing leaves the install until you name a collector.
@@ -146,7 +214,7 @@ The VS Code extension offers people the remote `ploeg-mcp` that the workbench na
 ```yaml
 featureFlags:
   flags:
-    work.live-view:
+    work.clear-page:
       defaultVariant: "on"
 ```
 
@@ -215,7 +283,7 @@ Each ExternalSecret owns its Secret (`creationPolicy: Owner`) and keeps it when 
 
 | Value | Default | Sets |
 | --- | --- | --- |
-| `auth.localLogin` | `true` | `config.auth.localLogin`. `false` turns local name-and-password sign-in off: only single sign-on is offered, `POST /api/login` answers 404, `UNFOLD_ADMIN_PASSWORD` creates no administrator and sessions of local accounts stop working. It needs `config.auth.oidc`; the chart refuses to render without it, and refuses `config.auth.localLogin` so the switch has one place. [Live operation](../../../docs/operations/live.md#local-sign-in) describes the switch |
+| `auth.localLogin` | `true` | `config.auth.localLogin`. `false` turns local name-and-password sign-in off: only single sign-on is offered, `POST /api/login` answers 404, `UNFOLD_ADMIN_PASSWORD` creates no administrator and sessions of local accounts stop working. It needs `config.auth.oidc`; the chart refuses to render without it, and refuses `config.auth.localLogin` so the switch has one place. [Live operation](../../../docs/operations/live.md#local-sign-in) describes the switch and the commands that add people and take their access away |
 
 ## Workspace sandbox
 

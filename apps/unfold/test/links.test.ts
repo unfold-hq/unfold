@@ -10,11 +10,13 @@ import { Store } from '../src/store.ts';
 import { Links, LinkError } from '../src/links.ts';
 import { RuntimeFailure } from '../src/failures.ts';
 import { configuration } from './api-support.ts';
+import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
-type Fake = { base: string; tokens: Record<string, unknown>[]; clickupExchanges: Record<string, string>[]; revoked: string[]; users: number; expiresIn: number; privateToken?: string; close(): Promise<void> };
+type Project = { path: string; level: number; state?: string };
+type Fake = { base: string; projects: Project[]; reads: string[]; answers?: number; tokens: Record<string, unknown>[]; clickupExchanges: Record<string, string>[]; revoked: string[]; users: number; expiresIn: number; diffs?: Record<string, unknown[]>; privateToken?: string; close(): Promise<void> };
 
 async function gitlab(): Promise<Fake> {
-  const fake: Fake = { base: '', tokens: [], clickupExchanges: [], revoked: [], users: 0, expiresIn: 7200, close: async () => {} };
+  const fake: Fake = { base: '', projects: [], reads: [], tokens: [], clickupExchanges: [], revoked: [], users: 0, expiresIn: 7200, close: async () => {} };
   let issued = 0;
   const server = createServer(async (req, res) => {
     let body = '';
@@ -32,7 +34,27 @@ async function gitlab(): Promise<Fake> {
     if (req.method === 'GET' && req.url === '/api/v4/user') {
       fake.users += 1;
       if (req.headers.authorization !== 'Bearer access-1' && req.headers['private-token'] !== fake.privateToken) { res.writeHead(401); res.end('{}'); return; }
-      res.end(JSON.stringify({ username: 'ryan', web_url: `${fake.base}/ryan` }));
+      res.end(JSON.stringify({ id: 41, username: 'ryan', web_url: `${fake.base}/ryan` }));
+      return;
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/api/v4/projects')) {
+      fake.reads.push(`${req.headers.authorization ?? req.headers['private-token']} ${req.url}`);
+      if (fake.answers) { res.writeHead(fake.answers); res.end('{}'); return; }
+      const asked = new URL(req.url, fake.base);
+      const member = asked.pathname.match(/^\/api\/v4\/projects\/([^/]+)\/members\/all\/41$/);
+      if (member) {
+        const project = fake.projects.find(entry => entry.path === decodeURIComponent(member[1]));
+        if (!project) { res.writeHead(404); res.end('{}'); return; }
+        res.end(JSON.stringify({ id: 41, access_level: project.level, state: project.state ?? 'active' }));
+        return;
+      }
+      const change = asked.pathname.match(/^\/api\/v4\/projects\/([^/]+)\/merge_requests\/(\d+)\/diffs$/);
+      const diffs = change && fake.diffs?.[`${decodeURIComponent(change[1])}!${change[2]}`];
+      if (change && !diffs) { res.writeHead(404); res.end('{}'); return; }
+      const size = Number(asked.searchParams.get('per_page')), page = Number(asked.searchParams.get('page'));
+      if (diffs) { res.end(JSON.stringify(diffs.slice((page - 1) * size, page * size))); return; }
+      const reached = fake.projects.filter(project => project.level >= Number(asked.searchParams.get('min_access_level')));
+      res.end(JSON.stringify(reached.slice((page - 1) * size, page * size).map(project => ({ path_with_namespace: project.path }))));
       return;
     }
     if (req.method === 'POST' && req.url === '/oauth/revoke') { fake.revoked.push(String(data.token)); res.end('{}'); return; }
@@ -73,7 +95,7 @@ async function harness(t: test.TestContext) {
 
 test('a link starts with PKCE, completes against the account, and yields clone access for that host only', async t => {
   const { links, store, fake } = await harness(t);
-  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: new URL(fake.base).host, configured: true, oauth: true, linked: false });
+  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: new URL(fake.base).host, configured: true, oauth: true, approval: true, linked: false, tokenPage: `${fake.base}/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api%2Cread_repository%2Cwrite_repository` });
   const url = new URL(links.begin('gitlab', 'user-1', 'test-browser'));
   assert.equal(url.origin + url.pathname, `${fake.base}/oauth/authorize`);
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
@@ -125,11 +147,133 @@ test('a rejected code and a broken refresh are failures the session can explain'
   await assert.rejects(links.access('user-1', `${fake.base}/p.git`), (error: any) => error instanceof RuntimeFailure && error.category === 'workspace_setup' && error.detail === 'The GitLab OAuth exchange answered HTTP 400');
 });
 
+async function linkedByToken(t: test.TestContext, projects: Project[]) {
+  const held = await harness(t);
+  held.fake.privateToken = 'glpat-personal';
+  held.fake.projects = projects;
+  await held.links.paste('gitlab', 'user-1', 'glpat-personal');
+  return held;
+}
+
+test('the linked account says which repositories a person maintains, over every page and never on another host', async t => {
+  const many = Array.from({ length: 130 }, (_, number) => ({ path: `acme/service-${number}`, level: 40 }));
+  const { links, fake } = await linkedByToken(t, [...many, { path: 'acme/read-only', level: 30 }]);
+  const found = await links.maintained('user-1', fake.base);
+  assert.equal(found.length, 130);
+  assert.equal(found[0], `${fake.base}/acme/service-0`);
+  assert.ok(!found.includes(`${fake.base}/acme/read-only`));
+  assert.deepEqual(await links.maintained('user-2', fake.base), [], 'someone without a link maintains nothing');
+  const reads = fake.reads.length;
+  assert.deepEqual(await links.maintained('user-1', 'https://gitlab.elsewhere.test'), []);
+  assert.equal(links.maintainerLink('user-1', 'https://gitlab.elsewhere.test'), undefined);
+  assert.equal(fake.reads.length, reads);
+});
+
+test('one repository is asked by its members, so a developer, a blocked member and a stranger do not maintain it', async t => {
+  const { links, fake } = await linkedByToken(t, [{ path: 'acme/web/shop', level: 40 }, { path: 'acme/owned', level: 50 }, { path: 'acme/developed', level: 30 }, { path: 'acme/waiting', level: 40, state: 'awaiting' }]);
+  const asked = async (path: string) => links.maintains('user-1', `${fake.base}/${path}`);
+  assert.deepEqual(await Promise.all(['acme/web/shop.git', 'acme/owned', 'acme/developed', 'acme/waiting', 'acme/unknown'].map(asked)), [true, true, false, false, false]);
+  assert.ok(fake.reads.every(read => read.startsWith('glpat-personal ')), 'every read is the person’s own');
+  assert.equal(await links.maintains('user-2', `${fake.base}/acme/owned`), false);
+});
+
+test('what a merge request changes is read as the person, page by page, without generated files and without guessing at large ones', async t => {
+  const { links, fake } = await linkedByToken(t, []);
+  const file = (path: string, extra: object = {}) => ({ new_path: path, old_path: path, diff: `@@ ${path}`, ...extra });
+  const few = [file('src/a.js'), file('dist/a.js', { generated_file: true }), file('src/big.js', { too_large: true, diff: '' }), file('src/folded.js', { collapsed: true, diff: '' }), file('src/new.js', { deleted_file: true, old_path: 'src/old.js' })];
+  fake.diffs = { 'acme/shop!7': few, 'acme/shop!8': Array.from({ length: 130 }, (_, at) => file(`src/${at}.js`)), 'acme/shop!9': Array.from({ length: 700 }, (_, at) => file(`src/${at}.js`)) };
+  const changed = (number: number, user = 'user-1') => links.changes(user, `${fake.base}/acme/shop/-/merge_requests/${number}`, 'acme/shop', number);
+  assert.deepEqual(await changed(7), { files: [{ path: 'src/a.js', diff: '@@ src/a.js' }, { path: 'src/big.js', diff: null }, { path: 'src/folded.js', diff: null }, { path: 'src/old.js', diff: '@@ src/new.js' }], complete: true });
+  const second = await changed(8), third = await changed(9);
+  assert.deepEqual([second?.files.length, second?.complete, third?.files.length, third?.complete], [130, true, 500, false]);
+  assert.equal(await changed(404), undefined, 'a merge request the person may not see');
+  assert.ok(fake.reads.every(read => read.startsWith('glpat-personal ')), 'every read is the person’s own');
+  const reads = fake.reads.length;
+  assert.equal(await changed(7, 'user-2'), undefined);
+  assert.equal(await links.changes('user-1', 'https://gitlab.elsewhere.test/acme/shop/-/merge_requests/7', 'acme/shop', 7), undefined);
+  assert.equal(fake.reads.length, reads, 'nobody else’s account and no other host is asked');
+  assert.deepEqual([links.changesLink('user-1', `${fake.base}/x`)?.linked, links.changesLink('user-2', `${fake.base}/x`)?.linked, links.changesLink('user-1', 'https://github.com/acme/shop/pull/7')], [true, false, undefined]);
+});
+
+test('what the forge refuses is told apart from a forge that does not answer', async t => {
+  const { links, fake } = await linkedByToken(t, [{ path: 'acme/shop', level: 40 }]);
+  const refusal = async (status: number) => { fake.answers = status; return links.maintained('user-1', fake.base).then(() => '', (error: any) => `${error.status} ${error.code}`); };
+  assert.equal(await refusal(401), '409 link_rejected');
+  assert.equal(await refusal(403), '409 link_scope');
+  assert.equal(await refusal(502), '503 link_unreachable');
+  await fake.close();
+  assert.equal(await refusal(0), '503 link_unreachable');
+});
+
+test('two reads that need a new token at once renew it once, because GitLab takes a refresh token one time', async t => {
+  const { links, fake } = await harness(t);
+  fake.expiresIn = 60;
+  fake.projects = [{ path: 'acme/shop', level: 40 }];
+  const state = new URL(links.begin('gitlab', 'user-1', 'test-browser')).searchParams.get('state')!;
+  await links.complete('gitlab', 'good-code', state, 'test-browser');
+  const exchanged = fake.tokens.length;
+  fake.expiresIn = 7200;
+  const found = await Promise.all([links.maintained('user-1', fake.base), links.maintained('user-1', fake.base)]);
+  assert.deepEqual(found, [[`${fake.base}/acme/shop`], [`${fake.base}/acme/shop`]]);
+  assert.equal(fake.tokens.length, exchanged + 1);
+  assert.deepEqual(fake.reads.map(read => read.split(' /')[0]), ['Bearer access-2', 'Bearer access-2']);
+});
+
+async function linkedByApproval(t: test.TestContext) {
+  const { links, store, config } = await harness(t);
+  const fake = await approvingGitlab(t);
+  config.links = { gitlab: { baseUrl: fake.base, clientId: 'application-id-1234', scopes: ['read_api', 'read_repository'] } };
+  const request = await links.approve('gitlab', 'user-1');
+  return { links, store, fake, request };
+}
+
+test('a person links their account by approving it at GitLab, without an address to come back to', async t => {
+  const { links, store, fake, request } = await linkedByApproval(t);
+  assert.equal(request.url, `${fake.base}/oauth/device?user_code=ABCD1234`);
+  assert.deepEqual(fake.asked, [{ client_id: 'application-id-1234', scope: 'read_api read_repository' }]);
+  await nextLook();
+  assert.deepEqual(await links.approval('gitlab', 'user-1', request.id), { state: 'waiting' });
+  fake.approve('access-secret-1');
+  await nextLook();
+  assert.deepEqual(await links.approval('gitlab', 'user-2', request.id), { state: 'over', reason: 'expired' }, 'the approval of someone else opens nothing');
+  const given = await links.approval('gitlab', 'user-1', request.id);
+  assert(given.state === 'approved');
+  assert.deepEqual([given.link.linked, given.link.login, given.link.method], [true, 'ada', 'oauth']);
+  assert.doesNotMatch(JSON.stringify(given), /secret/);
+  assert.deepEqual(await links.access('user-1', `${fake.base}/group/project.git`), { username: 'oauth2', password: 'access-secret-1' });
+  assert.deepEqual(fake.revoked, [], 'the link keeps what was approved');
+  assert.equal(links.describe('user-2').linked, false);
+  assert.ok(store.getSecret('link:gitlab:user-1'));
+});
+
+test('a link made by approval renews without a proof only a sign-in has, and unlinking withdraws it', async t => {
+  const { links, fake, request } = await linkedByApproval(t);
+  fake.approve('access-1');
+  fake.answer.data.expires_in = 60;
+  await nextLook();
+  await links.approval('gitlab', 'user-1', request.id);
+  fake.approve('access-2');
+  assert.deepEqual(await links.access('user-1', `${fake.base}/p.git`), { username: 'oauth2', password: 'access-2' });
+  assert.deepEqual(fake.exchanged.at(-1), { client_id: 'application-id-1234', grant_type: 'refresh_token', refresh_token: 'access-1-refresh' });
+  await links.revoke('gitlab', 'user-1');
+  assert.deepEqual(fake.revoked.sort(), ['access-2', 'access-2-refresh']);
+});
+
+test('cancelling a link by approval links nothing', async t => {
+  const { links, fake, request } = await linkedByApproval(t);
+  await links.cancelApproval('user-1', request.id);
+  fake.approve('access-1');
+  assert.deepEqual(await links.approval('gitlab', 'user-1', request.id), { state: 'over', reason: 'expired' });
+  assert.equal(links.describe('user-1').linked, false);
+});
+
 test('an unconfigured link describes itself and refuses to start', async t => {
   const { links, config } = await harness(t);
   config.links = { gitlab: { baseUrl: 'https://gitlab.example', scopes: ['read_api'] } };
-  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, linked: false });
+  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, approval: false, linked: false, tokenPage: 'https://gitlab.example/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' });
   assert.throws(() => links.begin('gitlab', 'user-1', 'test-browser'), (error: any) => error instanceof LinkError && error.status === 409);
+  await assert.rejects(links.approve('gitlab', 'user-1'), (error: any) => error instanceof LinkError && error.code === 'link_unconfigured');
+  await assert.rejects(links.approve('clickup', 'user-1'), (error: any) => error instanceof LinkError && error.code === 'link_unconfigured');
   assert.equal(await links.access('user-1', 'https://gitlab.example/p.git'), undefined);
 });
 

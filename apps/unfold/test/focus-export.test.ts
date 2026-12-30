@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { parquetMetadata, parquetReadObjects } from 'hyparquet';
 import type { FactsPullRequest, FactsRun, WorkItemFacts } from '../src/cards/facts.ts';
-import { focusColumnTypes, focusCsv, focusDecimal, focusExport, focusExportColumns, focusExportQuery, focusFile, focusJsonl, focusParquet, focusParquetScale, focusTime, FocusQueryError, type FocusExportQuery, type FocusRow } from '../src/focus-export.ts';
+import { focusColumnTypes, focusCsv, focusDecimal, focusExport, focusExportColumns, focusExportQuery, focusFile, focusJsonl, focusParquet, focusParquetScale, focusTime, FocusQueryError, readFocusExport, type FocusExportQuery, type FocusRow } from '../src/focus-export.ts';
 import { hashPassword } from '../src/auth.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import type { Ownership } from '../src/tenancy.ts';
@@ -257,7 +257,7 @@ test('each settled Run is one FOCUS row on the day it finished, owned by its Cli
     ['unfold:run:420', '2026-10-05T00:00:00Z', 'y', 'Client', '2'],
     ['unfold:run:412', '2026-10-07T00:00:00Z', 'x', 'Client', '0.000000123'],
   ]);
-  assert.deepEqual(counts, { settledRuns: 4, unsettledRuns: 1, unreportedRuns: 1, unownedWorkItems: 1, truncated: false, linkedSessionRows: 0 }, 'the September Run and the Run outside a Shift are not October usage; 44 has no single owner');
+  assert.deepEqual(counts, { settledRuns: 4, freeRuns: 0, unsettledRuns: 1, unreportedRuns: 1, unownedWorkItems: 1, truncated: false, linkedSessionRows: 0 }, 'the September Run and the Run outside a Shift are not October usage; 44 has no single owner');
   const first = rows[0]!;
   assert.equal(first.ChargePeriodEnd, '2026-10-06T00:00:00Z');
   assert.deepEqual([first.BillingPeriodStart, first.BillingPeriodEnd, first.BillingAccountId, first.BillingCurrency, first.ChargeClass, first.ChargeCategory], ['2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z', 'agency', 'USD', null, 'Usage']);
@@ -277,6 +277,34 @@ test('each settled Run is one FOCUS row on the day it finished, owned by its Cli
   assert.equal(JSON.parse(focusJsonl(rows).split('\n')[0]!).BilledCost, 1.25, 'JSONL carries decimals as numbers');
   const parquet = await assertParquetMatchesCsv(rows);
   assert.equal(parquet.rows[3]!.BilledCost, '0.000000123', 'a tiny cost keeps its exact digits in Parquet');
+});
+
+test('a row names the models that answered its Runs, and none when nobody knows', async () => {
+  const models = new Map([['410', ['local/qwen3', 'anthropic/claude-sonnet-4-5']], ['411', ['local/qwen3']], ['420', []]]);
+  const byRun = focusExport(world(), october(), { owner, now, models }).rows;
+  assert.deepEqual(byRun.map(row => [row.x_UnfoldRunId, row.x_UnfoldModels]), [['410', 'anthropic/claude-sonnet-4-5, local/qwen3'], ['411', 'local/qwen3'], ['420', null], ['412', null]]);
+  const byWorkItem = focusExport(world(), october({ granularity: 'work-item' }), { owner, now, models }).rows;
+  assert.equal(byWorkItem.find(row => row.x_UnfoldWorkItemId === '41' && row.x_UnfoldModels)?.x_UnfoldModels, 'anthropic/claude-sonnet-4-5, local/qwen3');
+  const source = { factsPage: async () => ({ facts: world(), nextBefore: null }) };
+  const read = await readFocusExport(source, october(), { teams: ['bronze'], owner, now, models: async () => ({ byRun: models, truncated: true }) });
+  assert.deepEqual([read.rows[1]!.x_UnfoldModels, read.counts.truncated], ['local/qwen3', true]);
+});
+
+test('an earlier month is exported whole, however much work came after it', async () => {
+  const august = (id: string) => item(id, [run(`${id}0`, { startedAt: iso(Date.UTC(2026, 7, 3, 9)), finishedAt: iso(Date.UTC(2026, 7, 3, 10)) })]);
+  const later = Array.from({ length: 1500 }, (_, index) => item(String(5000 - index), [run(`${5000 - index}0`)]));
+  const listed = [...later, august('41'), august('40')];
+  let pages = 0;
+  const source = { factsPage: async ({ before, limit = 25 }: { before?: string; limit?: number }) => {
+    pages++;
+    const from = Number(before ?? 0);
+    return { facts: listed.slice(from, from + limit), nextBefore: from + limit < listed.length ? String(from + limit) : null };
+  } };
+  const query = focusExportQuery(new URLSearchParams({ month: '2026-08' }), now);
+  const { rows, counts } = await readFocusExport(source, query, { teams: ['bronze'], owner, now });
+  assert.deepEqual(rows.map(row => row.ResourceId), ['unfold:run:400', 'unfold:run:410']);
+  assert.equal(counts.truncated, false);
+  assert.equal(pages, 61);
 });
 
 test('a Work Item row adds its Runs of one day, and Tenant and Client filters keep only their rows', async () => {
@@ -312,6 +340,13 @@ test('unsettled spend is never billed: left out by default, or 0 with its observ
   const parsed = parseCsv(focusCsv(included));
   assertValid(parsed.columns, parsed.rows);
   await assertParquetMatchesCsv(included);
+});
+
+test('a Run a model answered at no cost is counted, because a provider can still charge for it', () => {
+  const free = { costUsd: 0, inputTokens: 1000, outputTokens: 200 };
+  const runs = [run('450'), run('451', { usage: free }), run('452', { usage: { ...free, outputTokens: 0 } }), run('453', { usage: { costUsd: 0 } as FactsRun['usage'] })];
+  const { counts } = focusExport([item('45', runs)], october(), { owner, now });
+  assert.deepEqual([counts.settledRuns, counts.freeRuns], [4, 1], 'a call that failed has no answer, and a Run without usage says nothing');
 });
 
 test('euros use only the rate the request gave, stated per row, with the US$ amount as the pricing currency', async () => {
@@ -369,6 +404,7 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
     const send = (data: object) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
     if (req.url!.includes('/teams')) return send({ teams: ploegDemo.teams });
     if (req.url!.includes('/facts?')) return send({ facts: [facts], nextBefore: null });
+    if (req.url!.includes('/runs?')) return send({ runs: [{ id: '410', workItemId: '41', team, role: 'builder', round: 1, writes: true, state: 'finished', startedAt: iso(finished - 600_000), finishedAt: iso(finished), usage: { models: ['local/qwen3'] } }], nextBefore: null });
     res.writeHead(404).end();
   });
   await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
@@ -386,9 +422,10 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
   assert.equal(csv.response.headers.get('content-disposition'), `attachment; filename="unfold-focus-cost-${day}-to-${next}.csv"`);
   assert.equal(csv.response.headers.get('x-unfold-focus-version'), '1.4');
   assert.deepEqual(['x-unfold-truncated', 'x-unfold-unsettled-runs', 'x-unfold-unreported-runs', 'x-unfold-unowned-work-items'].map(name => csv.response.headers.get(name)), ['false', '0', '0', '0']);
+  assert.deepEqual(['x-unfold-billed-cost', 'x-unfold-settled-runs', 'x-unfold-free-runs'].map(name => csv.response.headers.get(name)), ['0.75', '1', '0'], 'the headers add the file up, so nobody has to open it to compare it with an invoice');
   const parsed = parseCsv(csv.text);
   assertValid(parsed.columns, parsed.rows);
-  assert.deepEqual(parsed.rows.map(row => [row.ResourceId, row.BilledCost, row.BillingAccountId, row.SubAccountType]), [['unfold:run:410', '0.75', 'default', 'Tenant']]);
+  assert.deepEqual(parsed.rows.map(row => [row.ResourceId, row.BilledCost, row.BillingAccountId, row.SubAccountType, row.x_UnfoldModels]), [['unfold:run:410', '0.75', 'default', 'Tenant', 'local/qwen3']]);
   const jsonl = await request(live.url, `/api/ploeg/cost-export?from=${day}&to=${next}&format=jsonl`, session);
   assert.match(jsonl.response.headers.get('content-type') ?? '', /^application\/x-ndjson/);
   assertValid(...Object.values(parseJsonl(jsonl.text)) as [string[], Record<string, Cell>[]]);
@@ -422,7 +459,7 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
 
 test('the file names its period, and an export with no rows is a header only', () => {
   const query: FocusExportQuery = october();
-  assert.equal(focusFile({ rows: [], counts: { settledRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated: true, linkedSessionRows: 0 } }, query).headers['X-Unfold-Truncated'], 'true');
+  assert.equal(focusFile({ rows: [], counts: { settledRuns: 0, freeRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated: true, linkedSessionRows: 0 } }, query).headers['X-Unfold-Truncated'], 'true');
   assert.equal(focusFile(null, query).filename, 'unfold-focus-cost-demo-2026-10-01-to-2026-11-01.csv');
   const parquet = focusFile(null, october({ format: 'parquet' }));
   assert.deepEqual([parquet.filename, parquet.contentType, parquet.body instanceof Uint8Array], ['unfold-focus-cost-demo-2026-10-01-to-2026-11-01.parquet', 'application/vnd.apache.parquet', true]);

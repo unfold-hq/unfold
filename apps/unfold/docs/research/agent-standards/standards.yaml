@@ -153,11 +153,11 @@ standards:
   governance: foundation
   status: stabilising
   latest:
-    version: v1.8.9 (service); API frozen at v0.1 since 2025-10-24, README still says preview
-    date: '2026-11-10'
+    version: v1.8.42 (service); API frozen at v0.1 since 2025-10-24, README said preview in November
+    date: '2026-12-24'
     url: https://github.com/modelcontextprotocol/registry/releases
   watch:
-  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.41"}
+  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.42"}
   adoption:
   - 'Public registry announced in preview 2025-09-08: https://blog.modelcontextprotocol.io/posts/2025-09-08-mcp-registry-preview/'
   relations:
@@ -215,7 +215,7 @@ standards:
   - apps/unfold/docs/research/2026-10-30-mcp-extensions-fit.md
   watchlist:
   - T33
-  reviewed: '2026-11-16'
+  reviewed: '2026-12-25'
 - id: mcp-server-card
   name: MCP Server Cards (SEP-2127, ext-server-card)
   disambiguation: Distinct from A2A Agent Card and AI Catalog entries
@@ -3384,9 +3384,9 @@ standards:
     url: https://datatracker.ietf.org/doc/draft-niyikiza-oauth-attenuating-agent-tokens/
   watch:
   - {kind: ietf-draft, ref: draft-niyikiza-oauth-attenuating-agent-tokens, current: "02"}
-  - {kind: github-releases, ref: tenuo-ai/tenuo, current: "v0.3.7"}
+  - {kind: github-releases, ref: tenuo-ai/tenuo, current: "v0.3.11"}
   adoption:
-  - 'Tenuo: task-scoped warrants for agents, v0.3.7 (2026-11-12), Rust core with Python, WASM and TypeScript bindings, no Go (108 stars): https://github.com/tenuo-ai/tenuo'
+  - 'Tenuo: task-scoped warrants for agents, v0.3.11 (2026-12-13), Rust core with Python, WASM and TypeScript bindings, no Go (108 stars on 2026-11-19): https://github.com/tenuo-ai/tenuo'
   relations:
     competes_with:
     - delegate-sd-jwt
@@ -3434,7 +3434,7 @@ standards:
   - docs/design/rfc-0011-every-agent-action-names-its-person.md
   watchlist:
   - T34
-  reviewed: '2026-11-19'
+  reviewed: '2026-12-25'
 - id: okta-xaa
   name: Okta Cross App Access (XAA)
   disambiguation: Okta's productisation of ID-JAG, also sold as part of "Agent SSO".

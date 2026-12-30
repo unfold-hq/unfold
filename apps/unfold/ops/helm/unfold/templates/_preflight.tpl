@@ -17,18 +17,41 @@
 {{- toJson ($types | uniq) -}}
 {{- end -}}
 
+{{- define "unfold.ploegNodeArchitectures" -}}
+{{- $ploeg := default (dict) .Values.ploeg -}}
+{{- $executor := default (dict) (get $ploeg "executor") -}}
+{{- $placements := list (dict "value" "ploeg.nodeSelector" "architecture" (default "" (get (default (dict) (get $ploeg "nodeSelector")) "kubernetes.io/arch"))) -}}
+{{- if get $executor "enabled" -}}{{- $placements = append $placements (dict "value" "ploeg.executor.nodeSelector" "architecture" (default "" (get (default (dict) (get $executor "nodeSelector")) "kubernetes.io/arch"))) -}}{{- end -}}
+{{- toJson $placements -}}
+{{- end -}}
+
+{{- define "unfold.ploegAdmissionPolicy" -}}
+{{- $ploeg := default (dict) .Values.ploeg -}}
+{{- $enabled := get (default (dict) (get (default (dict) (get $ploeg "security")) "workerAdmission")) "enabled" -}}
+{{- if not (kindIs "bool" $enabled) -}}{{- $enabled = eq (default "P1" (get $ploeg "supportProfile")) "P1" -}}{{- end -}}
+{{- if and (get $ploeg "enabled") $enabled -}}
+{{- printf "%s-%s-agent-security" (include "unfold.ploegFullname" .) .Release.Namespace | trunc 253 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "unfold.preflightValues" -}}
 {{- $picked := pick .Values "mode" "storage" "workspaceNamespace" "createWorkspaceNamespace" "workspaceStorageClass" "workspaceProvisioner" "workspacePodRuntimeClassName" "workspaceRuntimeClassName" "workspaceAllowUnsandboxed" -}}
 {{- $verifier := .Values.delivery.verifier -}}
 {{- $ploeg := default (dict) .Values.ploeg -}}
 {{- $monitoring := default (dict) (get $ploeg "monitoring") -}}
+{{- $_ := set $picked "releaseNamespace" .Release.Namespace -}}
+{{- $_ := set $picked "clusterRights" .Values.preflight.clusterRights -}}
 {{- $_ := set $picked "ingress" (pick .Values.ingress "enabled" "className" "host") -}}
 {{- $_ := set $picked "delivery" (dict "enabled" .Values.delivery.enabled "runtimeClassName" $verifier.runtimeClassName "namespace" $verifier.namespace "createNamespace" $verifier.createNamespace) -}}
 {{- $_ := set $picked "externalSecrets" (dict "enabled" .Values.externalSecrets.enabled) -}}
-{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
+{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "nodeArchitectures" (fromJsonArray (include "unfold.ploegNodeArchitectures" .)) "admissionPolicy" (include "unfold.ploegAdmissionPolicy" .) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
 {{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
-{{- if eq .Values.mode "live" -}}{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}{{- end -}}
+{{- if eq .Values.mode "live" -}}
+{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}
+{{- $_ := set $picked "fences" (fromJson (include "unfold.preflightFences" .)) -}}
+{{- end -}}
+{{- $_ := set $picked "missingLiveSettings" (fromJsonArray (include "unfold.missingLiveSettings" .)) -}}
 {{- $_ := set $picked "operatorTokenEnv" (get (default (dict) .Values.config.ploeg) "tokenEnv") -}}
 {{- $_ := set $picked "passwordSignIn" (and .Values.auth.localLogin (not (hasKey (default (dict) .Values.config.auth) "oidc")) (not (has "UNFOLD_ADMIN_PASSWORD" (fromJsonArray (include "unfold.extraEnvNames" .))))) -}}
 {{- toJson $picked -}}
@@ -141,6 +164,7 @@ executor:
 {{- if and $v.delivery.publisher.enabled (not $v.delivery.publisher.existingSecret) -}}{{- $_ := set $envs $v.delivery.publisher.tokenEnv "delivery.publisher.tokenEnv" -}}{{- end -}}
 {{- end -}}
 {{- if and $v.decider.enabled (not $v.decider.existingSecret) -}}{{- $_ := set $envs $v.decider.keyEnv "decider.keyEnv" -}}{{- end -}}
+{{- if get (default (dict) (get (default (dict) $v.config) "backup")) "url" -}}{{- range $env := list "UNFOLD_BACKUP_ACCESS_KEY_ID" "UNFOLD_BACKUP_SECRET_ACCESS_KEY" -}}{{- $_ := set $envs $env "config.backup.url" -}}{{- end -}}{{- end -}}
 {{- $references := list (dict "value" "credentialsSecret" "namespace" .Release.Namespace "name" $v.credentialsSecret) -}}
 {{- $elsewhere := concat (keys $refs) (keys $external) (fromJsonArray (include "unfold.extraEnvNames" .)) -}}
 {{- range $env, $path := set $envs "UNFOLD_ADMIN_PASSWORD" "auth.localLogin" -}}
@@ -182,6 +206,44 @@ executor:
 {{- toJson $models -}}
 {{- end -}}
 
+{{- define "unfold.connectedForges" -}}
+{{- $connections := default (dict) (get (default (dict) (get (default (dict) .Values.ploeg) "config")) "connections") -}}
+{{- $forges := list -}}
+{{- if get $connections "enabled" -}}
+{{- range $name, $instance := default (dict) (get $connections "instances") -}}
+{{- if and (get $instance "url") (has (get $instance "kind") (list "forgejo" "gitlab" "github")) -}}{{- $forges = append $forges (dict "value" (printf "ploeg.config.connections.instances.%s.url" $name) "kind" $instance.kind "url" (trimSuffix "/" $instance.url)) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $forges -}}
+{{- end -}}
+
+{{- define "unfold.preflightFences" -}}
+{{- $v := .Values -}}
+{{- $here := .Release.Namespace -}}
+{{- $connected := list -}}
+{{- $fences := dict "namespace" $here "workspaceNamespace" $v.workspaceNamespace "workspaceEgress" (default (list) $v.workspaceEgress) -}}
+{{- $ploeg := default (dict) $v.ploeg -}}
+{{- if get $ploeg "enabled" -}}
+{{- range fromJsonArray (include "unfold.connectedForges" .) -}}{{- $connected = append $connected .url -}}{{- end -}}
+{{- $policy := default (dict) (get $ploeg "networkPolicy") -}}
+{{- if ne (toString (get $policy "enabled")) "false" -}}
+{{- $executor := default (dict) (get $ploeg "executor") -}}
+{{- $gateway := default (dict) (get $executor "credentialGateway") -}}
+{{- $behindGateway := and (get $executor "enabled") (get $gateway "enabled") -}}
+{{- $workerEgress := ternary (get (default (dict) (get $gateway "mcp")) "egress") (get (default (dict) (get $policy "worker")) "extraEgress") (not (not $behindGateway)) -}}
+{{- $urls := list -}}
+{{- range $kind := list "forgejo" "gitlab" "github" -}}{{- with get (default (dict) (get $executor $kind)) "url" -}}{{- $urls = append $urls . -}}{{- end -}}{{- end -}}
+{{- $storesInKubernetes := eq (toString (get (default (dict) (get $ploeg "secretStore")) "type")) "kubernetes" -}}
+{{- $passed := dict "policy" (pick $policy "privateCidrs" "database" "gateway" "forge" "runtimeForgeUrls" "kubernetesApi" "ploegd") "workerNamespace" (default $here (get $executor "namespace")) "workerEgress" (default (list) $workerEgress) "forgeUrls" $urls "callsKubernetes" (or $storesInKubernetes (not (not $behindGateway))) -}}
+{{- $person := default (dict) (get (default (dict) (get $ploeg "operator")) "personTokens") -}}
+{{- with coalesce (get $person "jwksUrl") (get $person "issuer") -}}{{- $_ := set $passed "personKeysUrl" . -}}{{- end -}}
+{{- $_ := set $fences "ploeg" $passed -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $fences "connectedForgeUrls" $connected -}}
+{{- toJson $fences -}}
+{{- end -}}
+
 {{- define "unfold.preflightReach" -}}
 {{- $v := .Values -}}
 {{- $config := default (dict) $v.config -}}
@@ -201,6 +263,10 @@ executor:
 {{- with get (default (dict) (get (default (dict) (get $ploeg "operator")) "personTokens")) "issuer" -}}{{- $issuers = append $issuers (dict "value" "ploeg.operator.personTokens.issuer" "url" .) -}}{{- end -}}
 {{- with get $ploeg.executor "litellm" -}}{{- $_ := set $reach "gateway" (dict "url" .adminUrl "key" (dict "namespace" $here "name" .masterKeySecret.name "key" .masterKeySecret.key)) -}}{{- end -}}
 {{- with $ploeg.database.existingSecret -}}{{- if .name -}}{{- $_ := set $reach "database" (dict "namespace" $here "name" .name "key" .key) -}}{{- end -}}{{- end -}}
+{{- $workers := default (dict) (get .Values.ploeg "executor") -}}
+{{- if and (get $workers "enabled") (ne (toString (get $workers "type")) "cronjob") -}}
+{{- with get $workers "scaler" -}}{{- if .host -}}{{- $_ := set $reach "scaler" (dict "host" .host "port" (toString (default "5432" .port)) "dbName" (default "app" .dbName)) -}}{{- end -}}{{- end -}}
+{{- end -}}
 {{- $forges := list -}}
 {{- range $kind := list "forgejo" "gitlab" "github" -}}
 {{- with get $ploeg.executor $kind -}}
@@ -210,7 +276,7 @@ executor:
 {{- $forges = append $forges $forge -}}
 {{- end -}}
 {{- end -}}
-{{- $_ := set $reach "forges" $forges -}}
+{{- $_ := set $reach "forges" (concat $forges (fromJsonArray (include "unfold.connectedForges" .))) -}}
 {{- end -}}
 {{- $_ := set $reach "issuers" $issuers -}}
 {{- end -}}
@@ -224,7 +290,7 @@ executor:
 {{- define "unfold.preflightStandIn" -}}
 {{- $standIn := dict "namespace" .Release.Namespace "name" (printf "%s-workspace-%d" (include "unfold.preflightName" .) (int .Release.Revision)) -}}
 {{- $class := get .Values (include "unfold.workspaceRuntimeClassValue" .) -}}
-{{- if and $class (lookup "node.k8s.io/v1" "RuntimeClass" "" $class) -}}{{- $_ := set $standIn "runtimeClassName" $class -}}{{- end -}}
+{{- if and $class (or (not .Values.preflight.clusterRights) (lookup "node.k8s.io/v1" "RuntimeClass" "" $class)) -}}{{- $_ := set $standIn "runtimeClassName" $class -}}{{- end -}}
 {{- toJson $standIn -}}
 {{- end -}}
 

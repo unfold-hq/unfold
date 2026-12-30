@@ -6,10 +6,9 @@ import type { Session, Event, PermissionRequest, User } from './types.ts';
 import type { Ask } from './ask/types.ts';
 import type { RunJudgement } from './run-health/judge.ts';
 import type { DeciderKindGuess, TripwireHit, TripwireRunState, TripwireVerdict } from './tripwire/reader.ts';
-import type { ActionRecord, ActionTarget } from './action-records.ts';
+import { type ActionRecord, type ActionTarget, startActions } from './action-records.ts';
 import type { IssueState } from './tasks.ts';
 import type { FlagOverride } from './flags.ts';
-import type { RolloutSpec, Segment } from './flag-rollouts.ts';
 import { editorIdleDays, editorRotationGraceMs } from './auth.ts';
 import type { NowSnooze } from './now-snoozes.ts';
 import { storedMemberships, type Membership } from './tenancy.ts';
@@ -19,8 +18,6 @@ export type StoredUser = User & { passwordHash: string };
 export type AccountChange = { before?: StoredUser; after: StoredUser };
 /** One change to an administrator flag override. */
 export type FlagAuditEntry = { flagKey: string; action: 'override_set' | 'override_cleared' | 'rollout_set' | 'rollout_cleared' | 'segment_set' | 'segment_deleted'; variant: string | null; reason: string; actor: string; at: string };
-/** Distinct people who saw each variant of a flag, and who then did each tracked thing, with the summed values. */
-export type FlagExperiment = { exposures: Record<string, number>; conversions: { event: string; variant: string; people: number; value: number }[] };
 export type Login = { tokenHash: string; userId: string; expiresAt: string };
 /** A person's sign-in tokens, kept encrypted and bound to one browser login so Unfold can prove that person to Ploeg. */
 export type PersonGrant = { userId: string; subject: string; accessToken: string; accessExpiresAt: number; refreshToken?: string };
@@ -56,11 +53,23 @@ function eventFromRow(row: Record<string, unknown>): Event {
  * A value that is set but malformed throws, so a workbench never silently falls back to a key file on its volume.
  */
 export function storeKeyFromEnvironment(env: Record<string, string | undefined> = process.env): Buffer | undefined {
-  const value = env.UNFOLD_STORE_KEY?.trim();
+  return parsedStoreKey('UNFOLD_STORE_KEY', env.UNFOLD_STORE_KEY);
+}
+
+function parsedStoreKey(variable: string, text: string | undefined): Buffer | undefined {
+  const value = text?.trim();
   if (!value) return undefined;
   const key = /^[0-9a-fA-F]{64}$/.test(value) ? Buffer.from(value, 'hex') : /^[A-Za-z0-9+/_-]{43}=?$/.test(value) ? Buffer.from(value.replace(/=$/, ''), 'base64url') : undefined;
-  if (key?.length !== 32) throw new Error('UNFOLD_STORE_KEY must be 32 bytes as base64 or 64 hex characters');
+  if (key?.length !== 32) throw new Error(`${variable} must be 32 bytes as base64 or 64 hex characters`);
   return key;
+}
+
+/** The keys a {@link Store} opens with: `UNFOLD_STORE_KEY` and, while the key is rotated, the one it replaces from `UNFOLD_STORE_KEY_PREVIOUS`. */
+export function storeKeysFromEnvironment(env: Record<string, string | undefined> = process.env): StoreOptions {
+  const key = storeKeyFromEnvironment(env);
+  const previousKey = parsedStoreKey('UNFOLD_STORE_KEY_PREVIOUS', env.UNFOLD_STORE_KEY_PREVIOUS);
+  if (previousKey && !key) throw new Error('UNFOLD_STORE_KEY_PREVIOUS is set without UNFOLD_STORE_KEY, the key that replaces it');
+  return { ...(key ? { key } : {}), ...(previousKey ? { previousKey } : {}) };
 }
 
 function seal(key: Buffer, id: string, plaintext: string): string {
@@ -83,8 +92,34 @@ function opens(key: Buffer, id: string, ciphertext: string): string | undefined 
   try { return open(key, id, ciphertext); } catch { return undefined; }
 }
 
-/** How a store gets the key that encrypts its internal state; without `key` it keeps one in a file next to the database. */
-export type StoreOptions = { key?: Buffer };
+const storageGuide = 'https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/storage.md';
+
+/** How a store gets the key that encrypts its internal state; without `key` it keeps one in a file next to the database. What only `previousKey` opens is sealed again under `key`. */
+export type StoreOptions = { key?: Buffer; previousKey?: Buffer };
+
+/**
+ * Removes the internal secrets of the database at `path` that none of the keys open, for an installation whose store
+ * key is lost, and returns how many of each kind. The kind is the part of a secret's id before its colon.
+ */
+export function forgetUnreadableSecrets(path: string, options: StoreOptions): Record<string, number> {
+  const keyPath = `${path}.key`;
+  const keys = [options.key, options.previousKey, existsSync(keyPath) ? readFileSync(keyPath) : undefined].filter(key => key?.length === 32) as Buffer[];
+  if (!keys.length) throw new Error('No store key: set UNFOLD_STORE_KEY to the key Unfold uses from now on');
+  if (!existsSync(path)) throw new Error(`No database at ${path}`);
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
+    const forgotten: Record<string, number> = {};
+    for (const { id, ciphertext } of db.prepare('SELECT id, ciphertext FROM internal_state ORDER BY id').all() as { id: string; ciphertext: string }[]) {
+      if (keys.some(key => opens(key, id, ciphertext) !== undefined)) continue;
+      db.prepare('DELETE FROM internal_state WHERE id=?').run(id);
+      const kind = id.split(':')[0]!;
+      forgotten[kind] = (forgotten[kind] ?? 0) + 1;
+    }
+    db.exec('COMMIT');
+    return forgotten;
+  } finally { db.close(); }
+}
 
 export class Store {
   db: DatabaseSync;
@@ -151,18 +186,22 @@ export class Store {
       CREATE INDEX IF NOT EXISTS reports_due ON reports(status, next_attempt_at);
       CREATE TABLE IF NOT EXISTS report_files (report_id TEXT NOT NULL REFERENCES reports(id), name TEXT NOT NULL, type TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (report_id, name));
       CREATE TABLE IF NOT EXISTS report_follow (report_id TEXT PRIMARY KEY REFERENCES reports(id), state TEXT, checked_at TEXT NOT NULL, seen_at TEXT);
+      CREATE TABLE IF NOT EXISTS report_desk (report_id TEXT PRIMARY KEY REFERENCES reports(id), opened_at TEXT, opened_by TEXT, opened_name TEXT, work TEXT, outcome TEXT, closed_at TEXT);
+      CREATE TABLE IF NOT EXISTS report_notes (report_id TEXT NOT NULL REFERENCES reports(id), user_id TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS report_notes_report ON report_notes(report_id, at);
       CREATE TABLE IF NOT EXISTS agent_host_views (user_id TEXT NOT NULL, session_id TEXT NOT NULL, session_flags INTEGER NOT NULL, chat_flags INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id));
       CREATE TABLE IF NOT EXISTS changeset_reviews (user_id TEXT NOT NULL, session_id TEXT NOT NULL, file_id TEXT NOT NULL, digest TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id, file_id));
       CREATE TABLE IF NOT EXISTS flag_choices (user_id TEXT NOT NULL, flag_key TEXT NOT NULL, enabled INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, flag_key));
       CREATE TABLE IF NOT EXISTS now_snoozes (user_id TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL, until_at TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, key));
-      CREATE TABLE IF NOT EXISTS flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, teams TEXT, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS flag_rollouts (flag_key TEXT PRIMARY KEY, spec TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS flag_segments (name TEXT PRIMARY KEY, spec TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS flag_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, flag_key TEXT NOT NULL, action TEXT NOT NULL, variant TEXT, reason TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL);
     `);
     this.addEditorFamilyColumns();
+    this.addFlagOverrideTeams();
     this.db.exec('PRAGMA optimize=0x10002');
-    if (options.key && path !== ':memory:') this.adoptKey(keyPath, fileKey);
+    if (options.key && path !== ':memory:') this.adoptKey(keyPath, fileKey, options.previousKey);
   }
 
   private addEditorFamilyColumns(): void {
@@ -170,7 +209,13 @@ export class Store {
     for (const column of ['family_id', 'family_expires_at', 'rotated_at']) if (!columns.has(column)) this.db.exec(`ALTER TABLE editor_credentials ADD COLUMN ${column} TEXT`);
   }
 
-  private adoptKey(keyPath: string, fileKey: Buffer | undefined): void {
+  private addFlagOverrideTeams(): void {
+    const columns = new Set((this.db.prepare("SELECT name FROM pragma_table_info('flag_overrides')").all() as { name: string }[]).map(row => row.name));
+    if (!columns.has('teams')) this.db.exec('ALTER TABLE flag_overrides ADD COLUMN teams TEXT');
+  }
+
+  private adoptKey(keyPath: string, fileKey: Buffer | undefined, previousKey: Buffer | undefined): void {
+    const formerKeys = [fileKey, previousKey].filter(key => key?.length === 32) as Buffer[];
     const rows = this.db.prepare('SELECT id, ciphertext FROM internal_state').all() as { id: string; ciphertext: string }[];
     const update = this.db.prepare('UPDATE internal_state SET ciphertext=? WHERE id=?');
     let resealed = 0;
@@ -178,13 +223,14 @@ export class Store {
     try {
       for (const row of rows) {
         if (opens(this.encryptionKey, row.id, row.ciphertext) !== undefined) continue;
-        const plaintext = fileKey && fileKey.length === 32 ? opens(fileKey, row.id, row.ciphertext) : undefined;
-        if (plaintext === undefined) throw new Error(`UNFOLD_STORE_KEY does not open the stored internal state${fileKey ? ', and neither does the key file' : ''}; start with the key this database was written with`);
+        const plaintext = formerKeys.map(key => opens(key, row.id, row.ciphertext)).find(text => text !== undefined);
+        if (plaintext === undefined) throw new Error(`UNFOLD_STORE_KEY does not open the stored internal state${previousKey ? ', and neither does UNFOLD_STORE_KEY_PREVIOUS' : ''}${fileKey ? ', and neither does the key file' : ''}; start with the key this database was written with, or see "When the key is lost" in ${storageGuide}`);
         update.run(seal(this.encryptionKey, row.id, plaintext), row.id);
         resealed++;
       }
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    if (previousKey) console.error(JSON.stringify({ level: 'info', event: 'store.key_rotated', resealed, message: `Internal state is sealed with UNFOLD_STORE_KEY after resealing ${resealed} of ${rows.length} rows; UNFOLD_STORE_KEY_PREVIOUS is no longer needed.` }));
     if (!fileKey) return;
     this.db.exec('PRAGMA wal_checkpoint(FULL)');
     unlinkSync(keyPath);
@@ -290,17 +336,19 @@ export class Store {
 
   /**
    * Action records newest first, optionally of one person, about one target, with one outcome or through one channel,
-   * older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs on a route ending in
-   * `/handoff` about a task or a Work Item: hand-offs and take-backs.
+   * taken from `from` up to and including `to` (ISO times), older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs about a task or a Work Item
+   * on a route ending in `/handoff`, hand-offs and take-backs, and the starts of work and of a guide in Unfold itself.
    */
-  actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
+  actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; from?: string; to?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
     const where: string[] = [];
     const values: (string | number)[] = [];
     if (filter.userId) { where.push('user_id=?'); values.push(filter.userId); }
-    if (filter.handOffs) where.push("method IN ('POST','DELETE') AND target_kind IN ('task','work-item') AND action LIKE '%/handoff'");
+    if (filter.handOffs) { where.push("method IN ('POST','DELETE') AND target_kind IN ('task','work-item') AND (action LIKE '%/handoff' OR action IN (" + startActions.map(() => '?').join(',') + '))'); values.push(...startActions); }
     if (filter.target) { where.push('target_kind=? AND target_id=?'); values.push(filter.target.kind, filter.target.id); }
     if (filter.outcome) { where.push('outcome=?'); values.push(filter.outcome); }
     if (filter.channel) { where.push('channel=?'); values.push(filter.channel); }
+    if (filter.from) { where.push('at>=?'); values.push(filter.from); }
+    if (filter.to) { where.push('at<=?'); values.push(filter.to); }
     if (filter.before) { where.push('id<?'); values.push(filter.before); }
     const rows = this.db.prepare(`SELECT * FROM action_records${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`).all(...values, filter.limit) as Record<string, any>[];
     return rows.map(row => ({ id: Number(row.id), at: String(row.at), userId: String(row.user_id), userName: String(row.user_name), role: String(row.role), channel: String(row.channel), action: String(row.action), method: String(row.method), target: row.target_kind ? { kind: row.target_kind, id: String(row.target_id) } : null, inputs: JSON.parse(String(row.inputs)), confirmation: row.confirmation ?? null, status: Number(row.status), outcome: row.outcome }));
@@ -514,6 +562,18 @@ export class Store {
     }
   }
 
+  /** Every account, by name. */
+  listUsers(): StoredUser[] { return this.db.prepare(`${userQuery} ORDER BY users.name COLLATE NOCASE`).all().map(row => this.user(row)!); }
+
+  /** Gives an account another name and returns the one it got: `name`, or a numbered variant when another account holds it. */
+  renameUser(userId: string, name: string): string {
+    const free = this.nameFreeFor(userId, name);
+    this.db.prepare('UPDATE users SET name=? WHERE id=?').run(free, userId);
+    return free;
+  }
+
+  setPasswordHash(userId: string, passwordHash: string): void { this.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash, userId); }
+
   getUserByName(name: string): StoredUser | undefined {
     return this.user(this.db.prepare(`${userQuery} WHERE users.name=? COLLATE NOCASE`).get(name));
   }
@@ -525,6 +585,12 @@ export class Store {
     const before = this.accountObservers.length ? this.getUser(userId) : undefined;
     this.writeMemberships(userId, memberships);
     if (before) this.accountWritten(before, userId);
+  }
+
+  /** Whether the identity provider confirmed this account's access, by a sign-in or a directory update, at or after `since`. */
+  accessConfirmedSince(userId: string, since: Date): boolean {
+    const row = this.db.prepare('SELECT updated_at FROM user_memberships WHERE user_id=?').get(userId) as { updated_at: string } | undefined;
+    return row !== undefined && row.updated_at >= since.toISOString();
   }
 
   private writeMemberships(userId: string, memberships: Membership[]): void {
@@ -639,6 +705,11 @@ export class Store {
 
   deleteEditorCredentialByToken(tokenHash: string): void { this.db.prepare('DELETE FROM editor_credentials WHERE token_hash=?').run(tokenHash); }
 
+  /** When each live browser sign-in of `userId` ends, the one that lasts longest first. */
+  loginExpiries(userId: string): string[] {
+    return (this.db.prepare('SELECT expires_at FROM logins WHERE user_id=? AND expires_at>? ORDER BY expires_at DESC').all(userId, new Date().toISOString()) as { expires_at: string }[]).map(row => row.expires_at);
+  }
+
   /** The hashes of every browser login of `userId`, live or not. */
   loginHashes(userId: string): string[] { return (this.db.prepare('SELECT token_hash FROM logins WHERE user_id=?').all(userId) as { token_hash: string }[]).map(row => row.token_hash); }
 
@@ -706,57 +777,23 @@ export class Store {
 
   /** Every administrator flag override, by flag key. */
   flagOverrides(): Record<string, FlagOverride> {
-    const rows = this.db.prepare('SELECT flag_key, variant, reason, set_by, set_at FROM flag_overrides').all() as { flag_key: string; variant: string; reason: string; set_by: string; set_at: string }[];
-    return Object.fromEntries(rows.map(row => [row.flag_key, { variant: row.variant, reason: row.reason, by: row.set_by, at: row.set_at }]));
+    const rows = this.db.prepare('SELECT flag_key, variant, teams, reason, set_by, set_at FROM flag_overrides').all() as { flag_key: string; variant: string; teams: string | null; reason: string; set_by: string; set_at: string }[];
+    return Object.fromEntries(rows.map(row => [row.flag_key, { variant: row.variant, ...(row.teams ? { teams: JSON.parse(row.teams) as string[] } : {}), reason: row.reason, by: row.set_by, at: row.set_at }]));
   }
 
   /** Sets or clears (`null`) an administrator override and appends the change to the flag audit trail, in one transaction. */
   setFlagOverride(flagKey: string, override: FlagOverride | null, actor: string): void {
     this.transaction(() => {
       const at = override?.at ?? new Date().toISOString();
-      if (override) this.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?) ON CONFLICT(flag_key) DO UPDATE SET variant=excluded.variant, reason=excluded.reason, set_by=excluded.set_by, set_at=excluded.set_at').run(flagKey, override.variant, override.reason, override.by, override.at);
+      if (override) this.db.prepare('INSERT INTO flag_overrides(flag_key,variant,teams,reason,set_by,set_at) VALUES(?,?,?,?,?,?) ON CONFLICT(flag_key) DO UPDATE SET variant=excluded.variant, teams=excluded.teams, reason=excluded.reason, set_by=excluded.set_by, set_at=excluded.set_at').run(flagKey, override.variant, override.teams ? JSON.stringify(override.teams) : null, override.reason, override.by, override.at);
       else this.db.prepare('DELETE FROM flag_overrides WHERE flag_key=?').run(flagKey);
-      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(flagKey, override ? 'override_set' : 'override_cleared', override?.variant ?? null, override?.reason ?? '', actor, at);
+      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(flagKey, override ? 'override_set' : 'override_cleared', override ? (override.teams ? `${override.variant} for ${override.teams.join(', ')}` : override.variant) : null, override?.reason ?? '', actor, at);
     });
   }
 
-  /** Every rollout administrators authored, by flag key. */
-  flagRollouts(): Record<string, RolloutSpec> {
-    const rows = this.db.prepare('SELECT flag_key, spec FROM flag_rollouts').all() as { flag_key: string; spec: string }[];
-    return Object.fromEntries(rows.map(row => [row.flag_key, JSON.parse(row.spec)]));
-  }
-
-  /** Stores or clears (`null`) an authored rollout and appends the change to the audit trail, in one transaction. */
-  setFlagRollout(flagKey: string, spec: RolloutSpec | null, actor: string, reason: string): void {
-    this.transaction(() => {
-      const at = new Date().toISOString();
-      if (spec) this.db.prepare('INSERT INTO flag_rollouts(flag_key,spec,set_by,set_at) VALUES(?,?,?,?) ON CONFLICT(flag_key) DO UPDATE SET spec=excluded.spec, set_by=excluded.set_by, set_at=excluded.set_at').run(flagKey, JSON.stringify(spec), actor, at);
-      else this.db.prepare('DELETE FROM flag_rollouts WHERE flag_key=?').run(flagKey);
-      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(flagKey, spec ? 'rollout_set' : 'rollout_cleared', spec ? JSON.stringify(spec) : null, reason, actor, at);
-    });
-  }
-
-  /** Every segment administrators defined, by name. */
-  flagSegments(): Record<string, Segment> {
-    const rows = this.db.prepare('SELECT name, spec FROM flag_segments').all() as { name: string; spec: string }[];
-    return Object.fromEntries(rows.map(row => [row.name, JSON.parse(row.spec)]));
-  }
-
-  /** Stores or deletes (`null`) a segment and appends the change to the audit trail. */
-  setFlagSegment(name: string, segment: Segment | null, actor: string): void {
-    this.transaction(() => {
-      const at = new Date().toISOString();
-      if (segment) this.db.prepare('INSERT INTO flag_segments(name,spec,set_by,set_at) VALUES(?,?,?,?) ON CONFLICT(name) DO UPDATE SET spec=excluded.spec, set_by=excluded.set_by, set_at=excluded.set_at').run(name, JSON.stringify(segment), actor, at);
-      else this.db.prepare('DELETE FROM flag_segments WHERE name=?').run(name);
-      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(`segment:${name}`, segment ? 'segment_set' : 'segment_deleted', segment ? JSON.stringify(segment.audience) : null, segment?.description ?? '', actor, at);
-    });
-  }
-
-  /** A flag's experiment readout from product events since `since`: people per variant exposed, and tracked events per variant. */
-  flagExperiment(flagKey: string, since: string): FlagExperiment {
-    const exposed = this.db.prepare(`SELECT json_extract(props, '$."feature_flag.result.variant"') AS variant, COUNT(DISTINCT actor) AS people FROM product_event WHERE name='flag.exposed' AND json_extract(props, '$."feature_flag.key"')=? AND at>=? GROUP BY variant`).all(flagKey, since) as { variant: string | null; people: number }[];
-    const tracked = this.db.prepare(`SELECT json_extract(props, '$.event') AS event, json_extract(props, '$."feature_flag.result.variant"') AS variant, COUNT(DISTINCT actor) AS people, COALESCE(SUM(json_extract(props, '$.value')), 0) AS value FROM product_event WHERE name='flag.tracked' AND json_extract(props, '$."feature_flag.key"')=? AND at>=? GROUP BY event, variant ORDER BY event, variant`).all(flagKey, since) as { event: string | null; variant: string | null; people: number; value: number }[];
-    return { exposures: Object.fromEntries(exposed.map(row => [String(row.variant ?? 'unknown'), Number(row.people)])), conversions: tracked.map(row => ({ event: String(row.event ?? ''), variant: String(row.variant ?? 'unknown'), people: Number(row.people), value: Number(row.value) })) };
+  /** The flags an earlier version stored a rollout for. */
+  storedFlagRollouts(): string[] {
+    return (this.db.prepare('SELECT flag_key FROM flag_rollouts ORDER BY flag_key').all() as { flag_key: string }[]).map(row => row.flag_key);
   }
 
   /** The newest flag audit entries, newest first. */
@@ -900,7 +937,7 @@ export class Store {
   }
 
   /** Records what the tracker said about a filed report at `checkedAt`; `state` is absent when the tracker could not be read. */
-  saveReportFollow(id: string, state: IssueState | undefined, checkedAt: string): void {
+  saveReportFollow(id: string, state: FollowedIssue | undefined, checkedAt: string): void {
     this.db.prepare('INSERT INTO report_follow(report_id,state,checked_at) VALUES(?,?,?) ON CONFLICT(report_id) DO UPDATE SET state=COALESCE(excluded.state,report_follow.state), checked_at=excluded.checked_at')
       .run(id, state ? JSON.stringify(state) : null, checkedAt);
   }
@@ -910,11 +947,11 @@ export class Store {
     this.db.prepare("INSERT INTO report_follow(report_id,checked_at,seen_at) VALUES(?,'1970-01-01T00:00:00.000Z',?) ON CONFLICT(report_id) DO UPDATE SET seen_at=excluded.seen_at").run(id, at);
   }
 
-  /** Filed reports created after `since` that Unfold last asked about before `checkedBefore`, skipping those closed before `closedBefore`; least recently asked first. */
-  followDue(since: string, checkedBefore: string, closedBefore: string, limit: number): StoredReport[] {
-    return (this.db.prepare(`SELECT r.* FROM reports r LEFT JOIN report_follow f ON f.report_id=r.id WHERE r.status='filed' AND r.created_at > ? AND (f.checked_at IS NULL OR f.checked_at < ?)
+  /** Filed reports created after `since` that Unfold last asked about before `checkedBefore`, or before `elsewhereBefore` when they stayed in an earlier tracker, skipping those closed before `closedBefore`; least recently asked first. */
+  followDue(since: string, checkedBefore: string, elsewhereBefore: string, closedBefore: string, limit: number): StoredReport[] {
+    return (this.db.prepare(`SELECT r.* FROM reports r LEFT JOIN report_follow f ON f.report_id=r.id WHERE r.status='filed' AND r.created_at > ? AND (f.checked_at IS NULL OR f.checked_at < CASE WHEN json_extract(f.state,'$.elsewhere')=1 THEN ? ELSE ? END)
       AND NOT (COALESCE(json_extract(f.state,'$.open'),1)=0 AND COALESCE(json_extract(f.state,'$.closedAt'),'9999') < ? AND (json_extract(f.state,'$.fix.mergedAt') IS NULL OR json_extract(f.state,'$.release.live')=1))
-      ORDER BY COALESCE(f.checked_at,'') LIMIT ?`).all(since, checkedBefore, closedBefore, limit) as Record<string, string | number | null>[]).map(storedReport);
+      ORDER BY COALESCE(f.checked_at,'') LIMIT ?`).all(since, elsewhereBefore, checkedBefore, closedBefore, limit) as Record<string, string | number | null>[]).map(storedReport);
   }
 
   /** Filed reports created after `since`, newest first, for finding one a new report repeats. */
@@ -927,9 +964,67 @@ export class Store {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM reports WHERE url=? AND status='filed'").get(url) as { n: number }).n);
   }
 
-  /** Deletes the files of reports filed before `cutoff`, keeping the report row and its address. Returns how many reports lost files. */
+  /** What Unfold itself keeps about a report: who opened it, the work it became and how it ended. */
+  reportDesk(id: string): StoredReportDesk {
+    const row = this.db.prepare('SELECT * FROM report_desk WHERE report_id=?').get(id) as Record<string, string | null> | undefined;
+    return {
+      ...(row?.opened_at ? { openedAt: row.opened_at, openedBy: row.opened_by ?? '', openedName: row.opened_name ?? '' } : {}),
+      ...(row?.work ? { work: JSON.parse(row.work) as StoredReportWork } : {}),
+      ...(row?.outcome ? { outcome: row.outcome as StoredReportDesk['outcome'], closedAt: row.closed_at ?? '' } : {}),
+    };
+  }
+
+  /** Replaces what Unfold itself keeps about a report. */
+  saveReportDesk(id: string, desk: StoredReportDesk): void {
+    this.db.prepare('INSERT INTO report_desk(report_id,opened_at,opened_by,opened_name,work,outcome,closed_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET opened_at=excluded.opened_at, opened_by=excluded.opened_by, opened_name=excluded.opened_name, work=excluded.work, outcome=excluded.outcome, closed_at=excluded.closed_at')
+      .run(id, desk.openedAt ?? null, desk.openedBy ?? null, desk.openedName ?? null, desk.work ? JSON.stringify(desk.work) : null, desk.outcome ?? null, desk.closedAt ?? null);
+  }
+
+  /** What people wrote on a report in Unfold, oldest first. */
+  reportNotes(id: string): StoredReportNote[] {
+    return (this.db.prepare('SELECT user_id, author, text, at FROM report_notes WHERE report_id=? ORDER BY at, rowid').all(id) as { user_id: string; author: string; text: string; at: string }[]).map(row => ({ userId: row.user_id, author: row.author, text: row.text, at: row.at }));
+  }
+
+  /** Adds what someone wrote on a report in Unfold. */
+  addReportNote(id: string, note: StoredReportNote): void {
+    this.db.prepare('INSERT INTO report_notes(report_id,user_id,author,text,at) VALUES(?,?,?,?,?)').run(id, note.userId, note.author, note.text, note.at);
+  }
+
+  /** Everyone's reports that no tracker holds, newest first. */
+  keptReports(limit: number): StoredReport[] {
+    return (this.db.prepare("SELECT * FROM reports WHERE status IN ('kept','failed') ORDER BY created_at DESC LIMIT ?").all(limit) as Record<string, string | number | null>[]).map(storedReport);
+  }
+
+  /** The open reports that became a Work Item, oldest first. */
+  reportsAtWork(limit: number): { id: string; work: StoredReportWork }[] {
+    return (this.db.prepare('SELECT report_id, work FROM report_desk WHERE work IS NOT NULL AND outcome IS NULL ORDER BY rowid LIMIT ?').all(limit) as { report_id: string; work: string }[]).map(row => ({ id: row.report_id, work: JSON.parse(row.work) as StoredReportWork }));
+  }
+
+  /** The reports that became one Work Item. */
+  reportsOfWork(workItemId: string): string[] {
+    return (this.db.prepare("SELECT report_id FROM report_desk WHERE json_extract(work,'$.id')=? ORDER BY rowid").all(workItemId) as { report_id: string }[]).map(row => row.report_id);
+  }
+
+  /** Whether a report still has its screenshot. */
+  hasReportFile(id: string, name: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM report_files WHERE report_id=? AND name=?').get(id, name));
+  }
+
+  /** Deletes the files of reports filed or closed before `cutoff`, keeping the report row and its address. Returns how many reports lost files. */
   pruneReportFiles(cutoff: string): number {
-    return Number(this.db.prepare('DELETE FROM report_files WHERE report_id IN (SELECT id FROM reports WHERE filed_at IS NOT NULL AND filed_at < ?)').run(cutoff).changes);
+    return Number(this.db.prepare('DELETE FROM report_files WHERE report_id IN (SELECT id FROM reports WHERE filed_at IS NOT NULL AND filed_at < ? UNION SELECT report_id FROM report_desk WHERE closed_at IS NOT NULL AND closed_at < ?)').run(cutoff, cutoff).changes);
+  }
+
+  /** The events with one of `names` since `since`, by name and by the guide or notice moment they are about. */
+  tallyProductEvents(tenantId: string, names: readonly string[], since: string): ProductEventTally[] {
+    return (this.db.prepare(`SELECT name, COALESCE(json_extract(props, '$.guide'), json_extract(props, '$.trigger'), '') AS subject, COUNT(*) AS count, COUNT(DISTINCT actor || ' ' || COALESCE(work_item_id, '') || ' ' || substr(at, 1, 10)) AS occasions
+      FROM product_event WHERE tenant_id=? AND at >= ? AND name IN (${names.map(() => '?').join(',')}) GROUP BY 1, 2`).all(tenantId, since, ...names) as Record<string, string | number>[])
+      .map(row => ({ name: String(row.name), subject: String(row.subject), count: Number(row.count), occasions: Number(row.occasions) }));
+  }
+
+  /** How many different people recorded an event of one name since `since`. */
+  countEventActors(tenantId: string, name: string, since: string): number {
+    return Number((this.db.prepare('SELECT COUNT(DISTINCT actor) AS n FROM product_event WHERE tenant_id=? AND name=? AND at >= ?').get(tenantId, name, since) as { n: number }).n);
   }
 
   /** How many events of one name one actor recorded on one Work Item after `after`, up to and including `through`. */
@@ -995,13 +1090,26 @@ export type StoredReport = { id: string; userId: string; status: 'pending' | 're
 export type StoredReportIssue = { id: string; number: string; url: string; attached: string[]; screenshotUrl?: string; joined?: true; commented?: true };
 export type StoredReportFile = { name: string; type: string; content: Uint8Array<ArrayBuffer> };
 /** What Unfold last read from the tracker about a filed report, and when its reporter last looked at it. */
-export type StoredReportFollow = { state?: IssueState; checkedAt: string; seenAt?: string };
+/** The Work Item a report became, as Unfold last read it: `changedAt` is when its state or pull request last changed. */
+export type StoredReportWork = { id: string; state: string; startedAt: string; changedAt: string; startedBy: string; fix?: { number: string; url: string; merged: boolean } };
+/** What Unfold itself keeps about a report: the first person who opened it, the work it became, and how it ended. */
+export type StoredReportDesk = { openedAt?: string; openedBy?: string; openedName?: string; work?: StoredReportWork; outcome?: 'done' | 'declined'; closedAt?: string };
+/** Something a person wrote on a report in Unfold. */
+export type StoredReportNote = { userId: string; author: string; text: string; at: string };
+export type StoredReportFollow = { state?: FollowedIssue; checkedAt: string; seenAt?: string };
+/** What the tracker last said about an issue. `own` marks an answer Unfold knows to be about this very issue, which earlier versions did not check; `elsewhere` marks an issue that stayed in the tracker reports went to before, so nothing newer is known. */
+export type FollowedIssue = IssueState & { own?: true; elsewhere?: true };
 
 function storedReport(row: Record<string, string | number | null>): StoredReport {
   return { id: String(row.id), userId: String(row.user_id), status: String(row.status) as StoredReport['status'], title: String(row.title), body: JSON.parse(String(row.body)), createdAt: String(row.created_at), attempts: Number(row.attempts), ...(row.next_attempt_at ? { nextAttemptAt: String(row.next_attempt_at) } : {}), ...(row.last_error ? { lastError: String(row.last_error) } : {}), ...(row.url ? { url: String(row.url) } : {}), ...(row.filed_at ? { filedAt: String(row.filed_at) } : {}), ...(row.issue ? { issue: JSON.parse(String(row.issue)) } : {}) };
 }
 
 export type StoredProductEvent = { tenantId: string; actor: string; session: string; name: string; screen: string; workItemId?: number; shiftId?: number; props: Record<string, string | number | boolean>; at: string };
+/**
+ * One event name since a moment, split by the guide or the notice moment it is about: how often it happened, and on how
+ * many `occasions`, which counts one person, Work Item and UTC day once.
+ */
+export type ProductEventTally = { name: string; subject: string; count: number; occasions: number };
 export type ProductEventDaily = { tenantId: string; day: string; name: string; screen: string; count: number; actors: number };
 
 export function publicSession(session: Session): Session {

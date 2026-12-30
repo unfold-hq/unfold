@@ -20,12 +20,14 @@ export type OpenSpend = { workItemId: string; team: string; runId: string; statu
 export type CleanMerge = { clean: number; merged: number; closed: number; rate: number | null };
 /** One Team's share of the figures. */
 export type TeamEconomics = { team: string; merged: number; settledUsd: number; costPerMergedUsd: number | null; unsettledRuns: number; unknownRuns: number; cleanMerge: CleanMerge };
-/** K2 over merged Work Items and K5 for one window, from Ploeg's delivery facts. Amounts are USD. */
+/** The typical (median) time of the merged Work Items of a window from their first attempt to their merge: `agentSeconds` while a Run ran, `personSeconds` while no attempt was open, so that only a person could move it. `workItems` is how many could be measured. */
+export type DeliveryPace = { workItems: number; agentSeconds: number | null; personSeconds: number | null };
+/** K2 over merged Work Items and K5 for one window, from Ploeg's delivery facts. `undone` is how many of the merged Work Items a later merged pull request took out again. Amounts are USD. */
 export type DeliveryEconomics = {
   demo: false; window: EconomicsWindow; since: string; until: string;
-  merged: number; settledUsd: number; costPerMergedUsd: number | null; sampleTooSmall: boolean; minimumSample: number;
+  merged: number; undone: number; settledUsd: number; costPerMergedUsd: number | null; sampleTooSmall: boolean; minimumSample: number;
   unsettled: { runs: number; usd: number }; unknown: { runs: number }; openSpend: OpenSpend[]; openSpendTruncated: boolean;
-  cleanMerge: CleanMerge; teams: TeamEconomics[];
+  cleanMerge: CleanMerge; pace: DeliveryPace; teams: TeamEconomics[];
   scanned: number; truncated: boolean; runsTruncated: number;
 };
 /** The demo answer: it measures nothing and invents no model call or spend. */
@@ -38,11 +40,15 @@ export type FactsReach = (facts: WorkItemFacts) => boolean;
 /** Whether `value` names one of the Insights windows. */
 export const isEconomicsWindow = (value: unknown): value is EconomicsWindow => typeof value === 'string' && Object.hasOwn(economicsWindows, value);
 
-const at = (value: string | null | undefined): number | null => { if (!value) return null; const ms = Date.parse(value); return Number.isFinite(ms) ? ms : null; };
+/** A stored time in milliseconds, or null when it is missing or no time. */
+export const at = (value: string | null | undefined): number | null => { if (!value) return null; const ms = Date.parse(value); return Number.isFinite(ms) ? ms : null; };
 const within = (value: string | null | undefined, since: number, until: number): boolean => { const ms = at(value); return ms !== null && ms >= since && ms <= until; };
 const amount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const rounded = (value: number): number => Math.round(value * 1e6) / 1e6;
 const changeRequested = (state: string | null | undefined): boolean => ['changes_requested', 'request_changes'].includes(String(state ?? '').toLowerCase());
+
+/** A Run that was cancelled while it waited for a worker. It cost nothing, so no figure counts it or asks for its cost. */
+export const neverStarted = (run: FactsRun): boolean => run.state === 'finished' && run.startedAt === null && !amount(run.usage?.costUsd);
 
 /**
  * A Run's spend: settled with its reported cost once it finished and holds no budget; unsettled while it runs or holds
@@ -67,15 +73,53 @@ export function handedOverAt(pr: FactsPullRequest, facts: WorkItemFacts, until: 
   return writers.length ? Math.max(...writers) : at(pr.openedAt) ?? at(pr.firstSeenAt);
 }
 
-function changedAfterHandOff(pr: FactsPullRequest, facts: WorkItemFacts, mergedAt: number): boolean {
+/** Whether a person asked for changes on a pull request, or pushed to it, after `from` and up to `until`. */
+export function changedByPeople(pr: FactsPullRequest, facts: WorkItemFacts, from: number, until: number): boolean {
   const bots = new Set(facts.botLogins.map(login => login.toLowerCase()));
   const author = pr.author?.toLowerCase() ?? null;
-  const from = handedOverAt(pr, facts, mergedAt) ?? Number.NEGATIVE_INFINITY;
-  const inside = (value: string) => { const ms = at(value); return ms !== null && ms > from && ms <= mergedAt; };
+  const inside = (value: string) => { const ms = at(value); return ms !== null && ms > from && ms <= until; };
   const person = (login: string) => !bots.has(login.toLowerCase());
   if (pr.reviews.some(review => changeRequested(review.state) && person(review.reviewer) && inside(review.receivedAt))) return true;
   if (pr.events.some(event => event.kind === 'review' && changeRequested(event.state) && person(event.actor) && inside(event.at))) return true;
   return author !== null && pr.events.some(event => (event.kind === 'push' || event.kind === 'force_push') && event.actor.toLowerCase() !== author && person(event.actor) && inside(event.at));
+}
+
+const changedAfterHandOff = (pr: FactsPullRequest, facts: WorkItemFacts, mergedAt: number): boolean => changedByPeople(pr, facts, handedOverAt(pr, facts, mergedAt) ?? Number.NEGATIVE_INFINITY, mergedAt);
+
+type Interval = [number, number];
+
+function covered(intervals: Interval[]): number {
+  let total = 0, reached = Number.NEGATIVE_INFINITY;
+  for (const [from, to] of intervals.filter(([from, to]) => to > from).sort(([a], [b]) => a - b)) {
+    total += Math.max(0, to - Math.max(from, reached));
+    reached = Math.max(reached, to);
+  }
+  return total;
+}
+
+function paceOf(item: WorkItemFacts, since: number, until: number): { agent: number; person: number } | null {
+  const merged = Math.max(...item.pullRequests.filter(pr => pr.shiftId !== null && within(pr.mergedAt, since, until)).map(pr => at(pr.mergedAt)!));
+  const started = Math.min(...item.shifts.map(shift => at(shift.openedAt) ?? Number.POSITIVE_INFINITY));
+  if (item.truncated.shifts || item.truncated.runs || !(merged > started)) return null;
+  const clip = (from: string | null, to: string | null): Interval => [Math.max(started, at(from) ?? merged), Math.min(merged, at(to) ?? merged)];
+  return {
+    agent: covered(item.runs.filter(run => run.startedAt !== null).map(run => clip(run.startedAt, run.finishedAt))),
+    person: merged - started - covered(item.shifts.map(shift => clip(shift.openedAt, shift.closedAt))),
+  };
+}
+
+/** The middle one of `values`, or null without any. */
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+const medianSeconds = (durations: number[]): number | null => { const typical = median(durations); return typical === null ? null : Math.round(typical / 1000); };
+
+/** When a later merged pull request took one of the Work Item's merged pull requests out again, or null while all of them are still in. Only Ploeg's pull requests count; without a merge time the moment Ploeg saw the revert stands in. */
+export function undoneAt(facts: WorkItemFacts, until: number): number | null {
+  const moments = facts.pullRequests.filter(pr => pr.shiftId !== null && pr.mergedAt).flatMap(pr => pr.reverts).map(revert => at(revert.mergedAt ?? revert.detectedAt)).filter((ms): ms is number => ms !== null && ms <= until);
+  return moments.length ? Math.max(...moments) : null;
 }
 
 const rate = (clean: number, merged: number, closed: number): CleanMerge => ({ clean, merged, closed, rate: merged + closed > 0 ? clean / (merged + closed) : null });
@@ -91,7 +135,8 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
   const teams = new Map<string, { merged: number; settled: number; unsettled: number; unknown: number; clean: number; prMerged: number; prClosed: number }>();
   const teamOf = (name: string) => { let entry = teams.get(name); if (!entry) teams.set(name, entry = { merged: 0, settled: 0, unsettled: 0, unknown: 0, clean: 0, prMerged: 0, prClosed: 0 }); return entry; };
   const open: OpenSpend[] = [];
-  let merged = 0, settled = 0, unsettledRuns = 0, unsettledUsd = 0, unknownRuns = 0, runsTruncated = 0, clean = 0, prMerged = 0, prClosed = 0;
+  const paces: { agent: number; person: number }[] = [];
+  let merged = 0, undone = 0, settled = 0, unsettledRuns = 0, unsettledUsd = 0, unknownRuns = 0, runsTruncated = 0, clean = 0, prMerged = 0, prClosed = 0;
   for (const item of facts) {
     if (seen.has(item.workItem.id)) continue;
     seen.add(item.workItem.id);
@@ -107,9 +152,12 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
     if (!item.pullRequests.some(pr => within(pr.mergedAt, since, until))) continue;
     const entry = teamOf(team);
     merged++; entry.merged++;
+    if (undoneAt(item, until) !== null) undone++;
+    const pace = paceOf(item, since, until);
+    if (pace) paces.push(pace);
     if (item.truncated.runs) runsTruncated++;
     for (const run of item.runs) {
-      if (run.shiftId === null) continue;
+      if (run.shiftId === null || neverStarted(run)) continue;
       const spend = runSpend(run, item);
       if (spend.status === 'settled') { settled += spend.usd!; entry.settled += spend.usd!; continue; }
       if (spend.status === 'unsettled') { unsettledRuns++; entry.unsettled++; if (spend.usd !== null) unsettledUsd += spend.usd; }
@@ -120,14 +168,17 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
   const per = (usd: number, count: number) => count >= minimumMergedSample ? rounded(usd / count) : null;
   return {
     demo: false, window, since: new Date(since).toISOString(), until: new Date(until).toISOString(),
-    merged, settledUsd: rounded(settled), costPerMergedUsd: per(settled, merged), sampleTooSmall: merged < minimumMergedSample, minimumSample: minimumMergedSample,
+    merged, undone, settledUsd: rounded(settled), costPerMergedUsd: per(settled, merged), sampleTooSmall: merged < minimumMergedSample, minimumSample: minimumMergedSample,
     unsettled: { runs: unsettledRuns, usd: rounded(unsettledUsd) }, unknown: { runs: unknownRuns },
     openSpend: open.slice(0, economicsListBound), openSpendTruncated: open.length > economicsListBound,
     cleanMerge: rate(clean, prMerged, prClosed),
+    pace: { workItems: paces.length, agentSeconds: medianSeconds(paces.map(pace => pace.agent)), personSeconds: medianSeconds(paces.map(pace => pace.person)) },
     teams: [...teams].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) => ({ team: name, merged: entry.merged, settledUsd: rounded(entry.settled), costPerMergedUsd: per(entry.settled, entry.merged), unsettledRuns: entry.unsettled, unknownRuns: entry.unknown, cleanMerge: rate(entry.clean, entry.prMerged, entry.prClosed) })),
     scanned: seen.size, truncated: truncated || runsTruncated > 0, runsTruncated,
   };
 }
+
+const everyone: FactsReach = () => true;
 
 /** The facts a window reading found, and whether a page bound stopped it. */
 export type WindowFacts = { facts: WorkItemFacts[]; truncated: boolean };
@@ -136,17 +187,51 @@ export type WindowFacts = { facts: WorkItemFacts[]; truncated: boolean };
  * Reads the facts of every Work Item with activity since `since`, page by page up to `maxPages`, and keeps the Teams in
  * `teams` and the Work Items `reaches` accepts; the rest never reach a figure. `truncated` says the bound stopped it.
  */
-export async function readWindowFacts(source: FactsSource, { since, teams, reaches = () => true, fresh = false, maxPages = economicsPageBound }: { since: number; teams: readonly string[]; reaches?: FactsReach; fresh?: boolean; maxPages?: number }): Promise<WindowFacts> {
+export async function readWindowFacts(source: FactsSource, { since, teams, reaches = everyone, fresh = false, maxPages = economicsPageBound }: { since: number; teams: readonly string[]; reaches?: FactsReach; fresh?: boolean; maxPages?: number }): Promise<WindowFacts> {
   const allowed = new Set(teams);
+  return await walkFacts(source, { since, fresh, maxPages, keep: entry => allowed.has(entry.workItem.team) && reaches(entry) });
+}
+
+async function walkFacts(source: FactsSource, { since, fresh, maxPages, keep }: { since: number; fresh: boolean; maxPages: number; keep: FactsReach }): Promise<WindowFacts> {
   const facts: WorkItemFacts[] = [];
   let before: string | undefined;
   for (let page = 0; page < maxPages; page++) {
     const result = await source.factsPage({ since: new Date(since).toISOString(), limit: 25, ...(before ? { before } : {}) }, fresh);
-    facts.push(...result.facts.filter(entry => allowed.has(entry.workItem.team) && reaches(entry)));
+    facts.push(...result.facts.filter(keep));
     if (!result.nextBefore) return { facts, truncated: false };
     before = result.nextBefore;
   }
   return { facts, truncated: true };
+}
+
+/** How long the figures of one Insights window share one reading of Ploeg's facts, in milliseconds. */
+export const sharedReadingMs = 60_000;
+/** How long after its start a reading still counts as fresh: Insights asks for three figures with one Refresh. */
+export const freshReadingMs = 5_000;
+type SharedReading = { startedAt: number; reading: Promise<WindowFacts> };
+const sharedReadings = new WeakMap<FactsSource, Map<string, SharedReading>>();
+
+/**
+ * `readWindowFacts` for an Insights window, read once for all its figures: Insights asks for cost per merged Work Item,
+ * Deliveries and what went wrong side by side, and each walks the same pages. A reading younger than `sharedReadingMs`
+ * is used again, or one younger than `freshReadingMs` when the caller asks for `fresh`. The Teams and `reaches` are
+ * applied for each caller, after the reading. A reading that failed is not kept.
+ */
+export async function readInsightsFacts(source: FactsSource, { window, teams, reaches = everyone, now, fresh = false, maxPages = economicsPageBound }: { window: EconomicsWindow; teams: readonly string[]; reaches?: FactsReach; now: number; fresh?: boolean; maxPages?: number }): Promise<WindowFacts> {
+  let readings = sharedReadings.get(source);
+  if (!readings) sharedReadings.set(source, readings = new Map());
+  const key = `${window} ${maxPages}`;
+  let shared = readings.get(key);
+  const age = shared ? now - shared.startedAt : Infinity;
+  if (!shared || age < 0 || age >= (fresh ? freshReadingMs : sharedReadingMs)) {
+    const entry: SharedReading = { startedAt: now, reading: walkFacts(source, { since: now - economicsWindows[window], fresh, maxPages, keep: everyone }) };
+    const forget = () => { if (readings.get(key) === entry) readings.delete(key); };
+    entry.reading.then(() => setTimeout(forget, sharedReadingMs).unref(), forget);
+    readings.set(key, shared = entry);
+  }
+  const { facts, truncated } = await shared.reading;
+  const allowed = new Set(teams);
+  return { facts: facts.filter(entry => allowed.has(entry.workItem.team) && reaches(entry)), truncated };
 }
 
 /**
@@ -156,6 +241,6 @@ export async function readWindowFacts(source: FactsSource, { since, teams, reach
  */
 export async function readDeliveryEconomics(source: FactsSource, { window, teams, reaches, now = Date.now(), fresh = false, maxPages = economicsPageBound }: { window: EconomicsWindow; teams: readonly string[]; reaches?: FactsReach; now?: number; fresh?: boolean; maxPages?: number }): Promise<DeliveryEconomics> {
   const since = now - economicsWindows[window];
-  const { facts, truncated } = await readWindowFacts(source, { since, teams, reaches, fresh, maxPages });
+  const { facts, truncated } = await readInsightsFacts(source, { window, teams, reaches, now, fresh, maxPages });
   return deliveryEconomics(facts, { window, since, until: now, truncated });
 }

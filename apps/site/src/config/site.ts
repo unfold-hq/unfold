@@ -53,3 +53,4 @@ export const CONTROLLER = {
   email: 'privacy@unfoldhq.dev',
 } as const;
 export const DEMO_REPLAY_PATH = '/demo/';
+export const DEMO_PRACTICE_PATH = `${DEMO_REPLAY_PATH}#practice`;

@@ -7,11 +7,25 @@ export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => (
 /** Returns the URL when it is http(s) without embedded credentials, otherwise null. */
 export function safeUrl(value) { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; } }
 
+const typedFields = () => [...document.querySelectorAll('#app form textarea[id]')].filter(field => field.value !== field.defaultValue).map(field => [field.id, field.value]);
+
+/** Empties the text a person typed in `form` once it was sent, also in the copy of the form a render drew meanwhile. */
+export function clearTyped(form) {
+  for (const field of form?.querySelectorAll('textarea[id]') ?? []) {
+    field.value = '';
+    const drawn = document.getElementById(field.id);
+    if (drawn) drawn.value = '';
+  }
+}
+
 /**
  * Replaces #app with `markup`, keeping focus, text selection and each evidence panel's scroll position. After a
- * route change (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text.
+ * route change (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text. With
+ * `keepTyped` it also keeps what a person typed in a form's text area and did not send, for a page that redraws while
+ * an agent works; `clearTyped` empties it.
  */
-export function renderHtml(markup) {
+export function renderHtml(markup, { keepTyped = false } = {}) {
+  const typed = keepTyped ? typedFields() : [];
   const active = document.activeElement;
   const focusId = active?.id;
   const selection = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
@@ -20,6 +34,7 @@ export function renderHtml(markup) {
     state.evidenceScroll[oldPanel.dataset.tab] = { top: oldPanel.scrollTop, atBottom: oldPanel.scrollHeight - oldPanel.scrollTop - oldPanel.clientHeight < 90 };
   }
   $('#app').innerHTML = markup;
+  for (const [id, value] of typed) { const field = document.getElementById(id); if (field) field.value = value; }
   if (focusId) {
     const replacement = document.getElementById(focusId);
     replacement?.focus({ preventScroll: true });
@@ -38,17 +53,72 @@ export function renderHtml(markup) {
   }
 }
 
+const alike = (shown, wanted) => shown.nodeType === 1 && shown.tagName === wanted.tagName && shown.id === wanted.id && shown.dataset.action === wanted.dataset.action;
+
+function takeAttributes(shown, wanted) {
+  for (const { name } of [...shown.attributes]) if (!wanted.hasAttribute(name)) shown.removeAttribute(name);
+  for (const { name, value } of wanted.attributes) if (shown.getAttribute(name) !== value) shown.setAttribute(name, value);
+}
+
+function align(node, next) {
+  const children = [...next.childNodes];
+  children.forEach((wanted, place) => {
+    const shown = node.childNodes[place];
+    if (!shown) node.append(wanted);
+    else if (shown.isEqualNode(wanted)) return;
+    else if (alike(shown, wanted)) { takeAttributes(shown, wanted); align(shown, wanted); }
+    else shown.replaceWith(wanted);
+  });
+  while (node.childNodes.length > children.length) node.lastChild.remove();
+}
+
+/**
+ * Makes `node` hold `markup` and leaves every element in place that stays the same, for a part of a page that is drawn
+ * again every second or two. A button someone is pressing or has focused is then still there.
+ */
+export function updateHtml(node, markup) {
+  const next = document.createElement('template');
+  next.innerHTML = markup;
+  align(node, next.content);
+}
+
+/** Draws with `draw` and leaves the first of `places` that a person sees where it was, whatever came or went above it. At the top of a page nothing is held, so what comes there is seen. */
+export function inPlace(places, draw) {
+  const tops = () => new Map([...document.querySelectorAll(places)].filter(place => place.checkVisibility()).map(place => [place.id, place.getBoundingClientRect().top]));
+  const seen = scrollY ? [...tops()].filter(([, top]) => top >= 0 && top < innerHeight) : [];
+  draw();
+  const now = tops(), held = seen.find(([id]) => now.has(id));
+  if (held) scrollBy({ top: now.get(held[0]) - held[1], behavior: 'instant' });
+}
+
 /** Saves `content` as a file named `filename`. */
 export function download(filename, content, type = 'text/plain') {
   const link = document.createElement('a'); const url = URL.createObjectURL(new Blob([content], { type }));
   link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Shows `message` in the toast for a few seconds, styled as an error when `error` is true. */
+let toast;
+
+/**
+ * Shows `message` in the toast for a few seconds, styled as an error when `error` is true. While a dialog is open the
+ * toast lives inside it, because everything outside an open dialog is dimmed, inert and silent to a screen reader.
+ */
 export function notify(message, error = false) {
-  const toast = $('#toast');
+  toast ??= $('#toast');
+  raiseToast();
   toast.textContent = message; toast.className = `toast visible ${error ? 'error' : ''}`;
   clearTimeout(state.toastTimer); state.toastTimer = setTimeout(() => { toast.className = 'toast'; }, 5500);
+}
+
+function raiseToast() {
+  const dialog = [...document.querySelectorAll('dialog:modal')].at(-1);
+  const host = dialog ?? document.body;
+  if (toast.parentElement !== host) {
+    host.append(toast);
+    dialog?.addEventListener('close', () => { if (toast.parentElement === dialog) raiseToast(); }, { once: true });
+  }
+  toast.hidePopover?.();
+  toast.showPopover?.();
 }
 
 /** Speaks `message` through the polite live region. */

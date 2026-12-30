@@ -67,6 +67,14 @@ test('a pull request whose CI did not pass is listed under Needs you, not Ready 
   assert.deepEqual([counts.review, counts.needsYou], [3, 1]);
 });
 
+test('a review row keeps the agent verdict after its Run left the recent Runs', () => {
+  const row = { ...nowData().waiting[0], id: '788', state: 'awaiting_review', title: 'Change 788', closeReason: null, latestShift: null, pullRequest: { url: '', number: null, agentVerdict: 'approve' } };
+  const markup = waiting => nowMarkup(view({ data: { ...nowData(), waiting: [waiting], recent: [] } }), options, nowAt);
+  assert.match(markup(row), /Agent approved/);
+  assert.doesNotMatch(markup({ ...row, pullRequest: { url: '', number: null } }), /Agent approved/);
+  assert.match(markup({ ...row, harness: 'claude-code' }), /<span>Claude Code<\/span>/, 'versions of one task are told apart by their agent');
+});
+
 test('a waiting row says why it waits and what to do, in words every pointer can read', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /Every Round ran/, 'plan_exhausted in needs_human says what happened, without hedging');
@@ -132,8 +140,7 @@ test('a review row shows the agent review of its latest Run, never as a human re
 test('money is nl-NL and unknown spend is never zero', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /US\$\u00a01,50<\/span> of <span class="num money">US\$\u00a03,00/, 'a review row shows spend of the Shift budget');
-  assert.match(html, /<span class="meter-value">Not reported<\/span>/, 'a running Run without observed spend says so');
-  assert.match(html, /of US\$\u00a02,50/);
+  assert.match(html, /now-run-cap">Cost known when it ends · at most US\$\s2,50</, 'a running Run without observed spend says so');
   assert.doesNotMatch(html, /\$0\.00|\$1\.50/);
   const data = nowData();
   data.waiting[0].latestShift = null;
@@ -163,9 +170,20 @@ test('what waits on you lists the most recently updated Work Item first, proposa
   assert(html.indexOf('id="now-row-w-c"') < html.indexOf('id="now-row-w-a"'), 'the newer Work Item comes first');
 });
 
+test('what somebody marked urgent in the tracker comes first and says so', () => {
+  const rows = [
+    { id: 'new', provider: 'clickup', priority: 3, state: 'awaiting_review', createdAt: '2026-09-01T08:00:00Z', updatedAt: '2026-09-20T08:00:00Z' },
+    { id: 'urgent', provider: 'clickup', priority: 4, state: 'awaiting_review', createdAt: '2026-09-01T08:00:00Z', updatedAt: '2026-09-10T08:00:00Z' },
+  ];
+  assert.deepEqual(byWaitingSince(rows).map(entry => entry.id), ['urgent', 'new']);
+  const html = nowMarkup(view({ data: { ...nowData(), waiting: rows.map(entry => ({ ...entry, title: `Item ${entry.id}` })) } }), options, nowAt);
+  assert(html.indexOf('id="now-row-w-urgent"') < html.indexOf('id="now-row-w-new"'), 'a newer Work Item does not push it down');
+  assert.equal([...html.matchAll(/<span class="chip" data-tone="severe" title="Priority set in [^"]+"><span>Urgent<\/span><\/span>/g)].length, 1, 'high is not urgent');
+});
+
 test('every moment is a time element, and a running Run shows its elapsed time as a duration', () => {
   const html = nowMarkup(view(), options, nowAt);
-  assert.match(html, /<time class="num" datetime="PT30M" title="Started [\d-]+ [\d:]+">30 min<\/time>/);
+  assert.match(html, /<time class="num" datetime="PT30M" data-elapsed-since="\d+" title="Started [\d-]+ [\d:]+">30 min 00 s<\/time>/);
   assert.match(html, /<h2 class="now-digest-title" id="now-digest-title">Since <time class="num" datetime="2026-09-20T09:10:00\.000Z" title="[^"]+">\d\d:\d\d<\/time><span class="now-digest-ago"> · <time[^>]*>50 min ago<\/time><\/span><\/h2>/);
   assert.match(html, /<span class="now-when-label">Updated <\/span><time class="num" datetime="2026-09-20T09:00:00\.000Z"/);
 });
@@ -190,6 +208,19 @@ test('a failed Ploeg group shows an inline error with retry and never renders as
   assert.match(nowMarkup(view({ data: recent }), options, nowAt), /Could not load finished Runs[\s\S]*id="now-retry-recent"/);
 });
 
+test('with only reports waiting, Now says so instead of that nothing waits', () => {
+  const data = nowData();
+  data.waiting = [];
+  data.refused = [];
+  const read = extra => nowMarkup(view({ data }), { ...options, ...extra }, nowAt);
+  const html = read({ yours: '<section class="now-reports"></section>', asks: true, reports: 5 });
+  assert.doesNotMatch(html, /Nothing waits on you|Nothing to decide/);
+  assert.match(html, /No Work Item waits on you/);
+  assert.match(html, /Waiting on you[\s\S]*?>5<[\s\S]*?5 reports/, 'the number on top counts the reports below it');
+  assert.match(read({ asks: true, reports: 1 }), /1 report</);
+  assert.match(read({}), /Nothing waits on you/);
+});
+
 test('an empty queue is a positive, specific state', () => {
   const data = nowData();
   data.waiting = [];
@@ -210,6 +241,9 @@ test('the page-level failure names the cause and offers the ways forward', () =>
   assert.match(failure, /Ploeg could not be reached\./);
   assert.match(failure, /id="now-retry-page"[^>]*data-action="now-retry"/);
   assert.match(failure, /href="#settings\/environment"[^>]*>[\s\S]*?Check Environment/);
+  const refused = nowMarkup({ data: null, error: { message: 'x', code: 'ploeg_credential_refused' } }, options, nowAt);
+  assert.match(refused, /Ploeg refuses Unfold/);
+  assert.doesNotMatch(refused, /Could not reach Ploeg/);
   assert.match(nowMarkup({ data: null, error: { message: 'x', code: 'ploeg_unconfigured' } }, options, nowAt), /Ploeg is not connected[\s\S]*href="#settings\/environment"/);
   assert.match(nowMarkup({ data: null, error: { message: 'x', code: 'ploeg_scope' } }, options, nowAt), /Your account has no Ploeg Teams/);
   const loading = nowMarkup({ data: null, error: null }, options, nowAt);
@@ -295,8 +329,14 @@ test('the digest counts what changed since the last visit and welcomes a first v
   assert.equal(digestSection('recent'), '.now-recent');
   assert.equal(digestSection('elsewhere'), null);
   assert.match(html, /id="now-caught-up"[^>]*data-action="now-caught-up"/);
-  const welcome = nowMarkup(view({ since: null }), options, nowAt);
-  assert.match(welcome, /Welcome to Unfold<\/h2> <p class="now-digest-body">From your next visit, this line sums up what changed while you were away\.<\/p>/);
+  const nothingWaits = { ...nowData(), waiting: [], refused: [] };
+  const welcome = nowMarkup(view({ since: null, data: nothingWaits }), options, nowAt);
+  assert.match(welcome, /Welcome to Unfold<\/h2> <p class="now-digest-body">Try it once with a made-up task: give it away, answer a question and decide on the result\. It takes about a minute and costs nothing\.<\/p>/);
+  assert.match(welcome, /href="#practice" id="now-practice">.*Try it/);
+  assert.doesNotMatch(nowMarkup(view({ since: null }), options, nowAt), /Welcome to Unfold/, 'work that waits comes before a welcome');
+  assert.doesNotMatch(nowMarkup(view({ since: null, data: nothingWaits }), { ...options, yours: '<p>A session waits</p>' }, nowAt), /Welcome to Unfold/, 'a session that waits comes before a welcome');
+  assert.doesNotMatch(nowMarkup(view({ since: null, data: nothingWaits }), { ...options, practised: true }, nowAt), /Welcome to Unfold/, 'nobody is asked to practise twice');
+  assert.match(nowMarkup(view({ since: null, data: { ...nowData(), demo: true } }), options, nowAt), /Welcome to Unfold/, 'the demo always welcomes');
   const quiet = nowMarkup(view({ since: '2026-09-20T09:59:00Z' }), options, nowAt);
   assert.match(quiet, /Nothing new since <time[^>]*>\d\d:\d\d<\/time>/);
   assert.match(quiet, /5 Work Items still wait on you\./);
@@ -413,10 +453,25 @@ test('a live refresh holds new rows behind an "N new" button instead of moving t
   assert.deepEqual(visibleNow(next, null).held, { waiting: 0, recent: 0 });
 });
 
+test('a pull request that becomes ready shows at once in an empty list, also while stopped work waits', () => {
+  const data = nowData();
+  data.waiting = data.waiting.filter(entry => entry.state === 'needs_human');
+  const shown = shownIds(data);
+  const ready = { ...nowData().waiting.find(entry => entry.state === 'awaiting_review'), id: '130', title: 'Ready for your eyes' };
+  const next = { ...data, waiting: [ready, ...data.waiting] };
+  assert.deepEqual(visibleNow(next, shown).held, { waiting: 0, recent: 0 });
+  const html = nowMarkup(view({ data: next, shown }), options, nowAt);
+  assert.match(html, /Ready for your eyes/);
+  assert.doesNotMatch(html, /now-show-new/);
+  const blocked = { ...data.waiting[0], id: '131', title: 'A second blocker' };
+  const held = nowMarkup(view({ data: { ...next, waiting: [...next.waiting, blocked] }, shown }), options, nowAt);
+  assert.match(held, /1 new Work Item · Show/, 'a new blocker is announced');
+});
+
 test('the stat row links into Work, Runs and Insights with honest partial labels', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /<div class="stat now-stat" data-tone="attention">[\s\S]*?Waiting on you[\s\S]*?>5<[\s\S]*?<span>1 to review<\/span><span>3 need you<\/span><span>1 proposed<\/span>/, 'the breakdown hides separators at line starts');
-  assert.match(html, /href="#runs\?state=running"[^>]*>[\s\S]*?Running[\s\S]*?1 Run working · 1 waiting for a worker/, 'the Running tile words its detail as Insights does');
+  assert.match(html, /href="#runs\?state=running"[^>]*>[\s\S]*?Running[\s\S]*?1 Run working · 1 waiting to start/, 'the Running tile words its detail as Insights does');
   assert.match(html, /href="#work\?lane=queued"[^>]*>[\s\S]*?Queued[\s\S]*?>2</);
   assert.match(html, /href="#insights\?window=24h"/);
   assert.equal((html.match(/<span class="stat-go" aria-hidden="true">/g) || []).length, 3, 'linked tiles show where they go; Waiting stays a summary');
@@ -520,13 +575,13 @@ test('an intake gate refusal (Ploeg ADR-0187) leads with Ploeg’s reason and en
     const html = nowMarkup(view({ data: { ...nowData(), refused: [refusal(code, extra)] } }), options, nowAt);
     return /<span class="now-why now-why-fix"[^>]*>([^<]+)<\/span>/.exec(html.slice(html.indexOf('Could not start')))[1];
   };
-  assert.equal(sentence('team_unknown', { reason: 'The Team field reads "gold"; the Teams are bronze, silver.' }), 'The Team field reads &quot;gold&quot;; the Teams are bronze, silver. Pick one of the known Teams in the field, then assign the task again.');
-  assert.equal(sentence('team_missing', { team: '', reason: 'Which Team should take this card? Set the Team field. Teams that can take this repository: bronze, silver.' }), 'Which Team should take this card? Set the Team field. Teams that can take this repository: bronze, silver. Set the Team field, then assign the task again.');
+  assert.equal(sentence('team_unknown', { reason: 'The Team field reads "gold"; the Teams are bronze, silver.' }), 'The Team field reads &quot;gold&quot;; the Teams are bronze, silver. Pick one of the known Teams in the field, then take the task off the Team and assign it again.');
+  assert.equal(sentence('team_missing', { team: '', reason: 'Which Team should take this card? Set the Team field. Teams that can take this repository: bronze, silver.' }), 'Which Team should take this card? Set the Team field. Teams that can take this repository: bronze, silver. Set the Team field, then take the task off the Team and assign it again.');
   assert.equal(sentence('team_cannot_write', { team: 'silver', reason: 'Team silver has no Role that writes code.' }), 'Team silver has no Role that writes code. Give the Team a writing Role, or pick another Team.');
   assert.equal(sentence('budget_exhausted', { team: 'bronze', reason: 'Team bronze has spent US$ 5,00 of its US$ 5,00 this week; it can take this card again from Monday 2 November 2026.' }), 'Team bronze has spent US$ 5,00 of its US$ 5,00 this week; it can take this card again from Monday 2 November 2026. Wait for the next period, raise the cap, or pick another Team.');
   assert.equal(sentence('harness_refuses_repository', { team: 'bronze', reason: 'Team bronze runs OpenHands for its builder Role, and OpenHands refuses a repository that ships .openhands/hooks.json, which acme/app does.' }), 'Team bronze runs OpenHands for its builder Role, and OpenHands refuses a repository that ships .openhands/hooks.json, which acme/app does. Pick a Team on another harness, or remove the file the harness refuses.');
-  assert.equal(sentence('team_unknown', { reason: '' }), 'The Team field on this task names a Team Ploeg does not know. Pick one of the known Teams in the field, then assign the task again.', 'without a reason the sentence still says what went wrong');
-  assert.equal(sentence('team_missing', { team: '', reason: '' }), 'Nothing on this task names a Team: the field is empty, the board pins none and the assignee maps to none. Set the Team field, then assign the task again.');
+  assert.equal(sentence('team_unknown', { reason: '' }), 'The Team field on this task names a Team Ploeg does not know. Pick one of the known Teams in the field, then take the task off the Team and assign it again.', 'without a reason the sentence still says what went wrong');
+  assert.equal(sentence('team_missing', { team: '', reason: '' }), 'Nothing on this task names a Team: the field is empty, the board pins none and the assignee maps to none. Set the Team field, then take the task off the Team and assign it again.');
   assert.equal(sentence('team_cannot_write', { team: 'silver', reason: '' }), 'Team silver has no Role that writes code. Give the Team a writing Role, or pick another Team.');
   assert.equal(sentence('budget_exhausted', { team: 'bronze', reason: '' }), 'Team bronze has spent its budget for this period. Wait for the next period, raise the cap, or pick another Team.');
   assert.equal(sentence('harness_refuses_repository', { team: '', reason: '' }), 'A Role of the Team runs a harness that refuses this repository. Pick a Team on another harness, or remove the file the harness refuses.');
@@ -540,6 +595,8 @@ test('a refused task shows even when nothing else waits, and a tracker root or n
   assert.match(html, /Could not start/);
   assert.match(html, /This board needs a repo\/ label on this task\./);
   assert.match(html, /href="https:\/\/vikunja\.example\.test\/?"[^>]*>[\s\S]*?Open Vikunja/);
+  assert.match(html, /1 could not start/);
+  assert.doesNotMatch(html, /Nothing to decide/, 'a task that could not start is something to decide');
   const bare = nowMarkup(view({ data: { ...nowData(), refused: [refusal('label_missing', { url: '', link: 'none' })] } }), options, nowAt);
   assert.doesNotMatch(bare, /id="now-refused-open-/);
 });
@@ -597,10 +654,10 @@ test('an empty In flight card invites a hand-over when you can make one', () => 
   assert.doesNotMatch(nowMarkup(quiet, options, nowAt), /now-hand-over/, 'viewers and workbenches without a Ploeg task connection get no invitation');
 });
 
-test('an empty In flight card sends an Admin without a task source to Connections', () => {
+test('an empty In flight card sends an Admin without a task source to a first project', () => {
   const data = { ...nowData(), running: [], active: [] };
   const quiet = view({ data, summary: summary({ totals: { workItems: { queued: 0 }, runs: { pending: 0 }, spend: {} } }) });
-  assert.match(nowMarkup(quiet, { ...options, connect: true }, nowAt), /Nothing in flight[\s\S]*No list or board is connected yet\.[\s\S]*href="#settings\/connections" id="now-connect"/);
+  assert.match(nowMarkup(quiet, { ...options, connect: true }, nowAt), /Nothing in flight[\s\S]*Make a project from your code and your tasks\.[\s\S]*href="#projects\/new" id="now-connect"/);
   assert.doesNotMatch(nowMarkup(quiet, options, nowAt), /now-connect/);
   assert.doesNotMatch(nowMarkup(view({ data: nowData() }), { ...options, connect: true }, nowAt), /now-connect/, 'running work needs no pointer to the set-up');
 });
@@ -627,5 +684,26 @@ test('an In flight row names its models short, with the full gateway names in th
   const data = nowData();
   data.running = [{ ...data.running[0], reservedModels: ['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'fireworks-glm-5p3-flash', 'anthropic/claude-haiku-5-5'] }];
   const html = nowMarkup(view({ data }), options, nowAt);
-  assert.match(html, /<span title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash, anthropic\/claude-haiku-5-5">glm-5p3-flash, claude-haiku-5-5<\/span>/);
+  assert.match(html, /<span title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash, anthropic\/claude-haiku-5-5">glm-5p3-flash, Claude Haiku 5\.5<\/span>/);
+  data.running = [{ ...data.running[0], reservedModels: [], harness: 'acp', harnessProfile: 'openhands', configuredModel: 'litellm_proxy/local' }];
+  assert.match(nowMarkup(view({ data }), options, nowAt), /<span title="litellm_proxy\/local">OpenHands · local<\/span>/, 'a Run that reported no usage yet names its agent and the model it was set up with');
+});
+
+test('a row says which waiting changes touch the same file, why the agents stopped, and the answer when they changed nothing', () => {
+  const data = nowData();
+  const same = (...ids) => ids.map(id => ({ workItemId: id, title: `Update <express> ${id}`, number: Number(id) }));
+  const review = { ...data.waiting[0], change: 'express goes to 4.20.0.', sameFiles: same('7', '8') };
+  const parked = (id, closeReason, extra) => ({ ...data.waiting[2], id, question: undefined, closeReason, latestShift: shift(closeReason), ...extra });
+  const html = rows => nowMarkup(view({ data: { ...data, waiting: rows, recent: [] } }), options, nowAt);
+  const page = html([review]);
+  assert.match(page, /“express goes to 4\.20\.0\.”[^]*Changes the same file as <span data-private>“Update &lt;express&gt; 7”<\/span> and 1 other</);
+  assert.match(page, /title="Merge one, and the others may conflict with it or no longer be needed\. Same files: “Update &lt;express&gt; 7” \(pull request #7\), “Update &lt;express&gt; 8” \(pull request #8\)\."/);
+  const row = page.slice(page.indexOf('now-row-w-105'));
+  assert.doesNotMatch(row.slice(0, row.indexOf('</a>')), /<a /, 'the row itself is the link, so nothing inside it is one');
+  assert.match(html([{ ...review, sameFiles: same('7') }]), /“Update &lt;express&gt; 7”<\/span><\/span>/);
+  assert.doesNotMatch(html([{ ...review, sameFiles: undefined }]), /Changes the same file/);
+  assert.match(html([parked('21', 'nothing_changed', { change: 'The shop does not use lodash.' })]), /The agent says: <\/span><span data-private>“The shop does not use lodash\.”/);
+  const stopped = html([parked('22', 'run stuck: builder round 2', { stopped: 'The builder opened a pull request in Round 2 without a change in it.' })]);
+  assert.match(stopped, /now-why-fix"[^>]*>The builder opened a pull request in Round 2 without a change in it\.</);
+  assert.doesNotMatch(stopped, />Read the stuck reason on that Run/);
 });

@@ -30,11 +30,14 @@ const facts: Array<[string, AuditFact, keyof typeof ocsfClasses, number]> = [
   ['Tenant membership added', { kind: 'membership', action: 'add', user: ada, tenant: 'acme', role: 'developer' }, 'group_management', 3],
   ['Client membership removed', { kind: 'membership', action: 'remove', user: ada, tenant: 'acme', client: 'shop' }, 'group_management', 4],
   ['Tenant role changed', { kind: 'membership', action: 'role', user: ada, tenant: 'acme', role: 'admin', previous: 'viewer' }, 'group_management', 12],
-  ['flag override', { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: 'work.live-view', data: { change: 'override_set', variant: 'on', reason: 'Try it' } }, outcome: 'success' }, 'entity_management', 3],
+  ['flag override', { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: 'work.clear-page', data: { change: 'override_set', variant: 'on', reason: 'Try it' } }, outcome: 'success' }, 'entity_management', 3],
   ['Client Sign-off withdrawn', { kind: 'entity', action: 'deactivate', entity: { type: 'Client Sign-off', uid: '42' }, outcome: 'success' }, 'entity_management', 11],
   ['candidate download', { kind: 'download', activity: 'export', resource: { type: 'Candidate export', uid: 's-1', name: 'Candidate bundle of session s-1' }, outcome: 'success' }, 'web_resources_activity', 7],
   ['Action', { kind: 'api', service: 'unfold-api', operation: 'POST /api/ploeg/work-items/:id/approve', method: 'POST', status: 200, outcome: 'success', target: { kind: 'work-item', id: '42' }, inputs: { reason: 'ok' } }, 'api_activity', 1],
   ['unfold-mcp request', { kind: 'api', service: 'unfold-mcp', operation: 'tools/call unfold_approve_work', method: 'POST', status: 200, outcome: 'success', agent: { name: 'claude-code', uid: 'claude-code' }, delegation: { uid: 'c'.repeat(32), issuer: 'https://id.example.test', createdAt: at.getTime() } }, 'api_activity', 1],
+  ['account turned off', { kind: 'account', action: 'disable', user: ada }, 'account_change', 5],
+  ['account turned on', { kind: 'account', action: 'enable', user: ada }, 'account_change', 2],
+  ['password reset', { kind: 'account', action: 'password_reset', user: ada }, 'account_change', 4],
 ];
 
 test('each Unfold audit fact maps to its OCSF class and activity and validates against the vendored 1.9.0 schema', () => {
@@ -110,6 +113,45 @@ test('a removed record shows as a gap', () => {
   store.db.exec('DROP TRIGGER audit_records_anchored_delete');
   store.db.prepare("DELETE FROM audit_records WHERE tenant_id='default' AND seq=2").run();
   assert.deepEqual(audit.chain.verify('default').break, { sequence: 2, reason: 'sequence_gap' });
+});
+
+test('a check in slices agrees with the whole chain, and is not misled by records that leave for their age', async () => {
+  const { store, audit } = trail();
+  for (let index = 0; index < 1203; index++) audit.record({ fact: { kind: 'sign_out', user: ada, credential: 'browser' }, actor: { user: ada }, at: new Date(at.getTime() + index) });
+  assert.deepEqual(await audit.chain.verifyInSlices('default'), audit.chain.verify('default'));
+  assert.deepEqual(await audit.chain.verifyInSlices('nobody'), audit.chain.verify('nobody'));
+  const checking = audit.chain.verifyInSlices('default');
+  audit.chain.prune(new Date(at.getTime() + 1100).toISOString());
+  assert.deepEqual([(await checking).ok, (await audit.chain.verifyInSlices('default')).checked], [true, 103]);
+  store.db.exec('DROP TRIGGER audit_records_append_only');
+  store.db.prepare("UPDATE audit_records SET event=replace(event, 'Logoff', 'Logon') WHERE seq=1150").run();
+  assert.deepEqual((await audit.chain.verifyInSlices('default')).break, { sequence: 1150, reason: 'hash' });
+});
+
+test('the daily check finds what was changed or removed, says it in the log, and tells only who administers that Tenant', async () => {
+  const lines: string[] = [];
+  const { store, audit } = trail({ log: line => lines.push(line) });
+  const installation = { id: 'root', name: 'root', role: 'admin' as const };
+  const ofAcme = { ...installation, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
+  assert.deepEqual(audit.changesFor(installation), [], 'an audit without a record has nothing to change');
+  for (let index = 0; index < 4; index++) audit.record({ fact: { kind: 'sign_out', user: ada, credential: 'browser' }, actor: { user: ada } });
+  audit.record({ fact: { kind: 'membership', action: 'add', user: ada, tenant: 'acme', role: 'viewer' }, actor: {} });
+  assert.equal(audit.changesFor(installation), null, 'nothing is known before the first check');
+  await audit.checkChains();
+  assert.deepEqual([audit.changesFor(installation), audit.changesFor(ofAcme), lines], [[], [], []]);
+
+  store.db.exec('DROP TRIGGER audit_records_anchored_delete');
+  store.db.prepare("DELETE FROM audit_records WHERE tenant_id='default' AND seq=4").run();
+  assert.equal(audit.chain.verify('default').ok, true, 'the chain alone cannot tell that its last record is gone');
+  await audit.checkChains();
+  assert.deepEqual(audit.changesFor(installation), [{ tenant: 'default', record: 4, gone: true, bySignedCopy: false }]);
+  assert.deepEqual(audit.changesFor(ofAcme), []);
+  assert.deepEqual(lines.map(line => JSON.parse(line)), [{ level: 'error', event: 'audit.changed', tenant: 'default', record: 4, gone: true, bySignedCopy: false }]);
+
+  store.db.exec('DROP TRIGGER audit_records_append_only');
+  store.db.prepare("UPDATE audit_records SET event=replace(event, 'Logoff', 'Logon') WHERE tenant_id='default' AND seq=2").run();
+  await audit.checkChains();
+  assert.deepEqual(audit.changesFor(installation), [{ tenant: 'default', record: 2, gone: false, bySignedCopy: false }]);
 });
 
 test('retention prunes old records behind an anchor and the rest of the chain still verifies', () => {
@@ -193,20 +235,19 @@ async function collector(answer: () => number) {
   return { received, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/logs`, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-test('OTLP export sends each enabled Tenant\'s records once, and resends from the last accepted one after a refusal', async t => {
+test('OTLP export sends each Tenant\'s records once, and resends from the last accepted one after a refusal', async t => {
   let status = 200;
   const fake = await collector(() => status);
   t.after(() => fake.close());
-  const { audit } = trail({ settings: { retentionDays: 400, otlp: { url: fake.url, headers: { authorization: 'Bearer collector-token' } } }, exportEnabled: async tenant => tenant === 'default' });
+  const { audit } = trail({ settings: { retentionDays: 400, otlp: { url: fake.url, headers: { authorization: 'Bearer collector-token' } } } });
   audit.record({ fact: { kind: 'sign_in', method: 'password', user: ada, outcome: 'success' }, actor: { user: ada } });
-  audit.record({ fact: { kind: 'membership', action: 'add', user: ada, tenant: 'quiet', role: 'viewer' }, actor: {} });
   await audit.flush();
   assert.equal(fake.received.length, 1);
   const sent = fake.received[0];
   assert.equal(sent.headers.authorization, 'Bearer collector-token');
   const scope = sent.body.resourceLogs[0].scopeLogs[0];
   assert.equal(scope.scope.name, 'unfold.audit');
-  assert.equal(scope.logRecords.length, 1, 'a Tenant with export off sends nothing');
+  assert.equal(scope.logRecords.length, 1);
   const log = scope.logRecords[0];
   const attribute = (key: string) => log.attributes.find((entry: any) => entry.key === key)?.value;
   assert.deepEqual([attribute('ocsf.class_uid'), attribute('unfold.tenant'), attribute('ocsf.version')], [{ intValue: '3002' }, { stringValue: 'default' }, { stringValue: '1.9.0' }]);
@@ -242,7 +283,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'default', role: 'admin' as const }] };
   const tap = (method: string, url: string, status: number, extra: Partial<TapRequest> = {}) => {
     const parsed = new URL(url, 'http://localhost');
-    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => ({}), userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => 'VS Code', ...extra });
+    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => ({}), userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => 'VS Code', ...extra });
   };
   const kind = (captured: ReturnType<typeof capture>) => captured && `${captured.fact.kind}${'action' in captured.fact ? `:${captured.fact.action}` : ''}${'outcome' in captured.fact ? `:${captured.fact.outcome}` : ''}`;
   assert.equal(kind(tap('GET', '/api/auth/oidc/callback', 303, { location: '/', signedInByResponse: () => signedIn })), 'sign_in:success');
@@ -255,11 +296,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.equal(kind(tap('DELETE', `/api/agent-host/tokens/${'b'.repeat(64)}`, 200)), 'credential:revoke:success');
   assert.equal(kind(tap('PUT', '/api/links/gitlab', 200)), 'credential:issue:success');
   assert.equal(kind(tap('DELETE', '/api/links/clickup', 200)), 'credential:revoke:success');
-  assert.equal(kind(tap('PUT', '/api/admin/flags/work.live-view/rollout', 200)), 'entity:update:success');
-  assert.equal(kind(tap('DELETE', '/api/admin/flag-segments/beta-testers', 200)), 'entity:delete:success');
-  assert.equal(kind(tap('POST', '/api/ploeg/work-items/42/client-sign-off', 201)), 'entity:create:success');
-  assert.equal(kind(tap('POST', '/api/ploeg/work-items/42/client-sign-off/withdraw', 200)), 'entity:deactivate:success');
-  assert.equal(kind(tap('PUT', '/api/client-sign-off/exclusions', 403)), 'entity:update:failure');
+  assert.equal(kind(tap('PUT', '/api/admin/flags/work.clear-page/override', 200)), 'entity:update:success');
   assert.equal(kind(tap('GET', '/api/sessions/s-1/candidate/download?format=bundle', 200)), 'download:success');
   assert.equal(kind(tap('GET', '/api/ploeg/deliveries?format=csv', 200)), 'download:success');
   assert.equal(kind(tap('POST', '/api/sessions/s-1/budget', 403)), 'api:failure');
@@ -270,11 +307,11 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.deepEqual([(budget?.fact as any).operation, (budget?.fact as any).inputs, budget?.target], ['POST /api/sessions/:id/budget', { amountUsd: 5, token: '[redacted]', query: { x: '1' } }, { kind: 'session', id: 'session-0123456789abc' }]);
 });
 
-test('webhook, intake source, billing and Tenant export administration are Entity Management or Export records in the Tenant they name', () => {
+test('webhook, billing and Tenant export administration are Entity Management or Export records in the Tenant they name', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
   const tap = (method: string, url: string, status: number, inputs: Record<string, unknown> = {}) => {
     const parsed = new URL(url, 'http://localhost');
-    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   };
   const entity = (captured: ReturnType<typeof capture>) => captured?.fact.kind === 'entity' ? [captured.fact.action, captured.fact.entity.type, captured.fact.entity.uid ?? null, captured.fact.entity.data?.change ?? null, captured.fact.outcome, captured.tenants ?? null] : captured?.fact.kind;
   assert.deepEqual(entity(tap('POST', '/api/admin/webhooks', 201, { tenant: 'acme', url: 'https://hooks.example.test/x', types: ['dev.unfold.*'] })), ['create', 'Webhook subscription', null, null, 'success', ['acme']]);
@@ -283,10 +320,6 @@ test('webhook, intake source, billing and Tenant export administration are Entit
   assert.deepEqual(entity(tap('DELETE', '/api/admin/webhooks/sub-1', 404)), ['delete', 'Webhook subscription', 'sub-1', null, 'failure', null]);
   assert.deepEqual(entity(tap('POST', '/api/admin/webhooks/sub-1/rotate-secret', 200)), ['update', 'Webhook subscription', 'sub-1', 'secret_rotated', 'success', null]);
   assert.equal(tap('POST', '/api/admin/webhooks/sub-1/test', 202)?.fact.kind, 'api', 'a test delivery changes no subscription');
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources', 201, { id: 'shop-form', tenant: 'acme', secret: 'whsec_x' })), ['create', 'Intake source', null, null, 'success', ['acme']]);
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources', 403, { id: 'shop-form', tenant: 'other' })), ['create', 'Intake source', null, null, 'failure', null], 'a refused request never writes into the Tenant it named');
-  assert.deepEqual(entity(tap('DELETE', '/api/intake/sources/shop-form', 200)), ['delete', 'Intake source', 'shop-form', null, 'success', null]);
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources/shop-form/secret', 200)), ['update', 'Intake source', 'shop-form', 'secret_replaced', 'success', null]);
   assert.deepEqual(entity(tap('PUT', '/api/billing/mappings', 200, { tenant: 'acme', client: 'shop', target: {}, price: { perTicket: '450.00' } })), ['update', 'Billing mapping', 'acme/shop', null, 'success', ['acme']]);
   assert.deepEqual(entity(tap('DELETE', '/api/billing/mappings?tenant=acme', 200)), ['delete', 'Billing mapping', 'acme', null, 'success', ['acme']]);
   assert.deepEqual(entity(tap('POST', '/api/billing/lines/line-7/send', 202)), ['update', 'Billing line', 'line-7', 'sent_again', 'success', null]);
@@ -309,7 +342,7 @@ test('webhook, intake source, billing and Tenant export administration are Entit
 
 test('issuing, rotating and withdrawing a Tenant\'s SCIM token and mapping its groups are Entity Management records in that Tenant', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
-  const tap = (method: string, path: string, status: number, inputs: Record<string, unknown> = {}) => capture({ method, path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+  const tap = (method: string, path: string, status: number, inputs: Record<string, unknown> = {}) => capture({ method, path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   const entity = (captured: ReturnType<typeof capture>) => captured?.fact.kind === 'entity' ? [captured.fact.action, captured.fact.entity.type, captured.fact.entity.uid ?? null, captured.fact.entity.data?.change ?? null, captured.fact.outcome, captured.tenants ?? null] : captured?.fact.kind;
   assert.deepEqual(entity(tap('POST', '/api/admin/scim/tenants/acme/token', 201)), ['update', 'SCIM token', 'acme', 'token_issued', 'success', ['acme']]);
   assert.deepEqual(entity(tap('POST', '/api/admin/scim/tenants/acme/token', 200)), ['update', 'SCIM token', 'acme', 'token_issued', 'success', ['acme']]);
@@ -322,7 +355,7 @@ test('issuing, rotating and withdrawing a Tenant\'s SCIM token and mapping its g
 
 test('a readiness pull request confirmation names the person, the repository and the cap, and a cancel is a deactivation', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const };
-  const tap = (path: string, status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+  const tap = (path: string, status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   const confirmed = tap('/api/onboarding/prepare', 201, { target: 'site', team: 'delivery', usd: 2 });
   assert.deepEqual(confirmed?.fact.kind === 'entity' ? [confirmed.fact.action, confirmed.fact.entity, confirmed.fact.outcome, confirmed.actor?.id, confirmed.tenants] : null, ['create', { type: 'Readiness pull request', uid: 'site', name: 'Readiness pull request for site confirmed', data: { team: 'delivery', budgetUsd: 2 } }, 'success', 'u-ada', ['default']]);
   const cancelled = tap('/api/onboarding/prepare/cancel', 200, { target: 'site' });
@@ -335,7 +368,7 @@ test('a readiness pull request confirmation names the person, the repository and
 
 test('a spend cap confirmation is an Entity Management record with the confirmed cap, and a refused one a failure outside any Tenant chain', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const };
-  const tap = (status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path: '/api/onboarding/spend-cap', query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+  const tap = (status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path: '/api/onboarding/spend-cap', query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   const confirmed = tap(200, { team: 'delivery', usd: 20, period: 'day' });
   assert.equal(confirmed?.fact.kind, 'entity');
   assert.deepEqual(confirmed?.fact.kind === 'entity' ? [confirmed.fact.action, confirmed.fact.entity, confirmed.fact.outcome, confirmed.actor?.id, confirmed.tenants] : null, ['create', { type: 'Spend cap confirmation', uid: 'delivery', name: 'Spend cap of Team delivery confirmed', data: { usd: 20, period: 'day' } }, 'success', 'u-ada', ['default']]);

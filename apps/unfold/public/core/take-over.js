@@ -9,7 +9,7 @@ export const yieldingHarnesses = Object.freeze(['acp']);
 export const harnessRefusals = Object.freeze({
   'claude-code': 'Claude Code Runs cannot stop between steps yet.',
   'claude-environment': 'A Run in a Team’s Claude environment cannot stop between steps: Ploeg only follows it there.',
-  openhands: 'OpenHands Runs cannot stop between steps, and that harness is retired.',
+  openhands: 'OpenHands Runs cannot stop between steps.',
   exec: 'A command Run is not an agent, so it has no step to stop at.',
 });
 
@@ -57,13 +57,16 @@ export function takeOverOf(detail) {
   return entry && typeof entry === 'object' && !Array.isArray(entry) && entry.state ? entry : null;
 }
 
+const personOf = auditActor => /^operator:[^:]+:(.+)$/.exec(auditActor ?? '')?.[1];
+
 /**
- * The person a Work Item acts for, as far as Unfold can see it: who admitted it, or whom its waiting client-carried
- * Run acts for. Null when Unfold cannot tell, such as for tracker work whose user Ploeg maps itself; Ploeg then decides.
+ * The person id a Work Item acts for, as far as Unfold can see it: who admitted it, whom Ploeg's audit log names
+ * `operator:<consumer>:<person>`, or whom its waiting client-carried Run acts for. Null when Unfold cannot tell, such
+ * as for tracker work whose user Ploeg maps itself; Ploeg then decides.
  */
 export function actsFor(detail) {
-  const admitted = (detail?.events ?? []).find(event => ['operator.work_item.admitted', 'work_item.admitted'].includes(event.action) && event.actor);
-  return admitted?.actor || detail?.item?.waitingForClient?.actsFor || null;
+  const admitted = (detail?.events ?? []).find(event => event.action === 'operator.work_item.admitted');
+  return personOf(admitted?.actor) || detail?.item?.waitingForClient?.actsFor || null;
 }
 
 /** The Runs of the open Shift that are running now. */
@@ -142,16 +145,19 @@ function whereTheWorkIs(current) {
   return `${facts.length ? `<p>${facts.join(' · ')}</p>` : ''}${lost}`;
 }
 
+const partOfACorrection = ({ correction }, takeOver) => correction?.state === 'sent' && Date.parse(takeOver.requestedAt) >= Date.parse(correction.requestedAt) && Date.parse(takeOver.requestedAt) <= Date.parse(correction.settledAt);
+
 /**
  * The take-over panel of a Work Item: Take control while a Run runs (disabled with Ploeg's reason when it would
  * refuse), "Waiting for the Run to stop at a safe point" while it yields, and once it is parked for the person the
  * branch and commit, the commands that pick it up and Hand back with an optional note. Empty when there is nothing to
- * show. `result` is the last take-over or hand-back answer in this browser, shown when it failed.
+ * show. `result` is the last take-over or hand-back answer in this browser, shown when it failed, and `correct` the page's
+ * button that corrects the agent instead.
  * @param {object} detail
- * @param {{ viewer: { id?: string, role?: string } | null, busy?: boolean, result?: { error?: string } | null }} options
+ * @param {{ viewer: { id?: string, role?: string } | null, busy?: boolean, result?: { error?: string } | null, correct?: string }} options
  * @returns {string}
  */
-export function takeOverMarkup(detail, { viewer, busy = false, result = null } = {}) {
+export function takeOverMarkup(detail, { viewer, busy = false, result = null, correct = '' } = {}) {
   const current = takeOverOf(detail);
   const offer = takeControlOffer(detail, viewer);
   const back = handBackOffer(detail, viewer);
@@ -165,12 +171,12 @@ export function takeOverMarkup(detail, { viewer, busy = false, result = null } =
     const form = back ? `<form class="take-over-hand-back" data-form="work-hand-back" data-id="${id}"${back.actFor ? ` data-act-for="${escape(back.actFor)}"` : ''}><label class="field-label" for="work-hand-back-note-${id}">Note for the next Run (optional)</label><textarea id="work-hand-back-note-${id}" name="note" rows="3" maxlength="4096" placeholder="What you changed and what Ploeg should do next"></textarea><p class="field-error" data-error-for="note" hidden></p><p class="meta">${escape('Ploeg resumes the Round that stopped on the same branch, from your latest commit, with the budget the attempt had left. Commit and push your changes first.')}</p>${button({ label: back.actFor ? `Hand back for ${back.actFor}` : 'Hand back', icon: 'undo', type: 'submit', size: 'sm', variant: 'primary', disabled: !back.enabled || busy, busy, title: back.enabled ? '' : back.reason })}${back.enabled ? '' : ` <span class="meta">${escape(back.reason)}</span>`}</form>` : '';
     return `<section class="take-over" aria-label="Take control" data-state="taken_over">${callout({ tone: 'attention', icon: 'terminal', title: takeOverWords(current, viewer?.id), body: `<p>${escape(`The Run stopped at a safe point${current.yieldedAt ? ` at ${time(current.yieldedAt)}` : ''}. Nothing runs until it is handed back.`)}</p>${whereTheWorkIs(current)}` })}${commandRow('In Claude Code, in a clone of the repository', commands.plugin)}${commands.git ? commandRow('Or with git', commands.git) : ''}${form}${failed}</section>`;
   }
-  const history = current?.state === 'handed_back' ? `<p class="meta">${escape(`${takeOverWords(current, viewer?.id)}${current.handedBackAt ? ` at ${time(current.handedBackAt)}` : ''}; Ploeg continues on ${current.branch || 'the branch'}.`)}</p>`
+  const history = current?.state === 'handed_back' && !partOfACorrection(detail, current) ? `<p class="meta">${escape(`${takeOverWords(current, viewer?.id)}${current.handedBackAt ? ` at ${time(current.handedBackAt)}` : ''}; Ploeg continues on ${current.branch || 'the branch'}.`)}</p>`
     : current?.state === 'ended' ? `<p class="meta">${escape(`${takeOverWords(current, viewer?.id)}: the attempt closed another way first.`)}</p>` : '';
   if (!offer) return history || failed ? `<section class="take-over" aria-label="Take control" data-state="${escape(current?.state ?? 'idle')}">${history}${failed}</section>` : '';
   const lead = 'Stop the agent at its next safe point and finish the work yourself. Ploeg commits what the agent left uncommitted to the Work Item’s branch, so nothing it did is lost, and gives back what the Run did not spend.';
   const control = button({ label: offer.actFor ? `Take control for ${offer.actFor}` : 'Take control', icon: 'pause-circle', size: 'sm', action: 'work-take-control', data: { id: detail.item.id, ...(offer.shiftId ? { shift: offer.shiftId } : {}), ...(offer.actFor ? { actFor: offer.actFor } : {}) }, disabled: !offer.enabled || busy, busy, title: offer.enabled ? '' : offer.reason });
-  return `<section class="take-over" aria-label="Take control" data-state="${offer.enabled ? 'offered' : 'refused'}"><p class="field-label">Take control</p><p class="meta">${escape(lead)}</p><p>${control}${offer.enabled ? '' : ` <span class="meta take-over-reason">${escape(offer.reason)}</span>`}</p>${history}${failed}</section>`;
+  return `<section class="take-over" aria-label="Take control" data-state="${offer.enabled ? 'offered' : 'refused'}"><p class="field-label">Take control</p><p class="meta">${escape(lead)}</p><p>${control}${correct ? ` ${correct}` : ''}${offer.enabled ? '' : ` <span class="meta take-over-reason">${escape(offer.reason)}</span>`}</p>${history}${failed}</section>`;
 }
 
 /** The confirmation dialog for Take control: what stops, where the work goes and what it costs. */
@@ -180,22 +186,3 @@ export function takeControlDialogMarkup(detail, offer) {
   return `<form data-form="work-take-control" data-id="${escape(detail.item.id)}"${offer.shiftId ? ` data-shift="${escape(offer.shiftId)}"` : ''}${offer.actFor ? ` data-act-for="${escape(offer.actFor)}"` : ''} class="work-take-control-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(offer.actFor ? `Take control for ${offer.actFor}?` : 'Take control?')}</h2>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${escape(`Ploeg asks ${runs} to stop at its next safe point, within about 20 seconds plus the tool call it may be finishing. The worker commits what the agent left uncommitted as one marked work in progress commit and pushes it to ${branch}, without forcing. If a pull request is open, that push updates it and may start its CI.`)}</p><p>${escape('The Work Item then waits for you. What the Run did not spend goes back to the attempt, and Hand back resumes the Round from your latest commit.')}</p></div><footer class="dialog-footer">${button({ label: 'Keep it running', action: 'close-dialog' })}${button({ label: 'Take control', icon: 'pause-circle', variant: 'primary', type: 'submit' })}</footer></form>`;
 }
 
-/**
- * The moments a take-over moved control on the two tracks, from Ploeg's record: `take-control` when the person asked
- * the Run to stop, and `hand-back` when they gave it back. `sessionId` is the person's first session that started on
- * the branch while they held it, so the mark sits on that session's lane too.
- * @returns {{ kind: 'take-control'|'hand-back', at: number, sessionId: string, runId?: string, from: 'people'|'ploeg', to: 'people'|'ploeg', label: string }[]}
- */
-export function takeOverMarks(detail, sessions) {
-  const current = takeOverOf(detail);
-  const at = Date.parse(current?.requestedAt ?? '');
-  if (!current || !Number.isFinite(at)) return [];
-  const back = Date.parse(current.handedBackAt ?? '');
-  const session = (sessions ?? []).filter(entry => { const start = Date.parse(entry.startedAt ?? ''); return Number.isFinite(start) && start >= at && (!Number.isFinite(back) || start <= back) && (!entry.branch || !current.branch || entry.branch === current.branch); }).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))[0];
-  const who = session?.mine ? 'You' : current.by;
-  const run = (detail.runs ?? []).find(entry => String(entry.shiftId ?? '') === String(current.shiftId) && entry.round === current.round) ?? null;
-  const where = current.commit ? `; its work is ${short(current.commit)} on ${current.branch}` : current.state === 'yielding' ? '; waiting for the Run to stop at a safe point' : '';
-  const marks = [{ kind: 'take-control', at, sessionId: session ? String(session.id) : '', ...(run ? { runId: String(run.id) } : {}), from: 'ploeg', to: 'people', label: `${who} took control of the ${run?.role || 'agent'} Run${where}` }];
-  if (Number.isFinite(back)) marks.push({ kind: 'hand-back', at: back, sessionId: session ? String(session.id) : '', from: 'people', to: 'ploeg', label: `${who} handed it back to Ploeg on ${current.branch || 'the branch'}` });
-  return marks;
-}

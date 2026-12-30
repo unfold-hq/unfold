@@ -1,7 +1,8 @@
 import { escape } from './dom.js';
-import { button, callout, card, stat } from './ui.js';
+import { button, callout, card, foldCard, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
+import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
 
 const closedStates = new Set(['done', 'withdrawn']);
@@ -70,20 +71,37 @@ export function workCost(detail, linked) {
   return { ploegUsd, sessionsUsd, sessions: all.length, priced: priced.length, untracked: all.length - sessions.length, hidden: sessions.length - seen.length, unknown: seen.length - priced.length };
 }
 
+/** What one linked session's row says for its cost: its estimate, or why there is none to show. */
+function sessionCost(session) {
+  if ((session.harness ?? 'claude-code') !== 'claude-code') return `<span class="meta">${escape(harnessName(session.harness))} reports no cost</span>`;
+  const estimate = sessionEstimate(session);
+  if (estimate !== null) return `<span class="linked-cost-amount">≈ ${escape(money(estimate))}</span>`;
+  return `<span class="meta">${session.telemetry || session.recordedUsage ? 'Sent no cost' : 'Only its owner and administrators see the cost'}</span>`;
+}
+
+function sessionCostRow(session, workItemId) {
+  const how = session.workItems?.find(entry => entry.id === String(workItemId));
+  const others = (session.workItems?.length ?? 0) - (how ? 1 : 0);
+  const facts = [
+    `${harnessName(session.harness ?? 'claude-code')}${session.mine ? ' · you' : session.ownerName ? ` · ${session.ownerName}` : ''}`,
+    how ? how.how === 'mention' ? 'linked because a prompt named it' : `linked ${linkedHow(how)}` : '',
+    others > 0 ? `also linked to ${plural(others, 'other Work Item')}` : '',
+  ].filter(Boolean).join(' · ');
+  return `<li class="linked-session-row"><div class="linked-session-text"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a><p class="meta">${escape(facts)}</p></div>${sessionCost(session)}</li>`;
+}
+
+/** What the agents of a Work Item cost, and apart from it each linked session with its estimate, which covers the whole session and is no part of that cost. */
 function costMarkup(detail, linked) {
   if (!linked?.sessions?.length || detail.demo) return '';
   const cost = workCost(detail, linked);
-  const notes = [
-    cost.hidden ? `The cost of ${plural(cost.hidden, 'linked session')} is not counted: only ${cost.hidden === 1 ? 'its owner' : 'their owners'} and administrators see it.` : '',
-    cost.unknown ? `${plural(cost.unknown, 'session')} sent no cost to the telemetry store.` : '',
-    cost.untracked ? `${plural(cost.untracked, 'linked session')} ran in OpenCode, Codex or an ACP editor, which report no cost. Only Claude Code sessions are counted.` : '',
-  ].filter(Boolean).map(text => `<p class="meta">${escape(text)}</p>`).join('');
-  return `<div class="stat-row linked-cost-stats">${[
-    stat({ label: 'Ploeg, metered', value: money(cost.ploegUsd), detail: `${plural(detail.shifts?.length || (detail.item?.latestShift ? 1 : 0), 'attempt')}, as the model gateway metered them`, icon: 'layers' }),
+  const attempts = detail.shifts?.length || (detail.item?.latestShift ? 1 : 0);
+  const tiles = [
+    stat({ label: 'Cost of this work', value: money(cost.ploegUsd), detail: `What the models of Ploeg’s agents cost, over ${plural(attempts, 'attempt')}.`, icon: 'layers' }),
     ploegBillableStat(linked.usage?.ploegRuns),
-    stat({ label: 'Linked sessions, estimated', value: cost.sessionsUsd === null ? 'Not visible' : `≈ ${money(cost.sessionsUsd)}`, detail: 'API-price estimate. A Claude plan is not billed this.', icon: 'bot', quiet: cost.sessionsUsd === null }),
     linkedBillableStat(linked.usage?.linkedSessions),
-  ].join('')}</div>${notes}`;
+  ].join('');
+  const what = cost.priced ? '<p class="meta">Not part of the cost above. Each amount is what the whole session would cost at API prices, with everything else it did. A Claude plan is not billed this.</p>' : '<p class="meta">Not part of the cost above.</p>';
+  return `<div class="stat-row linked-cost-stats">${tiles}</div><div class="linked-cost-sessions"><h3 class="field-label">Sessions people linked to this work</h3>${what}<ul class="linked-session-list">${linked.sessions.map(session => sessionCostRow(session, detail.item.id)).join('')}</ul></div>`;
 }
 
 const marked = usage => usage && amount(usage.billableUsd) && usage.markupPercent && usage.markupPercent !== '0';
@@ -110,7 +128,7 @@ function startInClaudeMarkup(detail, model) {
   if (!yours) return callout({ tone: 'neutral', icon: 'info', title: 'Waits for its person’s Claude Code', body: `<p>${escape(wait.message || 'A Run of this Work Item waits for the person it acts for to start it from their own Claude Code.')}</p>` });
   const routines = model.claudeRoutines;
   if (Array.isArray(routines) && routines.includes(detail.item.team)) return startWithRoutineMarkup(detail, wait, model);
-  const hint = Array.isArray(routines) ? `<p class="meta">${escape('If this Team starts its Runs through your own Claude routine, connect it once on Settings → Linked accounts and start it here instead.')} <a href="#settings/accounts">Linked accounts</a></p>` : '';
+  const hint = Array.isArray(routines) ? `<p class="meta">${escape('If this Team starts its Runs through your own Claude routine, link your Claude account once and start it here instead.')} <a href="#settings/accounts/claude">Link Claude</a></p>` : '';
   return `${startWithCommandMarkup(wait, command)}${hint}`;
 }
 
@@ -135,14 +153,23 @@ function takeOverMarkup(detail, model) {
   const branch = workItemBranch(detail);
   const command = takeOverCommand(detail);
   const where = detail.item.target ? ` in a clone of ${detail.item.target.owner}/${detail.item.target.repo}` : '';
-  const lead = branch ? `Continue on Ploeg's branch ${branch} in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
-  return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
+  const lead = branch ? `Continue on Ploeg's branch in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
+  return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="linked-take-over-command mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
 }
 
-/** The Work Item page's "Your Claude Code" card: the total cost with linked sessions, Start in my Claude, and Continue in my Claude Code. */
+/**
+ * The Work Item page's "Your Claude Code" card: what the work cost and the linked sessions beside it, Start in my
+ * Claude, and Continue in my Claude Code. With a cost it is called "Cost and Claude Code". With `openSections` it folds to one line, unless a linked session costs something or a Run waits
+ * for the person. With `foldedHandoff` it always folds, because the page already says what the sessions cost.
+ */
 export function linkedWorkMarkup(detail, model = {}) {
-  const body = [costMarkup(detail, model.linkedSessions), startInClaudeMarkup(detail, model), takeOverMarkup(detail, model)].filter(Boolean).join('');
-  return body ? card({ id: 'work-linked-handoff', title: 'Your Claude Code', subtitle: 'Cost and work between your own agent sessions and Ploeg.', icon: 'terminal', body, region: true }) : '';
+  const cost = costMarkup(detail, model.linkedSessions);
+  const news = [cost, startInClaudeMarkup(detail, model)].filter(Boolean).join('');
+  const takeOver = takeOverMarkup(detail, model);
+  const body = news || takeOver ? `<div class="linked-handoff">${news}${takeOver}</div>` : '';
+  if (body && model.foldedHandoff) return foldCard({ id: 'work-linked-handoff', title: 'Your own Claude Code', icon: 'terminal', note: 'Go on with this work yourself', body, open: Boolean(detail.item.waitingForClient) });
+  if (body && !news && model.openSections) return foldCard({ id: 'work-linked-handoff', title: 'Your Claude Code', icon: 'terminal', note: 'Continue this work yourself', body, open: model.openSections.has('work-linked-handoff') });
+  return body ? card({ id: 'work-linked-handoff', title: cost ? 'Cost and Claude Code' : 'Your Claude Code', subtitle: cost ? '' : 'Continue this work yourself', icon: 'terminal', body, region: true }) : '';
 }
 
 /** The stat row of a person's own sessions over a window, from `GET /api/linked-sessions/digest`. */
@@ -178,8 +205,8 @@ export function startWorkItemForm(session, options, draft = {}) {
   const title = escape(String(draft.title ?? session.title ?? '').slice(0, 200));
   const brief = String(draft.brief ?? '');
   return `<form class="linked-start-form" data-form="linked-session-start" data-id="${escape(session.id)}">
-    <div class="field"><label class="field-label" for="linked-start-title">Title</label><input id="linked-start-title" class="linked-start-title" name="title" maxlength="200" required value="${title}" placeholder="Retry failed webhooks with backoff"></div>
-    <div class="field"><label class="field-label" for="linked-start-brief">Brief</label><textarea id="linked-start-brief" name="brief" rows="6" maxlength="20000" required aria-describedby="linked-start-brief-hint linked-start-brief-check" placeholder="What should Ploeg change, and what must be true when it is done?">${escape(brief)}</textarea><p class="field-hint" id="linked-start-brief-hint">Ploeg’s Runs start from this brief alone, not from this session’s conversation.</p><div class="linked-start-check" id="linked-start-brief-check" data-brief-check aria-live="polite">${briefCheck(brief)}</div></div>
+    <div class="field"><label class="field-label" for="linked-start-title">Title</label><input id="linked-start-title" class="linked-start-title" name="title" maxlength="200" required value="${title}" placeholder="Show customers when their order arrives"></div>
+    <div class="field"><label class="field-label" for="linked-start-brief">Brief</label><textarea id="linked-start-brief" name="brief" rows="6" maxlength="20000" required aria-describedby="linked-start-brief-hint linked-start-brief-check" placeholder="What should change, and what must be true when it is done?">${escape(brief)}</textarea><p class="field-hint" id="linked-start-brief-hint">Ploeg’s Runs start from this brief alone, not from this session’s conversation.</p><div class="linked-start-check" id="linked-start-brief-check" data-brief-check aria-live="polite">${briefCheck(brief)}</div></div>
     <div class="linked-start-where">
       <div class="field"><label class="field-label" for="linked-start-team">Team</label><select id="linked-start-team" name="team" required>${teams}</select></div>
       <div class="field"><label class="field-label" for="linked-start-target">Repository</label><select id="linked-start-target" name="target" required>${targets}</select></div>

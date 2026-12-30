@@ -89,7 +89,7 @@ The rules below are the ones the code applies. A change to any of them needs a n
 
 ### Rarity
 
-[`rarity.ts`](../../src/cards/rarity.ts) scores challenge under formula **2026.1**: `100 × (0.30 reach + 0.25 sensitive + 0.20 novelty + 0.25 size)`, to one decimal.
+`rarity.ts` scored challenge under formula **2026.1**: `100 × (0.30 reach + 0.25 sensitive + 0.20 novelty + 0.25 size)`, to one decimal.
 
 * **Reach.** Modules touched, plus 3 per repository beyond the first, saturating at 12.
 * **Sensitive.** Files on sensitive paths, saturating at 8. The paths come from `cards.rules.repositories.<repo>.rarity`: `sensitivePaths` (default migrations, SQL, schemas, protobuf, OpenAPI, Dockerfile, Helm and CI workflows) plus `attentionPaths`.
@@ -133,7 +133,7 @@ Rarity is cosmetic: no grade, pull or Ploeg decision reads it.
 
 ### Confirmation
 
-* [`test/cards-grade.test.ts`](../../test/cards-grade.test.ts), [`test/cards-rarity.test.ts`](../../test/cards-rarity.test.ts), [`test/cards-gate.test.ts`](../../test/cards-gate.test.ts), [`test/cards-cracks.test.ts`](../../test/cards-cracks.test.ts), [`test/cards-assembly.test.ts`](../../test/cards-assembly.test.ts) and [`test/cards-service.test.ts`](../../test/cards-service.test.ts) pin the constants above. Ploeg's Go tests serve as golden fixtures.
+* [`test/cards-grade.test.ts`](../../test/cards-grade.test.ts), [`test/cards-file-rules.test.ts`](../../test/cards-file-rules.test.ts), [`test/cards-gate.test.ts`](../../test/cards-gate.test.ts), [`test/cards-cracks.test.ts`](../../test/cards-cracks.test.ts), [`test/cards-assembly.test.ts`](../../test/cards-assembly.test.ts) and [`test/cards-service.test.ts`](../../test/cards-service.test.ts) pin the constants above. Ploeg's Go tests serve as golden fixtures.
 * The replay of Ploeg's assembled cards (`apps/unfold/scripts/card-golden`) must match Unfold's assembly field for field.
 * A pull request that changes a weight, penalty, cap, threshold or rounding rule adds a formula version and amends this ADR.
 
@@ -161,3 +161,7 @@ The owner decided on 2026-10-17 that Run card rarity is off by default and behin
 * **Evaluated on the server.** `PloegClient` drops the rarity before a card leaves the server, so a person whose flag is off never receives it. The pull request comment already showed no rarity.
 * **Confirmation.** [`test/cards-service.test.ts`](../../test/cards-service.test.ts) pins the four rows above against the card route and the store. The `rarity` browser flow checks the demo hides rarity by default, shows every tier once the flag is turned on under Labs, and hides it again on Default.
 * **Update 2026-12-24.** The flag's removal date moved to 2027-03-01. The rules above did not change: nobody has decided yet whether an unset deployment shows rarity to everyone or to nobody, which is what removing the flag settles.
+
+## Update 2026-12-26: rarity left Unfold
+
+Rarity left with its flag `cards.rarity` and the setting `cards.rules.rarity` ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). The section on rarity and the update of 2026-10-17 describe what was. The path lists under `cards.rules.repositories.<repo>.rarity` stay, because Look first and the counted lines of a play read them ([`file-rules.ts`](../../src/cards/file-rules.ts)). Tiers frozen before stay in the store, unread. The question which update 2026-12-24 left open is answered by the removal.

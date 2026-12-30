@@ -86,6 +86,7 @@ test('the Ask card shows what is left of the allowance, and disables asking once
   const html = askMarkup(detail(), { asks: { items: [], allowance, demo: false, error: '' } });
   assert.match(html, /US\$ 1,97<\/span> of US\$ 2,00 left this month · resets on 1 November/);
   assert.doesNotMatch(html, /data-action="work-ask-open"[^>]*disabled/);
+  assert.match(html, /<section class="card work-empty-section" id="work-ask"/, 'nobody asked yet, so it is one row');
   const empty = askMarkup(detail(), { asks: { items: [], allowance: { ...allowance, remainingUsd: 0.01 }, demo: false, error: '' } });
   assert.match(empty, /Your Team&#39;s Ask Allowance is used up\. It resets on 1 November\./);
   assert.match(empty, /disabled/);

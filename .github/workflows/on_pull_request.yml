@@ -226,6 +226,26 @@ jobs:
       - name: Require every documentation link into the pinned Ploeg to resolve
         run: mise exec uv -- uv run --frozen python scripts/docs.py --stage-only
 
+  process-map:
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false
+      - name: Install the process map's packages from their lockfile
+        run: mise exec node -- npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund
+      - name: Test the rules of the process map
+        run: mise exec node -- npm --prefix scripts/process-map test
+      - name: Require every step on the process map to point at code, tests and guides that exist, and every way in to have a step
+        run: mise exec node -- npm --prefix scripts/process-map run check
+
   release-policy:
     if: github.repository == 'unfold-hq/unfold'
     runs-on: ubuntu-24.04
@@ -284,7 +304,7 @@ jobs:
           git /repo --config /repo/.gitleaks.toml --log-opts="${BASE:-origin/development}..${HEAD_SHA:-HEAD}" --no-banner --redact
 
   gate:
-    needs: [checks, checks-unfold, build-contexts, gitleaks, agents-check, opencode-contract, typecheck, vscode-integration, ploeg-pin, ploeg-docs, release-policy, release-notes]
+    needs: [checks, checks-unfold, build-contexts, gitleaks, agents-check, opencode-contract, typecheck, vscode-integration, ploeg-pin, ploeg-docs, process-map, release-policy, release-notes]
     if: github.repository == 'unfold-hq/unfold' && always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

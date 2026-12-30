@@ -1,3 +1,5 @@
+import { testResult } from './test-result.js';
+
 /** The Activities a tool call can have (RFC-0009), in the order the trace draws them, each with its label and what it covers. */
 export const activities = Object.freeze([
   ['orient', 'Orient', 'Reads its instructions and briefing: AGENTS.md, knowledge, notes, the board'],
@@ -20,6 +22,7 @@ const toolKinds = Object.freeze({ edit: 'change', delete: 'change', move: 'chang
 
 const orientPath = /(^|[\s/"'=$])(AGENTS\.md|CLAUDE\.md|SKILL\.md|\.agents\/|\.claude\/|knowledge\/|PLOEG_(KNOWLEDGE_DIR|NOTES_FILE|BOARD_FILE|OUTCOME_FILE|VERIFY_SCRIPT))|\bPLOEG_[A-Z_]+|\benv\b[^|]*\|\s*grep\b[^|]*ploeg/i;
 const outcomeFile = /PLOEG_OUTCOME_FILE|(^|\/)outcome[^/\s'"]*\.json/;
+const ploegFile = /PLOEG_[A-Z_]+_FILE\b/;
 const draft = /^\/tmp\/[^/\s]*(pr|pull|body|commit|message|description)[^/\s]*$/i;
 const scratch = /^(\/dev\/(null|stderr|stdout)|&\d|\/tmp\/|\/proc\/)/;
 
@@ -81,12 +84,13 @@ function words(segment) {
   return { program, args: list.slice(index + 1).map(arg => arg.replace(/^["']|["']$/g, '')) };
 }
 
-const unquoted = text => text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+const unquoted = text => text.replace(/\\.|"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$)/g, part => part.startsWith('\\') ? '' : '""');
+const outsideRepository = path => scratch.test(path) || (path.startsWith('/') && '/dev/null'.startsWith(path));
 const writesFile = segment => {
   for (const match of unquoted(segment.split('\n')[0]).replace(/<<-?\s*\S+/g, '').matchAll(/(?:^|[^<>&\d])(?:\d?>>?|&>>?)\s*("[^"]*"|'[^']*'|[^\s;&|)]+)/g)) {
-    const target = match[1].replace(/^["']|["']$/g, '');
-    if (match[1] === '""') return segment.match(/>\s*("[^"]*"|'[^']*')/)?.[1] ?? 'a quoted path';
-    if (target && !scratch.test(target)) return target;
+    const written = match[1] === '""' ? [...segment.matchAll(/>\s*("[^"]*"|'[^']*')/g)].at(-1)?.[1] ?? 'a quoted path' : match[1];
+    const target = written.replace(/^["']|["']$/g, '');
+    if (target && !outsideRepository(target)) return target;
   }
   return null;
 };
@@ -115,13 +119,15 @@ function packageScript(program, args) {
   return null;
 }
 
+const handOver = path => outcomeFile.test(path) ? ['ship', 'writes the outcome file'] : ploegFile.test(path) ? ['other', 'writes a file for Ploeg'] : null;
+
 /** The Activity of one simple command and the rule that placed it, or null when it says nothing on its own (cd, echo, a filter in a pipe). */
 export function segmentActivity({ text, piped }) {
   const { program, args } = words(text);
   const draftTarget = unquoted(text.split('\n')[0]).match(/>\s*(\/tmp\/\S+)/)?.[1];
   if (draftTarget && draft.test(draftTarget)) return ['ship', 'drafts the pull request'];
   const target = writesFile(text);
-  if (target) return outcomeFile.test(target) ? ['ship', 'writes the outcome file'] : ['change', 'writes a file'];
+  if (target) return handOver(target) ?? ['change', 'writes a file'];
   if (!program) return null;
   if (program === 'git') return gitActivity(args);
   if (['gh', 'tea', 'glab', 'fj'].includes(program)) return args.some(arg => /^(create|merge|push|comment|review|edit)$/.test(arg)) ? ['ship', `${program} pull request`] : ['explore', `${program} read`];
@@ -130,7 +136,8 @@ export function segmentActivity({ text, piped }) {
   if (changers.has(program)) {
     const targets = args.filter(arg => !arg.startsWith('-'));
     const written = program === 'cp' || program === 'install' || program === 'ln' ? targets.slice(-1) : targets;
-    return written.length && written.every(arg => scratch.test(arg)) ? null : ['change', program];
+    if (written.length && written.every(outsideRepository)) return null;
+    return (written.length === 1 ? handOver(written[0]) : null) ?? ['change', program];
   }
   if (waiters.has(program)) return ['wait', program];
   if (setupTools.has(program)) return args.some(arg => /^(install|add|upgrade|update|sync)$/.test(arg)) || program.startsWith('apt') ? ['setup', `${program} install`] : ['explore', `${program} read`];
@@ -280,20 +287,24 @@ export function activityTime(calls, end) {
 }
 
 const progressing = Object.freeze(['change', 'verify', 'ship', 'setup']);
+const testPath = /(^|\/)(tests?|__tests__|spec|testdata)\/|(^|\/)(test_[^/]*\.py|[^/]*_test\.(go|py|exs)|[^/]*\.(test|spec)\.[cm]?[jt]sx?|[^/]*_spec\.rb|[^/]*Tests?\.(java|kt|php|cs))$/;
 const pushRule = /push|pull request|posts/;
+
+const onlyTests = repair => Boolean(repair?.paths.length) && repair.unnamed === 0 && repair.paths.every(path => testPath.test(path));
 
 /** An empty running count of one Run's Activities, for `tallyCall` to fill call by call. */
 export function activityTally() {
-  return { seconds: Object.fromEntries(activities.map(entry => [entry.key, 0])), calls: Object.fromEntries(activities.map(entry => [entry.key, 0])), firstAt: null, lastAt: null, last: null, readingSince: null, firstChangeAt: null, changedSinceVerify: false, cycles: 0, unverifiedShip: null };
+  return { seconds: Object.fromEntries(activities.map(entry => [entry.key, 0])), calls: Object.fromEntries(activities.map(entry => [entry.key, 0])), firstAt: null, lastAt: null, last: null, readingSince: null, firstChangeAt: null, changedSinceVerify: false, cycles: 0, unverifiedShip: null, testsFailedAt: null, failingShip: null, repair: null, bentTest: null };
 }
 
 /**
  * Counts one more call of a Run into `tally`, in place, and returns it: its Activity's calls and time (the time since
  * the previous call), when the Run last stopped reading (a Change, Verify, Ship or Setup call), its first Change, its
- * Change-then-Verify cycles, and the first Ship after a Change that no Verify followed (a push or pull request beats a
- * commit). Calls arrive in order; one without a time counts but adds no time.
+ * Change-then-Verify cycles, the first Ship after a Change that no Verify followed (a push or pull request beats a
+ * commit), the last Ship while the newest test run had failed, and what it changed since that failure. Calls arrive in
+ * order; one without a time counts but adds no time.
  * @param {ReturnType<typeof activityTally>} tally
- * @param {{ activity: string, rule?: string, at: number|null }} call
+ * @param {{ activity: string, rule?: string, paths?: string[], at: number|null }} call
  */
 export function tallyCall(tally, call) {
   const activity = Object.hasOwn(tally.calls, call.activity) ? call.activity : 'other';
@@ -305,14 +316,53 @@ export function tallyCall(tally, call) {
   tally.last = activity;
   if (progressing.includes(activity)) tally.readingSince = null;
   else tally.readingSince ??= call.at;
-  if (activity === 'change') { tally.firstChangeAt ??= call.at; tally.changedSinceVerify = true; }
-  if (activity === 'verify' && tally.changedSinceVerify) { tally.cycles += 1; tally.changedSinceVerify = false; }
+  if (activity === 'change') {
+    tally.firstChangeAt ??= call.at;
+    tally.changedSinceVerify = true;
+    if (tally.repair) tally.repair.unnamed += 1;
+    if (call.paths?.length) tallyPaths(tally, call.paths);
+  }
+  if (activity === 'verify' && tally.changedSinceVerify) { tally.cycles += 1; tally.changedSinceVerify = false; tally.testsFailedAt = null; }
   if (activity === 'ship' && tally.changedSinceVerify) {
     const push = pushRule.test(call.rule ?? '');
     if (!tally.unverifiedShip || (push && !tally.unverifiedShip.push)) tally.unverifiedShip = { rule: call.rule ?? 'ship', at: call.at, push };
   }
+  if (activity === 'ship' && (tally.testsFailedAt === null || tally.changedSinceVerify)) tally.failingShip = null;
+  else if (activity === 'ship' && !tally.failingShip?.push) tally.failingShip = { rule: call.rule ?? 'ship', at: call.at, push: pushRule.test(call.rule ?? '') };
+  return tally;
+}
+
+/**
+ * Names the files of a Change already in `tally`, in place: some agents say which file they edit only once they did.
+ * @param {ReturnType<typeof activityTally>} tally
+ * @param {string[]} paths
+ */
+export function tallyPaths(tally, paths) {
+  if (tally.repair?.unnamed) tally.repair = { paths: [...new Set([...tally.repair.paths, ...paths])], unnamed: tally.repair.unnamed - 1 };
+  return tally;
+}
+
+/**
+ * Notes in `tally`, in place, how a test run of the Run ended (`testResult`). A run whose output says nothing changes
+ * nothing: an earlier failure stands until the tests pass or run again after a Change. Tests that pass with nothing
+ * changed since also settle what was shipped before. Tests that pass after a failure that only a Change of tests followed
+ * are remembered as `bentTest`, with the files: the test may have been made to say what the code does.
+ * @param {ReturnType<typeof activityTally>} tally
+ * @param {'passed' | 'failed' | null} result
+ * @param {number | null} at
+ */
+export function tallyResult(tally, result, at) {
+  if (result) tally.testsFailedAt = result === 'failed' ? at : null;
+  if (result === 'passed' && !tally.changedSinceVerify) tally.failingShip = null;
+  if (result === 'passed' && onlyTests(tally.repair)) tally.bentTest = { at, paths: tally.repair.paths };
+  if (result) tally.repair = result === 'failed' ? { paths: [], unnamed: 0 } : null;
   return tally;
 }
 
 /** The tally of a list of calls already placed by `activityOf`, in order. */
-export function tallyCalls(calls) { return calls.reduce((tally, call) => tallyCall(tally, call), activityTally()); }
+export function tallyCalls(calls) {
+  return calls.reduce((tally, call) => {
+    tallyCall(tally, call);
+    return call.activity === 'verify' ? tallyResult(tally, testResult(call.output), call.at) : tally;
+  }, activityTally());
+}

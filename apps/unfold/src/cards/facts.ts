@@ -15,8 +15,12 @@ export type FactsWorkItem = {
 export type FactsShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
 /** A Run's usage; every figure is absent when the harness did not report it. */
 export type FactsUsage = Partial<Record<'inputTokens' | 'outputTokens' | 'costUsd' | 'cacheReadInputTokens' | 'cacheCreationInputTokens' | 'turns' | 'toolCalls', number>>;
-/** A Run, with the fields a card reads from the operator API's run shape. */
-export type FactsRun = { id: string; shiftId: string | null; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; outcome: string | null; links: string[]; authorizedUsd: number; usage: FactsUsage | null };
+/**
+ * A Run, with the fields Unfold reads from the operator API's run shape. `harness` is the key a harness is chosen by,
+ * `agent` the ref of the agent the Run was started with (Ploeg ADR-0218), empty for none, and `trial` the id of the trial it
+ * is for (Ploeg ADR-0224); a field Ploeg does not know is left out.
+ */
+export type FactsRun = { id: string; shiftId: string | null; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; outcome: string | null; links: string[]; authorizedUsd: number; usage: FactsUsage | null; verdict?: string; failureReason?: string; harness?: string; model?: string; shadow?: boolean; agent?: string; trial?: string };
 /** What the gateway recorded so far for one running Run. */
 export type FactsLiveUsage = { runId: string; observedAt: string; costUsd: number; inputTokens: number; outputTokens: number };
 /** One job of a CI run. */
@@ -63,13 +67,20 @@ export type FactsGateTransition = { gate: FactsGate; status: string; actor: stri
 export type FactsDeployEnvironment = { forge: string; owner: string; repo: string; environment: string; firstDeployedAt: string };
 /** A login the facts name, with what it did. */
 export type FactsRosterEntry = { login: string; roles: string[] };
+/** One acceptance criterion as the writer listed it in the pull request, with what the repository's CI job showed of it. `picture` is a file name for the change proof route. */
+export type FactsProvenCriterion = { doneWhen: string; proof?: string; where?: string; result?: 'shown' | 'not_shown' | 'not_tried'; note?: string; seconds?: number; picture?: string };
+/** What shows the change of one pull request head (Ploeg ADR-0217). `film`, `before` and `after` are file names for the change proof route. */
+export type FactsChangeProof = {
+  pullRequest: number; commit: string; state: 'described' | 'making' | 'made' | 'missing'; since: string; settledAt: string | null; criteria: FactsProvenCriterion[];
+  reason?: string; jobUrl?: string; notChanged?: string; madeUp?: string; note?: string; film?: string; before?: string; after?: string;
+};
 /** The delivery facts of one Work Item (Ploeg ADR-0079, operator API `workItemFacts`): what Ploeg stored, with no derived figure. */
 export type WorkItemFacts = {
   workItem: FactsWorkItem; activityAt: string; shifts: FactsShift[]; runs: FactsRun[]; liveUsage: FactsLiveUsage[]; pullRequests: FactsPullRequest[];
   statusTransitions: FactsStatusTransition[]; gateTransitions: FactsGateTransition[]; deployEnvironments: FactsDeployEnvironment[];
   roster: FactsRosterEntry[]; botLogins: string[];
   truncated: { shifts: boolean; runs: boolean; pullRequests: boolean; statusTransitions: boolean; gateTransitions: boolean; checkpoints?: boolean };
-  checkpoints?: FactsCheckpoint[]; runBudgetHolds?: FactsRunBudgetHold[];
+  checkpoints?: FactsCheckpoint[]; runBudgetHolds?: FactsRunBudgetHold[]; changeProof?: FactsChangeProof | null;
 };
 /** A page of the facts list, newest activity first. */
 export type FactsPage = { facts: WorkItemFacts[]; nextBefore: string | null };
@@ -144,12 +155,20 @@ function usage(value: unknown, path: string): FactsUsage | null {
   for (const key of usageKeys) if (d[key] !== undefined && d[key] !== null) out[key] = key === 'costUsd' ? amount(d[key], `${path}.${key}`) : count(d[key], `${path}.${key}`);
   return out;
 }
+function runDetail(d: Json, path: string): Partial<FactsRun> {
+  const known = (key: string, max: number) => maybeText(d[key], `${path}.${key}`, max) ?? '';
+  const harness = known('harness', 64), profile = known('harnessProfile', 64);
+  const agent = d.agent ? maybeText(object(d.agent, `${path}.agent`).ref, `${path}.agent.ref`, 256) ?? '' : '';
+  const detail = { verdict: known('verdict', 64), failureReason: known('failureReason', 4096), harness: harness && profile ? `${harness}/${profile}` : harness, model: known('configuredModel', 256), trial: known('trial', 64) };
+  return { ...Object.fromEntries(Object.entries(detail).filter(([, value]) => value)), ...(d.shadow === true ? { shadow: true } : {}), ...(d.agent === undefined ? {} : { agent }) };
+}
 function run(value: unknown, path: string): FactsRun {
   const d = object(value, path);
   return {
     id: id(d.id, `${path}.id`), shiftId: maybeId(d.shiftId, `${path}.shiftId`), role: text(d.role ?? '', `${path}.role`, 64), round: count(d.round ?? 0, `${path}.round`), writes: flag(d.writes ?? false, `${path}.writes`),
     state: oneOf(d.state, `${path}.state`, ['pending', 'running', 'finished'] as const), startedAt: maybeTime(d.startedAt, `${path}.startedAt`), finishedAt: maybeTime(d.finishedAt, `${path}.finishedAt`),
     outcome: maybeText(d.outcome, `${path}.outcome`, 64), links: list(d.links, `${path}.links`, (l, p) => text(l, p, 4096), 1000), authorizedUsd: amount(d.authorizedUsd ?? 0, `${path}.authorizedUsd`), usage: usage(d.usage, `${path}.usage`),
+    ...runDetail(d, path),
   };
 }
 function liveUsage(value: unknown, path: string): FactsLiveUsage {
@@ -203,6 +222,27 @@ function pullRequest(value: unknown, path: string): FactsPullRequest {
   };
 }
 
+const present = (value: unknown) => value !== undefined && value !== null && value !== '';
+const proofStates = ['described', 'making', 'made', 'missing'] as const;
+const proofResults = ['shown', 'not_shown', 'not_tried'] as const;
+function provenCriterion(value: unknown, path: string): FactsProvenCriterion {
+  const d = object(value, path);
+  const out: FactsProvenCriterion = { doneWhen: text(d.doneWhen, `${path}.doneWhen`, 4096) };
+  for (const key of ['proof', 'where', 'note', 'picture'] as const) if (present(d[key])) out[key] = text(d[key], `${path}.${key}`, 4096);
+  if (present(d.result)) out.result = oneOf(d.result, `${path}.result`, proofResults);
+  if (present(d.seconds)) out.seconds = amount(d.seconds, `${path}.seconds`);
+  return out;
+}
+function changeProof(value: unknown, path: string): FactsChangeProof {
+  const d = object(value, path);
+  const out: FactsChangeProof = {
+    pullRequest: count(d.pullRequest, `${path}.pullRequest`), commit: text(d.commit, `${path}.commit`, 128), state: oneOf(d.state, `${path}.state`, proofStates),
+    since: time(d.since, `${path}.since`), settledAt: maybeTime(d.settledAt, `${path}.settledAt`), criteria: list(d.criteria, `${path}.criteria`, provenCriterion, 100),
+  };
+  for (const key of ['reason', 'jobUrl', 'notChanged', 'madeUp', 'note', 'film', 'before', 'after'] as const) if (present(d[key])) out[key] = text(d[key], `${path}.${key}`, 4096);
+  return out;
+}
+
 /** Parses one `workItemFacts` document strictly but additively: every field the contract defines is checked, a field it does not define is ignored, and a missing list reads empty. Throws {@link FactsError}. */
 export function parseWorkItemFacts(value: unknown, path = 'facts'): WorkItemFacts {
   const d = object(value, path);
@@ -220,6 +260,7 @@ export function parseWorkItemFacts(value: unknown, path = 'facts'): WorkItemFact
     truncated: { shifts: truncation('shifts'), runs: truncation('runs'), pullRequests: truncation('pullRequests'), statusTransitions: truncation('statusTransitions'), gateTransitions: truncation('gateTransitions'), ...(truncated.checkpoints === undefined ? {} : { checkpoints: truncation('checkpoints') }) },
     ...(d.checkpoints === undefined || d.checkpoints === null ? {} : { checkpoints: list(d.checkpoints, `${path}.checkpoints`, (c, p) => { const cp = object(c, p); return { id: id(cp.id, `${p}.id`), phase: text(cp.phase ?? '', `${p}.phase`, 64), branch: text(cp.branch ?? '', `${p}.branch`, 1024), prUrl: text(cp.prUrl ?? '', `${p}.prUrl`, 4096), createdAt: time(cp.createdAt, `${p}.createdAt`) }; }, 200) }),
     ...(d.runBudgetHolds === undefined || d.runBudgetHolds === null ? {} : { runBudgetHolds: list(d.runBudgetHolds, `${path}.runBudgetHolds`, (h, p) => { const hold = object(h, p); return { runId: id(hold.runId, `${p}.runId`), shiftId: maybeId(hold.shiftId, `${p}.shiftId`), reservedUsd: amount(hold.heldUsd ?? hold.reservedUsd, hold.heldUsd === undefined ? `${p}.reservedUsd` : `${p}.heldUsd`) }; }, 1000) }),
+    ...(d.changeProof === undefined ? {} : { changeProof: d.changeProof === null ? null : changeProof(d.changeProof, `${path}.changeProof`) }),
   };
   for (const entry of facts.shifts) if (entry.workItemId !== facts.workItem.id) fail(`${path}.shifts`, 'names another Work Item');
   return facts;

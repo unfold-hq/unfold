@@ -1,0 +1,50 @@
+import { strict as assert } from 'node:assert';
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, test } from 'node:test';
+
+import { LOCALES, type Locale } from '../i18n/config.ts';
+import { articleKey, routePath } from '../i18n/routes.ts';
+
+const folder = (locale: Locale) => new URL(`./articles/${locale}/`, import.meta.url);
+const filesIn = (locale: Locale) => readdirSync(folder(locale)).sort();
+const read = (locale: Locale, file: string) => readFileSync(new URL(file, folder(locale)), 'utf8');
+const field = (text: string, name: string) =>
+  new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1] ?? null;
+const linksIn = (text: string) =>
+  [...text.matchAll(/\]\(([^)]+)\)/g)].map((match) => String(match[1])).sort();
+const codeIn = (text: string) =>
+  [...text.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
+
+const articles = filesIn('en');
+
+describe('articles', () => {
+  test('every article exists in every locale', () => {
+    assert.ok(articles.length > 0);
+    for (const locale of LOCALES) assert.deepEqual(filesIn(locale), articles);
+  });
+
+  test('the locales of an article share their dates, sources and commands', () => {
+    for (const file of articles) {
+      const [en, nl] = [read('en', file), read('nl', file)];
+      assert.equal(field(nl, 'published'), field(en, 'published'), file);
+      assert.equal(field(nl, 'updated'), field(en, 'updated'), file);
+      assert.deepEqual(linksIn(nl), linksIn(en), file);
+      assert.deepEqual(codeIn(nl), codeIn(en), file);
+    }
+  });
+
+  test('article copy carries no emoji', () => {
+    for (const locale of LOCALES)
+      for (const file of articles)
+        assert.doesNotMatch(read(locale, file), /\p{Extended_Pictographic}/u, `${locale}/${file}`);
+  });
+
+  test('the accessibility scan covers every article', () => {
+    const scanned = readFileSync(new URL('../../lighthouserc.json', import.meta.url), 'utf8');
+    for (const locale of LOCALES)
+      for (const file of articles) {
+        const path = routePath(articleKey(file.replace(/\.md$/, '')), locale);
+        assert.ok(scanned.includes(`http://localhost:4173${path}"`), `${path} is not listed`);
+      }
+  });
+});

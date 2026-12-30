@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.ts';
-import { StatusBoard, type PloegProbe } from '../src/status.ts';
+import { StatusBoard, ploegProbeFailure, type PloegProbe } from '../src/status.ts';
+import { PloegError } from '../src/ploeg.ts';
 import { executionFailure } from '../src/failures.ts';
 import type { Provisioning } from '../src/engine.ts';
 import type { AppConfig, Session, User } from '../src/types.ts';
@@ -22,6 +23,16 @@ function board(sessions: Session[], waits: Provisioning[] = [], probes: { gatewa
   for (const session of sessions) store.saveSession(session);
   return { store, board: new StatusBoard(config, store, () => waits, { gateway: async () => probes.gateway ?? true, ploeg: async () => probes.ploeg ?? 'ok' }) };
 }
+
+test('what stopped comes with what to check, for administrators only', async () => {
+  const { board: status } = board([], [], { gateway: false, ploeg: 'down' });
+  const next = async (user: User) => Object.fromEntries((await status.report(user, now)).checks.map(check => [check.id, check.next]));
+  assert.match((await next(admin)).ploeg!, /Check that Ploeg runs and reaches its database/);
+  assert.match((await next(admin)).gateway!, /Check that the gateway runs/);
+  assert.deepEqual(await next(alice), { ploeg: undefined, gateway: undefined, workspaces: undefined });
+  const { board: works } = board([], []);
+  assert.equal((await works.report(admin, now)).checks.some(check => check.next), false);
+});
 
 test('a workspace waiting for a machine makes the workbench down and shows the scheduler reason to administrators only', async () => {
   const reason = '0/6 nodes are available: 1 Insufficient cpu, 2 Insufficient memory.';
@@ -138,4 +149,31 @@ test('the demo says its checks are not in use rather than reporting illustrative
   assert.deepEqual(report.checks.map(check => [check.id, check.state]), [['ploeg', 'not_used'], ['gateway', 'not_used'], ['workspaces', 'not_used']]);
   assert.match(report.checks[0].summary, /illustrative demo data/);
   assert.equal(report.startLimitSeconds, undefined);
+});
+
+test('a refused Ploeg credential is named as such, and is not reported as a Ploeg that does not answer', async () => {
+  const { board: status } = board([], [], { ploeg: 'credential' });
+  const check = (await status.report(alice)).checks.find(entry => entry.id === 'ploeg');
+  assert.equal(check?.state, 'down');
+  assert.match(check?.summary ?? '', /no credential that Ploeg accepts/);
+  assert.doesNotMatch(check?.summary ?? '', /did not answer/);
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_credential_refused', 'refused')), 'credential');
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_credential', 'missing')), 'credential');
+  assert.equal(ploegProbeFailure(new PloegError(403, 'ploeg_scope', 'no Team')), 'ok');
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_unconfigured', 'none')), 'unconfigured');
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_unavailable', 'gone')), 'down');
+  assert.equal(ploegProbeFailure(new Error('other')), 'down');
+});
+
+test('a broken connection makes the workbench degraded and is named, and a connection read that fails says nothing', async () => {
+  const gitlab = { kind: 'gitlab', name: 'GitLab', role: 'code' as const, accounts: [], href: '#settings/connections/gitlab' };
+  const withConnections = (read: () => Promise<typeof gitlab[]>, ploeg: PloegProbe = 'ok') => new StatusBoard(live, new Store(':memory:'), () => [], { gateway: async () => true, ploeg: async () => ploeg, brokenConnections: read }).report(admin, now);
+  const broken = await withConnections(async () => [gitlab]);
+  assert.equal(broken.overall, 'degraded');
+  assert.deepEqual(broken.brokenConnections, [gitlab]);
+  const working = await withConnections(async () => []);
+  assert.equal(working.overall, 'operational');
+  assert.equal('brokenConnections' in working, false);
+  assert.equal('brokenConnections' in await withConnections(async () => { throw new Error('unread'); }), false);
+  assert.equal('brokenConnections' in await withConnections(async () => [gitlab], 'down'), false);
 });

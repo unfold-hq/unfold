@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { deliveryFailure, deliveryGit, type DeliveryRemote } from '../trusted-candidate.ts';
 import { aiMarkingBlock } from '../ai-marking.ts';
 import type { PublisherConfig } from './registry.ts';
@@ -160,4 +161,9 @@ export class ForgeConnection {
     try { url = new URL(String(html)); } catch { return undefined; }
     return url.origin === origin && url.pathname.toLowerCase().startsWith(`/${fullName.toLowerCase()}/`) && !url.search && !url.hash ? url : undefined;
   }
+}
+
+/** The address of a changed file: the pull request's own, the page of its changes, and the digest of the path by which that forge marks the file there. */
+export function changedFileAddress(pullRequestUrl: string, changes: string, algorithm: 'sha1' | 'sha256', path: string): string | null {
+  return /^https?:\/\/[^\s?#]+\/\d+$/.test(pullRequestUrl) ? `${pullRequestUrl}${changes}${createHash(algorithm).update(path).digest('hex')}` : null;
 }

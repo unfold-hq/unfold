@@ -13,6 +13,7 @@
 {{- range (default (list) .Values.config.taskSources) -}}{{- if hasKey . "githubApp" -}}{{- fail (printf "mode demo gives every visitor admin; it cannot hold the GitHub App of task source %v. Remove its githubApp, or set mode: live" (get . "id")) -}}{{- end -}}{{- end -}}
 {{- if hasKey (default (dict) .Values.config.reports) "githubApp" -}}{{- fail "mode demo gives every visitor admin; it cannot hold config.reports.githubApp. Remove it, or set mode: live" -}}{{- end -}}
 {{- end -}}
+{{- with fromJsonArray (include "unfold.missingLiveSettings" .) -}}{{- fail (printf "mode live runs agent work only under Ploeg, and Unfold does not start without it: set %s (values.live.example.yaml shows how)" (join ", " .)) -}}{{- end -}}
 {{- include "unfold.validateSecrets" . -}}
 {{- $_ := set $cfg "publicDir" "/app/public" -}}
 {{- if hasKey (default (dict) .Values.config.auth) "localLogin" -}}{{- fail "Set local password sign-in through auth.localLogin, not config.auth.localLogin" -}}{{- end -}}

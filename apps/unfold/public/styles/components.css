@@ -1474,6 +1474,49 @@ a.stat:hover {
   background: var(--neutral-bg);
 }
 
+.fold-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-lg);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-summary:hover {
+  background: var(--bg-hover);
+}
+
+.fold-note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.fold-summary > svg.icon {
+  margin-inline-start: auto;
+  color: var(--text-subtle);
+  transition: rotate var(--duration-base) var(--ease-standard);
+}
+
+.fold[open] > .fold-summary {
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.fold[open] > .fold-summary > svg.icon {
+  rotate: 180deg;
+}
+
 .disclosure {
   min-width: 0;
   border: 1px solid var(--border);
@@ -1638,7 +1681,7 @@ a.stat:hover {
 .table thead th {
   position: sticky;
   top: 0;
-  z-index: var(--z-sticky);
+  z-index: var(--z-raised);
   height: var(--row-compact);
   background: var(--bg-surface-subtle);
   color: var(--text-subtle);
@@ -2161,7 +2204,7 @@ a.stat:hover {
 
 .reason-band {
   display: grid;
-  grid-template-columns: var(--icon-md) auto minmax(0, 1fr);
+  grid-template-columns: var(--icon-md) auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--space-2);
   min-height: 1.75rem;
@@ -2211,6 +2254,19 @@ a.stat:hover {
   line-height: var(--leading-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .reason-band:has(> .button) > .button {
+    grid-area: 3 / 2 / auto / -1;
+    justify-self: start;
+    margin-block: var(--space-1);
+  }
+
+  .reason-band:has(> .button) > .reason-band-fix {
+    grid-area: 2 / 2 / auto / -1;
+    white-space: normal;
+  }
 }
 
 .money-input {
@@ -2586,6 +2642,24 @@ a.round-cell:hover {
   color: var(--danger-fg);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
+}
+
+.dictation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dictation-button {
+  flex: none;
+}
+
+.dictation .live-dot {
+  background: var(--danger-solid);
+}
+
+.dictation-clock {
+  font-variant-numeric: tabular-nums;
 }
 
 .field.inline {

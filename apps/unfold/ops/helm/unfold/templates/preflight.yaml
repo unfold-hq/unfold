@@ -13,6 +13,7 @@ kind: ServiceAccount
 metadata:
   name: {{ $name }}
 automountServiceAccountToken: false
+{{- if .Values.preflight.clusterRights }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -48,8 +49,9 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: {{ $clusterName }}
+{{- end }}
 {{- range $namespace, $names := $secretNames }}
-{{- if and $names (or (eq $namespace $.Release.Namespace) (lookup "v1" "Namespace" "" $namespace)) }}
+{{- if and $names (or (eq $namespace $.Release.Namespace) (not $.Values.preflight.clusterRights) (lookup "v1" "Namespace" "" $namespace)) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

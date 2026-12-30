@@ -13,6 +13,7 @@ import { InsightService } from '../src/insight.ts';
 import { PloegClient, PloegError, type PloegConnections, type PloegTeam } from '../src/ploeg.ts';
 import { Onboarding, compareReleases, pinnedRelease, ploegSteps, secondForgeOpen, type ChecklistLine, type StepId, type StoredEntries } from '../src/onboarding.ts';
 import { application, configuration, request } from './api-support.ts';
+import { testTimeout } from './timeframes.ts';
 
 const admin: User = { id: 'admin-1', name: 'Admin', role: 'admin' };
 const developer: User = { id: 'dev-1', name: 'Dev', role: 'operator' };
@@ -65,9 +66,17 @@ test('a configured installation opens Now and records no onboarding.started', as
   assert.equal(events(store).length, 0, 'no onboarding event is recorded for a configured installation');
 });
 
-test('a stored repository or a saved source counts as the Tenant having one, even while the flag keeps it out of use', async t => {
+test('the checklist asks Ploeg what it serves without waiting for its repositories first', { timeout: testTimeout(5000) }, async t => {
+  let answer!: (read: PloegConnections) => void;
+  const answered = new Promise<PloegConnections>(resolve => { answer = resolve; });
+  const ploeg = fakePloeg();
+  const onboarding = setup(t, await withStore(t), { ...ploeg, connections: () => answered, serves: async (user: User, route: string) => { answer(structuredClone(emptyConnections)); return ploeg.serves(user, route); } });
+  assert((await onboarding.checklist(admin)).connections, 'a slow forge holds the page up once');
+});
+
+test('a stored repository or a saved source counts as the Tenant having one', async t => {
   const store = await withStore(t);
-  const off = setup(t, store, fakePloeg(), {}, { repositories: () => [{ id: 'r-site', name: 'acme/site', url: 'https://github.com/acme/site.git', state: 'off' }], sources: () => 0 });
+  const off = setup(t, store, fakePloeg(), {}, { repositories: () => [{ id: 'r-site', name: 'acme/site', url: 'https://github.com/acme/site.git', state: 'active' }], sources: () => 0 });
   assert.deepEqual(off.landing(admin), { land: false });
   const source = setup(t, await withStore(t), fakePloeg(), {}, { repositories: () => [], sources: () => 1 });
   assert.deepEqual(source.landing(admin), { land: false });
@@ -76,14 +85,13 @@ test('a stored repository or a saved source counts as the Tenant having one, eve
 
 test('stored repositories show on the register line with their state', async t => {
   const connections = { ...emptyConnections, repositories: [{ key: 'acme', label: 'acme', forge: 'forgejo', owner: 'acme', repo: 'site', baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] }] } as PloegConnections;
-  const stored: StoredEntries = { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }, { id: 'r-b', name: 'acme/old', url: 'https://forge.example/acme/old.git', state: 'off' }], sources: () => 0 };
+  const stored: StoredEntries = { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }, { id: 'r-b', name: 'acme/old', url: 'https://forge.example/acme/old.git', state: 'shadowed' }], sources: () => 0 };
   const checklist = await setup(t, await withStore(t), fakePloeg({ connections }), {}, stored).checklist(admin);
   const register = line(checklist.stages, 'register-repositories');
-  assert.equal(register.status, 'warning');
+  assert.equal(register.status, 'ok');
   assert.match(register.text, /1 repository added in Unfold: acme\/app\./);
   assert.match(register.text, /acme\/old/);
-  assert.match(register.fix!, /repositories\.stored/);
-  assert.deepEqual(checklist.storedRepositories.map(entry => entry.state), ['active', 'off']);
+  assert.deepEqual(checklist.storedRepositories.map(entry => entry.state), ['active', 'shadowed']);
   const without = await setup(t, await withStore(t), fakePloeg(), {}, { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }], sources: () => 0 }).checklist(admin);
   assert.equal(line(without.stages, 'register-repositories').status, 'unavailable', 'a repository only Unfold holds is not registered in Ploeg');
   assert.match(line(without.stages, 'register-repositories').text, /added in Unfold: acme\/app\. Ploeg does not know it/);
@@ -149,6 +157,10 @@ test('Teams, spend caps and webhooks come from Ploeg’s Teams and connections r
   const uncapped = await setup(t, await withStore(t), fakePloeg({ teams: [team('bronze', null)] })).checklist(admin);
   assert.equal(line(uncapped.stages, 'install-spend-cap').status, 'problem');
   assert.match(line(uncapped.stages, 'install-spend-cap').fix!, /spend cap/);
+
+  const mixed = await setup(t, await withStore(t), fakePloeg({ teams: [team('bronze', dayCap), team('silver', null)] })).checklist(admin);
+  assert.equal(line(mixed.stages, 'install-spend-cap').status, 'warning', 'one Team without a cap does not hold back the Teams that have one');
+  assert.match(line(mixed.stages, 'install-spend-cap').text, /^silver has no spend cap/);
 });
 
 test('a dry run the installation has not opted in to turns its installation line red with the install value', async t => {
@@ -270,6 +282,7 @@ const firstReleases: Record<StepId, string> = {
   'connect-github': '0.2.0-rc.112',
   'connect-gitlab': '0.2.0-rc.131',
   'connect-gitlab-service-account': '0.2.0-rc.131',
+  'connect-gitlab-project': '0.2.0-rc.249',
   'register-repositories': '0.2.0-rc.115',
   'connect-clickup': '0.2.0-rc.112',
   'read-scopes': '0.2.0-rc.111',

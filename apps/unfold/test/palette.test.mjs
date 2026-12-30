@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fuzzyMatch, highlight, workItemIndex, workItemFacts, recentFromHash, parseRecent, serializeRecent, rememberRecent, createScope, newestNow, paletteEntries, searchPalette, searchNotice, resultsMarkup, emptyMarkup, noticeMarkup } from '../public/views/palette.js';
+import { fuzzyMatch, highlight, workItemIndex, workItemFacts, recentFromHash, parseRecent, serializeRecent, rememberRecent, createScope, newestNow, paletteEntries, searchPalette, searchNotice, resultsMarkup, emptyMarkup, noticeMarkup, ticketReference } from '../public/views/palette.js';
 
 const source = {
   ploegDetail: { item: { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo' } },
@@ -47,6 +47,13 @@ test('one letter matches only at the start of a word', () => {
   for (const label of ['Insights', 'Environment', 'Runs', 'Open preferences', 'Copy link to this page']) assert(!found.includes(label), `'n' does not find ${label}`);
 });
 
+test('an administrator finds only the connect pages this installation offers', () => {
+  const connectPages = extra => paletteEntries(context({ admin: true, ...extra })).map(entry => entry.label).filter(label => /^Connect (GitHub|GitLab|ClickUp)$/.test(label));
+  assert.deepEqual(connectPages({ connects: ['gitlab', 'clickup'] }), ['Connect ClickUp', 'Connect GitLab']);
+  assert.deepEqual(connectPages({}), ['Connect ClickUp', 'Connect GitHub', 'Connect GitLab']);
+  assert.deepEqual(connectPages({ admin: false }), []);
+});
+
 test('highlighting escapes every character and marks only the matched ranges', () => {
   assert.equal(highlight('<img src=x onerror=alert(1)> VAT', [[29, 32]]), '&lt;img src=x onerror=alert(1)&gt; <mark class="palette-mark">VAT</mark>');
   assert.equal(highlight('a & b "c"', []), 'a &amp; b &quot;c&quot;');
@@ -56,7 +63,7 @@ test('highlighting escapes every character and marks only the matched ranges', (
 
 test('the Work Item index merges everything the tab loaded, one entry per id, and keeps the first known fields', () => {
   assert.deepEqual(index.map(item => item.id), ['105', '108', '109', '106', '110', '102', '103', '111', '104']);
-  assert.deepEqual(index[0], { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo', source: '' });
+  assert.deepEqual(index[0], { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo', source: '', url: '', pullRequestUrl: '' });
   assert.equal(index.find(item => item.id === '102').state, 'leased', 'a running Run on Now puts its Work Item in Running');
   assert.equal(index.find(item => item.id === '111').state, 'leased', 'so does a running Run in the Runs list');
   assert.equal(index.find(item => item.id === '103').state, '', 'a finished Run does not say what state its Work Item is in');
@@ -72,6 +79,32 @@ test('a Work Item is identified by its number, tracker reference, origin and Tea
   assert.deepEqual(workItemFacts(item('106')), ['#106', 'by a Run on #105', 'delivery']);
   assert.deepEqual(workItemFacts({ id: '107', state: 'proposed', externalId: 'run-46-1', team: 'research' }), ['#107', 'research'], 'a run-… id is hidden even without a provider');
   assert.deepEqual(workItemFacts({ id: '104' }), ['#104']);
+});
+
+test('a pasted link or branch reference finds the Work Item it belongs to', () => {
+  const waiting = [
+    { id: '4', title: 'Put the order number in the subject', state: 'awaiting_review', provider: 'clickup', externalId: '86std113', url: 'https://app.clickup.com/t/86std113', pullRequestUrl: 'https://forge.example/acme/shop/-/merge_requests/2' },
+    { id: '5', title: 'Show the pay button', state: 'needs_human', provider: 'vikunja', externalId: '2', url: 'https://tasks.example/tasks/2' },
+  ];
+  const entries = paletteEntries(context({ items: workItemIndex({ now: { data: { waiting } } }), recent: [], sessions: [] }));
+  const found = query => searchPalette(query, entries).flatMap(group => group.results.map(result => result.entry.hash));
+  assert.deepEqual(found('https://app.clickup.com/t/86std113'), ['work/4']);
+  assert.deepEqual(found('https://app.clickup.com/t/9012345/86STD113?comment=77'), ['work/4'], 'a link with the workspace and a comment');
+  assert.deepEqual(found('https://forge.example/acme/shop/-/merge_requests/2/'), ['work/4'], 'a number in an address is no task id');
+  assert.deepEqual(found('https://tasks.example/tasks/2#comment'), ['work/5']);
+  assert.deepEqual(found('CU-86std113'), ['work/4']);
+  assert.deepEqual(found('https://unfold.example/#work/5?from=now'), ['work/5']);
+  assert.deepEqual(found('https://app.clickup.com/t/86other'), ['work'], 'an unknown link offers the Work page');
+});
+
+test('a query that names a task is looked up, and what comes back is listed even when its id differs from what was typed', () => {
+  for (const query of ['CU-86std113', '86std113', '#86std113', 'vik-12', 'OPS-12', 'acme/shop#12', 'https://app.clickup.com/t/86std113?comment=7', 'https://tasks.example/tasks/2']) assert.equal(ticketReference(` ${query} `), query);
+  for (const query of ['', 'return policy', 'report', '105', '#105', 'dark-mode', 'https://unfold.example/#work/5', 'https://unfold.example/', 'https://forge.example/acme/shop/-/merge_requests/2', 'https://github.com/acme/shop/pull/7/files']) assert.equal(ticketReference(query), '', query);
+  const items = workItemIndex({ found: { items: [{ id: '7', title: 'Move the total', state: 'done', provider: 'clickup', externalId: '86c1abcde', url: 'https://app.clickup.com/t/86c1abcde' }] } });
+  const entries = paletteEntries(context({ items, recent: [], sessions: [] }));
+  const hashes = status => searchPalette('OPS-12', entries, status).flatMap(group => group.results.map(result => result.entry.hash));
+  assert.deepEqual(hashes({ found: ['7'] }), ['work/7']);
+  assert.deepEqual(hashes({ found: [] }), ['work']);
 });
 
 test('recent Work Items and sessions come from the hash, move to the front and keep at most eight', () => {
@@ -224,7 +257,8 @@ test('without a match the palette offers the Work page as the one next step', ()
   assert.deepEqual([none[0].results[0].entry.label, none[0].results[0].entry.hash], ['Open Work', 'work']);
   assert.deepEqual(searchPalette('zzqxv', entries, { offline: true }), [], 'without Ploeg there is nothing to suggest');
   assert.match(emptyMarkup('zzqxv'), /No matches for “zzqxv”/);
-  assert.match(emptyMarkup('zzqxv'), /Search covers pages, commands and the Work Items this tab has loaded\./);
+  assert.match(emptyMarkup('zzqxv'), /Search covers pages, commands and the Work Items this tab has loaded\. Paste the link or id of a task to find older work\./);
+  assert.match(emptyMarkup('CU-86std113', { lookedUp: true }), /No Work Item for “CU-86std113”[\s\S]*No agent was given this task in the Teams you can see/);
   assert.doesNotMatch(emptyMarkup('zzqxv'), /number/, 'the footer, not the empty state, explains numbers');
   assert.match(emptyMarkup('zzqxv', { offline: true }), /Search covers pages and commands/);
   assert.doesNotMatch(emptyMarkup('<b>'), /<b>/);

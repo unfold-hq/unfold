@@ -9,6 +9,7 @@ import { NtfyChannel, type Transport } from '../src/notify/channels.ts';
 import { NotifyStore } from '../src/notify/store.ts';
 import { notificationSettings } from '../src/notify/settings.ts';
 import { parsePreferences } from '../src/notify/preferences.ts';
+import { readyProjectMessage, type ReadyProject } from '../src/notify/project-notices.ts';
 import { handedOffMessage } from '../src/notify/triggers.ts';
 import { handedOffBy } from '../src/notify/handed-off.ts';
 
@@ -18,7 +19,7 @@ const sources = ['board', 'other-board'];
 
 type Sent = { to: string; notice: Record<string, unknown> };
 
-function fixture(options: { readable?: (user: User, team: string) => boolean } = {}) {
+function fixture(options: { readable?: (user: User, team: string) => boolean; lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>; priority?: (user: User, workItemId: string) => Promise<number>; projects?: { readyAfter(workItemId: string): ReadyProject | null; waits(id: string): boolean } } = {}) {
   const store = new Store(':memory:');
   const sent: Sent[] = [];
   const transport: Transport = async (_url, _headers, body) => { const notice = JSON.parse(body.toString()); sent.push({ to: String(notice.topic), notice }); return { status: 200 }; };
@@ -33,9 +34,11 @@ function fixture(options: { readable?: (user: User, team: string) => boolean } =
   };
   const notify = new Notifications(store, {
     settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
-    enabled: async () => true,
     canRead: (user, team) => options.readable ? options.readable(user, team) : team === 'bronze',
     handedOffBy: (item, before) => handedOffBy(store, item, sources, before),
+    ...(options.projects ? { projects: options.projects } : {}),
+    ...(options.lookFirst ? { lookFirst: options.lookFirst } : {}),
+    ...(options.priority ? { priority: options.priority } : {}),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env)],
   });
   const user = (id: string) => { const entry = { id, name: id, role: 'operator' as const }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };
@@ -70,6 +73,32 @@ test('the person who handed a task off from any channel is found, and a take-bac
   assert.deepEqual(handedOffBy(f.store, item, ['unrelated'], '2026-10-30T12:00:00Z'), ['eve'], 'a task of a connection of another tracker is not this Work Item');
 });
 
+test('the person who started work, themselves or through an AI client, hears when it needs them and when its pull request is ready', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  const bob = f.user('bob');
+  f.record(ann, { channel: 'mcp:Claude 1.0', action: 'POST /api/ploeg/work-items', target: { kind: 'work-item', id: '7' }, inputs: { team: 'bronze', project: 'cp-00000000000a' } });
+  await optIn(f, ann);
+  await optIn(f, bob);
+  await f.notify.tick();
+  f.facts['7'] = facts('Close at four on Saturday');
+  f.events.push(event('1', 'work_item.needs_human'), event('2', 'run.claimed'), event('3', 'work_item.awaiting_review'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => [entry.to, entry.notice.title]), [[f.topic('ann'), 'Work you handed off needs you'], [f.topic('ann'), 'Work you handed off has a pull request ready']]);
+});
+
+test('whoever handed a question off hears that it has an answer', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  f.record(ann, {});
+  await optIn(f, ann);
+  await f.notify.tick();
+  f.facts['7'] = facts('Which products have no VAT?', 'nothing_changed');
+  f.events.push(event('1', 'work_item.needs_human'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => entry.notice.title), ['Work you handed off has an answer for you']);
+});
+
 test('a handed-off Work Item notifies its person once per transition, with only the clipped title and a deep link', async () => {
   const f = fixture();
   const ann = f.user('ann');
@@ -81,7 +110,7 @@ test('a handed-off Work Item notifies its person once per transition, with only 
   await f.notify.tick();
   assert.equal(f.sent.length, 1);
   const notice = f.sent[0].notice;
-  assert.deepEqual(Object.keys(notice).sort(), ['click', 'message', 'priority', 'tags', 'title', 'topic']);
+  assert.deepEqual(Object.keys(notice).sort(), ['click', 'message', 'priority', 'sequence_id', 'tags', 'title', 'topic']);
   assert.equal(notice.title, 'Work you handed off asks you a question');
   assert.equal(notice.click, 'https://unfold.example.org/#work/7');
   assert.match(String(notice.message), /^#7 Fix login <script>alert\(1\)<\/script> token=\[redacted\] x+… · Vikunja DEMO-7$/, 'the clipped title, then the tracker task it came from');
@@ -105,6 +134,60 @@ test('a handed-off Work Item notifies its person once per transition, with only 
   await f.notify.tick();
   assert.equal(f.sent.length, 3, 'needing the person again after a Run is a new transition');
   assert.equal(f.sent[2].notice.title, 'Work you handed off needs you');
+});
+
+test('the review notice opens with where to look first, for whoever handed it off and for the reviewers, and no other notice asks', async () => {
+  const asked: string[] = [];
+  const f = fixture({ lookFirst: async (user, id) => { asked.push(`${user.id} ${id}`); return 'Removes 1 test file'; } });
+  const ann = f.user('ann');
+  const bob = f.user('bob');
+  f.record(ann, {});
+  await optIn(f, ann);
+  await optIn(f, bob, ['needs_you', 'review']);
+  await f.notify.tick();
+  f.facts['7'] = facts('Fix login');
+  f.events.push(event('1', 'work_item.needs_human'), event('2', 'work_item.awaiting_review'));
+  await f.notify.tick();
+  const messages = (id: string) => f.sent.filter(entry => entry.to === f.topic(id)).map(entry => String(entry.notice.message));
+  assert.deepEqual(messages('ann'), ['#7 Fix login · Vikunja DEMO-7', 'Look first: Removes 1 test file · #7 Fix login · Vikunja DEMO-7']);
+  assert.deepEqual(messages('bob'), ['#7 Fix login · Team bronze · Vikunja DEMO-7', 'Look first: Removes 1 test file · #7 Fix login · Team bronze · Vikunja DEMO-7']);
+  assert.deepEqual(asked, ['ann 7', 'bob 7']);
+});
+
+test('a review notice goes out as before when nothing stands out or the look fails', async t => {
+  t.mock.method(console, 'error', () => {});
+  for (const lookFirst of [async () => undefined, async () => { throw new Error('Ploeg did not answer'); }]) {
+    const f = fixture({ lookFirst });
+    const ann = f.user('ann');
+    f.record(ann, {});
+    await optIn(f, ann);
+    await f.notify.tick();
+    f.facts['7'] = facts('Fix login');
+    f.events.push(event('1', 'work_item.awaiting_review'));
+    await f.notify.tick();
+    assert.deepEqual(f.sent.map(entry => entry.notice.message), ['#7 Fix login · Vikunja DEMO-7']);
+  }
+});
+
+test('a pull request for a task marked urgent says so and interrupts, and a high one or an unreadable one does not', async t => {
+  t.mock.method(console, 'error', () => {});
+  const notices = async (priority: () => Promise<number>) => {
+    const f = fixture({ priority });
+    const ann = f.user('ann');
+    const bob = f.user('bob');
+    f.record(ann, {});
+    await optIn(f, ann);
+    await optIn(f, bob, ['review']);
+    await f.notify.tick();
+    f.facts['7'] = facts('Closed at Christmas');
+    f.events.push(event('1', 'work_item.awaiting_review'));
+    await f.notify.tick();
+    return f.sent.map(entry => [entry.notice.title, entry.notice.priority]);
+  };
+  assert.deepEqual(await notices(async () => 4), [['Urgent: work you handed off has a pull request ready', 4], ['Urgent: a pull request is ready for review', 4]]);
+  const usual = [['Work you handed off has a pull request ready', 3], ['A pull request is ready for review', 3]];
+  assert.deepEqual(await notices(async () => 3), usual);
+  assert.deepEqual(await notices(async () => { throw new Error('Ploeg did not answer'); }), usual);
 });
 
 test('a replayed event and the general trigger never send a second notice to the person who handed it off', async () => {
@@ -180,5 +263,26 @@ test('quiet hours hold a hand-off notice, and someone who lost the Team gets non
 
 test('the hand-off notice keeps the trigger a channel needs for its button and urgency', () => {
   const message = handedOffMessage('question', { id: '42', title: 'Answer me' }, 'https://unfold.example.org/');
-  assert.deepEqual(message, { trigger: 'question', title: 'Work you handed off asks you a question', body: '#42 Answer me', url: 'https://unfold.example.org/#work/42', route: 'work/42', tag: 'question-42', about: 'handed_off' });
+  assert.deepEqual(message, { trigger: 'question', title: 'Work you handed off asks you a question', body: '#42 Answer me', url: 'https://unfold.example.org/#work/42', route: 'work/42', tag: 'question-42', workItemId: '42', about: 'handed_off' });
+});
+
+test('whoever let an agent write the guide hears once that agents can start, and what is left to do', async () => {
+  const waiting = new Set(['cp-0123456789ab']);
+  const project = { id: 'cp-0123456789ab', name: 'Web shop', lists: ['Sprint 12'] };
+  const f = fixture({ projects: { readyAfter: id => id === '7' ? project : null, waits: id => waiting.has(id) } });
+  const ann = f.user('ann');
+  const bob = f.user('bob');
+  f.record(ann, { action: 'POST /api/client-projects/:id/guide', target: { kind: 'work-item', id: '7' }, inputs: { repository: 'shop' } });
+  await optIn(f, ann);
+  await optIn(f, bob, ['needs_you', 'review']);
+  await f.notify.tick();
+  f.facts['7'] = facts('Write the guide for agents');
+  f.facts['8'] = { ...facts('Other work'), workItem: { ...facts('Other work').workItem, id: '8' } };
+  f.events.push(event('1', 'work_item.done'), event('2', 'work_item.done', '8'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => [entry.to, entry.notice.title, entry.notice.message, entry.notice.click, entry.notice.priority]), [[f.topic('ann'), 'Agents can start in your project', 'Web shop · One step left: start taking tasks from Sprint 12.', 'https://unfold.example.org/#projects/cp-0123456789ab', 3]]);
+  f.events.push(event('3', 'work_item.done'));
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1);
+  assert.equal(readyProjectMessage({ ...project, lists: [] }).body, 'Web shop · Give them the first work.');
 });

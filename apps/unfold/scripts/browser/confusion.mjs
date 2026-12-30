@@ -1,4 +1,4 @@
-/** Rage clicks, dead clicks and U-turns from real clicks and route changes, and the clicks that must stay quiet. */
+/** Rage clicks, dead clicks and U-turns from real clicks and route changes, the clicks that must stay quiet, and a notice that was opened. */
 export async function run({ page, app, assert }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const posted = [];
@@ -21,7 +21,7 @@ export async function run({ page, app, assert }) {
   const route = async (target, title) => {
     await page.evaluate(next => { location.hash = next; }, target);
     try {
-      await page.waitForFunction(([next, heading]) => location.hash.split('?')[0] === `#${next}` && document.getElementById('page-title')?.textContent.trim() === heading, [target, title]);
+      await page.waitForFunction(([next, heading]) => location.hash.split('?')[0] === `#${next.split('?')[0]}` && document.getElementById('page-title')?.textContent.trim() === heading, [target, title]);
     } catch (error) {
       const where = await page.evaluate(() => ({ hash: location.hash, title: document.getElementById('page-title')?.textContent.trim() ?? null, dialog: document.querySelector('dialog[open]')?.id ?? null, busy: document.querySelector('[aria-busy="true"]') !== null }));
       throw new Error(`Wanted #${target} titled ${title}; the page is at ${JSON.stringify(where)}`, { cause: error });
@@ -71,6 +71,10 @@ export async function run({ page, app, assert }) {
   const turns = named('ui.u_turn');
   assert.equal(turns.length, 1, 'leaving a Work Item quickly twice is one U-turn');
   assert.equal(turns[0].workItemId, Number(item));
+  await route(`work/${item}?notice=question`, 'Work');
+  assert.doesNotMatch(new URL(page.url()).hash, /notice=/, 'a notice leaves no trace in the address');
+  await flush();
+  assert.deepEqual(named('notice.opened').map(({ workItemId, props }) => ({ workItemId, props })), [{ workItemId: Number(item), props: { trigger: 'question' } }], 'opening a notice is counted once');
   for (const event of posted.filter(entry => entry.name.startsWith('ui.'))) assert(!JSON.stringify(event).includes('Mark as caught up'), 'no screen text travels');
   await page.unroute('**/api/insight/events');
 }

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 
 import { AUDIENCES } from '../data/catalogue.ts';
-import { AUDIENCE_ROUTES, ROUTES, alternatesFor, routePath } from './routes.ts';
+import { AUDIENCE_ROUTES, ROUTES, alternatesFor, articleKey, routePath } from './routes.ts';
 
 describe('routes', () => {
   test('English lives at the root and Dutch under /nl', () => {
@@ -37,6 +37,14 @@ describe('routes', () => {
       { hreflang: 'en-GB', href: 'https://example.test/for/teams' },
       { hreflang: 'nl-NL', href: 'https://example.test/nl/for/teams' },
       { hreflang: 'x-default', href: 'https://example.test/for/teams' },
+    ]);
+  });
+
+  test('an article lives under /articles at the same path in both locales', () => {
+    assert.deepEqual(alternatesFor(articleKey('php-upgrade'), 'https://example.test'), [
+      { hreflang: 'en-GB', href: 'https://example.test/articles/php-upgrade' },
+      { hreflang: 'nl-NL', href: 'https://example.test/nl/articles/php-upgrade' },
+      { hreflang: 'x-default', href: 'https://example.test/articles/php-upgrade' },
     ]);
   });
 });

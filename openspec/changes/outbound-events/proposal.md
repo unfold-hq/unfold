@@ -16,8 +16,8 @@ Application: `apps/unfold`. Ticket: none yet.
 - Product events as CloudEvents 1.0 in structured JSON mode, typed
   `dev.unfold.<noun>.<verb>`, with the `tenant` and `client` extension
   attributes from system ADR-0017's ownership. Unfold derives them from what it
-  already reads: Ploeg's audit events (consumer scope), Unfold's own Client
-  Sign-offs, and the Delivery read model.
+  already reads: Ploeg's audit events (consumer scope) and the
+  Delivery read model.
 - Delivery over HTTP as Standard Webhooks: one secret per subscription, the
   `webhook-id`, `webhook-timestamp` and `webhook-signature` headers, retries
   with exponential backoff and jitter, and a dead-letter state. Every delivery

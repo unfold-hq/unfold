@@ -28,7 +28,7 @@ Docs, the API and the glossary use the Ploeg term. Screens may use a friendlier 
 
 Ploeg term: [Work Item](glossary.md#work-item). Ploeg publishes it in `operator-api.v1.schema.json` `/$defs/item/properties/state`, `operator-api.v1.schema.json` `/$defs/factsWorkItem/properties/state`, `taskspec.v1.schema.json` `/$defs/workItem/properties/state`, `tracker-execution.v1.schema.json` `/$defs/item/properties/state`.
 
-Unfold accepts: apps/unfold/src/ploeg.ts `ploegAccepted.workItemStates`. Screen words: apps/unfold/public/core/states.js `workItemStates`; the stage strip from apps/unfold/public/core/stages.js `workStages`, without a Run card.
+Unfold accepts: apps/unfold/src/ploeg.ts `ploegAccepted.workItemStates`. Screen words: apps/unfold/public/core/states.js `workItemStates`; the stages from apps/unfold/public/core/stages.js `workStages`, without a Run card.
 
 MCP: passes Unfold's state through as `state` in unfold_now, unfold_find_work and unfold_get_work; unfold_find_work's `state` filter accepts both `active` and `leased`.
 
@@ -45,6 +45,7 @@ MCP: passes Unfold's state through as `state` in unfold_now, unfold_find_work an
 | `done` | Done | none: finished | same |  |
 | `withdrawn` | Withdrawn | Execute (stopped) | same |  |
 | `rejected` | Rejected | none: finished | done | Unfold only: Unfold derives it for a Done proposal a person rejected; Ploeg keeps the state `done`. |
+| `reverted` | Reverted | none: finished | done | Unfold only: Unfold derives it for merged work that a later pull request took out; Ploeg keeps the state `done`. |
 
 ## Run state
 
@@ -76,7 +77,7 @@ MCP: passes the Ploeg value through as `outcome` in unfold_get_work.
 | `issue_updated` | Updated the tracker item (short: Tracker updated) | same |  |
 | `follow_up_created` | Created follow-up work (short: Follow-up created) | same |  |
 | `stuck` | Stuck | same |  |
-| `yielded` | Stopped for a person (short: Taken over) | same |  |
+| `yielded` | Stopped by a person (short: Taken over) | same |  |
 | `failed` | Failed | same |  |
 | `no_change_needed` | No change needed (short: No change) | same |  |
 
@@ -94,6 +95,8 @@ MCP: passes the Ploeg value through as `verdict` in unfold_get_work, `""` for no
 | `approve` | Agent review: approve (short: Agent approved) | same |  |
 | `request_changes` | Agent review: changes requested (short: Agent asked for changes) | same |  |
 | `inconclusive` | Agent review: inconclusive (short: Inconclusive) | not exposed | Unfold only: Unfold's own session reviewers can report it; Ploeg's schema has no such verdict. |
+| `task_approve` | Read the task before anything was built: nothing in the way (short: Task is clear) | approve | Unfold only: Unfold derives it for `approve` from a Run that read the task before anything was built; Ploeg keeps the verdict. |
+| `task_request_changes` | Read the task before anything was built: points for the builder (short: Points for the builder) | request_changes | Unfold only: Unfold derives it for `request_changes` from a Run that read the task before anything was built; Ploeg keeps the verdict. |
 
 ## Run failure reason
 
@@ -105,7 +108,7 @@ MCP: passes the Ploeg value through as `failureReason` in unfold_get_work, `""` 
 
 | Value | Screen label | MCP | Note |
 |---|---|---|---|
-| `infra_node` | The machine running the Run failed | same |  |
+| `infra_node` | Infrastructure stopped the Run | same |  |
 | `infra_llm` | The model gateway failed | same |  |
 | `agent_error` | The agent exited with an error | same |  |
 | `budget` | The agent reached its token ceiling | same |  |
@@ -127,8 +130,11 @@ MCP: unfold_get_work passes `closeReason` through on each Shift; unfold_now and 
 |---|---|---|---|---|
 | `review_approved` | An agent reviewer approved | Pull request closed | same |  |
 | `pull_request_closed` | The pull request was closed without merging | Pull request closed | same |  |
+| `pull_request_merged` | A person merged the pull request | — | same |  |
 | `plan_exhausted` | Every planned Round ran | Every Round ran, no result | same |  |
-| `nothing_changed` | The writer changed nothing | The writer changed nothing | same | Accepted ahead of Ploeg: Ploeg sends it from the first release with ploeg-hq/ploeg#528; until then such a Shift ends as `plan_exhausted` or on a stuck reviewer. |
+| `nothing_changed` | The writer changed nothing | An answer, no change | same | Accepted ahead of Ploeg: Ploeg sends it from the first release with ploeg-hq/ploeg#528; until then such a Shift ends as `plan_exhausted` or on a stuck reviewer. |
+| `nothing_left_to_repair` | The pull request needed no more repair | — | same |  |
+| `request_for_changes_withdrawn` | The person who asked for changes approved after all | — | same | Accepted ahead of Ploeg: Ploeg sends it from the first release with ploeg-hq/ploeg#590. |
 | `review_failed` | No agent reviewed it: the reviewer kept failing | Reviewer kept failing | same |  |
 | `fix_round_cap_reached` | The fix Rounds ran out | Reviewer still wants changes | same |  |
 | `budget_exhausted_before_fix_round` | The budget ran out before a fix Round | Budget ran out | same |  |
@@ -140,10 +146,11 @@ MCP: unfold_get_work passes `closeReason` through on each Shift; unfold_now and 
 | `writing_run_failed_repeatedly` | The writer kept failing | Writer kept failing | same |  |
 | `writing_run_killed_repeatedly` | The cluster kept stopping the writer | Cluster kept stopping the writer | same |  |
 | `withdrawn_unassigned` | The task was unassigned from the Team | — | same |  |
-| `withdrawn_closed` | The task was closed before any Run started | — | same |  |
+| `withdrawn_closed` | The task was closed in the tracker | — | same |  |
 | `withdrawn_by_operator` | An operator cancelled it | — | same |  |
 | `withdrawn_session_ended` | An operator closed it after its Unfold session ended | — | same |  |
 | `already_prepared` | The repository was already prepared before any Run started | — | same |  |
+| `another_version_merged` | Another version of this task was merged | — | same |  |
 | `operator_adopted` | An Unfold session took it over | — | same |  |
 | `operator_admission_expired` | The Unfold session never started | — | same |  |
 | `operator_completed` | The Unfold session completed it | — | same |  |
@@ -250,6 +257,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 |---|---|---|---|---|
 | `work_item.queued` | [Work Item](glossary.md#work-item) | Queued | not exposed |  |
 | `work_item.refreshed` | [Work Item](glossary.md#work-item) | The tracker task changed | not exposed |  |
+| `work_item.task_closed` | [Work Item](glossary.md#work-item) | The tracker task was closed | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release that records a task a person closed while a Run worked; the pinned Ploeg does not yet. Unfold already words it. |
 | `work_item.proposed` | [Work Item](glossary.md#work-item) | Proposed by an agent | not exposed |  |
 | `work_item.approved` | [Work Item](glossary.md#work-item) | Approved | not exposed |  |
 | `work_item.rejected` | [Work Item](glossary.md#work-item) | Rejected | not exposed |  |
@@ -263,6 +271,8 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `created_work_item.rejected` | [Work Item](glossary.md#work-item) | Proposed work was refused by policy | not exposed |  |
 | `follow_up.created` | [Follow-Up](glossary.md#follow-up) | Follow-up created from the forge | not exposed |  |
 | `follow_up.skipped` | [Follow-Up](glossary.md#follow-up) | Follow-up skipped | not exposed |  |
+| `review.commented` | [Verdict](glossary.md#verdict) | A person commented on the pull request | not exposed |  |
+| `review.comment_taken_back` | [Verdict](glossary.md#verdict) | A comment on the pull request was taken back | not exposed |  |
 | `review.changes_requested` | [Verdict](glossary.md#verdict) | Changes requested on the pull request | not exposed |  |
 | `review.rework_capped` | [Verdict](glossary.md#verdict) | Request for changes kept for later: this Work Item reached its rework cap | not exposed |  |
 | `review.rework_refused` | [Verdict](glossary.md#verdict) | Request for changes ignored: the reviewer may not send work back | not exposed |  |
@@ -271,6 +281,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `run.claimed` | [Run](glossary.md#run) | An agent started | not exposed |  |
 | `run.expired` | [Run](glossary.md#run) | An agent stopped responding | not exposed |  |
 | `run.shared_forge_token` | [Run](glossary.md#run) | An agent pushes with the token all agents share | not exposed |  |
+| `run.reselected` | [Run](glossary.md#run) | Waiting work moved to the agent and model its Team uses now | not exposed |  |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |
@@ -280,6 +291,8 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `operator.work_item.admitted` | [Work Item](glossary.md#work-item) | Handed to the Team | not exposed |  |
 | `operator.admission_expired` | [Operator Execution](glossary.md#operator-execution) | The Unfold session never started | not exposed |  |
 | `operator.attribution_refused` | [Work Item](glossary.md#work-item) | Ploeg refused a change that did not prove who made it | not exposed |  |
+| `operator.note.added` | [Work Item](glossary.md#work-item) | Left a note for the agents | not exposed |  |
+| `operator.note.consumed` | [Work Item](glossary.md#work-item) | A Run was briefed with the note | not exposed |  |
 | `delivery.candidate_admitted` | [Delivery Candidate](glossary.md#delivery-candidate) | Delivery candidate admitted | not exposed |  |
 | `delivery.verification_recorded` | [Verification Receipt](glossary.md#verification-receipt) | Verification recorded | not exposed |  |
 | `delivery.approved` | [Delivery Candidate](glossary.md#delivery-candidate) | Delivery approved | not exposed |  |
@@ -301,6 +314,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `work_item.premise_checked` | [Work Item](glossary.md#work-item) | Checked the task before starting | not exposed |  |
 | `work_item.prepare_not_needed` | [Work Item](glossary.md#work-item) | Preparing the repository was not needed: it was already ready | not exposed |  |
 | `work_item.prepare_cancelled` | [Work Item](glossary.md#work-item) | Preparing the repository was cancelled | not exposed |  |
+| `work_item.version_superseded` | [Work Item](glossary.md#work-item) | Its pull request was closed | not exposed |  |
 | `pull_request.mergeable` | [Forge Event](glossary.md#forge-event) | The merge conflict is resolved | not exposed |  |
 | `pull_request.conflicted` | [Forge Event](glossary.md#forge-event) | The pull request has a merge conflict | not exposed |  |
 | `pull_request.reverted` | [Forge Event](glossary.md#forge-event) | The merged pull request was reverted | not exposed |  |

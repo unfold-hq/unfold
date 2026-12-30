@@ -68,17 +68,18 @@ binding `active`.
 
 #### Scenario: Binding a List
 
-- **WHEN** an Admin maps a List to repository `shop` and the Team `delivery`
+- **WHEN** an Admin adds a List to a project with repository `shop` and the
+  Team `delivery`
   and the dry run passes
 - **THEN** Ploeg holds one active binding, the saved source records its id,
   and the List's line is green
 
 #### Scenario: A repository waiting for its readiness pull request
 
-- **WHEN** the only repository granted to Own work is registered but not
-  ready
-- **THEN** the map step offers no repository, says the readiness pull request
-  must be merged first, and Unfold sends no binding request
+- **WHEN** an Admin adds a List to a project whose first repository is
+  registered but not ready
+- **THEN** the List waits on the project, whose next step says the readiness
+  pull request must be merged first, and Unfold sends no binding request
 
 #### Scenario: The binding waits for a webhook
 
@@ -116,7 +117,7 @@ does not fail with `task_binding_unconfigured`.
 
 - **WHEN** the binding is removed in Ploeg
 - **THEN** the next sync drops the source's `ploeg` target and the List's line
-  is red with **Bind again**
+  is red and says to add the List again
 
 ### Requirement: Removing a binding or connection is complete and safe to retry
 

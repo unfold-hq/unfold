@@ -1,4 +1,4 @@
-import { state } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, escape, safeUrl, renderHtml, notify, announce } from '../core/dom.js';
 import { amountText, dateTime, money, parseAmount, plural, relative } from '../core/format.js';
@@ -6,8 +6,10 @@ import { icon } from '../core/icons.js';
 import { markdown } from '../core/markdown.js';
 import { parseHash, buildHash } from '../core/route.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
-import { sessionStatus, workItemState } from '../core/states.js';
+import { sessionStatus, withdrawnReason, workItemState } from '../core/states.js';
 import { badge, budgetInput, button, callout, chip, count, demoNote, demoSessionsText, disclosure, emptyState, segmented, skeleton, stateBadge, timeAgo } from '../core/ui.js';
+import { readAccounts } from '../core/start-tasks.js';
+import { tasksFirstRun } from '../core/tasks-first-run.js';
 import { administratorSourcesText, repoName, taskSources, selectedTaskSource, providerName, providerLabels } from '../core/lookup.js';
 import { live } from '../core/live.js';
 import { onCountsChange } from '../core/counts.js';
@@ -16,7 +18,7 @@ import { popMark, prefersStill } from '../core/motion.js';
 import { markSvg } from '../core/brand.js';
 import { spendCapMarkup, spendCapShort } from '../core/spend-cap.js';
 import { shell } from '../shell.js';
-import { currentWorkItem, followDelay, followTarget, handoffTrack, notifyOffer, offersNotify, passesFilter, standingBadge, standingFromStatus, taskFilters, taskStandings, trackKey, trackMarkup } from '../handoff.js';
+import { currentWorkItem, followDelay, followTarget, handoffTrack, notifyOffer, offersNotify, passesFilter, standingBadge, standingFromStatus, stoppedWhileAssigned, taskFilters, taskStandings, trackKey, trackMarkup } from '../handoff.js';
 
 export { currentWorkItem };
 
@@ -25,6 +27,8 @@ const statuses = { open: ['Open', 'circle'], closed: ['Closed', 'check-circle'],
 const longBrief = 1200;
 
 let requestedId = '';
+let accounts = [];
+onForget(() => { accounts = []; });
 let previewFailed = false;
 let listErrorCode = '';
 let briefExpanded = false;
@@ -41,12 +45,14 @@ let arrival = '';
 let nextFollow = 0;
 let notifyBusy = false;
 let flight = null;
+let handedOver = { taskId: '', until: 0 };
 
 const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
 const ownerLabel = source => source?.executionOwner === 'ploeg' ? 'Runs on Ploeg' : 'Sessions here';
 const ploegOwned = source => source?.executionOwner === 'ploeg';
 const settledStates = ['done', 'withdrawn', 'stale'];
 const assignmentDelay = 10_000;
+const pickUpWindow = 60_000;
 const awaitsAssignment = status => status.available && !status.workItems.length && selectedTaskSource()?.held?.binding?.state === 'active';
 const sessionFor = task => state.sessions.find(session => session.sourceTask?.sourceId === task.sourceId && session.sourceTask?.id === task.id);
 const briefText = task => typeof task.descriptionMarkdown === 'string' ? task.descriptionMarkdown : task.description || '';
@@ -121,11 +127,12 @@ export function ploegSituation(status, task) {
       default: return { tone: workItemState(item.state).tone, headline: `${workItemState(item.state).label} in team ${team}.`, next: '' };
     }
   }
-  if (status.assignedTeams.length) return { tone: 'neutral', headline: `Assigned to ${status.assignedTeams.join(', ')}. Waiting for Ploeg to queue it.`, next: 'Ploeg normally queues an assigned task within seconds. If this stays, check the board’s webhook and routing in Ploeg.' };
+  const held = stoppedWhileAssigned(status) ? `The task is still assigned to ${status.assignedTeams.join(', ')}, so take it back first and then hand it over again.` : '';
+  if (status.assignedTeams.length && !held) return { tone: 'neutral', headline: `Assigned to ${status.assignedTeams.join(', ')}. Waiting for Ploeg to queue it.`, next: 'Ploeg normally queues an assigned task within seconds. If this stays, check the board’s webhook and routing in Ploeg.' };
   const again = canHandOff(status, task);
   if (item?.state === 'done') return { tone: 'success', headline: `Done by team ${item.team}.`, next: task.status === 'open' && again ? 'The task is still open in the tracker. Hand it over again if more work is needed.' : '' };
-  if (item?.state === 'withdrawn') return { tone: 'neutral', headline: `Withdrawn from team ${item.team}.`, next: again ? 'Hand it over again when it is ready.' : '' };
-  if (item?.state === 'stale') return { tone: 'severe', headline: `Stopped retrying in team ${item.team}.`, next: 'Open the Work Item to read why. Hand it over again once the cause is fixed.' };
+  if (item?.state === 'withdrawn') return { tone: 'neutral', headline: `Withdrawn from team ${item.team}.`, next: held ? `${withdrawnReason(item.closeReason) ?? 'Ploeg stopped the work.'} ${held}` : again ? 'Hand it over again when it is ready.' : '' };
+  if (item?.state === 'stale') return { tone: 'severe', headline: `Stopped retrying in team ${item.team}.`, next: held ? `Open the Work Item to read why. ${held}` : 'Open the Work Item to read why. Hand it over again once the cause is fixed.' };
   if (task.status !== 'open') return { tone: 'neutral', headline: 'This task is closed in the tracker.', next: 'Reopen it there before you hand it to Ploeg.' };
   return { tone: 'neutral', headline: 'Not with Ploeg yet.', next: again ? 'Choose a team to hand it over. Ploeg works on a branch and opens a pull request for your review; nothing merges without you.' : '' };
 }
@@ -160,7 +167,7 @@ function listBody(source) {
   if (state.taskLoading) return `<div class="tasks-list-state" aria-busy="true">${skeleton({ rows: 5 })}</div>`;
   if (state.taskError) {
     const unlinked = listErrorCode === 'source_unlinked';
-    const actions = unlinked ? button({ label: 'Open Linked accounts', href: '#settings/accounts', size: 'sm', variant: 'primary' }) : act('data-action="task-refresh"', { label: 'Try again', icon: 'refresh', size: 'sm' });
+    const actions = unlinked ? linkAccount(selectedTaskSource()?.needsLink, 'primary') : act('data-action="task-refresh"', { label: 'Try again', icon: 'refresh', size: 'sm' });
     return emptyState({ tone: unlinked ? 'attention' : 'danger', icon: unlinked ? 'link' : 'x-circle', title: unlinked ? 'Link your account first' : 'Could not load tasks', body: `<span role="alert">${escape(state.taskError)}</span>`, actions });
   }
   const shown = filteredTasks();
@@ -381,10 +388,12 @@ function detailPane(source) {
   return `<div class="tasks-detail"><article class="card tasks-task" aria-labelledby="task-preview-title">${detailHeader(task)}<div class="tasks-task-body">${brief(task)}</div></article>${ploegOwned(source) ? ploegCard(task) : ''}${notices(task)}${importArea(task, source)}</div>`;
 }
 
+const linkAccount = (provider, variant = 'secondary') => button({ label: provider ? `Link ${providerLabels[provider] || provider}` : 'Open Connections', href: provider ? `#settings/accounts/${encodeURIComponent(provider)}` : '#settings/connections', size: 'sm', variant });
+
 function unlinkedNotice(source) {
   if (!source?.needsLink || listErrorCode === 'source_unlinked' || (state.links || []).some(link => link.provider === source.needsLink && link.linked)) return '';
   const label = providerLabels[source.needsLink] || source.needsLink;
-  return callout({ tone: 'attention', icon: 'link', title: `${label} is not linked`, body: `<p>${escape(source.name)} reads tasks with your own ${escape(label)} account.</p>`, actions: button({ label: 'Open Linked accounts', href: '#settings/accounts', size: 'sm' }) });
+  return callout({ tone: 'attention', icon: 'link', title: `${label} is not linked`, body: `<p>${escape(source.name)} reads tasks with your own ${escape(label)} account.</p>`, actions: linkAccount(source.needsLink) });
 }
 
 function layoutFocus() {
@@ -400,8 +409,7 @@ function renderTasks() {
   const actions = act('data-action="connections"', { label: 'Connections', icon: 'link' });
   const page = { title: 'Tasks', subtitle: ploegOwned(source) ? 'Read a task from your tracker, then hand it to a Ploeg Team.' : 'Preview a task from your tracker, then import it as a session.', actions };
   if (!sources.length) {
-    const body = state.bootstrap.administratorTaskSources ? emptyState({ icon: 'lock', title: 'Administrators read these tasks for now', body: `${administratorSourcesText(state.bootstrap.administratorTaskSources)} Assign a task to Unfold in the tracker and Ploeg starts it; you follow it on Now.`, actions: button({ label: 'Open Now', href: '#now', variant: 'primary' }) }) : emptyState({ icon: 'link', title: 'No task connections yet', body: 'Pick a board by name, check that Unfold can read it, and see what it would import. An administrator then adds it, and its open tasks show up here.', actions: `${button({ label: 'Connect a tracker', href: '#settings/task-setup', variant: 'primary' })}${act('data-action="connections"', { label: 'How connections work' })}` });
-    renderHtml(shell(`<div class="tasks-page"><section class="card tasks-first-run">${body}</section></div>`, page));
+    renderHtml(shell(`<div class="tasks-page"><section class="card tasks-first-run">${tasksFirstRun({ hidden: state.bootstrap.administratorTaskSources ?? 0, accounts })}</section></div>`, { title: 'Tasks', subtitle: 'The tasks that agents can take from your tracker.', actions }));
     return;
   }
   const focus = layoutFocus();
@@ -438,7 +446,7 @@ function openConnections() {
     ? `<ul class="connections-list">${sources.map(source => `<li class="connections-item"><span class="connections-main"><strong>${escape(source.name)}</strong><span class="connections-meta">${escape(providerName(source.provider))} ${icon('arrow')} ${escape(repoName(source.repositoryId))}</span></span>${badge({ label: ownerLabel(source), tone: 'neutral', size: 'sm' })}</li>`).join('')}</ul>`
     : state.bootstrap.administratorTaskSources ? `<p class="connections-none">${administratorSourcesText(state.bootstrap.administratorTaskSources)}</p>`
     : '<p class="connections-none">None yet. Tasks stays empty until an administrator adds one.</p>';
-  const steps = `<ol class="connections-steps"><li><strong>Open the checklist</strong><span>An administrator opens <a href="#settings/connections">Settings → Connections</a>. It checks the installation first and says, line by line, what is done and what to fix.</span></li><li><strong>Connect a tracker</strong><span><a href="#settings/task-setup">Connect a tracker</a> picks a board or List by name with your linked account, checks that Unfold can read it and saves it. Its open tasks then show up here.</span></li><li><strong>Let Ploeg route it</strong><span>Ploeg hands a board’s tasks to a Team and a repository. The checklist says whether this Ploeg can do that from the screen yet; until it can, the installation’s configuration routes it, and the checklist shows that entry as configured.</span></li><li><strong>Hand over a task</strong><span>Hand a task off from this page, or assign it to the Team in your tracker. Now shows the Work Item moving until its pull request opens.</span></li></ol><p class="connections-help">Prefer to keep it in the server configuration? <code>docs/operations/task-connections.md</code> has the entry for every tracker; the configuration always wins over what is added on screen.</p>`;
+  const steps = `<ol class="connections-steps"><li><strong>Make a project</strong><span>An administrator opens <a href="#projects/new">New project</a>. Unfold asks where your code and your tasks are, and connects them. For a tracker it does not ask for, use <a href="#settings/task-setup">Another tracker</a>.</span></li><li><strong>Hand over a task</strong><span>Hand a task off from this page, or assign it to the Team in your tracker. Now shows the work until its pull request opens.</span></li></ol><p class="connections-help">Prefer to keep it in the server configuration? <code>docs/operations/task-connections.md</code> has the entry for every tracker; the configuration always wins over what is added on screen.</p>`;
   dialog.className = 'dialog connections-dialog';
   dialog.innerHTML = `<div class="dialog-frame"><header class="dialog-header"><h2 id="connections-title">Your tasks, connected</h2>${act('data-action="close-connections"', { icon: 'x', ariaLabel: 'Close', title: 'Close', variant: 'ghost', size: 'sm' })}</header><div class="dialog-body"><p class="connections-intro">Each connection reads one board or List from a tracker and feeds its tasks to one repository. You set it up on screen; credentials stay on the server and are never shown again.</p><section class="connections-section" aria-labelledby="connections-registered"><h3 id="connections-registered" class="overline">Registered on this workbench</h3>${registered}</section><section class="connections-section" aria-labelledby="connections-supported"><h3 id="connections-supported" class="overline">Trackers you can connect</h3><ul class="connections-trackers">${trackers.map(provider => `<li>${providerMark(provider)}</li>`).join('')}</ul></section>${disclosure({ summary: 'How a connection is set up', open: !sources.length, body: steps })}</div><footer class="dialog-footer">${button({ label: 'Open Connections', href: '#settings/connections' })}${act('data-action="close-connections"', { label: 'Done', variant: 'primary' })}</footer></div>`;
   dialog.onclick = event => { if (event.target.closest('a[href^="#"]')) dialog.close(); };
@@ -506,7 +514,8 @@ function resetPloeg() {
 
 const ploegPath = (sourceId, id, tail) => `/api/task-sources/${encodeURIComponent(sourceId)}/tasks/${encodeURIComponent(id)}/${tail}`;
 
-function takeStatus(status, { watched = true, moment = '' } = {}) {
+function takeStatus(received, { watched = true, moment = '' } = {}) {
+  const status = { ...received, justHanded: handedOver.taskId === requestedId && Date.now() < handedOver.until };
   ploegStatus = status; ploegError = null;
   const track = handoffTrack(status);
   const key = trackKey(track);
@@ -621,6 +630,7 @@ async function changePloeg(kind, team) {
       ? await api(ploegPath(sourceId, id, 'handoff'), { method: 'POST', body: JSON.stringify({ team, revision: task.revision }) })
       : await api(`${ploegPath(sourceId, id, 'handoff')}?team=${encodeURIComponent(team)}`, { method: 'DELETE' });
     if (request !== ploegRequest) return;
+    handedOver = kind === 'handoff' ? { taskId: id, until: Date.now() + pickUpWindow } : { taskId: '', until: 0 };
     takeStatus(status, { watched: false, moment: kind === 'handoff' ? 'pop' : '' });
     if (kind === 'handoff') { rememberTeam(sourceId, team); nextFollow = Date.now() + 2000; flight = { from: launchFrom, taskId: id }; }
     announce(kind === 'handoff' ? `Handed to ${team}. Ploeg picks it up in a moment.` : `Taken back from ${team}.`);
@@ -651,9 +661,18 @@ function chooseTeam(element, event) {
   renderTasks();
 }
 
+async function loadAccounts() {
+  const { epoch } = state;
+  const read = await readAccounts().catch(() => accounts);
+  if (state.epoch !== epoch) return;
+  accounts = read;
+  if (onTasks()) renderTasks();
+}
+
 async function loadTaskPage() {
   if (state.view === 'tasks' && !state.links) { try { state.links = (await api('/api/links')).links; } catch { state.links = []; } }
-  if (state.view !== 'tasks' || !taskSources().length) return;
+  if (state.view !== 'tasks') return;
+  if (!taskSources().length) return loadAccounts();
   const { query } = parseHash(location.hash);
   const source = taskSources().some(entry => entry.id === query.source) ? query.source : state.taskSourceId || taskSources()[0].id;
   await Promise.all([loadTasks(source, 1, { keepTask: query.task || '' }), loadStandings()]);

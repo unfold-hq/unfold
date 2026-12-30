@@ -5,6 +5,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Auth, hashPassword } from '../src/auth.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { projectText } from '../src/client-projects.ts';
+import { ClientProjects } from '../src/integration-store.ts';
+import { notificationSettings } from '../src/notify/settings.ts';
 import type { Membership } from '../src/tenancy.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
@@ -43,6 +45,7 @@ async function fakePloeg(t: TestContext, options: { budgetLimit?: number; refuse
     const path = url.pathname.replace('/api/v1/operator/', '');
     if (path === 'teams') return send(200, { teams: ploegDemo.teams });
     if (path === 'connections') return send(200, { generatedAt: '2026-12-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service'), repository('checkout')], boards: [] });
+    if (path === 'work-items' && req.method === 'GET') return send(200, { items: ploegDemo.items.filter(entry => entry.team === url.searchParams.get('team') && url.searchParams.get('state')?.split(',').includes(entry.state)), nextCursor: null });
     const item = /^work-items\/(\d+)$/.exec(path);
     if (item && ploegDemo.details[item[1]]) { const { demo: _demo, fetchedAt: _fetchedAt, ...found } = ploegDemo.details[item[1]] as any; return send(200, { ...found, item: ploegDemo.items.find(entry => entry.id === item[1]) }); }
     const upload = /^work-items\/(\d+)\/context$/.exec(path);
@@ -92,7 +95,10 @@ test('an operator writes a project once, changes and clears its fields, and neve
   assert.deepEqual([mine.status, mine.body.error.code], [409, 'project_changed']);
   assert.match(mine.body.error.message, /colleague/);
 
-  for (const [field, value] of [['name', ' '], ['name', 'x'.repeat(81)], ['goal', 'x'.repeat(501)], ['brief', 'x'.repeat(10_001)], ['brief', 7], ['targets', ['no spaces allowed']], ['targets', 'order-service'], ['targets', Array.from({ length: 21 }, (_, index) => `r${index}`)], ['team', 'two words'], ['budgetUsd', 0], ['budgetUsd', '5']] as const) {
+  assert.equal((await op('PATCH', `/${project.id}`, { agent: 'acp/opencode' })).body.project.agent, 'acp/opencode');
+  assert.equal((await op('PATCH', `/${project.id}`, { agent: '' })).body.project.agent, '');
+
+  for (const [field, value] of [['versions', 'claude-code'], ['versions', ['Open Code']], ['versions', ['a', 'b', 'c', 'd', 'e', 'f']], ['agent', 'Open Code'], ['agent', 'a/b/c'], ['name', ' '], ['name', 'x'.repeat(81)], ['goal', 'x'.repeat(501)], ['brief', 'x'.repeat(10_001)], ['brief', 7], ['targets', ['no spaces allowed']], ['targets', 'order-service'], ['targets', Array.from({ length: 21 }, (_, index) => `r${index}`)], ['team', 'two words'], ['budgetUsd', 0], ['budgetUsd', '5']] as const) {
     const refused = await op('PATCH', `/${project.id}`, { [field]: value });
     assert.deepEqual([field, refused.status, refused.body.error.code], [field, 400, 'project_invalid']);
   }
@@ -103,7 +109,35 @@ test('an operator writes a project once, changes and clears its fields, and neve
   assert.equal((await op('GET', `/${project.id}`)).status, 404);
 
   const audited = (app.app.store.db.prepare('SELECT tenant_id, event FROM audit_records ORDER BY seq').all() as { tenant_id: string; event: string }[]).map(row => ({ tenant: row.tenant_id, event: JSON.parse(row.event) })).filter(entry => entry.event.entity?.type === 'Client Project' && entry.event.entity.uid === project.id && entry.event.status === 'Success');
-  assert.deepEqual(audited.map(entry => [entry.tenant, entry.event.activity_name, entry.event.actor.user.name]), [['default', 'Create', 'op'], ['default', 'Update', 'colleague'], ['default', 'Delete', 'op']]);
+  assert.deepEqual(audited.map(entry => [entry.tenant, entry.event.activity_name, entry.event.actor.user.name]), [['default', 'Create', 'op'], ['default', 'Update', 'colleague'], ['default', 'Update', 'op'], ['default', 'Update', 'op'], ['default', 'Delete', 'op']]);
+});
+
+test('a project keeps every agent that builds its tasks once, and its revision changes with them', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { project } = (await op('POST', '', { name: 'Checkout', agent: 'claude-code' })).body;
+  assert.deepEqual(project.versions, []);
+  const both = (await op('PATCH', `/${project.id}`, { versions: ['acp/opencode', 'claude-code', 'acp/opencode'] })).body.project;
+  assert.deepEqual([both.agent, both.versions], ['claude-code', ['acp/opencode']], 'an agent builds a task once');
+  assert.deepEqual((await op('PATCH', `/${project.id}`, { agent: 'acp/opencode' })).body.project.versions, ['claude-code']);
+  assert.deepEqual((await op('PATCH', `/${project.id}`, { agent: '', versions: [] })).body.project.versions, []);
+});
+
+test('a project keeps how its pull requests show their work, changes its revision with it, and refuses a proof it does not know', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const delivery = { proof: { behaviour: 'film', looks: 'pictures', bug: 'tests', other: 'none' }, choices: true };
+  const { project } = (await op('POST', '', { name: 'Checkout' })).body;
+  assert.equal(project.delivery, null);
+  const saved = await op('PATCH', `/${project.id}`, { delivery });
+  assert.deepEqual([saved.status, saved.body.project.delivery], [200, delivery], saved.text);
+  assert.match((await op('GET', `/${project.id}`)).body.gives, /Choices and risks/);
+  const refused = await op('PATCH', `/${project.id}`, { delivery: { ...delivery, proof: { ...delivery.proof, bug: 'song' } } });
+  assert.deepEqual([refused.status, refused.body.error.code], [400, 'project_invalid']);
+  assert.equal((await op('PATCH', `/${project.id}`, { delivery: null })).body.project.delivery, null);
+  assert.equal((await op('GET', `/${project.id}`)).body.gives, '');
 });
 
 test('viewers read projects and change nothing; agents and editors cannot write what other agents follow', async t => {
@@ -153,7 +187,7 @@ test('files go on a project within its limits, replace one another by name, and 
   assert.equal((app.app.store.db.prepare('SELECT count(*) AS n FROM client_project_files').get() as { n: number }).n, 0, 'removing a project removes its files');
 });
 
-test('Own work keeps its name and place, and a project with task sources or repositories is not removed', async t => {
+test('Own work keeps its name and place, and a project gives its repositories back when it is removed, but not while a List sends it work', async t => {
   const app = await application('live');
   t.after(() => app.close());
   const op = call(app, await person(app, 'op', 'operator'));
@@ -165,9 +199,13 @@ test('Own work keeps its name and place, and a project with task sources or repo
   assert.deepEqual([own.status, own.body.project.goal, own.body.project.updatedBy], [200, 'Keep the lights on', 'op'], 'a project from before this change can be edited');
   assert.equal((await op('PATCH', '/cp-000000000001', { name: 'Ours' })).body.error.code, 'project_own_work');
   assert.equal((await op('DELETE', '/cp-000000000001')).body.error.code, 'project_own_work');
-  db.prepare("INSERT INTO repositories(id,tenant,key,created_at,body) VALUES('r-shop','default','forge.example.test/shop',?,'{}')").run(at);
+  db.prepare("INSERT INTO repositories(id,tenant,key,created_at,body) VALUES('r-shop','default','forge.example.test/shop',?,?)").run(at, JSON.stringify({ id: 'r-shop', key: 'forge.example.test/shop', url: 'https://forge.example.test/shop', tenant: 'default' }));
   db.prepare("INSERT INTO repository_grants(client_project_id,repository_id,granted_at,granted_by) VALUES(?,'r-shop',?,'op')").run(project.id, at);
+  db.prepare("INSERT INTO tracker_connection_sources(id,connection_id,tenant,client,client_project_id,created_at,body) VALUES('shop-list','tc-000000000001','default',NULL,?,?,?)").run(project.id, at, JSON.stringify({ id: 'shop-list', connection: 'tc-000000000001', name: 'Shop', tenant: 'default' }));
   assert.equal((await op('DELETE', `/${project.id}`)).body.error.code, 'project_in_use');
+  db.prepare("DELETE FROM tracker_connection_sources WHERE id='shop-list'").run();
+  assert.equal((await op('DELETE', `/${project.id}`)).status, 200);
+  assert.equal((db.prepare('SELECT count(*) AS n FROM repository_grants').get() as { n: number }).n, 0);
 });
 
 test('while tenancy is enforced another Tenant cannot tell a project exists, and only its Developers and Admins change it', async t => {
@@ -185,6 +223,43 @@ test('while tenancy is enforced another Tenant cannot tell a project exists, and
   assert.deepEqual((await outsider('GET', '')).body.tenants.map((entry: any) => [entry.tenant, entry.projects.length]), [['other', 0]]);
 });
 
+test('the page of a project shows what waits for a person first, however much newer work there is', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'], other: ['research'] }));
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { project } = (await op('POST', '', { name: 'Checkout' })).body;
+  const old = ploegDemo.items.find(entry => entry.team === 'delivery' && entry.state === 'needs_human')!;
+  const newer = ploegDemo.items.filter(entry => entry.team === 'delivery' && !['needs_human', 'awaiting_review', 'stale'].includes(entry.state)).map(entry => entry.id);
+  const record = (id: string, day: string) => new ClientProjects(app.app.store.db, app.config).recordWork(project.id, id, { by: 'op', at: `2026-12-${day}T10:00:00Z` });
+  record(old.id, '01');
+  newer.forEach(id => record(id, '20'));
+  Array.from({ length: 12 }, (_, index) => record(String(9000 + index), '22'));
+
+  const shown = (await op('GET', `/${project.id}`)).body;
+  assert.deepEqual([shown.work.map((entry: any) => entry.id), shown.waitingShown, shown.started], [[old.id], true, newer.length + 13], 'the twelve newest are gone from Ploeg, and the old one that waits is still here');
+});
+
+test('whoever may edit a project reads who hears that its work waits, of the Teams they share', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => { ploeg.connect(config, { op: ['delivery'], sam: ['delivery'], kim: ['research'], guest: ['delivery'] }); config.notifications = notificationSettings({ ntfy: { server: 'https://ntfy.example.org' } }); });
+  t.after(() => app.close());
+  const [op, guest] = [call(app, await person(app, 'op', 'operator')), call(app, await person(app, 'guest', 'viewer'))];
+  const [sam, kim] = [await person(app, 'sam', 'operator'), await person(app, 'kim', 'operator')];
+  const follow = (cookie: string) => request(app.url, '/api/me/notifications', { method: 'PUT', cookie, body: { channels: ['ntfy'], triggers: ['question', 'needs_you'] } });
+  const { project } = (await op('POST', '', { name: 'Checkout', team: 'delivery' })).body;
+  const audience = async (as: typeof op) => (await as('GET', `/${project.id}`)).body.audience;
+  assert.equal(await audience(op), null, 'there is no work yet');
+
+  const waiting = ploegDemo.items.find(entry => entry.team === 'delivery' && entry.state === 'needs_human')!;
+  new ClientProjects(app.app.store.db, app.config).recordWork(project.id, waiting.id, { by: 'op', at: '2026-12-01T10:00:00Z' });
+  assert.equal((await follow(kim)).status, 200);
+  assert.deepEqual(await audience(op), { you: false, others: [], untold: ['question', 'needs_you', 'review'], possible: true }, 'Kim cannot see the work of this Team');
+  assert.equal((await follow(sam)).status, 200);
+  assert.deepEqual(await audience(op), { you: false, others: ['sam'], untold: ['review'], possible: true });
+  assert.equal(await audience(guest), null, 'a viewer can be a client');
+});
+
 test('work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed', async t => {
   const ploeg = await fakePloeg(t, { refuseFile: 'refused.pdf' });
   const app = await application('live', config => ploeg.connect(config, { op: ['delivery'], other: ['research'] }));
@@ -196,7 +271,7 @@ test('work started from a project carries its text, budget and files, shows on i
   await putFile(app, cookie, project.id, 'refused.pdf', 'x');
   const offered = async () => (await request(app.url, '/api/ploeg/start-options', { cookie })).body.projects;
   const [offer] = await offered();
-  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined });
+  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined, standing: {}, trying: {}, permission: null });
   const start = (fields: object) => request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-test-1', project: project.id, projectRevision: offer.revision, ...fields } });
 
   assert.deepEqual([(await start({ target: 'checkout' })).body.error.code, (await start({ project: 'cp-ffffffffffff' })).body.error.code, (await start({ projectRevision: 'older' })).body.error.code, (await start({ projectRevision: undefined })).body.error.code], ['project_target', 'project_not_found', 'project_changed', 'project_changed']);
@@ -211,7 +286,7 @@ test('work started from a project carries its text, budget and files, shows on i
   assert.ok(started.body.projectFiles.failed[0].message);
 
   const shown = (await op('GET', `/${project.id}`)).body;
-  assert.deepEqual([shown.started, shown.work.map((entry: any) => [entry.id, entry.team, entry.startedBy]), shown.workError], [1, [['109', 'delivery', 'op']], '']);
+  assert.deepEqual([shown.started, shown.work.map((entry: any) => [entry.id, entry.team, entry.repository, entry.startedBy]), shown.workError], [1, [['109', 'delivery', 'example/order-service', 'op']], '']);
   assert.equal(shown.gives, offer.gives);
   const other = (await call(app, await person(app, 'other', 'operator'))('GET', `/${project.id}`)).body;
   assert.deepEqual([other.started, other.work], [1, []], 'work of a Team they are not in is left out');
@@ -248,4 +323,18 @@ test('the demo comes with one labelled example project and keeps what a person c
   await request(app.url, `/api/client-projects/${example.id}`, { method: 'PATCH', body: { name: 'Mine' } });
   await app.restart();
   assert.deepEqual((await projects()).map((entry: any) => entry.name), ['Mine']);
+});
+
+test('an update on a project is for whoever sees the project, over a period of at most a month', async t => {
+  const fake = await fakePloeg(t);
+  const app = await application('live', config => fake.connect(config, { op: ['bronze'], outsider: [] }));
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { id } = (await op('POST', '', { name: 'Checkout' })).body.project;
+  const told = await op('GET', `/${id}/update`);
+  assert.equal(told.status, 200);
+  assert.deepEqual([told.body.name, told.body.days, told.body.done, told.body.truncated, told.body.unread], ['Checkout', 7, [], false, 0]);
+  for (const days of ['0', '32', '1.5', 'week']) assert.equal((await op('GET', `/${id}/update?days=${days}`)).body.error.code, 'project_update_days', days);
+  assert.equal((await op('POST', `/${id}/update`, {})).status, 405);
+  assert.equal((await op('GET', '/cp-ffffffffffff/update')).status, 404);
 });

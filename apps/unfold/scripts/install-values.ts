@@ -24,6 +24,7 @@ function nextSteps(settings: Installation): string {
     '',
     ...(namespace ? [`Create the namespace ${namespace}. Ploeg keeps the credentials of connections there; put nothing else in it.`] : []),
     ...(settings.agents.runtimeClass === 'none' ? ['Agent code will run on the node\'s own kernel. Set agents.runtimeClass to a sandbox before you use this for real work.'] : []),
+    ...(settings.backup ? [] : ['Unfold will make no backups of its own database. Name a bucket under backup, or everything people do in Unfold is lost with its volume.']),
     `Send ${new URL(settings.webhookUrl).origin}/webhooks/ to the Service ploeg, port 8080. The chart makes no Ingress for it.`,
     ...(settings.ingress ? [] : [`Send ${url} to the Service of Unfold, named after the Helm release, port 4080.`]),
     '',

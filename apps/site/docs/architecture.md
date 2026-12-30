@@ -20,7 +20,11 @@ The site carries Unfold's brand. The palette, the mark's construction and the ru
 
 `scripts/build-brand.mjs` at the Unfold root writes `src/brand/geometry.json` along with `docs/brand/`, so the site's mark and the published brand files have one source. Never edit the JSON by hand: `mise run brand` regenerates it, and the `brand` group of `mise run verify` fails when it is stale or when a colour in `brand.css` differs from the palette.
 
-`src/styles/tokens.css` maps semantic tokens (`--bg`, `--fg`, `--accent`, …) onto the brand values with `var()` and `color-mix()`, and components use only the semantic tokens. The mark's sheet takes `--fg` and its fold `--accent-decor`, so it switches to Vel and Baken Nacht on the dark ground. The favicon (`src/pages/favicon.svg.ts`) draws the favicon cut with colours read from `brand.css`, and switches to the night colours under `prefers-color-scheme: dark`. `BaseHead.astro` reads the `theme-color` values and the preloaded font from the same file. `src/lib/brand.test.ts` fails if any other source file names a colour, and checks that every font `brand.css` loads ships in `public/fonts` with its licence.
+`src/styles/tokens.css` maps semantic tokens (`--bg`, `--fg`, `--accent`, …) onto the brand values with `var()` and `color-mix()`, and components use only the semantic tokens. The mark's sheet takes `--fg` and its fold `--accent-decor`, so it switches to Vel and Baken Nacht on the dark ground. The favicon (`src/pages/favicon.svg.ts`) draws the favicon cut with colours read from `brand.css`, and switches to the night colours under `prefers-color-scheme: dark`. `BaseHead.astro` reads the `theme-color` values and the preloaded font from the same file.
+
+A shared link shows an image of 1200 × 630, one per language: `public/media/share-en.png` and `share-nl.png`. `mise run site-share-images` renders them from `meta.shareTitle` and `meta.shareText` in the dictionaries, `brand.css` and the generated geometry, and writes a digest of those inputs to `src/data/share-images.json`. `scripts/share-image.test.ts` fails when an input changed and the image did not.
+
+`src/lib/brand.test.ts` fails if any other source file names a colour, and checks that every font `brand.css` loads ships in `public/fonts` with its licence.
 
 On the light ground, accent text, links and filled buttons use Baken Diep, and Baken is for decoration. On the dark ground all of them use Baken Nacht, with Zwerk text on filled buttons. Both accents clear 4.5:1 only on their own ground, so raised surfaces in dark mode stay Zwerk rather than lightening.
 
@@ -32,11 +36,11 @@ On the light ground, accent text, links and filled buttons use Baken Diep, and B
 
 English is the default locale at `/`; Dutch is at `/nl`. Astro's i18n routing is configured with `prefixDefaultLocale: false`. Each page is a thin file under `src/pages` that passes a locale to a shared component (`Home.astro`, `NotFound.astro`). `src/i18n/routes.ts` builds paths and the `hreflang` alternates, including `x-default` pointing at English, and `BaseHead.astro` emits them with the canonical URL, Open Graph locale tags and JSON-LD. The sitemap lists every indexable page in both locales with its alternates and leaves out both 404 pages.
 
-Copy is a typed dictionary per locale. `nl.ts` is typed against `en.ts`, and `src/i18n/dictionary.test.ts` checks at runtime that both declare the same keys and list lengths, that no entry is empty or carries emoji, and that the glossary terms keep their spelling.
+Copy is a typed dictionary per locale, except for the [articles](#articles). `nl.ts` is typed against `en.ts`, and `src/i18n/dictionary.test.ts` checks at runtime that both declare the same keys and list lengths, that no entry is empty or carries emoji, and that the glossary terms keep their spelling.
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, `integrations.html`, `for/agencies.html` and the other three audience pages, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, `integrations.html`, `for/agencies.html` and the other three audience pages, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
@@ -56,6 +60,7 @@ The controller's details, the privacy version and the retention period are const
 
 The homepage makes one recorded Shift inspectable before introducing the guardrails, architecture, experimental status, planned pricing and sign-up. Both dictionaries hold all explanatory copy; original fixture titles, commands, test names and diffs remain in their recorded language.
 
+- The first button on the homepage opens the practice round of Unfold's demo (`/demo/#practice`): one made-up task with three decisions, in English. Its code and tests run in the visitor's browser; no agent runs.
 - `Hero.astro` presents a recorded Work Item, change and human handoff as connected paper panels. A finite 1.6-second fold opens the panels on arrival; an explicit replay button can repeat it. Reduced motion presents the complete composition immediately and hides the replay control. The generated brand mark stays unchanged inside the paper panel; no essential text waits for animation. On narrow screens, buttons select one sheet at a time, with arrow-key navigation and a stable panel height. Without JavaScript, all sheets remain available as a normal document stack.
 - `ShiftExplorer.astro` renders four evidence sections from the committed `src/data/demo-timeline.json`. Without JavaScript, links navigate to all four sections. With JavaScript, `shift-explorer.ts` offers direct selection, arrow-key navigation and pausable playback. Stage links preserve their fragment destination. Reduced motion keeps manual selection and removes timed playback. Playback pauses when the page is hidden, the explorer leaves view, or focus enters an evidence panel, so it cannot hide a focused code block.
 - The complete event log lives in an expandable recording section. `Walkthrough.astro` renders every recorded event and its original offset without automatic playback. The timeline is generated by `mise run site-timeline`, never edited by hand; verification compares it with the real deterministic demo.
@@ -67,6 +72,19 @@ Ploeg's unattended worker workflow can publish pull requests. Unfold's managed c
 The homepage uses distinct paper, ink and accent chapters. The evidence section has its own dark semantic tokens in both themes; the human-control interlude uses the approved deep accent with on-accent text. These fixed contrast contexts also apply to the hero's paper illustration and the dark footer. The footer's enlarged wordmark still uses the generated outline, not live type. The evidence, architecture and current/planned disclosures remain semantic text.
 
 The [October 2026 design record](design/redesign-2026-10.md) preserves the research rationale, product boundaries and measured validation results.
+
+## Articles
+
+`/articles` lists the articles and `/articles/<name>` shows one, in both locales at the same path. An article is a Markdown file per locale in `src/content/articles/<locale>/<name>.md`; the file name is the address. `src/content.config.ts` checks the front matter:
+
+| Field         | Holds                                                               |
+| ------------- | ------------------------------------------------------------------- |
+| `title`       | The heading, the page title and the headline in search results      |
+| `description` | One sentence for the list and the search result, 200 characters max |
+| `published`   | The day it was written, as `YYYY-MM-DD`                             |
+| `updated`     | Optional: the day its facts were last checked and changed           |
+
+To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links or commands, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the sign-up form. An article goes live with the next stable site release, like any other page.
 
 ## Audience, feature and integration pages
 

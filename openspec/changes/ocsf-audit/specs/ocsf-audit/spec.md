@@ -6,7 +6,7 @@
 
 Unfold SHALL record each sign-in attempt, sign-out, credential issue, denial
 and revocation, unfold-mcp request, account, role and membership change,
-feature flag change, Client Sign-off change, data download and Action as one
+feature flag change, data download and Action as one
 OCSF 1.9.0 record per affected Tenant. Each record MUST carry `class_uid`,
 `activity_id`, `type_uid`, `time`, `severity_id`, `status_id`,
 `metadata.product`, `metadata.version`, `metadata.tenant_uid` and the actor,
@@ -50,13 +50,11 @@ verification MUST start from the newest anchor.
 - **WHEN** the oldest records pass the retention and are pruned
 - **THEN** the remaining chain still verifies from the anchor
 
-### Requirement: Export is opt-in, standard and Tenant-scoped
+### Requirement: Export is standard and Tenant-scoped
 
-With the `audit.export` flag on for a Tenant, Unfold SHALL send new records
-as OTLP logs to the configured endpoint and SHALL serve them as NDJSON from
+Unfold SHALL send new records as OTLP logs when an endpoint is configured and SHALL serve them as NDJSON from
 `GET /api/admin/audit`, paged by sequence. The route MUST answer only to an
-administrator of the requested Tenant. With the flag off, nothing is sent and
-the route answers `audit_export_off`.
+administrator of the requested Tenant.
 
 #### Scenario: An administrator of another Tenant asks
 

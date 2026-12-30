@@ -1,0 +1,192 @@
+model {
+  developer = person 'Developer' {
+    description 'Hands over work, answers questions and merges.'
+  }
+  product-owner = person 'Product owner' {
+    description 'Writes the ticket and accepts the result.'
+  }
+  administrator = person 'Administrator' {
+    description 'Installs, connects and guards the budget.'
+  }
+  client = person 'Client' {
+    description 'Pays for the work and signs off.'
+  }
+  contributor = person 'Contributor' {
+    description 'Reports a problem or changes Unfold or Ploeg.'
+  }
+  maintainer = person 'Maintainer' {
+    description 'Reviews and releases Unfold and Ploeg.'
+  }
+  visitor = person 'Visitor' {
+    description 'Does not use Unfold yet.'
+  }
+
+  agent = agent 'Agent' {
+    description 'The AI that works in one Run.'
+  }
+  claude = agent 'Own Claude Code' {
+    description 'Claude Code on somebody\'s own subscription.'
+  }
+
+  product = system 'Unfold' {
+    description 'Turns tickets into pull requests that a person can review.'
+
+    unfold = application 'Unfold app' {
+      description 'Where people start, follow and review work.'
+      metadata {
+        source ['unfold:apps/unfold/src/main.ts', 'unfold:apps/unfold/ops/helm/unfold/templates/workbench.yaml#workbench']
+      }
+
+      screens = component 'Screens' {
+        description 'The pages in the browser.'
+        metadata { source 'unfold:apps/unfold/public/app.js' }
+      }
+      api = component 'API' {
+        description 'Checks who you are and what you may do.'
+        metadata { source 'unfold:apps/unfold/src/http.ts' }
+      }
+      agent-host = component 'Agent host' {
+        description 'Shows work in VS Code\'s Agents window.'
+        metadata { source 'unfold:apps/unfold/src/ahp/host.ts' }
+      }
+      tools = component 'MCP tools' {
+        description 'Let an AI client ask and act.'
+        metadata { source 'unfold:apps/unfold/src/mcp.ts' }
+      }
+      ploeg-client = component 'Ploeg client' {
+        description 'Every call to Ploeg goes through here.'
+        metadata { source 'unfold:apps/unfold/src/ploeg.ts' }
+      }
+      sessions = component 'Sessions' {
+        description 'Runs a workspace for one person.'
+        metadata { source 'unfold:apps/unfold/src/engine.ts' }
+      }
+      jobs = component 'Background jobs' {
+        description 'Sends notices, webhooks, billing lines and audit records.'
+        metadata { source 'unfold:apps/unfold/src/jobs/worker.ts' }
+      }
+    }
+    unfold-store = database 'Unfold store' {
+      description 'SQLite on a disk of its own.'
+      metadata { source 'unfold:apps/unfold/src/store.ts#DatabaseSync' }
+    }
+    workspace = application 'Workspace' {
+      description 'A pod or container for one Session.'
+      metadata { source 'unfold:apps/unfold/ops/helm/unfold/templates/workspace-rbac.yaml#RoleBinding' }
+    }
+    editor = application 'VS Code extension' {
+      description 'Shows work and opens branches in the editor.'
+      metadata { source 'unfold:apps/unfold/extensions/vscode/src/extension.ts' }
+    }
+    plugin = application 'Claude Code plugin' {
+      description 'Links somebody\'s own Claude Code to Unfold.'
+      metadata { source 'unfold:apps/unfold/extensions/claude-code/hooks/hooks.json' }
+    }
+
+    ploeg = application 'Ploeg' {
+      description 'Admits, budgets and runs agent work.'
+      metadata {
+        source ['ploeg:cmd/ploegd/main.go', 'ploeg:ops/helm/ploeg/templates/deployment.yaml']
+      }
+
+      intake = component 'API and webhooks' {
+        description 'Takes tickets, commands, claims and reports.'
+        metadata { source 'ploeg:pkg/httpapi/server.go' }
+      }
+      engine = component 'Shift engine' {
+        description 'Opens Shifts, plans Rounds and closes them.'
+        metadata { source 'ploeg:pkg/shiftengine/engine.go#Engine' }
+      }
+      sweeps = component 'Sweeps' {
+        description 'Repair and settle what was left behind.'
+        metadata { source 'ploeg:cmd/ploegd/sweep.go#startSweepLoops' }
+      }
+      keys = component 'Model keys' {
+        description 'Makes a key with a limit, and blocks it.'
+        metadata { source 'ploeg:pkg/llmbroker/broker.go' }
+      }
+      adapters = component 'Adapters' {
+        description 'Speak to each tracker and forge.'
+        metadata { source 'ploeg:pkg/provider/provider.go' }
+      }
+    }
+    ploeg-store = database 'Ploeg database' {
+      description 'PostgreSQL with work, Runs and spend.'
+      metadata { source 'ploeg:pkg/store/store.go' }
+    }
+    worker = application 'Worker' {
+      description 'A pod that runs one agent once.'
+      metadata {
+        source ['ploeg:cmd/ploeg-worker/main.go', 'ploeg:ops/helm/ploeg/templates/scaledjob.yaml#ScaledJob']
+      }
+    }
+    credential-gateway = application 'Credential gateway' {
+      description 'Optional. Adds keys so the agent never sees them.'
+      metadata {
+        source ['ploeg:cmd/ploeg-credential-gateway/main.go', 'ploeg:ops/helm/ploeg/templates/credential-gateway.yaml#ploeg-credential-gateway']
+      }
+    }
+    ploeg-tools = application 'Ploeg MCP' {
+      description 'Optional. Lets an AI client read and steer Ploeg.'
+      metadata {
+        source ['ploeg:cmd/ploeg-mcp/main.go', 'ploeg:ops/helm/ploeg/templates/mcp.yaml#ploeg-mcp']
+      }
+    }
+  }
+
+  website = application 'Website' {
+    description 'Explains Unfold, plays a demo and keeps sign-ups.'
+    metadata {
+      source ['unfold:apps/site/src/worker/index.ts', 'unfold:apps/site/wrangler.toml']
+    }
+  }
+
+  tracker = software 'Tracker' {
+    description 'ClickUp, Vikunja or GitHub Issues: the tickets.'
+  }
+  forge = software 'Forge' {
+    description 'GitHub, GitLab or Forgejo: the code.'
+  }
+  ci = software 'CI' {
+    description 'Runs the checks on every change.'
+  }
+  gateway = software 'Model gateway' {
+    description 'LiteLLM: the way to every model.'
+  }
+  idp = software 'Login' {
+    description 'Your own identity provider.'
+  }
+  secrets = software 'Secret store' {
+    description 'OpenBao: keeps the keys.'
+  }
+  cluster = software 'Kubernetes' {
+    description 'Runs the applications and the pods.'
+  }
+  knowledge = software 'Knowledge graph' {
+    description 'Omnigraph: keeps what agents learned.'
+  }
+  logs = software 'Logs and metrics' {
+    description 'Keep what the pods wrote.'
+  }
+  notifier = software 'Notice channel' {
+    description 'Browser push, ntfy, Slack or Teams.'
+  }
+  receiver = software 'Receiving system' {
+    description 'Gets webhooks or audit records.'
+  }
+  billing-tool = software 'Billing tool' {
+    description 'Simplicate: where hours are billed.'
+  }
+  deployer = software 'Deployment tool' {
+    description 'Whatever releases your own software.'
+  }
+  registry = software 'Registry' {
+    description 'Holds the images and charts.'
+  }
+  docs-host = software 'Web host' {
+    description 'Cloudflare: serves the website and the docs.'
+  }
+  renovate = software 'Renovate' {
+    description 'Proposes new versions of dependencies.'
+  }
+}

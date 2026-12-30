@@ -1,11 +1,25 @@
+import { blockedSentence } from '../core/blockers.js';
+import { budgetSentence } from '../core/budget-wait.js';
+import { othersFirst, placeReason, placeWord } from '../core/queue-line.js';
+import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
+import { waitsForForge } from '../core/connection-words.js';
+import { readBeforeBuild } from '../core/early-read.js';
+import { waitsForClaudeCode } from '../core/reasons.js';
+import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
-import { failureReason } from '../core/states.js';
+import { cancelledRun, runFailure as failureOf } from '../core/states.js';
+import { runAccount, withdrawalWords } from '../core/withdrawal.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
 import { guardSignals, policyDrift } from '../core/guard.js';
 import { tripwireChecks, tripwireHitScore, tripwireMaxScore } from '../core/tripwire.js';
 import { activityOf, activityTime, moveActivities, tallyCalls } from '../core/activity.js';
+import { withMoments } from '../core/run-course.js';
 import { runWork } from '../core/expectations.js';
+import { repairCauses } from '../core/round-cause.js';
 import { isProgressCheck } from '../core/checks.js';
+import { opening } from '../core/agent-text.js';
+import { runAgent } from '../core/agents.js';
+import { runProfile } from '../core/run-profile.js';
 
 /**
  * The stages every Work Item moves through, in order. The fold strip and the flight path draw one mark per stage.
@@ -24,9 +38,11 @@ export const stages = Object.freeze([
 /**
  * The pause in seconds that starts a new move when the transcript reports no stage.
  */
-export const moveRules = Object.freeze({ moveGap: 120 });
+export const moveRules = Object.freeze({ moveGap: 120, titleLength: 140 });
 
 const toMs = value => { const at = Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
+const outputLimit = 8000;
+const bothEnds = text => text.length <= outputLimit ? text : `${text.slice(0, outputLimit / 2)}\n…\n${text.slice(-outputLimit / 2)}`;
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
 const capital = text => text ? text[0].toUpperCase() + text.slice(1) : '';
 const byStart = (a, b) => (toMs(a.startedAt) ?? Infinity) - (toMs(b.startedAt) ?? Infinity) || Number(a.id) - Number(b.id) || String(a.id).localeCompare(String(b.id));
@@ -37,7 +53,7 @@ const earliest = moments => { const known = moments.filter(at => at !== null); r
 function runStatus(run) {
   if (run.state === 'pending') return 'pending';
   if (run.state === 'running') return 'running';
-  if (run.outcome === 'cancelled' || (!run.startedAt && !run.outcome && !run.failureReason)) return 'cancelled';
+  if (run.outcome === 'cancelled' || cancelledRun(run) || (!run.startedAt && !run.outcome && !run.failureReason)) return 'cancelled';
   if (run.outcome === 'stuck') return 'stuck';
   if (run.outcome === 'failed' || run.failureReason) return 'failed';
   return 'done';
@@ -45,7 +61,7 @@ function runStatus(run) {
 
 function runFailure(run) {
   if (!run.failureReason) return null;
-  const meta = failureReason(run.failureReason);
+  const meta = failureOf(run);
   return { key: run.failureReason, label: meta?.label ?? 'The Run failed', infra: meta?.infra === true };
 }
 
@@ -85,7 +101,7 @@ export function movesOf(items = [], { now, live }) {
   for (const item of items) {
     const at = toMs(item.at);
     if (item.type === 'stage' || item.type === 'message') {
-      if (item.text?.trim() && (item.type === 'stage' || !move || move.calls.length)) open(item.text.trim().split('\n')[0].slice(0, 140), at, true);
+      if (item.text?.trim() && (item.type === 'stage' || !move || move.calls.length)) open(opening(item.text, moveRules.titleLength), at, true);
       continue;
     }
     if (item.type === 'thought') { thought = item.text?.replace(/^\*\*[^*]+\*\*:?\s*/, '').trim() ?? ''; continue; }
@@ -96,7 +112,7 @@ export function movesOf(items = [], { now, live }) {
     if (!move.calls.length) move.activity = grouped;
     const failed = item.status === 'failed';
     const interrupting = interrupt.test(String(item.input ?? '').trim()) || interrupt.test(item.title ?? '');
-    move.calls.push({ id: item.id ?? item.key, at, title: item.title || 'Tool call', kind: item.toolKind || 'other', activity, rule, status: item.status ?? null, input: item.input ?? '', output: (item.outputs ?? []).join('\n').slice(0, 8000), paths: item.paths ?? [], failed, interrupting, thought });
+    move.calls.push({ id: item.id ?? item.key, at, title: item.title || 'Tool call', kind: item.toolKind || 'other', activity, rule, status: item.status ?? null, input: item.input ?? '', output: bothEnds((item.outputs ?? []).join('\n')), paths: item.paths ?? [], failed, interrupting, thought });
     move.kinds[item.toolKind || 'other'] = (move.kinds[item.toolKind || 'other'] ?? 0) + 1;
     if (failed) move.failed += 1;
     if (failed || interrupting) move.trouble = true;
@@ -222,15 +238,19 @@ function stageStates(item, runs, current, landed) {
  *   evidence is dropped.
  * @param {object[]} [input.tripwire] Hits of Unfold's decider tripwire on the followed Run (`TripwireHit`: `{ id, runId,
  *   at, check, score, excerpt, decider, demo? }`). A hit on an unknown check or below 2 is dropped.
+ * @param {{ runs: object[], reading?: string, judging?: boolean, demo?: boolean }|null} [input.course] How well each
+ *   Run kept its course, as Unfold's course route answers it; each Run carries its own as `course`.
  * @param {{ data?: object }|null} [input.health] The running Run's entry from Unfold's health route, the same entry its
  *   Run row shows, so the two never disagree. Without one, the health is computed here with `runHealth` from `entries`
  *   and raised by the newest of `judgements` the way the server does.
  * @returns {object}
  */
-export function liveModel({ detail, transcript = [], transcriptRunId, now, ticketCreatedAt, estimate = null, allowance = null, allowedHosts = null, policy = null, transcriptKnown = transcript.length > 0, transcriptMissing = null, entries = [], judgements: verdicts = [], tripwire: hits = [], health: given = null }) {
+export function liveModel({ detail, transcript = [], transcriptRunId, now, ticketCreatedAt, estimate = null, allowance = null, allowedHosts = null, policy = null, transcriptKnown = transcript.length > 0, transcriptMissing = null, entries = [], judgements: verdicts = [], tripwire: hits = [], health: given = null, course = null }) {
   const item = detail.item;
   const shifts = [...(detail.shifts ?? [])].sort((a, b) => (toMs(a.openedAt) ?? 0) - (toMs(b.openedAt) ?? 0));
   const runs = [...(detail.runs ?? [])].sort(byStart);
+  const courses = new Map((course?.runs ?? []).map(entry => [String(entry.runId), withMoments(entry, moment => typeof moment === 'number' ? moment : toMs(moment))]));
+  const causes = repairCauses(detail);
   const groups = new Map(shifts.map(shift => [shift.id, []]));
   for (const run of runs) {
     const key = attemptOf(run, shifts);
@@ -253,9 +273,13 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         id: String(run.id), n: position + 1, role: capital(run.role || 'agent'), writes: run.writes === true, state: run.state, status: runStatus(run), failure,
         machine: failure?.infra === true, startedAt: toMs(run.startedAt), finishedAt: run.state === 'running' ? null : toMs(run.finishedAt), seconds: runSeconds(run, now),
         costUsd: cost, costStatus: run.costStatus ?? 'unknown', tokensIn: isAmount(run.usage?.inputTokens) ? run.usage.inputTokens : null, tokensOut: isAmount(run.usage?.outputTokens) ? run.usage.outputTokens : null,
+        agent: runAgent(run),
+        profile: runProfile(run),
         stepless: run.state === 'running' && !reportsSteps(run, !transcriptRunId || String(run.id) === String(transcriptRunId) ? entries : []),
-        authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: run.verdict || null,
-        said: String(run.solution || run.summary || '').split(/\n\s*\n/)[0].trim(),
+        authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: readBeforeBuild(run, detail) ? null : run.verdict || null,
+        said: String(run.solution || runAccount(run, detail.events) || '').split(/\n\s*\n/)[0].trim(),
+        course: courses.get(String(run.id)) ?? null,
+        cause: causes.get(String(run.id))?.text ?? '',
       };
     });
     return { n: index + 1, id: key, openedAt: toMs(shift?.openedAt) ?? list[0]?.startedAt ?? null, closedAt: toMs(shift?.closedAt), closeReason: shift?.closeReason || '', budgetUsd: isAmount(shift?.budgetUsd) ? shift.budgetUsd : null, runs: list, lost: list.filter(run => run.machine).length };
@@ -292,13 +316,14 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const guard = { signals, drift: policyDrift(policy), allowedHosts, high: signals.filter(signal => signal.severity === 'high').length, source: signals.find(signal => signal.rule === 'injection') ?? null };
   const served = given?.data?.health ? given.data : null;
   const history = served && Array.isArray(served.history) ? served.history : null;
-  const judgements = (history ?? verdicts ?? []).map(judgementOf).filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const recorded = [...(course?.runs ?? []).flatMap(entry => entry.judgements ?? []), ...(history ?? verdicts ?? [])];
+  const judgements = [...new Map(recorded.map(entry => [entry?.id, entry])).values()].map(judgementOf).filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const transcriptState = read ? 'loaded' : ['demo', 'unsupported', 'failed'].includes(transcriptMissing) ? transcriptMissing : 'loading';
   const ownTranscript = Boolean(running && followed && followed.id === running.id);
   const runningRun = running ? runs.find(run => String(run.id) === running.id) : null;
   const latestJudge = running ? (served ? served.judge ?? null : judgements.findLast(entry => entry.runId === running.id) ?? null) : null;
   const progress = (hits ?? []).map(progressHitOf).filter(Boolean);
-  const localWork = followed ? runWork(item, runs.find(run => String(run.id) === followed.id) ?? null, tallyCalls(calls), null) : null;
+  const localWork = followed ? runWork(item, runs.find(run => String(run.id) === followed.id) ?? null, tallyCalls(calls), null, null, runs) : null;
   const health = !running ? null : served ? healthOf(served, latestJudge, { stale: served.stale, demo: served.demo }) : healthOf(runHealth({
     run: runningRun,
     entries: ownTranscript ? entries : [],
@@ -308,7 +333,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     work: ownTranscript && known ? localWork : null,
     checks: progress.filter(hit => hit.runId === running.id),
   }), latestJudge);
-  const work = served?.work?.kind ? served.work : localWork ? (({ tally: _tally, ...rest }) => rest)(localWork) : null;
+  const work = served?.work?.kind ? served.work : localWork ? (({ tally: _tally, ownWorkFrom: _ownWorkFrom, ...rest }) => rest)(localWork) : null;
   const landed = hasLanded(detail, runs);
   const stageList = stageStates(item, runs, running, landed);
   const roleWork = allRuns.filter(run => !run.machine);
@@ -318,10 +343,17 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const lastTrouble = [...moves].reverse().find(move => move.trouble && !move.live) ?? null;
   return {
     id: String(item.id),
-    ref: `${trackerOf(item.provider)?.label ?? capital(item.provider)} ${taskIdText(item.provider, item.externalId)}`,
+    ref: heldByTracker(item) ? `${trackerOf(item.provider)?.label ?? capital(item.provider)} ${taskIdText(item.provider, item.externalId)}` : `#${item.id}`,
     title: item.title,
     team: item.team,
     state: item.state,
+    blocked: blockedSentence(item),
+    withdrawn: withdrawalWords(detail),
+    unfunded: running ? '' : budgetSentence(item),
+    line: running || !placeWord(item) ? null : { word: placeWord(item), reason: placeReason(item), explained: othersFirst(item) },
+    behind: running || !roleWaitOf(item) ? null : { role: roleWaitOf(item).role, sentence: roleWaitSentence(item) },
+    waitsForForge: waitsForForge(detail),
+    waitsForClaudeCode: waitsForClaudeCode(item),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,
     base: item.target?.baseBranch ?? null,
     branch: latest?.id && shifts.find(shift => shift.id === latest.id)?.branch || null,
@@ -353,6 +385,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     health,
     guard,
     judgements,
+    course: course ? { reading: course.reading ?? 'off', judging: course.judging === true, demo: course.demo === true } : null,
     tripwire: (hits ?? []).map(tripwireHitOf).filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
     checks: progress,
     estimate: estimate && typeof estimate.text === 'string' && estimate.text ? estimate : null,

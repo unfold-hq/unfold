@@ -20,7 +20,7 @@ function card(extra = {}) {
   return {
     workItemId: '138', title: 'Retry sandbox claims that never become ready', externalRef: 'VIK-1612', url: '', team: 'unfold-core',
     target: { forge: 'forgejo', owner: 'acme', repo: 'unfold' }, style: { skin: 'forge', theme: null }, state: 'merged',
-    rarity: null, finish: 'matte', grade: null, condition: null, steward: { name: 'ryan', source: 'merged_by' }, roster: [], roles: [{ role: 'builder', writes: true, runs: 3 }],
+    finish: 'matte', grade: null, condition: null, steward: { name: 'ryan', source: 'merged_by' }, roster: [], roles: [{ role: 'builder', writes: true, runs: 3 }],
     plays: [{ number: 57, url: '', state: 'merged', mergedAt: '2026-01-01T09:00:00Z', mergedBy: 'ryan', additions: 214, deletions: 38, changedFiles: 6, ci: null, reviews: [] }],
     totals: { costUsd: 0.58, authorizedUsd: 2, costStatus: 'observed', usageComplete: true, runs: 3, rounds: 2, firstRunAt: null, lastRunAt: null },
     events: [], demo: false, ...extra,
@@ -96,7 +96,7 @@ test('the forge front fills the required slots, escapes every value and draws wi
   assert.match(front, /data-card-action="flip"/);
   assert.match(front, /data-forge-action="turn"/);
   assert.match(front, new RegExp(`data-pattern="${patternFor(view).key}" data-pattern-source="derived" data-art="${artFor(view).key}"`));
-  assert.equal((back.match(/role="tab"/g) || []).length, 12);
+  assert.equal((back.match(/role="tab"/g) || []).length, 11);
   for (const markup of [front, back]) {
     assert(!markup.includes('<img'), 'title is escaped');
     assert(!markup.includes('<script'), 'steward is escaped');

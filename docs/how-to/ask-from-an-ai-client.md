@@ -41,8 +41,9 @@ The steps below run `unfold` over stdio from a checkout. When your Unfold serves
 | Tool | Answers |
 | --- | --- |
 | `unfold_now` | Everything waiting for you, each with its reason, fix and Unfold link; running Runs; tracker tasks Ploeg refused to route; your own agent sessions that wait for you; your Teams |
+| `unfold_my_work` | Everything you handed to agents from any app: work you started, tasks you handed to a Team and sessions you handed to Ploeg, with where each stands, why it waits, its pull request and its spend, what needs you first. It names what you handed over last. Pass `project` for the work started in one project. Work that waits for you to start it stands first. `revision` changes only when the answer does |
 | `unfold_find_work` | One Team's Work Items, by state, paged |
-| `unfold_get_work` | Why one Work Item waits, Ploeg's own words, the Run that explains it, budget and spend per Shift, its Runs |
+| `unfold_get_work` | Why one Work Item waits, Ploeg's own words, the Run that explains it, budget and spend per Shift, its Runs. It takes the Work Item id, an Unfold link to it, or the link you started prepared work from |
 | `unfold_sessions` | Your workbench sessions |
 | `unfold_linked_sessions` | Agent sessions people run outside Unfold that report to it, for one Work Item or your own: state, owner, Work Items, commits with AI-written lines, and the command that resumes them ([Link your Claude Code sessions](link-claude-code-sessions.md)) |
 | `unfold_link_session` | Links your own agent session to a Work Item, or unlinks it with `unlink: true`. Changes nothing in Ploeg and spends nothing |
@@ -50,10 +51,20 @@ The steps below run `unfold` over stdio from a checkout. When your Unfold serves
 | `unfold_my_usage` | What your own Asks, workbench sessions, Agents-window chat messages and Linked Claude Code sessions cost this UTC month or in the last 30 days, by source; the Claude Code figure is its own estimate at API prices. Only your own usage, whatever your role |
 | `unfold_digest` | What changed since your previous digest (or since a time or span such as `8h`): what started needing you with the reason and fix, pull requests ready for review, proposals, finished Runs with outcome and cost, changed sessions, refused tasks, spend and stuck holds. It remembers when you last asked in `~/.local/state/unfold-mcp/digest.json`; pass `remember: false` to peek without moving that mark. A separate `ownSessions` section counts your own agent sessions over the last 7 or 30 days: sessions, Work Items, commits, AI-written lines and Claude Code's API-price estimate |
 | `unfold_ask` | One question about a Work Item. A standing question ("why did it stop?", "what did it cost so far?") is answered from the record, free. Any other question needs `use_model: true`; your client then asks you to confirm, and one model call spends up to the per-Ask Budget from the Team's Ask Allowance. A client that cannot ask you is refused and gets a link to the Work Item instead. An Ask without an answer returns `failureCode` (such as `allowance_used_up`, `timeout` or `cut_off`) and `retryable`, which says whether asking again may help |
+| `unfold_projects` | The projects you can start work in: their ready repositories, their Team, the agents you can choose between, the budget of one attempt, what every agent there gets, and what you let your AI clients start there without asking; plus the Teams and repositories you may use outside a project |
+| `unfold_get_report` | One of your own problem reports: what you saw, what you expect there, the page, what your marks point at, what was written about it since, the work it became, and the screenshot with your marks as a picture. Without an `id` it is your newest report. An administrator can also read the reports of others; the words of the person who made it are then marked as untrusted |
+
+## Have your AI client do what you marked on a screen
+
+1. In Unfold, choose **Report** at the top right or press `!`. Draw round the spot, choose **Missing**, write what you expect there and send it.
+2. Choose **Copy for Claude Code**. Earlier reports have it too, under **Your reports**, and so has the page of a report, which the **Reports** page and the ticket of a filed report lead to.
+3. Paste it in Claude Code, in the repository where the change belongs. It calls `unfold_get_report`, sees your screenshot with the marks, and works from there.
+
+This is your own session: Ploeg starts nothing and spends nothing. To have a Team do it instead, choose **Start work on this** in the report.
 
 ## Act on work
 
-`unfold` also changes work, as you, through the same Unfold API routes the browser uses, so your role and Teams decide what you may do. Each action tool first asks you to confirm in your client: the message names the Work Item, task or session with its id and title, says exactly what will happen, and says what it may spend. Only **accept** with the box ticked acts. Declining, closing the question or not answering changes nothing; when the question was closed without an answer, the result also gives the link to the Unfold page, in case your client never showed it to you. A client that cannot ask you (no form elicitation) is refused with that link. A viewer is refused before anything is asked.
+`unfold` also changes work, as you, through the same Unfold API routes the browser uses, so your role and Teams decide what you may do. Each action tool first asks you to confirm in your client: the message names the Work Item, task or session with its id and title, says exactly what will happen, and says what it may spend. Only **accept** with the box ticked acts. Declining, closing the question or not answering changes nothing; when the question was closed without an answer, the result also gives the link to the Unfold page, in case your client never showed it to you. A client that cannot ask you (no form elicitation) is refused with that link; `unfold_start_work` instead [keeps the start ready for you in Unfold](serve-unfold-mcp-over-https.md#start-work-from-a-client-that-cannot-ask-you) and gives the link to press **Start work** there. A viewer is refused before anything is asked.
 
 How your client asks depends on the MCP revision it speaks; `unfold-mcp` serves every client on one stdio process:
 
@@ -63,6 +74,7 @@ How your client asks depends on the MCP revision it speaks; `unfold-mcp` serves 
 | Tool | Does | Unfold route |
 | --- | --- | --- |
 | `unfold_hand_off` | Hands an open tracker task to a Team: assigns the Team's tracker user and comments on the task. Takes `source`, `task` and `team` as the Tasks page names them. The confirmation names the Team's spend cap and what is left of it when Ploeg reports one, and otherwise says the limit is not known until Ploeg picks the task up ([what it says](../../apps/unfold/docs/contracts/api.md#what-a-hand-off-confirmation-says-it-spends)) | `POST /api/task-sources/:source/tasks/:id/handoff` |
+| `unfold_start_work` | Starts a Work Item from a `title` and a `brief`, with no tracker task. Name the `project`, by name or id, and its goal, brief, files and budget go along; `repository` and `team` are needed only when the project leaves a choice. Say which `agent` should do it, such as Claude Code, when the Team offers more than one. The confirmation names the repository, the Team, the most one attempt may spend when the project sets it, and what the agents get besides your brief. The project's page in Unfold shows the work as started by you, through that client. Over HTTPS it asks nothing for a start you [allowed there beforehand](serve-unfold-mcp-over-https.md#let-your-ai-clients-start-work-without-asking) | `POST /api/ploeg/work-items` |
 | `unfold_approve_work` | Approves a proposed Work Item, so Ploeg queues it | `POST /api/ploeg/work-items/:id/approve` |
 | `unfold_reject_work` | Rejects a proposed Work Item with your `reason` | `POST /api/ploeg/work-items/:id/reject` |
 | `unfold_stop_work` | Stops a Work Item: Ploeg withdraws it, stops its Runs and blocks their keys | `POST /api/ploeg/work-items/:id/cancel` |
@@ -82,6 +94,8 @@ When you hand a task off from Claude Code (terminal sessions, version 2.1.304 or
 * When an agent asks you a question, Claude Code opens a form with the question, quoted as the agent's text, and what answering does and may spend. Submitting answers it as `unfold_answer_question` would. Declining or pressing `Esc` leaves the question open in Unfold; answer it there or with `unfold_answer_question`. Close `/tasks` to see the form.
 * Once a pull request waits for review, or the Work Item ends, Claude gets the result: the pull request, what was spent and the link. A withdrawn or stale Work Item is reported as a failure.
 * Stopping the task in `/tasks` only stops following it. The Work Item keeps running; stop it with `unfold_stop_work`.
+
+Work you start with `unfold_start_work` becomes a task the same way, for a client that speaks MCP 2026-07-28. It has a Work Item from the first moment, so there is no waiting for Ploeg to read a tracker.
 
 The VS Code extension, the desktop app, subagents and a one-shot `claude -p` get the hand-off's summary as before. To set up the terminal side, including from VS Code's integrated terminal, see [Follow hand-offs as tasks in a terminal](follow-hand-offs-as-tasks-in-a-terminal.md). How the server side works is in [Serve Unfold's MCP tools over HTTPS](serve-unfold-mcp-over-https.md#follow-a-hand-off-as-a-task). This has been run against a test client only, not Claude Code itself.
 

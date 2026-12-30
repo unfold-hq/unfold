@@ -180,6 +180,27 @@
         "dailyCapUsd": { "type": "number", "minimum": 0.01, "maximum": 100000, "default": 20, "description": "Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it." }
       }
     },
+    "moreTeams": {
+      "type": "array",
+      "maxItems": 20,
+      "default": [],
+      "description": "Other Teams, each with workers, a budget per task and a cap per day of its own. Add its keys to the Secret ploeg-worker-bootstrap before the upgrade.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$",
+            "x-expected": "at most 32 lower-case letters, digits and inner hyphens, such as marketing",
+            "description": "Name of the Team."
+          },
+          "taskBudgetUsd": { "type": "number", "minimum": 0.01, "maximum": 10000, "default": 5, "description": "Most one task may spend on models, in US dollars." },
+          "dailyCapUsd": { "type": "number", "minimum": 0.01, "maximum": 100000, "default": 20, "description": "Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it." }
+        }
+      }
+    },
     "agents": {
       "type": "object",
       "additionalProperties": false,
@@ -218,7 +239,7 @@
           "maxLength": 2048,
           "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$",
           "x-expected": "an https:// address without a path, such as https://gitlab.com",
-          "description": "Address of the GitLab that can be connected."
+          "description": "Address of the GitLab that can be connected: on the standard HTTPS port and a public host name, because Unfold adds repositories from no other."
         },
         "clickup": { "type": "boolean", "default": false, "description": "Whether ClickUp can be connected as the tracker." },
         "forgejo": { "not": {}, "description": "Unfold cannot connect Forgejo on the screen yet. Configure it in your own Helm values, under ploeg.executor.forgejo." }
@@ -276,6 +297,25 @@
           "x-expected": "the name of a namespace",
           "description": "Namespace PostgreSQL runs in, when that is not the one you install into."
         }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bucket"],
+      "description": "Where Unfold backs up its own database every six hours: the accounts, connections, projects, notes and who did what. Without it, a lost volume takes those along. Ploeg's PostgreSQL needs a backup of its own.",
+      "properties": {
+        "bucket": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://[^\\s?#]+$",
+          "x-expected": "an https:// address, such as https://s3.eu-central-1.amazonaws.com/acme-backups",
+          "description": "Address of an S3-compatible bucket outside the cluster, with the bucket's name in it. Its key pair goes in the Secret unfold-credentials."
+        },
+        "region": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$", "x-expected": "a region name, such as eu-central-1 or auto", "default": "us-east-1", "description": "Region of the bucket; auto for Cloudflare R2." },
+        "prefix": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "x-expected": "a path, such as unfold/production", "default": "unfold-backup", "description": "Path in the bucket. Give each installation its own, or one would come back from another's backup." },
+        "accessKeyId": { "not": {}, "description": "This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY." },
+        "secretAccessKey": { "not": {}, "description": "This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY." }
       }
     }
   }

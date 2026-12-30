@@ -11,8 +11,21 @@ const waiting = ['awaiting_review', 'needs_human'];
 export function currentWorkItem(status) { return status?.workItems?.find(item => !settled.includes(item.state)) || status?.workItems?.[0]; }
 
 /**
+ * Whether Ploeg stopped the last work on a task that is still assigned to a Team: an operator cancelled it, or Ploeg
+ * gave up on it. Ploeg starts nothing for that old assignment. False once the task was unassigned and assigned again,
+ * or when this browser handed it over a moment ago (`status.justHanded`).
+ * @param {object} status
+ * @returns {boolean}
+ */
+export function stoppedWhileAssigned(status) {
+  if (!status?.assignedTeams?.length || status.justHanded) return false;
+  const item = currentWorkItem(status);
+  return item?.state === 'stale' || (item?.state === 'withdrawn' && item.closeReason !== 'withdrawn_unassigned');
+}
+
+/**
  * The hand-off track of a task: Handed over, Queued, Running, then Ready for review (or Needs you, or Done), with
- * the step the work has reached. Null when the task is not with Ploeg: never handed over, withdrawn or stopped retrying.
+ * the step the work has reached. Null when the task is not with Ploeg: never handed over, withdrawn, cancelled or stopped retrying.
  * @param {object} status A task's Ploeg status (`GET /api/task-sources/:source/tasks/:id/ploeg`).
  * @returns {{ at: number, tone: string, team: string, workItemId: string, steps: { id: string, label: string, detail: string, state: 'done'|'current'|'todo', tone: string }[] } | null}
  */
@@ -21,7 +34,7 @@ export function handoffTrack(status) {
   const item = currentWorkItem(status);
   const live = item && !settled.includes(item.state) ? item : null;
   const done = item?.state === 'done' ? item : null;
-  if (!live && !done && (!status.assignedTeams.length || item?.state === 'stale')) return null;
+  if (!live && !done && (!status.assignedTeams.length || stoppedWhileAssigned(status))) return null;
   const team = live?.team || done?.team || status.assignedTeams[0];
   const ahead = status.teams.find(entry => entry.id === team)?.queueDepth;
   const plan = {
@@ -122,7 +135,7 @@ export function standingFromStatus(status) {
   if (!status?.available) return null;
   const item = currentWorkItem(status);
   if (item && [...moving, ...waiting].includes(item.state)) return { id: String(item.id), state: item.state, team: item.team };
-  if (status.assignedTeams?.length && (!item || settled.includes(item.state))) return { id: '', state: 'handed', team: status.assignedTeams[0] };
+  if (status.assignedTeams?.length && !stoppedWhileAssigned(status) && (!item || settled.includes(item.state))) return { id: '', state: 'handed', team: status.assignedTeams[0] };
   return null;
 }
 

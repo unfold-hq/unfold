@@ -2,8 +2,8 @@
 type: tutorial
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "On 2026-12-24 the docker command was run with 0.4.0-rc.219 and scripts/smoke.mjs passed against it. Read src/config.ts (refuseDemoCredentials), src/ploeg.ts (validatePloeg), src/auth.ts (the demo operator) and ops/helm/unfold/templates/config.yaml for the credentials section. On 2026-10-01 read scripts/record-replay.ts, public/replay/ and the root mise demo-record task for the hosted replay section; Read apps/unfold/package.json (demo, smoke), src/config.ts (demo repository, Team, port 4080, UNFOLD_DATA_DIR), src/runtime/demo.ts, scripts/smoke.mjs and examples/order-service; on 2026-09-30 the landing page, Demo badge, Sessions item, session start, evidence tabs and demo budget label were re-read in apps/unfold/public/app.js, shell.js, views/sessions.js and views/session.js at 68c90cf on feat/unfold-redesign"
+last_verified: 2026-12-27
+verified_by: "On 2026-12-27 the docker command was run with 0.4.0-rc.337, scripts/smoke.mjs passed against it, and the walkthrough was clicked through in Chromium. Read src/config.ts (refuseDemoCredentials), src/ploeg.ts (validatePloeg), src/auth.ts (the demo operator) and ops/helm/unfold/templates/config.yaml for the credentials section. On 2026-10-01 read scripts/record-replay.ts, public/replay/ and the root mise demo-record task for the hosted replay section; Read apps/unfold/package.json (demo, smoke), src/config.ts (demo repository, Team, port 4080, UNFOLD_DATA_DIR), src/runtime/demo.ts, scripts/smoke.mjs and examples/order-service; on 2026-09-30 the landing page, Demo badge, Sessions item, session start, evidence tabs and demo budget label were re-read in apps/unfold/public/app.js, shell.js, views/sessions.js and views/session.js at 68c90cf on feat/unfold-redesign"
 ---
 
 # A ten-minute coworker walkthrough
@@ -15,7 +15,7 @@ Purpose: show a consistent way to supervise work and judge its evidence. The dem
 With Docker, start the released image, which needs no clone:
 
 ```sh
-docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
 ```
 
 Stopping that container discards its sessions. From a clone, use Node 26 and Git. From the Unfold root, run `mise run demo`; from `apps/unfold`, run:
@@ -69,7 +69,6 @@ Demo mode signs every visitor in as `demo-operator`, an administrator, with no l
 | `billing` | It writes lines into a real billing tool with its credential | `mode: live` |
 | `links` | A GitLab or ClickUp account one visitor links would act for every visitor | `mode: live` |
 | A task source's `tokenEnv`, or `reports.tokenEnv` | The tracker token would read and write for every visitor | Remove the token; a task source without one still reads public projects |
-| `apiKeyEnv` or `tokenEnv` on an OFREP provider under `flags.providers` | The flag service credential | Remove the credential |
 | `LITELLM_MASTER_KEY` in the environment | The gateway master key | Unset it |
 
 The message reads, for example, `Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo`. The refusal comes before Unfold creates its data directory. The demo already ignores `decider` and `cardThemes.ai`, refuses `UNFOLD_MCP_RESOURCE`, and files no reports. Error reports (`UNFOLD_SENTRY_DSN`, `UNFOLD_ERROR_OTLP_URL`) stay allowed: they only send, and give a visitor nothing to act with.

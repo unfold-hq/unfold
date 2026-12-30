@@ -13,8 +13,7 @@
   rows mostly do not. `TenantScope.workItemOwner` places a Work Item by its
   Ploeg target.
 - Unfold keeps all its state in one SQLite database. Tables are created by
-  `src/store.ts` and by stores in `src/linked-*.ts`, `src/client-sign-off.ts`,
-  `src/chat/store.ts` and `src/cards/card-store.ts`.
+  `src/store.ts` and by stores in `src/linked-*.ts`, `src/chat/store.ts` and `src/cards/card-store.ts`.
 - The delivery ledger (`src/delivery-ledger.ts`) is not stored: it is read
   from Ploeg's delivery facts for a window of at most 30 days.
 - Unfold has no outbound webhooks.
@@ -61,8 +60,7 @@ under `<dataDir>/exports/` until it expires (24 hours) or is deleted, and a
 restart deletes every bundle. Unfold has no step-up sign-in, so the routes
 refuse editor and MCP credentials and starting an export repeats the Tenant
 id. Starting and deleting are recorded like every mutation; the download is
-recorded explicitly as an Action Record. All of it sits behind
-`tenant.export`, off by default.
+recorded explicitly as an Action Record.
 
 ### D6. What Ploeg holds stays Ploeg's
 

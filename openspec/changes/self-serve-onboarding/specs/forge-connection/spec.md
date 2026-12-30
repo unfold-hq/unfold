@@ -48,15 +48,15 @@ its own Integration Account, keyed with its installation id.
 #### Scenario: The App is uninstalled later
 
 - **WHEN** Ploeg's connections read reports the installation gone
-- **THEN** the GitHub line is red with **Reinstall**, every repository on it is
-  marked unreachable, and hand-off and import for them are refused with that
+- **THEN** the GitHub line is red, the Connect GitHub page offers to install the
+  App again, every repository on it is marked paused, and hand-off and import for them are refused with that
   reason
 
 ### Requirement: A repository is registered only through Ploeg
 
 Unfold MUST add a repository only after Ploeg's runtime Work Target
-registration accepts it, running the dry run first and showing each check. A
-repository Ploeg's forge connection does not reach MUST NOT be offered. Unfold
+registration accepts it, running the dry run first and showing each check that
+failed. A repository Ploeg's forge connection does not reach MUST NOT be offered. Unfold
 SHALL take whether a repository may be prepared from Ploeg's
 `prepareAvailable` field and MUST NOT derive it from readiness reason text.
 
@@ -64,7 +64,8 @@ SHALL take whether a repository may be prepared from Ploeg's
 
 - **WHEN** an Admin picks a repository that passes Ploeg's readiness check
 - **THEN** Ploeg registers it, Unfold stores it keyed by forge instance and
-  `owner/name`, grants it to Own work, and its line is green
+  `owner/name`, grants it to Own work and the Admin's project, and its line
+  is green
 
 #### Scenario: A repository missing only AGENTS.md
 
@@ -85,6 +86,40 @@ SHALL take whether a repository may be prepared from Ploeg's
 - **WHEN** Ploeg answers the dry run with `422 registration_not_accepted`
 - **THEN** Unfold registers nothing and the installation line names
   `targetRegistration` as the install value to set
+
+### Requirement: A connection is repaired and taken down where it was made
+
+Unfold SHALL let an Admin connect a broken GitHub or GitLab connection again,
+remove a repository added from the screen, and disconnect. Connecting again
+MUST name the existing connection to Ploeg, so its repositories stay. Removing
+a repository MUST be refused while a List still sends tasks to it.
+
+#### Scenario: GitLab stops accepting the token
+
+- **WHEN** Ploeg reports a GitLab connection `invalid` and an Admin pastes a
+  new token on its page
+- **THEN** Unfold starts Ploeg's flow for that connection, and its projects
+  work again without being added again
+
+#### Scenario: Another group while the only connection is broken
+
+- **WHEN** Ploeg reports the only GitLab connection `invalid` and an Admin
+  wants to connect another group
+- **THEN** the page opens no form by itself, offers **Reconnect** and
+  **Connect another group**, and sends the token for the other group to Ploeg
+  without the broken connection's id
+
+#### Scenario: A List still uses the repository
+
+- **WHEN** an Admin removes a repository that a bound List sends its tasks to
+- **THEN** Unfold answers 409 `repository_in_use` naming the List and removes
+  nothing
+
+#### Scenario: Someone who is not an administrator looks
+
+- **WHEN** a person without administration opens the page
+- **THEN** they see the repositories agents work in, or whom to ask, and no
+  action
 
 ### Requirement: A second forge waits for Ploeg's multi-forge support
 

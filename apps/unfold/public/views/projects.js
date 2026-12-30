@@ -1,44 +1,42 @@
 import { state, onForget, disconnect } from '../core/state.js';
-import { api, unauthorized } from '../core/api.js';
+import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
-import { button, emptyState } from '../core/ui.js';
-import { enabled, exposed } from '../core/flags.js';
-import { projectBody, projectChoices, projectDetail, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectValues } from '../core/projects.js';
+import { button } from '../core/ui.js';
+import { live } from '../core/live.js';
+import { readDeliveryForm } from '../core/project-delivery.js';
+import { projectBody, projectDetail, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues } from '../core/projects.js';
+import { linkOwnAccount } from '../core/own-account.js';
+import { updateLanguage, updateSheet } from '../core/project-update.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork } from './start-work.js';
+import { decideAnswer, openCoordination, openTell, readCoordination, saveCoordination, saveTell, stopCoordination } from './coordination.js';
+import { endStartPermission, openStartPermission, readStartPermission, saveStartPermission } from './start-permission.js';
 import { confirmAction, fieldError } from './dialogs.js';
+import { pickedAgents } from '../core/agent-picker.js';
 
-const labsFlag = 'work.projects';
-const newProject = 'new';
-const empty = () => ({ id: '', tenants: null, detail: null, error: '', repositories: null, teams: null, uploading: false, editing: null, drafts: new Map(), read: 0 });
+const linksPace = 20000;
+const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
 const address = (id, rest = '') => `/api/client-projects/${encodeURIComponent(id)}${rest}`;
 const visible = id => state.view === 'projects' && view.id === id;
-const editableTenants = () => (view.tenants ?? []).filter(tenant => tenant.mayEdit).map(tenant => tenant.tenant);
-
-function labsNotice() {
-  renderHtml(shell(emptyState({ icon: 'folder', title: 'Projects is a Labs feature', body: '<p>Turn on <strong>Projects</strong> under Settings › Labs to write a goal, a brief and files once and start work with them.</p>', actions: button({ label: 'Open Labs', href: '#settings/labs', variant: 'primary' }) }), { title: 'Projects' }));
-}
+const focus = id => document.getElementById(id)?.focus({ preventScroll: true });
 
 function renderList() {
-  const actions = editableTenants().length ? button({ label: 'New project', icon: 'plus', variant: 'primary', action: 'project-new' }) : '';
-  renderHtml(shell(`<div class="projects">${projectList(view)}</div>`, { title: 'Projects', subtitle: 'What agents should know, written once. Work you start from a project gets it.', actions }));
+  const actions = view.tenants?.some(tenant => tenant.mayEdit) ? button({ label: 'New project', icon: 'plus', variant: 'primary', href: '#projects/new' }) : '';
+  renderHtml(shell(`<div class="projects">${projectList(view)}</div>`, { title: 'Projects', subtitle: 'Your code, your tasks and what every agent should know, per project.', actions }));
 }
 
 function renderDetail() {
   const project = view.detail?.project;
-  const start = project && canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: 'primary', action: 'start-work', data: { project: project.id } }) : '';
+  const start = project && canStartWork() ? button({ label: 'Start work', icon: 'plus', action: 'start-work', data: { project: project.id } }) : '';
   const edit = view.detail?.mayEdit ? button({ label: 'Edit', action: 'project-edit' }) : '';
-  renderHtml(shell(projectDetail(view), { title: project?.name ?? 'Project', actions: `${edit}${start}`, back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: project?.name ?? 'Project' }] }));
+  renderHtml(shell(projectDetail({ ...view, mayStart: canStartWork() }), { title: project?.name ?? 'Project', actions: `${edit}${start}`, back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: project?.name ?? 'Project' }] }));
 }
 
-function renderProjects() {
-  if (!enabled(labsFlag)) return labsNotice();
-  return view.id ? renderDetail() : renderList();
-}
+const renderProjects = () => view.id ? renderDetail() : renderList();
 
 async function loadList() {
   const read = ++view.read;
@@ -48,91 +46,177 @@ async function loadList() {
   if (read === view.read && visible('')) renderProjects();
 }
 
+async function loadNotices(id) {
+  if (view.notices || !view.detail?.permissions?.some(permission => permission.mine)) return;
+  view.notices = await api('/api/me/notifications').catch(() => null);
+  if (view.notices && visible(id)) renderProjects();
+}
+
+async function loadCoordination(id) {
+  const coordination = await readCoordination(id);
+  if (coordination && visible(id)) showCoordination(id, coordination);
+}
+
+function showCoordination(id, coordination) {
+  if (!visible(id) || JSON.stringify(coordination) === JSON.stringify(view.coordination)) return;
+  view.coordination = coordination;
+  renderProjects();
+}
+
 async function loadDetail(id) {
   const read = ++view.read;
   view.error = '';
+  const links = api(address(id, '/links')).catch(() => null);
   try { const detail = await api(address(id)); if (read === view.read) view.detail = detail; }
   catch (error) { if (error.status !== 401 && read === view.read) Object.assign(view, { detail: null, error: error.message }); }
   if (read === view.read && visible(id)) renderProjects();
+  void loadNotices(id);
+  void loadCoordination(id);
+  const found = await links;
+  if (read !== view.read || !found) return;
+  view.links = found;
+  if (visible(id)) renderProjects();
 }
 
-async function loadPloeg() {
-  const [repositories, teams] = await Promise.all([
-    api('/api/ploeg/connections').then(answer => answer.repositories, () => []),
-    api('/api/ploeg/teams').then(answer => answer.teams, () => []),
-  ]);
-  Object.assign(view, { repositories, teams });
+const readRepositories = () => api('/api/ploeg/connections').then(answer => [...answer.repositories, ...answer.registered ?? []]);
+
+async function refreshList() {
+  const [{ tenants }, repositories] = await Promise.all([api('/api/client-projects'), readRepositories().catch(() => view.repositories)]);
+  if (!visible('')) return false;
+  const changed = JSON.stringify([tenants, repositories]) !== JSON.stringify([view.tenants, view.repositories]);
+  Object.assign(view, { tenants, repositories, error: '' });
+  if (changed) renderProjects();
 }
 
-function repositoriesLater() {
+async function refreshDetail() {
+  if (view.busy || view.uploading) return false;
   const { id } = view;
-  void loadPloeg().then(() => {
-    if (visible(id) && !document.querySelector('dialog[open]')) renderProjects();
-    if (view.editing) renderChoices();
-  });
+  const [detail, links, read] = await Promise.all([api(address(id)), api(address(id, '/links')), readCoordination(id)]);
+  const coordination = read ?? view.coordination;
+  if (!visible(id) || view.busy) return false;
+  const changed = JSON.stringify([detail, links, coordination]) !== JSON.stringify([view.detail, view.links, view.coordination]);
+  Object.assign(view, { detail, links, coordination });
+  if (changed) renderProjects();
 }
 
 async function enterProjects({ id = '' } = {}) {
   disconnect(); state.session = null; state.view = 'projects';
-  if (id !== view.id) Object.assign(view, { id, detail: null, error: '' });
+  if (id !== view.id) Object.assign(view, { id, detail: null, links: null, coordination: null, error: '', busy: '' });
+  view.notices = null;
   renderProjects();
-  if (!enabled(labsFlag)) return;
-  exposed(labsFlag, { screen: 'projects' });
-  if (!view.repositories) repositoriesLater();
+  if (!id) void loadRepositories();
   await (id ? loadDetail(id) : loadList());
 }
 
-function formModel() {
-  const { project, values, restored } = view.editing;
-  return { project, values, restored, tenants: editableTenants(), repositories: view.repositories, teams: view.teams, demo: state.bootstrap?.mode === 'demo' };
+async function loadRepositories() {
+  view.repositories = await readRepositories().catch(() => []);
+  if (visible('')) renderProjects();
 }
 
-function renderChoices() {
-  const choices = $('#project-choices');
-  if (choices) choices.innerHTML = projectChoices(formModel());
+/** Takes one step of the project's setup, shows what it answered and keeps the keyboard on the next step. */
+async function step(busy, rest, request, done) {
+  const { id } = view;
+  Object.assign(view, { busy, busySince: Date.now() });
+  renderProjects();
+  let failure = '';
+  try {
+    const { project, links, problem } = await api(address(id, rest), request);
+    if (visible(id)) Object.assign(view, { links, detail: { ...view.detail, project } });
+    failure = problem?.message ?? '';
+  } catch (error) { if (error.status !== 401) failure = error.message; }
+  view.busy = '';
+  if (failure || done) notify(failure || done, Boolean(failure));
+  if (!visible(id)) return;
+  renderProjects();
+  focus('project-next-title');
+}
+
+const writeGuide = control => step('guide', '/guide', { method: 'POST', body: JSON.stringify({ repository: control.dataset.repository, usd: Number(control.dataset.usd), period: control.dataset.period, guideUsd: Number(control.dataset.guideUsd) }) });
+const linkLists = () => step('lists', '/lists', { method: 'POST', body: '{}' }, 'Agents now take their tasks from the List.');
+
+function removeRepository({ dataset: { key, name } }) {
+  confirmAction(`Take ${name} off this project?`, 'It stays connected to Unfold, and other projects keep using it.', 'Take it off', () => step('removing', `/repositories/${encodeURIComponent(key)}`, { method: 'DELETE' }, `${name} is off this project.`), { tone: 'danger' });
+}
+
+async function linkSessions({ id, value, checked, dataset: { name } }) {
+  await step('linking', `/repositories/${encodeURIComponent(value)}`, { method: 'PATCH', body: JSON.stringify({ sessionLinks: checked }) }, checked ? `New commits on ${name} name their session in Unfold.` : `New commits on ${name} no longer name Unfold.`);
+  focus(id);
+}
+
+function removeList({ dataset: { list, name } }) {
+  confirmAction(`Take ${name} off this project?`, 'A task you assign there no longer starts an agent. Nothing changes in the tracker.', 'Take it off', () => step('removing', `/lists/${encodeURIComponent(list)}`, { method: 'DELETE' }, `${name} is off this project.`), { tone: 'danger' });
+}
+
+async function checkAgain(control) {
+  control.disabled = true;
+  await loadDetail(view.id);
+  focus('project-next-title');
+}
+
+const formModel = () => ({ ...view.editing, teams: view.teams, agents: view.agents, demo: state.bootstrap?.mode === 'demo' });
+
+async function loadTeams() {
+  ({ teams: view.teams, agents: view.agents } = await api('/api/ploeg/teams').catch(() => ({ teams: [], agents: null })));
+  showTeams();
+}
+
+function showTeams() {
+  const teams = $('#project-teams');
+  if (teams && view.editing) teams.innerHTML = projectTeams(formModel());
+}
+
+function changeTeam(select) {
+  keepDraft(select);
+  showTeams();
+  keepDraft($('#project-team'));
+  focus('project-team');
+}
+
+function showCost(element) {
+  keepDraft(element);
+  const { id } = document.activeElement ?? {};
+  showTeams();
+  if (id) focus(id);
 }
 
 function openForm(project) {
-  const key = project?.id ?? newProject;
-  const values = view.drafts.get(key) ?? { ...projectValues(project), ...(project ? {} : { tenant: editableTenants()[0] ?? '' }) };
-  view.editing = { key, project, values, restored: view.drafts.has(key) };
+  const kept = view.drafts.get(project.id);
+  view.editing = { project, values: kept ?? projectValues(project), restored: Boolean(kept) };
   const dialog = openPloegDialog(projectForm(formModel()));
   dialog.classList.add('sheet-dialog');
   dialog.addEventListener('close', () => { view.editing = null; }, { once: true });
-  dialog.querySelector(project?.isDefault ? '#project-goal' : '#project-name')?.focus();
-  if (!view.repositories) repositoriesLater();
+  dialog.querySelector(project.isDefault ? '#project-goal' : '#project-name')?.focus();
+  if (!view.teams) void loadTeams();
 }
 
 function keepDraft(element) {
   if (!view.editing) return;
   const data = new FormData(element.form);
   const text = name => String(data.get(name) ?? '');
-  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), targets: data.getAll('targets').map(String), team: text('team'), budget: text('budget'), tenant: data.has('tenant') ? text('tenant') : view.editing.values.tenant };
-  view.drafts.set(view.editing.key, view.editing.values);
+  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agents: pickedAgents(element.form), budget: text('budget'), delivery: readDeliveryForm(data) };
+  view.drafts.set(view.editing.project.id, view.editing.values);
 }
 
 async function discardDraft() {
-  const { key, project } = view.editing;
-  view.drafts.delete(key);
+  const { project } = view.editing;
+  view.drafts.delete(project.id);
   $('#confirm-dialog').close();
-  if (project) await loadDetail(project.id);
-  openForm(project ? view.detail?.project : undefined);
+  await loadDetail(project.id);
+  openForm(view.detail.project);
 }
 
 async function saveProject(_, form) {
-  const { key, project, values } = view.editing;
+  const { project, values } = view.editing;
   const problems = projectProblems(values);
   const wrong = ['project-name', 'project-budget'].map(id => fieldError(form, id, problems[id])).find(control => control?.getAttribute('aria-invalid') === 'true');
   if (wrong) { wrong.focus(); return; }
-  const body = JSON.stringify(projectBody(values, { project, tenant: values.tenant }));
-  let saved;
-  try { ({ project: saved } = project ? await api(address(project.id), { method: 'PATCH', body }) : await api('/api/client-projects', { method: 'POST', body })); }
+  let saved, problem;
+  try { ({ project: saved, problem } = await api(address(project.id), { method: 'PATCH', body: JSON.stringify(projectBody(values, project)) })); }
   catch (error) { const failure = $('#project-failure'); if (failure) failure.innerHTML = projectFailure(error); else notify(error.message, true); return; }
-  view.drafts.delete(key);
+  view.drafts.delete(project.id);
   form.closest('dialog')?.close();
-  notify(project ? `Saved ${saved.name}.` : `Created ${saved.name}. Add its files here.`);
-  if (project) await loadDetail(saved.id);
-  else location.hash = `projects/${saved.id}`;
+  notify(problem ? problem.message : `Saved ${saved.name}.`, Boolean(problem));
+  await loadDetail(saved.id);
 }
 
 function removeProject() {
@@ -148,7 +232,7 @@ async function putFile(id, file) {
   const response = await fetch(address(id, `/files?${new URLSearchParams({ name: file.name })}`), { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Unfold-Request': '1' }, credentials: 'same-origin' });
   const result = await response.json().catch(() => ({}));
   if (response.status === 401) unauthorized();
-  if (!response.ok) throw new Error(result.error?.message || 'Unfold did not store the file.');
+  if (!response.ok) throw new Error(uploadRefusal(response.status, result, 'Unfold did not store the file.'));
 }
 
 async function addFiles(input) {
@@ -179,11 +263,65 @@ function removeFile(element) {
   }, { tone: 'danger' });
 }
 
+function showUpdate() {
+  const dialog = $('#confirm-dialog');
+  if (!view.telling || !dialog?.open) return;
+  const chosen = document.activeElement?.id;
+  dialog.innerHTML = updateSheet(view.telling);
+  if (chosen) focus(chosen);
+}
+
+async function readUpdate(days) {
+  const { id } = view;
+  const telling = Object.assign(view.telling, { days, update: null, error: '' });
+  showUpdate();
+  try { telling.update = await api(address(id, `/update?days=${days}`)); }
+  catch (error) { telling.error = error.message; }
+  if (view.telling === telling && telling.days === days) showUpdate();
+}
+
+function openUpdate() {
+  view.telling = { name: view.detail.project.name, days: 7, language: updateLanguage(), update: null, error: '' };
+  const dialog = openPloegDialog(updateSheet(view.telling));
+  dialog.classList.add('sheet-dialog');
+  dialog.addEventListener('close', () => { view.telling = null; }, { once: true });
+  void readUpdate(view.telling.days);
+}
+
+const chooseUpdateDays = select => readUpdate(Number(select.value));
+function chooseUpdateLanguage(select) { view.telling.language = select.value; showUpdate(); }
+
+async function copyUpdate() {
+  const text = $('#update-text');
+  try { await navigator.clipboard.writeText(text.value); notify('Update copied'); }
+  catch { text.select(); notify('Could not copy the update. It is selected, so you can copy it yourself.', true); }
+}
+
 const fields = '[data-form="project"] :is(input, textarea, select)';
+const limits = '[data-form="start-permission"] input';
+
+function showPermissions(id, permissions) {
+  if (!visible(id) || !view.detail) return;
+  view.detail = { ...view.detail, permissions };
+  renderProjects();
+  void loadNotices(id);
+}
+
+const editPermission = () => { const { project, permissions } = view.detail; return openStartPermission(project, permissions, left => showPermissions(project.id, left)); };
+const endPermission = ({ dataset }) => { const { project } = view.detail; endStartPermission(project, dataset, left => showPermissions(project.id, left)); };
+
+const coordinated = () => { const { project } = view.detail; return [project, answer => showCoordination(project.id, answer)]; };
+const tellAgents = () => { const [project, done] = coordinated(); openTell(project, view.coordination, done); };
+const editCoordination = () => { const [project, done] = coordinated(); openCoordination(project, view.coordination, done); };
+const decide = (message, send) => { const [project, done] = coordinated(); return decideAnswer(project, message, send, done); };
+const leaveQuestion = async ({ dataset }) => { await decide(dataset.message, false); location.hash = `work/${dataset.item}`; };
+
+live.register('projects', { interval: linksPace, refresh: () => view.id ? refreshDetail() : refreshList() });
 
 /**
- * Projects (`#projects` and `#projects/<id>`, the `work.projects` Labs flag): the goal, brief, files, repositories, Team
- * and budget people write once, and the work started from them. An edit survives closing its sheet until it is saved.
+ * Projects (`#projects` and `#projects/<id>`): the code, Lists and Team a project connects with the one step to take
+ * next, the goal, brief, files and budget people write once, and the work started from it. An edit survives closing its
+ * sheet until it is saved.
  */
 export default {
   id: 'projects',
@@ -191,14 +329,28 @@ export default {
   enter: enterProjects,
   render: renderProjects,
   actions: {
-    'project-new': () => openForm(),
     'project-edit': () => openForm(view.detail.project),
     'project-discard': discardDraft,
     'project-remove': removeProject,
     'project-file-remove': removeFile,
+    'project-update': openUpdate,
+    'project-update-copy': copyUpdate,
+    'project-guide': writeGuide,
+    'project-own-account': control => linkOwnAccount(control.dataset),
+    'project-link-lists': linkLists,
+    'project-check': checkAgain,
+    'project-repository-remove': removeRepository,
+    'project-list-remove': removeList,
     'projects-reload': loadList,
+    'coordination-edit': editCoordination,
+    'coordination-tell': tellAgents,
+    'coordination-stop': () => stopCoordination(...coordinated()),
+    'coordination-send': ({ dataset }) => decide(dataset.message, true),
+    'coordination-leave': leaveQuestion,
+    'start-permission-edit': editPermission,
+    'start-permission-end': endPermission,
   },
-  inputs: { [fields]: keepDraft },
-  changes: { [fields]: keepDraft, '#project-file': addFiles },
-  forms: { project: saveProject },
+  inputs: { [fields]: keepDraft, [limits]: readStartPermission },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[data-agents="project-agent"]': showCost, '#project-budget': showCost, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
+  forms: { project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };

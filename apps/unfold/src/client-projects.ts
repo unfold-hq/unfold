@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { actionContext } from './action-records.ts';
 import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
+import type { WorkAudience } from './notify/service.ts';
+import { buildersOf } from './start-agents.ts';
+import type { ShownPermission, StandingPermission } from './start-permissions.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
+import { deliveryText, readDelivery, type Delivery } from './project-delivery.ts';
+import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { actsFor, type TenantScope } from './tenant-scope.ts';
 import { defaultTenant, validTenancyId } from './tenancy.ts';
@@ -12,26 +17,31 @@ const goalLimit = 500;
 const briefLimit = 10_000;
 const targetLimit = 20;
 const budgetLimit = 10_000;
+const versionLimit = 5;
+export const agentPattern = /^[a-z0-9][a-z0-9._-]{0,63}(?:\/[a-z0-9][a-z0-9._-]{0,63})?$/;
 /** The most files a Client Project holds, the largest one, and how much they may be together, in bytes. */
 export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } as const;
 const workShown = 12;
+const waitingStates: ReadonlySet<string> = new Set(['needs_human', 'awaiting_review', 'stale']);
 const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /** A Client Project as people see it: every setting present, with its files. */
-export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; budgetUsd: number | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; versions: string[]; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
-/** A Work Item started from a project, as the person's Teams let them see it. */
-export type StartedWork = { id: string; title: string; state: string; team: string; pullRequestUrl: string; startedAt: string; startedBy: string };
-/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`. */
-export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; started: number; workError: string };
-/** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get. */
-export type StartProject = { id: string; name: string; gives: string; team: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string };
+/** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. `agent` is the key of the agent somebody chose for it, or empty; `versionOf` names the first version of its task when it is another one. */
+export type StartedWork = { agent: string; versionOf: string; id: string; title: string; state: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
+/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS; `audience` says who hears that its work waits, or null for a person who may not edit it, before any work and where Unfold tells nobody anything. */
+export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; waitingShown: boolean; started: number; workError: string; permissions: ShownPermission[] | null; audience: WorkAudience | null };
+/** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get, and an AI client reads in `permission` what its person allows it to start here without asking. */
+export type StartProject = { id: string; name: string; gives: string; team: string; agent: string; versions: string[]; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string; permission?: StandingPermission | null };
 /** What became of each project file after the work started: when Ploeg stored it, or why it did not. */
 export type SentFiles = { stored: { name: string; addedAt: string }[]; failed: { name: string; message: string }[] };
 
 /** The Ploeg calls a Client Project needs. */
-export type ProjectPloeg = Pick<PloegClient, 'detail' | 'addContext'>;
+export type ProjectPloeg = Pick<PloegClient, 'detail' | 'addContext' | 'teams' | 'items'>;
+/** Who hears that work waits, for the work `teams` do in one Tenant, as `user` may read it. */
+export type ProjectAudience = (user: User, tenant: string, teams: string[]) => Promise<WorkAudience | undefined>;
 /** Who reaches and edits which Tenant's projects. */
 export type ProjectReach = { enforced: boolean; reachedTenants(user: User): string[] };
 
@@ -69,10 +79,27 @@ function projectTeam(value: unknown): string {
   return typeof value === 'string' && targetPattern.test(value) ? value : invalid('Choose a Team from the list.');
 }
 
+function projectAgent(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  return typeof value === 'string' && agentPattern.test(value) ? value : invalid('Choose an agent from the list.');
+}
+
+function projectVersions(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some(entry => typeof entry !== 'string' || !agentPattern.test(entry))) return invalid('Choose agents from the list.');
+  const versions = [...new Set(value as string[])];
+  return versions.length > versionLimit ? invalid(`At most ${versionLimit + 1} agents can build one task.`) : versions;
+}
+
 function projectBudget(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.01 || value > budgetLimit) return invalid(`The budget must be between $0.01 and $${budgetLimit.toLocaleString('en-US')}.`);
   return Math.round(value * 100) / 100;
+}
+
+function projectDelivery(value: unknown): Delivery | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return readDelivery(value) ?? invalid('Choose a proof for every kind of work, from the list.');
 }
 
 const readers: { [Key in keyof ProjectSettings]-?: (value: unknown) => ProjectSettings[Key] } = {
@@ -80,7 +107,10 @@ const readers: { [Key in keyof ProjectSettings]-?: (value: unknown) => ProjectSe
   brief: value => written(value, 'Brief', briefLimit) || undefined,
   targets: value => { const targets = projectTargets(value); return targets.length ? targets : undefined; },
   team: value => projectTeam(value) || undefined,
+  agent: value => projectAgent(value) || undefined,
+  versions: value => { const versions = projectVersions(value); return versions.length ? versions : undefined; },
   budgetUsd: projectBudget,
+  delivery: projectDelivery,
 };
 
 function settings(input: Record<string, unknown>): Partial<ProjectSettings> {
@@ -88,24 +118,32 @@ function settings(input: Record<string, unknown>): Partial<ProjectSettings> {
 }
 
 /**
- * The text a project adds after what a person wrote, or '' when it has no goal and no brief. It names its source and
+ * The text a project adds after what a person wrote, or '' when it has no goal, no brief and no delivery. It names its source and
  * says that the task wins, so an agent can tell the standing brief from the work it was asked for.
  */
-export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief'>): string {
-  if (!project.goal && !project.brief) return '';
-  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
+export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief'> & { delivery?: Delivery | null }): string {
+  if (!project.goal && !project.brief && !project.delivery) return '';
+  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', project.delivery ? deliveryText(project.delivery) : '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
 }
 
 function presented(project: ClientProject, files: ProjectFile[]): PublicProject {
   return {
     id: project.id, tenant: project.tenant, ...(project.client ? { client: project.client } : {}), slug: project.slug, name: project.name, isDefault: project.isDefault,
-    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', budgetUsd: project.budgetUsd ?? null, files,
+    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', versions: buildersOf(project).slice(1), budgetUsd: project.budgetUsd ?? null, delivery: project.delivery ?? null, files,
     createdAt: project.createdAt, createdBy: project.createdBy, updatedAt: project.updatedAt ?? project.createdAt, updatedBy: project.updatedBy ?? project.createdBy,
   };
 }
 
-const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.budgetUsd, project.files.map(file => [file.name, file.sha256])])).digest('hex').slice(0, 16);
-const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && project.budgetUsd === null && !project.files.length;
+/** Who started work, as its project shows it: the person, and the AI client they started it through. */
+function starter(user: User): string {
+  const { scope, via = '' } = actionContext.getStore() ?? {};
+  if (scope !== 'mcp') return user.name;
+  const client = via.replace(/^mcp:/, '').replace(/ v?\d[\w.+-]*$/, '');
+  return `${user.name}, through ${client && client !== 'unnamed client' ? client : 'an AI client'}`;
+}
+
+const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256]), ...(project.delivery ? [project.delivery] : []), ...(project.versions.length ? [{ versions: project.versions }] : [])])).digest('hex').slice(0, 16);
+const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && !project.agent && !project.versions.length && project.budgetUsd === null && !project.delivery && !project.files.length;
 
 /**
  * Client Projects as the place work starts from: what people write once, a goal, a brief, files, repositories, a default
@@ -118,15 +156,24 @@ export class ProjectDesk {
   private readonly tenants: Pick<TenantScope, 'workItemOwner'>;
   private readonly ploeg: ProjectPloeg;
   private readonly now: () => string;
-  constructor({ projects, reach, tenants, ploeg, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; now?: () => string }) {
+  private readonly release: (user: User, project: ClientProject) => void;
+  private readonly arrivals: (user: User, project: ClientProject) => Promise<void>;
+  private readonly permissions: (user: User, projectId: string) => ShownPermission[] | null;
+  private readonly audience: ProjectAudience;
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
     this.ploeg = ploeg;
     this.now = now;
+    this.release = release;
+    this.arrivals = arrivals;
+    this.permissions = permissions;
+    this.audience = audience;
   }
 
-  private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
+  /** Whether the person may add and change what belongs to a Tenant. */
+  mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
 
   private found(user: User, id: string): ClientProject {
     const project = this.projects.project(id);
@@ -145,6 +192,24 @@ export class ProjectDesk {
     return project;
   }
 
+  /** The name of a project, or undefined when it is gone or the person may not read it. */
+  nameFor(user: User, id: string): string | undefined {
+    const project = this.projects.project(id);
+    return project && this.reach.reachedTenants(user).includes(project.tenant) ? project.name : undefined;
+  }
+
+  /** A project the person may read, as Unfold stores it. */
+  held(user: User, id: string): ClientProject { return this.found(user, id); }
+
+  /** A project the person may change, as Unfold stores it. */
+  editableProject(user: User, id: string): ClientProject { return this.editable(user, id); }
+
+  /** The other projects of the Client a project belongs to, all of the same Tenant; none when it names no Client. */
+  ofSameClient({ id, tenant, client }: ClientProject): ClientProject[] { return client ? this.projects.list(tenant).filter(other => other.id !== id && other.client === client) : []; }
+
+  /** A project the person may read, as the screens show it. */
+  shown(user: User, id: string): PublicProject { return this.present(this.found(user, id)); }
+
   private present(project: ClientProject): PublicProject { return presented(project, this.projects.files(project.id)); }
 
   private freeName(tenant: string, name: string, except = ''): void {
@@ -158,26 +223,65 @@ export class ProjectDesk {
     return this.reach.reachedTenants(user).map(tenant => ({ tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects: this.projects.list(tenant).map(project => this.present(project)) }));
   }
 
-  /** One project with the newest work started from it, read from Ploeg as the person; work of Teams they are not in is left out. */
-  async detail(user: User, id: string): Promise<ProjectDetail> {
-    const project = this.found(user, id);
-    const { items, total } = this.projects.work(id, workShown);
-    const read = await Promise.allSettled(items.map(async entry => {
-      const { item } = await this.ploeg.detail(user, entry.workItemId);
-      return { id: item.id, title: item.title, state: item.state, team: item.team, pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy };
-    }));
-    const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
-    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '' };
+  private async waitingForAPerson(user: User): Promise<{ ids: string[]; complete: boolean }> {
+    try {
+      const teams = await this.ploeg.teams(user);
+      const pages = await Promise.all(teams.flatMap(team => [...waitingStates].map(state => this.ploeg.items(user, team.id, state))));
+      return { ids: pages.flatMap(page => page.items.map(item => item.id)), complete: pages.every(page => page.nextCursor === null) };
+    } catch { return { ids: [], complete: false }; }
   }
 
-  /** Creates a project in the Tenant the input names, or the default one. */
-  create(user: User, input: Record<string, unknown>): PublicProject {
+  /** One project with its work, started there or from a task in its Lists, read from Ploeg as the person: what waits for a person first, however old, then the newest. Work of Teams they are not in is left out. */
+  async detail(user: User, id: string): Promise<ProjectDetail> {
+    const project = this.found(user, id);
+    await this.arrivals(user, project).catch(() => undefined);
+    const waiting = await this.waitingForAPerson(user);
+    const { items, total } = this.projects.work(id, workShown, waiting.ids);
+    const read = await Promise.allSettled(items.map(async entry => {
+      const { item, versions = [] } = await this.ploeg.detail(user, entry.workItemId);
+      for (const version of versions) if (version.trial) this.projects.recordWork(id, version.workItemId, { by: entry.startedBy, list: entry.list, at: entry.startedAt });
+      return { id: item.id, title: item.title, state: item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
+    }));
+    const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
+    const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
+    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: [...work.filter(entry => waitingStates.has(entry.state)), ...work.filter(entry => !waitingStates.has(entry.state))], waitingShown: waiting.complete, started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id), audience: await this.hears(user, project, work) };
+  }
+
+  /** Who hears that work of `project` waits: of its own Team and of every Team whose work waits now, or of the Teams that did its work when it has none. */
+  private async hears(user: User, project: ClientProject, work: StartedWork[]): Promise<WorkAudience | null> {
+    if (!work.length || !this.mayEdit(user, project.tenant)) return null;
+    const busy = project.team ? work.filter(entry => waitingStates.has(entry.state)) : work;
+    const teams = [...new Set([project.team ?? '', ...busy.map(entry => entry.team)])].filter(Boolean);
+    return await this.audience(user, project.tenant, teams).catch(() => undefined) ?? null;
+  }
+
+  /** What there is to tell about a project over the last `days`, for a client or a colleague. Throws a {@link TaskError} for a period outside {@link updateDays}. */
+  async update(user: User, id: string, period: string | null): Promise<ProjectUpdate> {
+    const project = this.found(user, id);
+    const days = period === null ? updateDays.usual : Number(period);
+    if (!Number.isInteger(days) || days < updateDays.least || days > updateDays.most) throw new TaskError(400, 'project_update_days', `Choose a period of ${updateDays.least} to ${updateDays.most} days.`);
+    await this.arrivals(user, project).catch(() => undefined);
+    const { items, total } = this.projects.work(id, updateReads);
+    const read = await Promise.allSettled(items.map(entry => this.ploeg.detail(user, entry.workItemId)));
+    const details = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
+    if (items.length && !details.length) throw read.map(entry => entry.status === 'rejected' ? entry.reason : null).find(reason => !(reason instanceof PloegError && reason.status === 404)) ?? new TaskError(404, 'project_update_unseen', 'The work of this project is done by Teams you are not in.');
+    return projectUpdate(project.name, details, { days, now: this.now(), truncated: total > items.length, unread: items.length - details.length });
+  }
+
+  /** Refuses what {@link create} would refuse, and changes nothing: the Tenant, the person, a setting or a name that is taken. */
+  admitNew(user: User, input: Record<string, unknown>): { tenant: string; name: string; chosen: Partial<ProjectSettings> } {
     const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : String(input.tenant);
     if (!validTenancyId(tenant) || !this.reach.reachedTenants(user).includes(tenant)) return invalid('Choose a Tenant from the list.');
     this.confirmEditor(user, tenant);
     const name = projectName(input.name);
     const chosen = settings(input);
     this.freeName(tenant, name);
+    return { tenant, name, chosen };
+  }
+
+  /** Creates a project in the Tenant the input names, or the default one. */
+  create(user: User, input: Record<string, unknown>): PublicProject {
+    const { tenant, name, chosen } = this.admitNew(user, input);
     return this.present(this.projects.create(tenant, name, chosen, user.name, this.now()));
   }
 
@@ -197,8 +301,8 @@ export class ProjectDesk {
   remove(user: User, id: string): void {
     const project = this.editable(user, id);
     if (project.isDefault) throw new TaskError(409, 'project_own_work', `${project.name} is where work without a Client belongs, so it cannot be removed.`);
-    const { sources, grants } = this.projects.holds(id);
-    if (sources || grants) throw new TaskError(409, 'project_in_use', 'Task sources or repositories still belong to this project. Remove them first.');
+    if (this.projects.holds(id).sources) throw new TaskError(409, 'project_in_use', 'Tasks still come in through the Lists of this project. Take the Lists off first.');
+    this.release(user, project);
     this.projects.remove(id);
   }
 
@@ -240,7 +344,7 @@ export class ProjectDesk {
     return this.list(user).filter(tenant => tenant.mayEdit).flatMap(({ tenant, projects }) => {
       const own = this.reach.enforced ? ready.filter(({ repository }) => this.tenants.workItemOwner(repository)?.tenant === tenant) : ready;
       return projects.filter(project => !(project.isDefault && givesNothing(project))).map(project => ({
-        id: project.id, name: project.name, gives: projectText(project), team: project.team, budgetUsd: project.budgetUsd,
+        id: project.id, name: project.name, gives: projectText(project), team: project.team, agent: project.agent, versions: project.versions, budgetUsd: project.budgetUsd,
         targets: own.map(({ key }) => key).filter(key => !project.targets.length || project.targets.includes(key)),
         files: project.files.map(file => ({ name: file.name, bytes: file.bytes })), revision: revisionOf(project),
       }));
@@ -249,7 +353,7 @@ export class ProjectDesk {
 
   /** Records a Work Item Ploeg admitted from a project and sends it the project's files. A file that fails never undoes the start; the answer says why. */
   async started(user: User, projectId: string, workItemId: string): Promise<SentFiles> {
-    this.projects.recordWork(projectId, workItemId, user.name, this.now());
+    this.projects.recordWork(projectId, workItemId, { by: starter(user), at: this.now() });
     const sent: SentFiles = { stored: [], failed: [] };
     const name = this.projects.project(projectId)?.name ?? '';
     for (const file of this.projects.files(projectId)) {
@@ -263,6 +367,7 @@ export class ProjectDesk {
 }
 
 const projectRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})$/;
+const updateRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/update$/;
 const filesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files$/;
 const fileRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files\/(pf-[0-9a-f]{12})$/;
 
@@ -287,9 +392,13 @@ export async function clientProjectRoute(desk: ProjectDesk, { method, path, quer
     if (method === 'POST') return { status: 201, body: { project: await desk.addFile(user, files[1], query.get('name'), () => upload(projectFileLimits.bytes)) } };
     throw new TaskError(405, 'method', 'Add a project file with POST; the project lists its files.');
   }
+  const update = updateRoute.exec(path);
+  if (update) {
+    if (method === 'GET') return { status: 200, body: await desk.update(user, update[1], query.get('days')) };
+    throw new TaskError(405, 'method', 'Read an update on a project with GET.');
+  }
   const id = projectRoute.exec(path)?.[1] ?? notFound();
   if (method === 'GET') return { status: 200, body: await desk.detail(user, id) };
-  if (method === 'PATCH') return { status: 200, body: { project: desk.change(user, id, await body()) } };
   if (method === 'DELETE') { desk.remove(user, id); return { status: 200, body: { removed: id } }; }
   throw new TaskError(405, 'method', 'Read a project with GET, change it with PATCH or remove it with DELETE.');
 }

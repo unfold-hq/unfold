@@ -24,6 +24,20 @@ pending() {
   if [ "$application" -gt 0 ] || [ "$site" -gt 0 ]; then emit unreleased true; else emit unreleased false; fi
 }
 
+passed_push_checks() {
+  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/on_source_change.yml/runs?head_sha=$1&branch=development&event=push&status=success&per_page=1" --jq .total_count
+}
+
+checked() {
+  head=${1:?usage: scripts/release-train.sh checked <the commit to release>}
+  runs=$(passed_push_checks "$head") || runs=unknown
+  case "$runs" in
+    ''|*[!0-9]*) echo "GitHub did not say whether the push check passed on $head, so the train runs the checks."; emit checked false ;;
+    0) echo "No push check passed on $head, so the train runs the checks."; emit checked false ;;
+    *) echo "The push check passed on $head, so the train does not repeat it."; emit checked true ;;
+  esac
+}
+
 current() {
   checked=${1:?usage: scripts/release-train.sh current <the commit the checks passed>}
   if [ "$(git rev-parse --verify --quiet "$checked^{commit}" || true)" = "$(git rev-parse HEAD)" ]; then
@@ -36,6 +50,7 @@ current() {
 
 case "${1:-}" in
   pending) pending ;;
+  checked) shift; checked "$@" ;;
   current) shift; current "$@" ;;
-  *) echo "usage: scripts/release-train.sh pending | current <commit>" >&2; exit 2 ;;
+  *) echo "usage: scripts/release-train.sh pending | checked <commit> | current <commit>" >&2; exit 2 ;;
 esac

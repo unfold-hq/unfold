@@ -5,26 +5,26 @@ import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import type { NotifyStore, Target } from './store.ts';
 import type { NtfySettings, WebPushSettings } from './settings.ts';
-import { sameOriginLink, type NotificationMessage } from './triggers.ts';
-import { encryptPayload, validPublicKey, vapidAuthorization, vapidSigningKey, fromBase64Url, type VapidKeys } from './web-push.ts';
+import { interrupting, sameOriginLink, type NotificationMessage } from './triggers.ts';
+import { encryptPayload, generateVapidKeys, validPublicKey, vapidAuthorization, vapidSigningKey, fromBase64Url, type VapidKeys } from './web-push.ts';
 import { refuse } from './preferences.ts';
 
-/** What one attempt achieved: sent, worth retrying (with the receiver's `Retry-After`), refused for good, or the target is gone. */
-export type SendOutcome = { kind: 'delivered' } | { kind: 'retry'; reason: string; retryAfterMs?: number } | { kind: 'failed'; reason: string } | { kind: 'gone'; reason: string };
+/** What one attempt achieved: sent, with the `receipt` by which the channel finds the notice again when it can, worth retrying (with the receiver's `Retry-After`), refused for good, or the target is gone. */
+export type SendOutcome = { kind: 'delivered'; receipt?: string } | { kind: 'retry'; reason: string; retryAfterMs?: number } | { kind: 'failed'; reason: string } | { kind: 'gone'; reason: string };
 /** One HTTP answer, or the error that stopped the request. */
 export type HttpResult = { status: number; retryAfterMs?: number } | { error: string };
-/** Sends one POST; `publicOnly` refuses any address that is not public at connection time. Replaceable in tests. */
-export type Transport = (url: URL, headers: Record<string, string>, body: Buffer, publicOnly: boolean) => Promise<HttpResult>;
+/** Sends one request, a POST unless `method` says otherwise; `publicOnly` refuses any address that is not public at connection time. Replaceable in tests. */
+export type Transport = (url: URL, headers: Record<string, string>, body: Buffer, publicOnly: boolean, method?: 'POST' | 'PUT') => Promise<HttpResult>;
 /** A channel's answer to one of its own routes under `/api/me/notifications/channels/<id>/`. */
 export type ChannelAnswer = { status: number; body: unknown };
 /** An unauthenticated request to a channel's public route under `/api/notifications/channels/<id>/`: its headers and raw body. */
 export type PublicRequest = { method: string; rest: string[]; headers: Record<string, string | string[] | undefined>; rawBody: Buffer; at: string };
-/** What a channel's public route may ask of Unfold: whether notifications and the channel's flag are on for a person. */
+/** What a channel's public route may ask of Unfold: whether a person may use the channel. */
 export type PublicContext = { allowed: (userId: string) => Promise<boolean> };
 
 /**
  * A notification channel adapter. Unfold knows channels only through this interface and the registry: a new
- * channel (Slack, Microsoft Teams, e-mail) is a new adapter registered by id, with its own targets and routes.
+ * channel (Slack, e-mail) is a new adapter registered by id, with its own targets and routes.
  */
 export interface NotificationChannel {
   /** The registry id, as preferences and the API name it. */
@@ -33,16 +33,18 @@ export interface NotificationChannel {
   readonly label: string;
   /** Whether the deployment configured this channel, so people can choose it. */
   available(): boolean;
+  /** What an administrator does to offer a channel that is not available. A channel without it is not listed until it is configured. */
+  readonly missing?: string;
   /** Called when a person turns the channel on, to create a target that needs no browser, such as an ntfy topic. */
   enable(userId: string, at: string): void;
   /** Delivers one notice to one of the person's targets. */
   send(message: NotificationMessage, target: Target): Promise<SendOutcome>;
+  /** Takes back a notice that is over, without a sound: the phone clears it, or the chat says that it was dealt with. A channel without this leaves it. */
+  takeBack?(receipt: string, message: NotificationMessage, target: Target): Promise<SendOutcome>;
   /** What the Notifications page shows the person about this channel. Never a key or token. */
   describe(userId: string): Record<string, unknown>;
   /** Answers the channel's own routes, such as subscribing a browser. */
   route?(userId: string, method: string, rest: string[], readBody: () => Promise<unknown>, at: string): Promise<ChannelAnswer>;
-  /** The feature flag that must be on for a person, besides `notifications.push`, before they may use this channel. */
-  readonly flag?: string;
   /** Answers a request the channel's provider sends without an Unfold sign-in, such as a signed Slack interaction. */
   publicRoute?(request: PublicRequest, context: PublicContext): Promise<ChannelAnswer>;
   /** Forgets what the channel keeps about a person outside the target table, such as a linked chat account. */
@@ -96,10 +98,10 @@ function retryAfter(value: string | string[] | undefined): number | undefined {
 }
 
 /** Sends with `node:http(s)`, following no redirect, waiting at most 15 seconds and reading at most 64 KiB of the answer. */
-export const httpTransport: Transport = (url, headers, body, publicOnly) => new Promise(resolve => {
+export const httpTransport: Transport = (url, headers, body, publicOnly, method = 'POST') => new Promise(resolve => {
   if (publicOnly && (url.protocol !== 'https:' || (isIP(url.hostname.replace(/^\[|\]$/g, '')) && !publicAddress(url.hostname.replace(/^\[|\]$/g, ''))))) { resolve({ error: 'not_public' }); return; }
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-  const request = send(url, { method: 'POST', headers: { ...headers, 'content-length': body.length }, timeout: 15_000, ...(publicOnly ? { lookup: guardedLookup as never } : {}) }, (response: IncomingMessage) => {
+  const request = send(url, { method, headers: { ...headers, 'content-length': body.length }, timeout: 15_000, ...(publicOnly ? { lookup: guardedLookup as never } : {}) }, (response: IncomingMessage) => {
     let size = 0;
     response.on('data', (chunk: Buffer) => { size += chunk.length; if (size > 65_536) response.destroy(); });
     response.on('close', () => resolve({ status: response.statusCode ?? 0, retryAfterMs: retryAfter(response.headers['retry-after']) }));
@@ -118,7 +120,7 @@ export function outcomeOf(result: HttpResult, goneStatuses: readonly number[] = 
   return { kind: 'failed', reason: `http_${result.status}` };
 }
 
-const priorities: Record<string, number> = { needs_you: 4, question: 4, review: 4, sign_off: 3, budget: 4, test: 3 };
+const ntfyPriority = { high: 4, usual: 3 };
 
 /**
  * ntfy: each person gets one topic on the configured server, named by Unfold with 128 random bits so nobody can guess
@@ -127,6 +129,7 @@ const priorities: Record<string, number> = { needs_you: 4, question: 4, review: 
 export class NtfyChannel implements NotificationChannel {
   readonly id = 'ntfy';
   readonly label = 'ntfy';
+  readonly missing = 'An administrator names an ntfy server in the configuration to offer it.';
   private readonly store: NotifyStore;
   private readonly settings: NtfySettings | undefined;
   private readonly transport: Transport;
@@ -136,16 +139,22 @@ export class NtfyChannel implements NotificationChannel {
   }
   private token(): string | undefined { return this.settings?.tokenEnv ? this.env[this.settings.tokenEnv] || undefined : undefined; }
   available(): boolean { return Boolean(this.settings) && (!this.settings!.tokenEnv || Boolean(this.token())); }
+  private authorization(): Record<string, string> { const token = this.token(); return token ? { authorization: `Bearer ${token}` } : {}; }
   private newTopic(userId: string, at: string): Target {
     return this.store.putTarget(userId, this.id, 'topic', { topic: `${this.settings!.topicPrefix}${randomBytes(16).toString('base64url')}` }, at, 1);
   }
   enable(userId: string, at: string): void { if (this.settings && !this.store.targets(userId, this.id).length) this.newTopic(userId, at); }
   async send(message: NotificationMessage, target: Target): Promise<SendOutcome> {
     if (!this.settings) return { kind: 'failed', reason: 'not_configured' };
-    const token = this.token();
-    const body = { topic: String(target.address.topic), title: message.title, message: message.body, tags: ['bell'], priority: priorities[message.trigger] ?? 3, ...(message.url ? { click: message.url } : {}), ...(message.task?.url ? { actions: [{ action: 'view', label: message.task.label, url: message.task.url }] } : {}) };
-    const result = await this.transport(new URL(`${this.settings.server}/`), { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, Buffer.from(JSON.stringify(body)), false);
-    return outcomeOf(result);
+    const receipt = randomBytes(12).toString('base64url');
+    const body = { topic: String(target.address.topic), sequence_id: receipt, title: message.title, message: message.body, tags: ['bell'], priority: interrupting(message) ? ntfyPriority.high : ntfyPriority.usual, ...(message.url ? { click: message.url } : {}), ...(message.task?.url ? { actions: [{ action: 'view', label: message.task.label, url: message.task.url }] } : {}) };
+    const outcome = outcomeOf(await this.transport(new URL(`${this.settings.server}/`), { 'content-type': 'application/json', ...this.authorization() }, Buffer.from(JSON.stringify(body)), false));
+    return outcome.kind === 'delivered' ? { ...outcome, receipt } : outcome;
+  }
+  /** Clears the notice on every device that shows it. A server older than 2.16 knows no such thing and answers 404. */
+  async takeBack(receipt: string, _message: NotificationMessage, target: Target): Promise<SendOutcome> {
+    if (!this.settings) return { kind: 'failed', reason: 'not_configured' };
+    return outcomeOf(await this.transport(new URL(`${this.settings.server}/${encodeURIComponent(String(target.address.topic))}/${receipt}/clear`), this.authorization(), Buffer.alloc(0), false, 'PUT'));
   }
   describe(userId: string): Record<string, unknown> {
     const topic = this.store.targets(userId, this.id)[0]?.address.topic;
@@ -161,8 +170,10 @@ export class NtfyChannel implements NotificationChannel {
   }
 }
 
+const vapidSecret = 'notify:vapid';
 /** The most push subscriptions one person keeps; the oldest goes when a new browser subscribes. */
 export const maxPushSubscriptions = 10;
+const maxClosedWithPush = 10;
 
 /** Reads a browser's `PushSubscription.toJSON()`: an HTTPS endpoint on a public host and its `p256dh` and `auth` keys. */
 export function parseSubscription(raw: unknown): { endpoint: string; p256dh: string; auth: string } {
@@ -179,25 +190,39 @@ export function parseSubscription(raw: unknown): { endpoint: string; p256dh: str
 
 /**
  * Web Push: a browser subscribes through the service worker, and Unfold sends each notice encrypted for that
- * subscription (RFC 8291) with a VAPID signature (RFC 8292) from the keys in `publicKeyEnv` and `privateKeyEnv`.
+ * subscription (RFC 8291) with a VAPID signature (RFC 8292) from the keys in `publicKeyEnv` and `privateKeyEnv`, or
+ * from a key pair it makes once and keeps sealed in the store. A subscription belongs to the key it was made with, so
+ * making a pair forgets the subscriptions of an earlier one.
  * A subscription the push service answers 404 or 410 for is gone and deleted.
+ * A browser wants to show something for every push, so a notice that is over goes away with the next one that is sent.
  */
 export class WebPushChannel implements NotificationChannel {
   readonly id = 'web-push';
   readonly label = 'Web Push';
+  readonly missing = 'It works once this installation has an https address in baseUrl, unless its configuration turns it off or its keys do not fit.';
   private readonly store: NotifyStore;
   private readonly settings: WebPushSettings | undefined;
   private readonly transport: Transport;
   private readonly env: NodeJS.ProcessEnv;
   private readonly clock: () => number;
   private checked: VapidKeys | null | undefined;
-  constructor(store: NotifyStore, settings: WebPushSettings | undefined, transport: Transport = httpTransport, env: NodeJS.ProcessEnv = process.env, clock: () => number = Date.now) {
-    this.store = store; this.settings = settings; this.transport = transport; this.env = env; this.clock = clock;
+  constructor(store: NotifyStore, settings: WebPushSettings | false | undefined, transport: Transport = httpTransport, env: NodeJS.ProcessEnv = process.env, clock: () => number = Date.now) {
+    this.store = store; this.settings = settings || undefined; this.transport = transport; this.env = env; this.clock = clock;
+  }
+  private ownKeys(): VapidKeys {
+    let kept: VapidKeys | undefined;
+    try { kept = this.store.store.getSecret<VapidKeys>(vapidSecret); } catch { kept = undefined; }
+    if (kept) return kept;
+    const made = generateVapidKeys();
+    this.store.store.setSecret(vapidSecret, made);
+    this.store.forgetTargets(this.id);
+    return made;
   }
   private keys(): VapidKeys | null {
     if (this.checked !== undefined) return this.checked;
-    const publicKey = this.settings ? this.env[this.settings.publicKeyEnv] : undefined;
-    const privateKey = this.settings ? this.env[this.settings.privateKeyEnv] : undefined;
+    if (this.settings && !this.settings.publicKeyEnv) return this.checked = this.ownKeys();
+    const publicKey = this.settings?.publicKeyEnv ? this.env[this.settings.publicKeyEnv] : undefined;
+    const privateKey = this.settings?.privateKeyEnv ? this.env[this.settings.privateKeyEnv] : undefined;
     try { this.checked = publicKey && privateKey && vapidSigningKey({ publicKey, privateKey }) ? { publicKey, privateKey } : null; }
     catch { this.checked = null; console.error(JSON.stringify({ level: 'warn', event: 'notify.vapid_invalid', message: 'The VAPID keys do not form a P-256 key pair; Web Push stays off.' })); }
     return this.checked;
@@ -208,12 +233,16 @@ export class WebPushChannel implements NotificationChannel {
     const keys = this.keys();
     if (!keys || !this.settings) return { kind: 'failed', reason: 'not_configured' };
     const endpoint = String(target.address.endpoint);
-    const payload = encryptPayload(Buffer.from(JSON.stringify({ title: message.title, body: message.body, url: sameOriginLink(message), tag: message.tag })), { p256dh: String(target.address.p256dh), auth: String(target.address.auth) });
+    const over = this.store.over(target.id).filter(tag => tag !== message.tag).slice(0, maxClosedWithPush);
+    const payload = encryptPayload(Buffer.from(JSON.stringify({ title: message.title, body: message.body, url: sameOriginLink(message), tag: message.tag, ...(over.length ? { over } : {}) })), { p256dh: String(target.address.p256dh), auth: String(target.address.auth) });
     const headers = {
       authorization: vapidAuthorization(endpoint, this.settings.subject, keys, Math.floor(this.clock() / 1000)),
-      'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: message.trigger === 'sign_off' || message.trigger === 'test' ? 'normal' : 'high',
+      'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: interrupting(message) ? 'high' : 'normal',
     };
-    return outcomeOf(await this.transport(new URL(endpoint), headers, payload, true), [404, 410]);
+    const outcome = outcomeOf(await this.transport(new URL(endpoint), headers, payload, true), [404, 410]);
+    if (outcome.kind !== 'delivered') return outcome;
+    this.store.forgetShown(target.id, over);
+    return { ...outcome, receipt: message.tag };
   }
   describe(userId: string): Record<string, unknown> {
     return { publicKey: this.keys()?.publicKey ?? null, subscriptions: this.store.targets(userId, this.id).map(entry => ({ id: entry.id, host: new URL(String(entry.address.endpoint)).host, createdAt: entry.createdAt })) };

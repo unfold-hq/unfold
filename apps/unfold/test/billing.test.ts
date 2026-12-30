@@ -79,7 +79,7 @@ function credential(t: TestContext) {
   return { name, key, secret };
 }
 
-function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: { enforce?: boolean; enabled?: (tenant: string) => boolean } = {}) {
+function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: { enforce?: boolean; } = {}) {
   const token = credential(t);
   const settings = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: tmpdir(), agentEnvironment: [] })!;
   const definition = billingExporters.get('simplicate')!;
@@ -87,9 +87,12 @@ function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: 
   const clock = { now: Date.parse('2026-10-22T12:00:00Z') };
   const make = () => new BillingService(new BillingStore(db), {
     settings, definition, exporter: definition.create(settings.options, { fetch, env: process.env, dataDir: tmpdir(), timeoutMs: 500 }),
-    facts: { factsPage: async () => ({ facts: items, nextBefore: null }) },
+    facts: { factsPage: async ({ before, limit = 25 }) => {
+      const from = Number(before ?? 0);
+      return { facts: items.slice(from, from + limit), nextBefore: from + limit < items.length ? String(from + limit) : null };
+    } },
     tenants: new TenantScope({ repositories, taskSources: [], tenancy: { enforce: options.enforce ?? false } } as Pick<AppConfig, 'repositories' | 'taskSources' | 'tenancy'>),
-    enabled: async tenant => options.enabled ? options.enabled(tenant) : true, demo: false, now: () => clock.now, schedule: false, log: () => undefined,
+    demo: false, now: () => clock.now, schedule: false, log: () => undefined,
   });
   return { service: make(), make, db, clock, token };
 }
@@ -121,17 +124,25 @@ test('an accepted Work Item becomes one fixed-fee project service in the mapped 
   assert.equal(line.remoteId, 'service:1');
 });
 
-test('each Client’s lines go to its own project, switched-off Tenants get none, and lines start at the mapping date', async t => {
+test('an accepted Work Item is billed however much work came after it', async t => {
+  const simplicate = await fakeSimplicate(t);
+  const later = Array.from({ length: 600 }, (_, index) => facts(String(5000 - index), 'blog'));
+  const { service } = world(t, simplicate.apiUrl, [...later, facts('41', 'shop')]);
+  map(service, 'acme', 'project:acme');
+  const { added, unmapped } = await service.sync();
+  assert.deepEqual({ added, unmapped }, { added: 1, unmapped: 600 });
+  assert.deepEqual(simplicate.requests.map(entry => entry.body.external_id), ['unfold:agency:41:acceptance']);
+});
+
+test('each Client’s lines go to its own project, a Tenant without a mapping gets none, and lines start at the mapping date', async t => {
   const simplicate = await fakeSimplicate(t);
   const items = [facts('41', 'shop'), facts('42', 'blog'), facts('43', 'site'), facts('44', 'shop', { mergedAt: '2026-09-20T09:00:00Z' })];
-  const { service } = world(t, simplicate.apiUrl, items, { enabled: tenant => tenant === 'agency' });
+  const { service } = world(t, simplicate.apiUrl, items);
   map(service, 'acme', 'project:acme', { since: '2026-10-01' });
   map(service, 'globex', 'project:globex', { price: { perTicket: '1200.00' } });
   const result = await service.sync();
   assert.equal(result.added, 2);
   assert.deepEqual(simplicate.requests.map(entry => [entry.body.project_id, entry.body.external_id, entry.body.price]).sort(), [['project:acme', 'unfold:agency:41:acceptance', 450], ['project:globex', 'unfold:agency:42:acceptance', 1200]]);
-  service.setMapping(admin, { tenant: 'other', target: { projectId: 'project:other', defaultServiceId: 'defaultservice:fixed' }, price: { perTicket: 10 }, since: '2026-10-01' });
-  assert.equal((await service.sync()).added, 0, 'billing.export is off for Tenant other');
 });
 
 test('a rate limit and a refused connection are retried with backoff; a server error is uncertain and waits for a person', async t => {
@@ -383,7 +394,7 @@ test('the billing routes are for administrators, answer the demo plainly, and do
 });
 
 test('a route that is not a billing route answers 404, and an unconfigured billing refuses changes', async () => {
-  const service = new BillingService(new BillingStore(new DatabaseSync(':memory:')), { tenants: new TenantScope({ repositories: [], taskSources: [] } as unknown as AppConfig), enabled: async () => false, demo: false, schedule: false });
+  const service = new BillingService(new BillingStore(new DatabaseSync(':memory:')), { tenants: new TenantScope({ repositories: [], taskSources: [] } as unknown as AppConfig), demo: false, schedule: false });
   await assert.rejects(billingRoute(service, admin, 'GET', '/api/billing/elsewhere', new URLSearchParams(), async () => ({})), { status: 404 });
   await assert.rejects(billingRoute(service, admin, 'PUT', '/api/billing/mappings', new URLSearchParams(), async () => ({})), { code: 'billing_unconfigured' });
 });

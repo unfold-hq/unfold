@@ -35,6 +35,7 @@ nav:
       - Unfold without Ploeg (demo): unfold/operations/demo.md
   - Understand:
       - How work flows: concepts/how-work-flows.md
+      - Every process, step by step: processes/index.md
       - Architecture: concepts/architecture.md
       - Inside a Run: concepts/inside-a-run.md
       - How agent code is contained: concepts/how-agent-code-is-contained.md
@@ -61,8 +62,11 @@ nav:
       - Follow hand-offs as tasks in a terminal: how-to/follow-hand-offs-as-tasks-in-a-terminal.md
       - Run agent code in a sandbox runtime: how-to/run-agent-code-in-a-sandbox-runtime.md
       - Protect data at rest and in transit: how-to/protect-data-at-rest-and-in-transit.md
+      - Answer a security review: how-to/answer-a-security-review.md
       - Install from one settings file: how-to/install-from-one-settings-file.md
       - Self-host the whole stack in the EU: how-to/self-host-the-whole-stack.md
+      - Install on a cluster other people run: how-to/install-on-a-cluster-other-people-run.md
+      - Move to another cluster: how-to/move-to-another-cluster.md
       - Set up sign-in with Zitadel: how-to/set-up-sign-in-with-zitadel.md
       - Keep the agent-standards catalogue current: how-to/keep-the-agent-standards-catalogue-current.md
       - Operate Ploeg:
@@ -75,9 +79,11 @@ nav:
       - Outbound webhooks: unfold/operations/outbound-events.md
       - "Leaving Unfold: export a Tenant": unfold/operations/leaving-unfold.md
       - Move to Unfold's own keys: unfold/operations/unfold-owned-keys.md
-      - Receive Requests from feedback tools and email: unfold/operations/request-intake.md
+      - Turn a prototype into Stories: unfold/operations/refine-a-prototype.md
+      - Estimate what approved Stories cost: unfold/operations/estimates.md
       - Get notified (ntfy and Web Push): unfold/operations/notifications.md
       - Provision and deprovision people: unfold/operations/provision-and-deprovision-people.md
+      - What Unfold keeps about a person: unfold/operations/personal-data.md
       - Set up shared execution: workflows/managed-execution.md
       - Release and live test: operations/first-cutover.md
   - Reference:
@@ -102,6 +108,7 @@ nav:
       - Review guide: contributing/review.md
       - Agent instructions: contributing/agent-instructions.md
       - Documentation policy: documentation.md
+      - Change the process map: processes/change-the-map.md
       - Documentation publishing: operations/docs-publishing.md
       - CI and releases: operations/ci.md
       - Promote a candidate to a stable release: operations/stable-releases.md

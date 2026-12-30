@@ -39,6 +39,35 @@ function fakeEnvironment() {
   return env;
 }
 
+test('a view that sets its own pace is asked for it after every refresh and every load', async () => {
+  const env = fakeEnvironment();
+  const scheduler = createLive(env);
+  const calls = [];
+  let pace = 30000;
+  scheduler.register('activity', { interval: () => pace, refresh: async () => { calls.push(env.clock); if (calls.length === 1) pace = 3000; if (calls.length === 3) pace = 30000; } });
+  scheduler.start();
+  await env.advance(70000);
+  assert.deepEqual(calls, [30000, 33000, 36000, 66000]);
+  pace = 3000;
+  scheduler.touch('activity');
+  await env.advance(3000);
+  assert.equal(calls.at(-1), 73000);
+  assert.throws(() => scheduler.register('runs', { interval: () => 0, refresh: async () => {} }), /positive interval/);
+});
+
+test('a job that turns to a faster pace is read at the next heartbeat, not after the wait it began with', async () => {
+  const env = fakeEnvironment();
+  const scheduler = createLive(env);
+  const calls = [];
+  let pace = 30000;
+  scheduler.register('health', { interval: () => pace, scope: 'global', refresh: async () => { calls.push(env.clock); } });
+  scheduler.start();
+  await env.advance(1000);
+  pace = 3000;
+  await env.advance(8000);
+  assert.deepEqual(calls, [5000, 8000]);
+});
+
 test('one timer runs a view’s refresh on its interval while that view is current', async () => {
   const env = fakeEnvironment();
   const scheduler = createLive(env);
@@ -81,6 +110,28 @@ test('a hidden job keeps a global refresh going in a background tab, and a refre
   scheduler.wake();
   await env.advance(120000);
   assert.equal(calls.length, 3, 'pausing live updates also stops the hidden job');
+});
+
+test('a page that waits for something is read on in a background tab until that is there, and only while it is the page of that tab', async () => {
+  const env = fakeEnvironment();
+  const scheduler = createLive(env);
+  const calls = [];
+  let waits = true;
+  scheduler.register('activity', { interval: 10000, hidden: () => waits, refresh: async () => { calls.push(env.clock); if (calls.length === 3) waits = false; } });
+  scheduler.start();
+  env.visibleNow = false;
+  scheduler.wake();
+  await env.advance(60000);
+  assert.deepEqual(calls, [10000, 20000, 30000]);
+  assert.equal(env.timers.length, 0, 'once it is there the hidden tab keeps no timer');
+  waits = true;
+  env.view = 'runs';
+  scheduler.wake();
+  assert.equal(env.timers.length, 0, 'nor for a page that is not open');
+  env.view = 'activity';
+  scheduler.wake();
+  await env.advance(1000);
+  assert.deepEqual(calls.slice(3), [60000]);
 });
 
 test('nothing refreshes while the tab is hidden, a dialog is open, nobody is signed in or live updates are paused', async () => {

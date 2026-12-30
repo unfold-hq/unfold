@@ -456,10 +456,29 @@ export function segmented({ label = '', items = [], action } = {}) {
  * @param {boolean} [options.open]
  * @param {string} [options.id]
  * @param {boolean} [options.plain] Drops the border, for inline "show more" use.
+ * @param {boolean} [options.remembered] Opening it runs the `fold` action, which remembers the choice under `id`.
  * @returns {string}
  */
-export function disclosure({ summary = '', body, open = false, id, plain = false } = {}) {
-  return `<details class="disclosure${plain ? ' plain' : ''}"${idAttr(id)}${open ? ' open' : ''}><summary><span class="disclosure-summary">${escape(summary)}</span>${icon('chevron-down')}</summary><div class="disclosure-body">${html(body)}</div></details>`;
+export function disclosure({ summary = '', body, open = false, id, plain = false, remembered = false } = {}) {
+  return `<details class="disclosure${plain ? ' plain' : ''}"${idAttr(id)}${open ? ' open' : ''}><summary${remembered ? ` data-action="fold" data-id="${escape(id)}"` : ''}><span class="disclosure-summary">${escape(summary)}</span>${icon('chevron-down')}</summary><div class="disclosure-body">${html(body)}</div></details>`;
+}
+
+/**
+ * A card that shows only its title and one line until a person opens it, for what they rarely need. The page finds it
+ * by `id` to keep it open across a refresh; opening it runs the `fold` action, which remembers the choice.
+ * @param {object} options
+ * @param {string} options.id
+ * @param {string} options.title
+ * @param {string} [options.icon] Glyph before the title.
+ * @param {string|number|null} [options.total] Count after the title.
+ * @param {string} [options.note] HTML. What a person learns without opening it.
+ * @param {string|string[]} [options.body] HTML.
+ * @param {boolean} [options.flush] Removes the body padding, for lists and tables.
+ * @param {boolean} [options.open]
+ * @returns {string}
+ */
+export function foldCard({ id, title, icon: glyph, total, note = '', body, flush = false, open = false }) {
+  return `<details class="card fold${flush ? ' flush' : ''}"${idAttr(id)}${open ? ' open' : ''}><summary class="fold-summary" data-action="fold" data-id="${escape(id)}"><h3 class="card-title" id="${escape(id)}-title">${glyph ? icon(glyph) : ''}${escape(title)}${count(total)}</h3>${note ? `<span class="fold-note">${html(note)}</span>` : ''}${icon('chevron-down')}</summary><div class="card-body">${html(body)}</div></details>`;
 }
 
 /**
@@ -555,9 +574,31 @@ export function ploegUnconfigured() {
  */
 export function connectionsRefused({ refused, name, action }) {
   const body = refused.install
-    ? `<p>${escape(refused.message)}</p><p>The person who installed Ploeg sets: <code>${escape(refused.install)}</code></p>`
+    ? `<p>The person who installed Unfold turns this on with one setting. Send them the setting below, then check again.</p>${disclosure({ summary: 'The setting', plain: true, body: `<p><code>${escape(refused.install)}</code></p><p>${escape(refused.message)}</p>` })}`
     : `<p>${escape(refused.message)} (${escape(refused.code)})</p>`;
-  return callout({ tone: 'danger', title: refused.install ? 'Not opted in' : `Ploeg refused to list the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
+  return callout({ tone: refused.install ? 'attention' : 'danger', title: refused.install ? `${name} cannot be connected from this screen yet` : `Unfold could not read the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
+}
+
+/**
+ * What a Connect page shows while this Ploeg cannot make the connection from the screen, or did not say whether it can.
+ * @param {object} options
+ * @param {string} options.name The product people connect, such as ClickUp.
+ * @param {boolean | null} options.served False when this Ploeg cannot, null when Unfold could not ask.
+ * @param {string} options.action The `data-action` that reads the page again.
+ * @returns {string}
+ */
+export function connectNotServed({ name, served, action }) {
+  if (served === null) return callout({ tone: 'attention', title: `Unfold could not check whether ${name} can be connected`, body: '<p>Try again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
+  return callout({ tone: 'neutral', title: `${name} cannot be connected from this screen yet`, body: `<p>This installation runs a version that cannot do it. The person who installed Unfold can connect ${escape(name)} in its configuration.</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
+}
+
+/**
+ * What a connect page says for a forge or tracker this installation does not let people connect.
+ * @param {{ name: string }} notice
+ * @returns {string}
+ */
+export function connectNotOffered({ name }) {
+  return callout({ tone: 'neutral', title: `This installation does not connect ${name}`, body: '<p>The person who installed Unfold can allow it in the settings.</p>', actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
 }
 
 /** The one demo disclaimer for Ploeg's illustrative records, on every Ploeg page and Environment. */

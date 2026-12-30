@@ -51,7 +51,7 @@ ${sizes}
 
 function ownersCard(data) {
   const rows = data.owners.map(owner => {
-    const summary = `${ownerName(owner)} · ${owner.mapping ? 'mapped' : 'not mapped'} · billing ${owner.enabled ? 'on' : 'off'}`;
+    const summary = `${ownerName(owner)} · ${owner.mapping ? 'mapped' : 'not mapped'}`;
     return `<li class="settings-item">${disclosure({ summary, body: mappingForm(owner, data) })}</li>`;
   }).join('');
   return `<section class="card settings-card" aria-labelledby="billing-clients-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="billing-clients-title">Clients</h2><p class="card-subtitle">Where each Client’s accepted tickets go in ${escape(data.exporter.title)}, and your price.</p></div></header><ul class="settings-items">${rows || '<li class="settings-item settings-item-empty">No Tenant or Client is registered.</li>'}</ul></section>`;
@@ -93,7 +93,7 @@ function body() {
   if (view.error && !view.data) return failureCallout({ title: 'Could not read billing', failure: view.error, action: 'billing-refresh' });
   if (!view.data) return skeleton({ rows: 4 });
   if (view.data.demo) return `${demoNote()}${callout({ title: 'No billing in the demo', body: '<p>The demo never writes a line into a real billing tool.</p>' })}`;
-  if (!view.data.configured) return callout({ title: 'Billing is not configured', body: '<p>Add a <code>billing</code> block to the configuration and turn on the <code>billing.export</code> flag for a Tenant. The operations guide “Bill accepted tickets through Simplicate” has the steps.</p>' });
+  if (!view.data.configured) return callout({ title: 'Billing is not configured', body: '<p>Add a <code>billing</code> block to the configuration. The operations guide “Bill accepted tickets through Simplicate” has the steps.</p>' });
   return `${ownersCard(view.data)}${linesCard(view.data)}`;
 }
 

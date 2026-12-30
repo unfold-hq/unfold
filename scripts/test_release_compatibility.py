@@ -177,7 +177,6 @@ class SurfaceTest(unittest.TestCase):
             (changed(environment, lambda d: d['variables'].pop(0)), environment, '/variables/UNFOLD_CONFIG'),
             (changed(environment, lambda d: d['workspaceVariables']['names'].remove('WORK_BRANCH')), environment, '/workspaceVariables/WORK_BRANCH'),
             (changed(f'{chart}/values.schema.json', lambda d: d['properties'].pop('workspaceCpu')), chart, '/schema/properties/workspaceCpu'),
-            (changed(f'{chart}/values.yaml', lambda d: d.pop('service')), chart, '/defaults/service'),
             (changed(extension, lambda d: d['contributes']['configuration']['properties'].pop('unfold.serverUrl')), extension, '/settings/unfold.serverUrl'),
             (changed(extension, lambda d: d['contributes']['commands'].pop(0)), extension, '/commands/unfold.connect'),
             ({mcp: compatibility.in_checkout(mcp).replace("name: 'unfold_spend'", "name: 'unfold_costs'")}, mcp, '/tools/unfold_spend'),
@@ -186,6 +185,17 @@ class SurfaceTest(unittest.TestCase):
         for changes, surface, pointer in cases:
             with self.subTest(surface, pointer=pointer):
                 self.assertEqual({(surface, pointer): REMOVED}, self.breaks(changes))
+
+    def test_a_chart_value_that_only_the_defaults_name(self):
+        schema = json.dumps({'properties': {'image': {'type': 'object'}}})
+        defaults = 'image: {}\nservice:\n  port: 80\n'
+        chart = 'apps/unfold/ops/helm/unfold'
+        released = {f'{chart}/values.schema.json': schema, f'{chart}/values.yaml': defaults}
+        current = {f'{chart}/values.schema.json': schema, f'{chart}/values.yaml': 'image: {}\n'}
+        load, compare = compatibility.SURFACES[chart]
+        comparison = Comparison(load(released.get, chart), load(current.get, chart))
+        compare(comparison)
+        self.assertEqual({'/defaults/service': REMOVED}, comparison.breaks)
 
     def test_a_request_that_asks_for_more(self):
         body = {'post': {'requestBody': {'content': {'application/json': {'schema': {'type': 'object', 'properties': {'a': {'type': 'string'}}}}}}, 'responses': {'200': {}}}}

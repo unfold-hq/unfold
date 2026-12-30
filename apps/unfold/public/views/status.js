@@ -7,9 +7,13 @@ import { badge, button, callout, disclosure, dl, emptyState, table, timeAgo } fr
 import { shell } from '../shell.js';
 import { live } from '../core/live.js';
 import { parseHash } from '../core/route.js';
+import { brokenConnectionsMarkup } from '../core/broken-connection.js';
+import { silenceFrom, silentNoticesMarkup } from '../core/silent-notices.js';
 import { applyStatusReport } from '../core/status-signal.js';
 import { workspacePhaseLabel, workspacePhaseProblem } from '../core/states.js';
 
+const ticketQuestion = 'Do agents pick up tickets?';
+const sessionQuestion = 'Can a new session start?';
 const waitingShown = 5;
 const linksShown = 3;
 const steps = [
@@ -27,6 +31,7 @@ let failedAt = '';
 let previous = new Map();
 let changed = new Set();
 let returnSession = null;
+let cameFromSession = false;
 
 const isAdmin = () => state.bootstrap?.user?.role === 'admin';
 const panel = ({ id, title, total, subtitle, list }) => `<section class="card settings-card" aria-labelledby="${id}-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="${id}-title">${escape(title)}${total ? ` <span class="count">${total}</span>` : ''}</h2><p class="card-subtitle">${escape(subtitle)}</p></div></header>${list}</section>`;
@@ -44,7 +49,7 @@ export function startLine(value) {
   const unproven = checks.get('workspaces')?.state === 'idle';
   return steps.map((step, index) => {
     const check = checks.get(step.id);
-    if (check) return { ...step, number: index + 1, state: check.state, summary: check.summary, checkedAt: check.checkedAt, detail: check.detail };
+    if (check) return { ...step, number: index + 1, state: check.state, summary: check.summary, checkedAt: check.checkedAt, detail: check.detail, next: check.next };
     if (blocked) return { ...step, number: index + 1, state: 'unreached', summary: `Waits for step ${steps.findIndex(item => item.id === blocked.id) + 1}.` };
     return { ...step, number: index + 1, state: unproven ? 'unproven' : 'ready', summary: unproven ? 'Follows once step 3 is proven.' : 'Each Role starts as soon as its workspace is up.' };
   });
@@ -78,6 +83,34 @@ export function answer(value) {
   return { tone: 'success', verdict: 'Yes.', reason: `Nothing is in the way. ${workspace.state === 'ok' ? workspace.summary : ''}`.trim(), next: '', stop: null };
 }
 
+const ticketVerdicts = { ok: 'Yes.', degraded: 'Not always.', down: 'No.', budget: 'Not for every Team.', idle: 'Probably.' };
+const ticketReasons = { ok: 'Agents start on the tickets of your Teams.', degraded: 'Some Runs fail or wait before the agent can do its work.', down: 'Ploeg cannot get the work of a Team started.', budget: 'The tickets of a Team wait for its budget.', idle: 'No agent had a ticket in the last 24 hours, so nothing recent proves it.' };
+
+/**
+ * The answer to "Do agents pick up tickets?" in the shape of {@link answer}, or null when the report says nothing about
+ * tickets. What stops every agent, a gateway that is down or an outage an administrator reported, comes before what the
+ * Teams' last Runs show.
+ * @param {{ tickets?: { state: string, teams: object[] }, checks: object[], notes: { severity: string, resolvedAt?: string }[] }} value
+ * @returns {{ tone: string, verdict: string, reason: string } | null}
+ */
+export function ticketAnswer(value) {
+  const { tickets } = value;
+  if (!tickets?.teams.length) return null;
+  const known = Object.hasOwn(ticketVerdicts, tickets.state) ? tickets.state : 'idle';
+  const noted = severity => value.notes.some(note => !note.resolvedAt && note.severity === severity);
+  const gateway = value.checks.find(check => check.id === 'gateway');
+  if (gateway?.state === 'down') return { tone: 'danger', verdict: 'Not right now.', reason: `${gateway.summary} There is nothing to change in your tickets.` };
+  if (noted('outage')) return { tone: 'danger', verdict: 'Not right now.', reason: 'An administrator reported an outage. Their note is right below.' };
+  if (noted('degraded') && ['ok', 'idle'].includes(known)) return { tone: 'attention', verdict: `${ticketVerdicts[known].slice(0, -1)}, but expect problems.`, reason: 'An administrator reported a problem. Their note is right below.' };
+  return { tone: { ok: 'success', degraded: 'attention', down: 'danger', budget: 'attention', idle: 'neutral' }[known], verdict: ticketVerdicts[known], reason: ticketReasons[known] };
+}
+
+/** The question the page opens with and its answer: about tickets where agents work from them, and about a new session for a person who came from a failed one. */
+function lead(value) {
+  const tickets = cameFromSession ? null : ticketAnswer(value);
+  return tickets ? { question: ticketQuestion, ...tickets } : { question: sessionQuestion, ...answer(value) };
+}
+
 /**
  * Plain words for a workspace wait phase.
  * @param {string} phase
@@ -93,17 +126,35 @@ function stepMarkup(step) {
   const when = step.checkedAt && !['not_used', 'ready', 'unreached'].includes(step.state) ? ` · checked ${escape(time(step.checkedAt, { seconds: true }))}` : '';
   const moved = changed.has(step.id) ? ' · <strong>changed just now</strong>' : '';
   const detail = step.detail ? disclosure({ id: `status-detail-${step.id}`, plain: true, summary: step.id === 'workspaces' ? 'Scheduler message' : 'Details', body: `<pre data-private class="session-pre">${escape(step.detail)}</pre>` }) : '';
-  return `<li class="status-step" data-state="${escape(step.state)}"${changed.has(step.id) ? ' data-changed' : ''}><span class="status-knot" aria-hidden="true">${step.number}</span><div class="status-step-text"><h3 class="status-step-name">${escape(step.name)}</h3><p class="status-step-state"><span class="status-step-word">${escape(stateWords[step.state] ?? step.state)}</span>${when}${moved}</p><p class="status-step-summary">${escape(step.summary)}</p>${detail}</div></li>`;
+  return `<li class="status-step" data-state="${escape(step.state)}"${changed.has(step.id) ? ' data-changed' : ''}><span class="status-knot" aria-hidden="true">${step.number}</span><div class="status-step-text"><h3 class="status-step-name">${escape(step.name)}</h3><p class="status-step-state"><span class="status-step-word">${escape(stateWords[step.state] ?? step.state)}</span>${when}${moved}</p><p class="status-step-summary">${escape(step.summary)}</p>${step.next ? `<p class="status-step-summary">${escape(step.next)}</p>` : ''}${detail}</div></li>`;
+}
+
+function stepsMarkup(result) {
+  return `<ol class="status-line" aria-label="${failure ? 'The steps a new session takes, as last checked' : 'The steps a new session takes'}">${startLine(report).map(stepMarkup).join('')}</ol>${result.next && !failure ? `<p class="status-next">${escape(result.next)}</p>` : ''}`;
 }
 
 function answerMarkup() {
-  const result = answer(report);
+  const result = lead(report);
+  const aboutTickets = result.question === ticketQuestion;
   const refresh = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'status-refresh' });
   const verdict = failure ? 'Unknown.' : result.verdict;
   const reason = failure ? `Unfold could not check again at ${time(failedAt, { seconds: true })}: ${failure} The last check, at ${time(report.generatedAt, { seconds: true })}, said: ${result.verdict}` : result.reason;
   const open = report.notes.filter(note => !note.resolvedAt);
   const notes = open.length ? `<div class="status-notes" aria-label="Notes from administrators">${open.map(noteMarkup).join('')}</div>` : '';
-  return `<section class="status-answer" data-tone="${failure ? 'neutral' : result.tone}"${failure ? ' data-stale' : ''} aria-labelledby="status-verdict"><p class="status-question">Can a new session start?</p><h2 class="status-verdict" id="status-verdict">${escape(verdict)}</h2><p class="status-reason">${escape(reason)}</p>${returnMarkup(result)}${notes}<ol class="status-line" aria-label="${failure ? 'The steps a new session takes, as last checked' : 'The steps a new session takes'}">${startLine(report).map(stepMarkup).join('')}</ol>${result.next && !failure ? `<p class="status-next">${escape(result.next)}</p>` : ''}<div class="status-checked"><span>Checked ${escape(time(report.generatedAt, { seconds: true }))}</span>${refresh}</div></section>`;
+  const proof = aboutTickets ? ticketTeams(report.tickets) : stepsMarkup(result);
+  return `<section class="status-answer" data-tone="${failure ? 'neutral' : result.tone}"${failure ? ' data-stale' : ''} aria-labelledby="status-verdict"><p class="status-question">${escape(result.question)}</p><h2 class="status-verdict" id="status-verdict">${escape(verdict)}</h2><p class="status-reason">${escape(reason)}</p>${aboutTickets ? '' : returnMarkup(result)}${notes}${proof}<div class="status-checked"><span>Checked ${escape(time(report.generatedAt, { seconds: true }))}</span>${refresh}</div></section>`;
+}
+
+/**
+ * The part about sessions below an answer about tickets: closed with its verdict in the title while nothing about them
+ * needs a look, open while sessions stop, wait or failed.
+ */
+function sessionsMarkup() {
+  const result = answer(report);
+  const lists = `<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>`;
+  if (lead(report).question !== ticketQuestion) return lists;
+  const busy = ['danger', 'attention'].includes(result.tone) || report.waiting.length > 0 || report.failures.total > 0;
+  return disclosure({ id: 'status-sessions', summary: `${sessionQuestion} ${result.verdict}`, open: busy, body: `<div class="status-session"><p class="status-reason">${escape(result.reason)}</p>${stepsMarkup(result)}${lists}</div>` });
 }
 
 /**
@@ -118,7 +169,66 @@ export function proofMarkup(value) {
   return callout({ tone: 'attention', title: 'Ploeg cannot check that your actions are yours', body: `<p>${escape(proof.summary)}</p>` });
 }
 
-const residencyLooks = { ok: { tone: 'success', label: 'Within the policy' }, degraded: { tone: 'danger', label: 'Outside the policy' }, idle: { tone: 'neutral', label: 'Nothing to check' }, unchecked: { tone: 'neutral', label: 'No policy set' }, unknown: { tone: 'neutral', label: 'Unknown' }, not_used: { tone: 'neutral', label: 'Demo' } };
+/**
+ * For an administrator, who is told when this page turns red while nobody looks at it: a warning with the way to
+ * change it when nobody is, and one line when someone is. '' for everyone else, in the demo, and while the page
+ * already says that the reader's own notices do not arrive.
+ * @param {{ alerts?: { told: number, you: boolean, possible: boolean }, ownSilence?: { all: boolean } }} value
+ * @returns {string}
+ */
+export function alertsMarkup(value) {
+  const alerts = value?.alerts;
+  if (!alerts) return '';
+  const link = label => `<a href="#settings/notifications">${label}</a>`;
+  if (alerts.you) return `<p class="meta">You are told when agents stop starting or a connection breaks. ${link('Change how')}</p>`;
+  if (alerts.told) return `<p class="meta">${escape(plural(alerts.told, 'administrator is', 'administrators are'))} told when agents stop starting or a connection breaks. ${link('Tell me too')}</p>`;
+  if (value.ownSilence?.all) return '';
+  const how = alerts.possible ? 'Turn on notifications to hear it on your phone or in your browser, and again when it works.' : 'This installation offers no way to send a notice yet; the Notifications page says what each one needs.';
+  return callout({ tone: 'attention', icon: 'bell', title: 'Nobody is told when agents stop', body: `<p>When agents stop starting or a connection breaks, this page shows it, but only to someone who looks. ${how}</p>`, actions: button({ label: 'Set up notifications', size: 'sm', href: '#settings/notifications' }) });
+}
+
+/**
+ * Whether the model that reads what the agents write still does, because its silence looks the same as nothing being
+ * wrong: a line while it works, and what nobody hears now while it does not. '' without such a model.
+ * @param {{ reading?: { state: string, summary: string, next?: string, detail?: string } }} value
+ * @returns {string}
+ */
+export function readingMarkup(value) {
+  const reading = value?.reading;
+  if (!reading) return '';
+  if (reading.state === 'ok') return `<p class="meta">A model reads along with the agents. ${escape(reading.summary)}</p>`;
+  const detail = reading.detail ? disclosure({ id: 'status-reading', plain: true, summary: 'Details', body: `<p class="meta">${escape(reading.detail)}</p>` }) : '';
+  return callout({ tone: reading.state === 'down' ? 'danger' : 'attention', title: reading.state === 'down' ? 'Nobody reads along with the agents' : 'The model that reads along misses too much', body: `<p>${escape(reading.summary)}</p>${reading.next ? `<p>${escape(reading.next)}</p>` : ''}${detail}` });
+}
+
+const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
+const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
+
+function ticketTeams(tickets) {
+  const row = entry => {
+    const look = ticketLooks[entry.state] ?? ticketLooks.idle;
+    const trouble = ['down', 'degraded', 'budget'].includes(entry.state);
+    const when = entry.last ? ` ${ticketMoments[entry.last.event] ?? ''} ${timeAgo(entry.last.at)}.` : '';
+    const more = entry.items.length - linksShown;
+    const items = entry.items.length ? `<ul class="status-sessions">${entry.items.slice(0, linksShown).map(item => `<li><a href="#work/${encodeURIComponent(item.id)}">${escape(item.title || `Work Item #${item.id}`)}</a></li>`).join('')}${more > 0 ? `<li class="subtle">and ${more} more</li>` : ''}</ul>` : '';
+    return `<li class="settings-item" data-state="${escape(entry.state)}"><span class="settings-item-icon" aria-hidden="true">${icon(trouble ? 'alert' : entry.state === 'ok' ? 'check-circle' : 'clock')}</span><div class="settings-item-main"><p class="settings-item-title">${escape(entry.team)} ${badge({ tone: look.tone, label: look.label, size: 'sm' })}</p><p class="settings-item-text">${escape(entry.reason)}${when}</p>${entry.next ? `<p class="settings-item-text">${escape(entry.next)}</p>` : ''}${items}</div></li>`;
+  };
+  return `<ul class="settings-items status-teams" aria-label="Teams">${tickets.teams.map(row).join('')}</ul>`;
+}
+
+/**
+ * The tickets part for a person whose page opens with a question about sessions: the answer and one row per Team with
+ * whether its agents start, why not, what an administrator checks and the Work Items it holds up. '' when the report says
+ * nothing about tickets.
+ * @param {{ tickets?: { state: string, teams: { team: string, state: string, reason: string, next: string, last: { event: string, at: string }|null, items: { id: string, title: string }[] }[] }, checks: object[], notes: object[] }} value
+ * @returns {string}
+ */
+export function ticketsMarkup(value) {
+  const result = ticketAnswer(value);
+  return result ? panel({ id: 'status-tickets', title: ticketQuestion, subtitle: `${result.verdict} ${result.reason}`, list: ticketTeams(value.tickets) }) : '';
+}
+
+const residencyLooks = { ok: { tone: 'success', label: 'Within the policy' }, degraded: { tone: 'danger', label: 'Outside the policy' }, idle: { tone: 'neutral', label: 'Nothing to check' }, unchecked: { tone: 'neutral', label: 'No policy set' }, named: { tone: 'neutral', label: 'Models known' }, unknown: { tone: 'neutral', label: 'Unknown' }, not_used: { tone: 'neutral', label: 'Demo' } };
 const windowNames = { '24h': 'Last 24 hours', '7d': 'Last 7 days' };
 
 function tally(items, unreported) {
@@ -132,10 +242,29 @@ function allowed(list, enforcedBy) {
   return enforcedBy === 'gateway' ? 'Set in the gateway’s own policy' : 'Any: no policy is set';
 }
 
+/** Which models answered the Runs of the last 7 days, and the Runs another model answered than the one their Role is set to use. */
+function modelsMarkup(used) {
+  if (!used?.runs) return '';
+  const rows = used.models.map(model => ({ model: `<code>${escape(model.name)}</code>`, day: String(model.day), week: String(model.week), teams: model.teams.map(escape).join(', ') }));
+  const answered = rows.length ? table({
+    caption: 'Models that answered your agents, in Runs',
+    compact: true,
+    rowHeader: true,
+    columns: [{ key: 'model', label: 'Model' }, { key: 'week', label: 'Last 7 days', numeric: true }, { key: 'day', label: 'Last 24 hours', numeric: true }, { key: 'teams', label: 'Teams' }],
+    rows,
+  }) : '';
+  const unnamed = used.unnamed && rows.length ? `<p class="field-hint">${escape(plural(used.unnamed, 'other Run'))} ${used.unnamed === 1 ? 'names' : 'name'} no model: the agent stopped before it called one, or it finished less than about 15 minutes ago and Ploeg has yet to read the gateway’s log.</p>` : '';
+  const free = used.models.filter(model => model.free).map(model => `<code>${escape(model.name)}</code>`);
+  const costless = free.length ? `<p class="field-hint">${new Intl.ListFormat('en').format(free)} ${free.length === 1 ? 'costs' : 'cost'} nothing in the gateway, so no budget in dollars stops an agent there. That is right for a model you run yourself. If a provider sends you a bill for it, give the model its price in LiteLLM.</p>` : '';
+  const other = run => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('alert')}</span><div class="settings-item-main"><p class="settings-item-title">${run.models.length ? `${run.models.map(escape).join(', ')} answered` : 'Another model answered'}, not ${escape(run.insteadOf)}</p><p class="settings-item-text"><a href="#work/${encodeURIComponent(run.workItemId)}">${escape(run.title || `Work Item #${run.workItemId}`)}</a> · ${escape(run.role || run.team)} · ${timeAgo(run.at)}</p></div></li>`;
+  const others = used.others.length ? `<h3 class="status-residency-heading">Answered by another model than the Team is set to use</h3><p class="field-hint">Ploeg forbids the gateway to fall back to another model, so a route inside the gateway sent these on. If your code may not go there, change that route.</p><ul class="settings-items">${used.others.map(other).join('')}${used.othersHidden ? `<li class="settings-item"><div class="settings-item-main"><p class="settings-item-text">${escape(plural(used.othersHidden, 'older Run'))} not listed</p></div></li>` : ''}</ul>` : '';
+  return `${answered}${costless}${unnamed}${others}`;
+}
+
 /**
  * The "Where your data goes" section: the provider and region policy, what the gateway answered from in the last 24
- * hours and 7 days, each request outside the policy with its session, Run and Work Item where the reader may open
- * them, and where Unfold, Ploeg and the agent workspaces run. '' when the report carries no residency.
+ * hours and 7 days, or which models answered the Runs when only Ploeg can say, each request outside the policy with
+ * its session, Run and Work Item where the reader may open them, and where Unfold, Ploeg and the agent workspaces run. '' when the report carries no residency.
  * @param {{ residency?: { state: string, summary: string, policy: { providers: string[]|null, regions: string[]|null, enforcedBy: string }, windows: object[], outside: object[], outsideHidden: number, places: { id: string, title: string, where: string, region: string|null, detail?: string }[] } }} value
  * @returns {string}
  */
@@ -144,7 +273,7 @@ export function residencyMarkup(value) {
   if (!residency) return '';
   const look = residencyLooks[residency.state] ?? residencyLooks.unknown;
   const policy = dl([['Allowed providers', allowed(residency.policy.providers, residency.policy.enforcedBy)], ['Allowed regions', allowed(residency.policy.regions, residency.policy.enforcedBy)]], { rows: true });
-  const observed = residency.windows.length ? table({
+  const observed = residency.models ? modelsMarkup(residency.models) : residency.windows.length ? table({
     caption: 'Providers and regions that answered',
     compact: true,
     rowHeader: true,
@@ -184,18 +313,23 @@ function noteToolsMarkup() {
   return form || history ? `<section class="status-tools" aria-label="Notes">${form}${history}</section>` : '';
 }
 
-function waitingMarkup() {
-  const named = report.waiting.filter(wait => wait.sessionId);
-  const others = report.waiting.filter(wait => !wait.sessionId);
+/**
+ * The sessions that still wait for a workspace, the caller's own by name and other people's as a count.
+ * @param {{ waiting: any[], checks: { id: string, detail?: string }[] }} report
+ */
+export function waitingMarkup({ waiting, checks }) {
+  const schedulerDetail = checks.find(check => check.id === 'workspaces')?.detail;
+  const named = waiting.filter(wait => wait.sessionId);
+  const others = waiting.filter(wait => !wait.sessionId);
   const shown = named.slice(0, waitingShown);
   const row = (glyph, title, text, extra = '') => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon(glyph)}</span><div class="settings-item-main"><p class="settings-item-title">${title}</p><p class="settings-item-text">${text}</p>${extra}</div></li>`;
   const rows = [
-    ...shown.map(wait => row(workspacePhaseProblem(wait.phase) ? 'alert' : 'clock', `<a href="#session/${encodeURIComponent(wait.sessionId)}">${escape(wait.title || 'Untitled session')}</a>`, `${escape(phaseLabel(wait.phase))} · since ${timeAgo(wait.since)}`, wait.reason && wait.reason !== report.checks.find(check => check.id === 'workspaces')?.detail ? disclosure({ id: `status-wait-${wait.sessionId}`, plain: true, summary: 'Scheduler message', body: `<pre data-private class="session-pre">${escape(wait.reason)}</pre>` }) : '')),
+    ...shown.map(wait => row(workspacePhaseProblem(wait.phase) ? 'alert' : 'clock', `<a href="#session/${encodeURIComponent(wait.sessionId)}">${escape(wait.title || 'Untitled session')}</a>`, `${escape(workspacePhaseLabel(wait.phase))} · since ${timeAgo(wait.since)}`, wait.reason && wait.reason !== schedulerDetail ? disclosure({ id: `status-wait-${wait.sessionId}`, plain: true, summary: 'Scheduler message', body: `<pre data-private class="session-pre">${escape(wait.reason)}</pre>` }) : '')),
     named.length > shown.length ? row('more', escape(plural(named.length - shown.length, 'more session')), 'Open Sessions to see them all.') : '',
     others.length ? row('user', escape(plural(others.length, 'other person’s session', 'other people’s sessions')), `Waiting since ${timeAgo(others.map(wait => wait.since).sort()[0])}`) : '',
   ].join('');
   const list = rows ? `<ul class="settings-items">${rows}</ul>` : `<div class="card-body">${emptyState({ icon: 'check-circle', title: 'Nothing is waiting', body: 'Every session that asked for a workspace has one.', compact: true })}</div>`;
-  return panel({ id: 'status-waiting', title: 'Waiting for a workspace', total: report.waiting.length, subtitle: 'Sessions still getting a workspace. The wait is not charged.', list });
+  return panel({ id: 'status-waiting', title: 'Waiting for a workspace', total: waiting.length, subtitle: 'Sessions still getting a workspace. The wait is not charged.', list });
 }
 
 function failuresMarkup() {
@@ -212,8 +346,8 @@ function failuresMarkup() {
 function renderStatus() {
   if (!state.bootstrap) return;
   let content;
-  if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${proofMarkup(report)}<div class="status-lists">${waitingMarkup()}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can agents work right now?</p><p class="status-verdict status-checking">Checking…</p><p class="status-reason" aria-hidden="true"><span class="status-bone"></span></p></section></div>`;
+  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${silentNoticesMarkup(silenceFrom(report))}${proofMarkup(report)}${readingMarkup(report)}${alertsMarkup(report)}${lead(report).question === ticketQuestion ? '' : ticketsMarkup(report)}${sessionsMarkup()}${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 
@@ -238,16 +372,17 @@ function returnMarkup(result) {
 
 async function loadStatus() {
   const from = parseHash(location.hash).query.from;
+  cameFromSession = Boolean(from);
   if (!from) returnSession = null;
   else if (returnSession?.id !== from || returnSession.status === 'failed') returnSession = await api(`/api/sessions/${encodeURIComponent(from)}`).then(session => ({ id: session.id, title: session.title, status: session.status })).catch(() => null);
   try {
     const next = await api('/api/status');
     applyStatusReport(next);
-    const before = report ? answer(report).verdict : '';
+    const before = report ? lead(report).verdict : '';
     changed = new Set(report ? startLine(next).filter(step => previous.has(step.id) && previous.get(step.id) !== step.state).map(step => step.id) : []);
     previous = new Map(startLine(next).map(step => [step.id, step.state]));
     report = next; failure = '';
-    const after = answer(report);
+    const after = lead(report);
     if (before && before !== after.verdict) announce(`Status changed. ${after.verdict} ${after.reason}`);
   } catch (error) {
     if (error.status === 401) return;
@@ -276,7 +411,7 @@ async function resolveNote(control) {
   finally { control.disabled = false; }
 }
 
-/** The Status page (`#status`): whether a new session can start and where it stops, administrators' notes, what waits for a workspace, recent failures by cause and where model requests went. */
+/** The Status page (`#status`): whether a new session can start and where it stops, administrators' notes, whether agents pick up tickets, what waits for a workspace, recent failures by cause and where model requests went. */
 export default {
   id: 'status',
   match: hash => hash === 'status' ? {} : null,

@@ -6,6 +6,7 @@ import type { EditorCredential, Store, StoredUser } from './store.ts';
 import { defaultMemberships, narrowedMemberships, type Membership } from './tenancy.ts';
 import type { DelegatedProof } from './person-proof.ts';
 import { accountDisabled } from './identity/accounts.ts';
+import { requestUrl } from './request-url.ts';
 
 /** How an editor sign-in looks to the person who signed in for it. */
 export type EditorRequestView = { userCode: string; label: string; createdAt: string; expiresAt: string; status: 'waiting' | 'approved' | 'denied' };
@@ -38,12 +39,24 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}$`)],
   ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
-  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/(?:approve|reject|cancel|requeue|notes)$`)],
+  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/(?:approve|reject|cancel|requeue|notes|correction|take-over|hand-back)$`)],
+  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/questions/[A-Za-z0-9_-]{1,64}/answer$`)],
+  ['GET', /^\/api\/ploeg\/start-options$/],
+  ['POST', /^\/api\/ploeg\/work-items$/],
+  ['GET', /^\/api\/prepared-starts$/],
+  ['POST', /^\/api\/prepared-starts$/],
+  ['GET', /^\/api\/prepared-starts\/ps-[0-9a-f]{12}$/],
   ['GET', /^\/api\/sessions$/],
   ['GET', /^\/api\/linked-sessions$/],
   ['GET', /^\/api\/linked-sessions\/digest$/],
   ['GET', /^\/api\/me\/usage$/],
+  ['GET', /^\/api\/handoffs$/],
+  ['GET', /^\/api\/reports(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/],
   ['GET', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}$/],
+  ['POST', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/messages$/],
+  ['GET', /^\/api\/linked-permissions$/],
+  ['GET', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/permissions$/],
+  ['POST', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/permissions\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/answer$/],
   ['PUT', new RegExp(`^/api/linked-sessions/[A-Za-z0-9_-]{8,128}/work-items/${workItem}$`)],
   ['DELETE', new RegExp(`^/api/linked-sessions/[A-Za-z0-9_-]{8,128}/work-items/${workItem}$`)],
   ['GET', /^\/api\/sessions\/[a-zA-Z0-9_-]{1,128}$/],
@@ -53,8 +66,7 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
 ];
 
 function delegatedRoute(req: IncomingMessage): boolean {
-  let path: string;
-  try { path = new URL(req.url || '/', 'http://localhost').pathname; } catch { return false; }
+  const path = requestUrl(req).pathname;
   return delegatedRoutes.some(([method, pattern]) => method === req.method && pattern.test(path));
 }
 
@@ -261,6 +273,7 @@ export class Auth {
     const record = this.store.getUserByName(name);
     const valid = verifyPassword(password, record?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`);
     if (!record || !valid) throw Object.assign(new Error('Name or password is incorrect.'), { status: 401, code: 'invalid_credentials' });
+    if (accountDisabled(this.store.db, record.id)) throw Object.assign(new Error('This account is turned off. Ask an administrator of this Unfold.'), { status: 403, code: 'account_disabled' });
     this.attempts.delete(address);
     const token = randomBytes(32).toString('base64url');
     const seconds = this.config.auth.sessionHours * 3600;

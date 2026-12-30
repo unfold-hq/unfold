@@ -99,6 +99,24 @@ jobs:
           mise exec uv -- uv run --frozen python scripts/docs.py --domain-check --without-landscape
           mise exec uv -- uv run --frozen python scripts/docs.py --stage-only
 
+  process-map:
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false
+      - name: Install the process map's packages from their lockfile
+        run: mise exec node -- npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund
+      - name: Check the process map against the Ploeg release Unfold is pinned to
+        run: mise exec node -- node scripts/process-map/build.mjs --check --pinned-ploeg
+
   release-notes:
     if: github.repository == 'unfold-hq/unfold'
     runs-on: ubuntu-24.04
@@ -122,7 +140,7 @@ jobs:
 
   report:
     name: Report the scheduled run in its issue
-    needs: [external-links, tutorial-smoke, vscode-integration, ploeg-ahead, release-notes]
+    needs: [external-links, tutorial-smoke, vscode-integration, ploeg-ahead, process-map, release-notes]
     if: github.repository == 'unfold-hq/unfold' && github.event_name == 'schedule' && !cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

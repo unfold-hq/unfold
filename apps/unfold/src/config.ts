@@ -1,8 +1,9 @@
+import { personTokenSettings } from './person-tokens.ts';
 import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AppConfig, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
+import type { AppConfig, ReadingModelSettings, RefinerModel, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
 import { mcpHttpSettings } from './mcp-auth.ts';
 import { isAgentHostOriginPattern } from './ahp/upgrade-auth.ts';
 import { validateTaskSources } from './tasks.ts';
@@ -21,8 +22,8 @@ import { configuredOwnership, describeOwnership, ownership, repositoryKey, sameO
 import { tenancySettings } from './tenant-scope.ts';
 import { costExportReaderSettings } from './cost-export-readers.ts';
 import { auditSettings } from './audit/settings.ts';
+import { backupSettings } from './backup/settings.ts';
 import { outboundEventsSettings } from './outbound/address.ts';
-import { intakeConfig } from './intake/limiter.ts';
 import { rateLimitSettings } from './rate-limits.ts';
 import { trustedProxySettings } from './client-address.ts';
 import { hstsSettings } from './security-headers.ts';
@@ -223,6 +224,115 @@ export function runHealthSettings(raw: unknown): NonNullable<AppConfig['runHealt
   return { judgeModels: models as string[] };
 }
 
+const refinerKeys = ['name', 'goesTo', 'baseUrl', 'keyEnv', 'model', 'effort', 'temperature', 'topP', 'readChars', 'outputTokens', 'timeoutSeconds', 'parallel'];
+
+function refinerModel(raw: unknown, at: string, more: string[] = []): RefinerModel {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${at} must be an object`);
+  const value = raw as Record<string, unknown>;
+  for (const key of Object.keys(value)) if (![...refinerKeys, ...more].includes(key)) throw new Error(`${at}.${key} is not a setting; put the key in the environment variable keyEnv names`);
+  if (typeof value.baseUrl !== 'string') throw new Error(`${at}.baseUrl must be the OpenAI-compatible base URL, for example https://litellm.example/v1`);
+  const keyEnv = value.keyEnv ?? 'UNFOLD_REFINER_KEY';
+  if (typeof keyEnv !== 'string' || !/^UNFOLD_[A-Z0-9_]{1,100}$/.test(keyEnv)) throw new Error(`${at}.keyEnv must name a UNFOLD_ environment variable that holds Unfold’s own virtual key`);
+  if (typeof value.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$/.test(value.model)) throw new Error(`${at}.model must name a model the endpoint serves`);
+  if (value.effort !== undefined && !['low', 'medium', 'high'].includes(value.effort as string)) throw new Error(`${at}.effort must be low, medium or high`);
+  const said = (name: 'name' | 'goesTo', most: number) => {
+    const text = value[name];
+    if (text === undefined) return {};
+    if (typeof text !== 'string' || !text.trim() || text.length > most) throw new Error(`${at}.${name} must be a text of at most ${most} characters`);
+    return { [name]: text.trim() };
+  };
+  const key = process.env[keyEnv];
+  if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`${at}.keyEnv names ${keyEnv}, which is not set to a valid key`);
+  if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error(`${at} must use its own virtual key with a budget, never the LiteLLM master key`);
+  const share = (name: 'temperature' | 'topP', least: number, most: number) => value[name] === undefined ? {} : { [name]: number(value[name], 0, least, most, `${at}.${name}`) };
+  const whole = (name: string, otherwise: number, least: number, most: number) => Math.floor(number(value[name], otherwise, least, most, `${at}.${name}`));
+  return {
+    ...said('name', 64), ...said('goesTo', 160), baseUrl: configuredUrl(value.baseUrl, `${at}.baseUrl`), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}), ...share('temperature', 0, 2), ...share('topP', 0.01, 1),
+    readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 32),
+  };
+}
+
+const checkerKeys = ['model', 'effort', 'temperature', 'topP', 'outputTokens', 'timeoutSeconds'];
+
+function readingModel(raw: unknown, at: string, more: string[] = []): ReadingModelSettings {
+  const reader = refinerModel(raw, at, ['checker', ...more]);
+  const { checker } = raw as { checker?: unknown };
+  if (checker === undefined) return reader;
+  if (!checker || typeof checker !== 'object' || Array.isArray(checker)) throw new Error(`${at}.checker must be an object`);
+  for (const key of Object.keys(checker)) if (!checkerKeys.includes(key)) throw new Error(`${at}.checker.${key} is not a setting; the checker uses the address and key of ${at}`);
+  const { baseUrl, keyEnv, readChars, outputTokens, timeoutSeconds, parallel } = reader;
+  return { ...reader, checker: refinerModel({ baseUrl, keyEnv, readChars, outputTokens, timeoutSeconds, parallel, ...checker }, `${at}.checker`) };
+}
+
+/**
+ * Checks the `refiner` block that reads prototypes: an OpenAI-compatible base URL, the model, the `UNFOLD_` environment
+ * variable holding Unfold's own virtual key (default `UNFOLD_REFINER_KEY`), which must be set and must not be the
+ * gateway master key, and the limits of one question. `others` holds more models of the same shape to choose from, each
+ * with a name of its own. Each may have a `checker`, another model on the same endpoint that looks over what it wrote.
+ * Absent, or in the demo, nothing is read by a model.
+ */
+export function refinerSettings(raw: unknown, mode: AppConfig['mode']): AppConfig['refiner'] {
+  if (raw === undefined || mode === 'demo') return undefined;
+  const first = readingModel(raw, 'refiner', ['others']);
+  const { others = [] } = raw as { others?: unknown };
+  if (!Array.isArray(others) || others.length > 7) throw new Error('refiner.others must be a list of at most 7 models');
+  const models = [first, ...others.map((other, index) => readingModel(other, `refiner.others[${index}]`))];
+  const names = models.map(({ name, model }) => name ?? model);
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  if (twice) throw new Error(`refiner names ${twice} twice; give each model a name of its own`);
+  return { ...first, ...(others.length ? { others: models.slice(1) } : {}) };
+}
+
+const knowledgeKeys = ['name', 'url', 'personTokens', 'readers', 'keepDays'];
+
+/**
+ * Checks the `knowledge` block that lets people look in a knowledge source while they refine a prototype. There is no
+ * key: Unfold exchanges the sign-in of each person for a short token of the source. `readers` has to name the models of
+ * `refiner` that may read what comes from it, so that knowledge never goes to a model nobody chose for it, and a copy
+ * goes after `keepDays`. Absent, or in the demo, nothing is looked up.
+ */
+export function knowledgeSettings(raw: unknown, mode: AppConfig['mode'], refiner: AppConfig['refiner']): AppConfig['knowledge'] {
+  if (raw === undefined || mode === 'demo') return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('knowledge must be an object');
+  const value = raw as Record<string, unknown>;
+  for (const key of Object.keys(value)) if (!knowledgeKeys.includes(key)) throw new Error(`knowledge.${key} is not a setting; it takes ${knowledgeKeys.join(', ')}`);
+  const { name, url, personTokens, readers, keepDays = 30 } = value;
+  if (typeof name !== 'string' || !name.trim() || name.length > 64 || /[/\\\u0000-\u001f]/.test(name)) throw new Error('knowledge.name must be a text of at most 64 characters without slashes');
+  if (typeof url !== 'string') throw new Error('knowledge.url must be the address of the MCP server, for example https://knowledge.example/mcp');
+  if (!Number.isInteger(keepDays) || Number(keepDays) < 1 || Number(keepDays) > 365) throw new Error('knowledge.keepDays must be a whole number of days from 1 to 365');
+  const names = refiner ? [refiner, ...refiner.others ?? []].map(reader => reader.name ?? reader.model) : [];
+  if (!Array.isArray(readers) || !readers.length || readers.some(reader => !names.includes(reader))) throw new Error(`knowledge.readers must list which models of refiner may read this knowledge${names.length ? `: ${names.join(', ')}` : '; there are none yet'}`);
+  return { name: name.trim(), url: configuredUrl(url, 'knowledge.url'), personTokens: personTokenSettings(personTokens, 'knowledge.personTokens'), readers: readers as string[], keepDays: Number(keepDays) };
+}
+
+/**
+ * Checks the `dictation` block (ADR 0096): the OpenAI-compatible base URL and model that write down what a person says,
+ * the `UNFOLD_` environment variable with Unfold's own key when the address wants one, where the voice goes in words
+ * for that person, the language when the model should not guess it, and how long an answer may take (default 60
+ * seconds). Absent, or in the demo, nobody is offered a microphone.
+ */
+export function dictationSettings(raw: unknown, mode: AppConfig['mode']): AppConfig['dictation'] {
+  if (raw === undefined || mode === 'demo') return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('dictation must be an object');
+  const { baseUrl, model, keyEnv, goesTo, language, timeoutSeconds, ...rest } = raw as Record<string, unknown>;
+  const unknown = Object.keys(rest)[0];
+  if (unknown) throw new Error(`dictation.${unknown} is not a setting; put the key in the environment variable keyEnv names`);
+  if (typeof baseUrl !== 'string') throw new Error('dictation.baseUrl must be the OpenAI-compatible base URL, for example https://litellm.example/v1');
+  if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$/.test(model)) throw new Error('dictation.model must name a model the endpoint serves');
+  if (goesTo !== undefined && (typeof goesTo !== 'string' || !goesTo.trim() || goesTo.length > 160 || /[\u0000-\u001f\u007f]/.test(goesTo))) throw new Error('dictation.goesTo must say in at most 160 characters where the voice goes');
+  if (language !== undefined && (typeof language !== 'string' || !/^[a-z]{2,3}$/.test(language))) throw new Error('dictation.language must be a language code such as nl or en');
+  if (keyEnv !== undefined) {
+    if (typeof keyEnv !== 'string' || !/^UNFOLD_[A-Z0-9_]{1,100}$/.test(keyEnv)) throw new Error('dictation.keyEnv must name a UNFOLD_ environment variable that holds Unfold’s own virtual key');
+    const key = process.env[keyEnv];
+    if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`dictation.keyEnv names ${keyEnv}, which is not set to a valid key`);
+    if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error('dictation must use its own virtual key, never the LiteLLM master key');
+  }
+  return {
+    baseUrl: configuredUrl(baseUrl, 'dictation.baseUrl'), model, ...(keyEnv ? { keyEnv } : {}), ...(goesTo ? { goesTo: goesTo.trim() } : {}), ...(language ? { language } : {}),
+    timeoutMs: number(timeoutSeconds, 60, 5, 600, 'dictation.timeoutSeconds') * 1000,
+  };
+}
+
 /**
  * Checks the `decider` block the tripwire asks (RFC-0008, ADR-0042): an OpenAI-compatible base URL, the `UNFOLD_`
  * environment variable holding Unfold's own virtual key (default `UNFOLD_DECIDER_KEY`), which must be set and must not
@@ -399,8 +509,6 @@ export function refuseDemoCredentials(raw: Record<string, unknown>, env: NodeJS.
   if (plain(raw.reports) && raw.reports.tokenEnv !== undefined) throw demoRefusal('reports.tokenEnv, which files reports into a real tracker', 'Remove reports, or set mode: live');
   const reportsApp = plain(raw.reports) ? appCredentialFields().find(field => (raw.reports as Record<string, unknown>)[field] !== undefined) : undefined;
   if (reportsApp) throw demoRefusal(`reports.${reportsApp}, which files reports into a real tracker`, 'Remove reports, or set mode: live');
-  const providers = plain(raw.flags) && Array.isArray(raw.flags.providers) ? raw.flags.providers : [];
-  if (providers.some(provider => plain(provider) && (provider.apiKeyEnv !== undefined || provider.tokenEnv !== undefined))) throw demoRefusal('a flag provider credential (flags.providers apiKeyEnv or tokenEnv)', 'Remove the credential, or set mode: live');
   if (env.LITELLM_MASTER_KEY) throw demoRefusal('the LiteLLM master key in LITELLM_MASTER_KEY', 'Unset LITELLM_MASTER_KEY, or set mode: live');
 }
 
@@ -551,6 +659,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     for (const key of ['tracesDatasource', 'logsDatasource'] as const) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(o[key])) throw new Error(`observability.${key} must be a datasource uid`); observability[key] = o[key]; }
     for (const key of ['traceQuery', 'logsQuery'] as const) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || o[key].length > 500) throw new Error(`observability.${key} must be a query template`); observability[key] = o[key]; }
   }
+  const refiner = refinerSettings(raw.refiner, mode);
   const config: AppConfig = {
     mode, host: process.env.UNFOLD_HOST || raw.host || '127.0.0.1', port: number(process.env.UNFOLD_PORT ?? raw.port, 4080, 0, 65535, 'port'),
     dataDir, publicDir: resolve(raw.publicDir || `${root}/public`), baseUrl: baseUrl ? configuredUrl(baseUrl, 'baseUrl') : undefined,
@@ -566,12 +675,16 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     observability,
     insight: insightSettings(),
     audit: auditSettings(raw.audit),
+    ...(mode === 'live' ? { backup: backupSettings(raw.backup) } : {}),
     errorReports: errorReportSettings(mode),
     mcpServers: mcpServerSettings(),
     productEvents: productEventsSetting(),
     cards,
     cardThemes: cardThemeSettings(raw.cardThemes, mode),
     decider: deciderSettings(raw.decider, mode),
+    dictation: dictationSettings(raw.dictation, mode),
+    refiner,
+    knowledge: knowledgeSettings(raw.knowledge, mode, refiner),
     runHealth: runHealthSettings(raw.runHealth),
     judgement: judgementSettings(raw.judgement),
     flags: flagSettings(raw.flags, loadRegistry()),
@@ -613,10 +726,10 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   } else delete (config.auth as { oidc?: unknown }).oidc;
   config.auth.localLogin = localLoginSetting(raw.auth?.localLogin);
   if (!config.auth.localLogin && !config.auth.oidc) throw new Error('Local password sign-in is turned off (auth.localLogin or UNFOLD_LOCAL_LOGIN is false) and auth.oidc is not configured, so nobody could sign in. Configure auth.oidc, or turn local sign-in back on.');
-  const exchange = config.ploeg?.personTokens;
-  if (exchange) {
-    if (!config.auth.oidc) throw new Error('ploeg.personTokens needs auth.oidc: Unfold exchanges the token a person signed in with');
-    if (!process.env[exchange.clientSecretEnv]) throw new Error(`ploeg.personTokens.clientSecretEnv names ${exchange.clientSecretEnv}, which is not set`);
+  for (const [at, exchange] of [['ploeg.personTokens', config.ploeg?.personTokens], ['knowledge.personTokens', config.knowledge?.personTokens]] as const) {
+    if (!exchange) continue;
+    if (!config.auth.oidc) throw new Error(`${at} needs auth.oidc: Unfold exchanges the token a person signed in with`);
+    if (!process.env[exchange.clientSecretEnv]) throw new Error(`${at}.clientSecretEnv names ${exchange.clientSecretEnv}, which is not set`);
     if (config.runtime.agentEnvironment?.includes(exchange.clientSecretEnv)) throw new Error('The token exchange secret must never enter an agent workspace');
   }
   const mcp = mcpHttpSettings();
@@ -643,7 +756,6 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   if (proxies) config.trustedProxies = proxies;
   const hsts = hstsSettings(raw.hsts, config.baseUrl);
   if (hsts) config.hsts = hsts;
-  config.intake = intakeConfig(raw.intake);
   config.rateLimits = rateLimitSettings(raw.rateLimits);
   const billing = billingSettings(raw.billing, billingExporters, { env: process.env, dataDir, agentEnvironment: config.runtime.agentEnvironment ?? [] });
   if (billing) config.billing = billing;

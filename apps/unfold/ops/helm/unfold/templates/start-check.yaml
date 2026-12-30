@@ -1,0 +1,86 @@
+{{- if and (include "unfold.installs" .) .Release.IsUpgrade .Values.startCheck.enabled }}
+{{- $name := printf "%s-start-check" (include "unfold.name" .) }}
+{{- $labels := dict "app.kubernetes.io/name" "unfold-start-check" "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "start-check" }}
+{{- $created := list }}
+{{- if include "unfold.externalStoreKey" . }}{{- $created = append $created (include "unfold.externalSecretName" (list . "store-key")) }}{{- end }}
+{{- range $env, $_ := fromJson (include "unfold.externalCredentials" .) }}{{- $created = append $created (include "unfold.externalSecretName" (list $ $env)) }}{{- end }}
+{{- $env := list (dict "name" "UNFOLD_DATA_DIR" "value" "/tmp/start-check") }}
+{{- $awaited := list }}
+{{- range fromYamlArray (include "unfold.workbenchEnv" .) }}
+{{- $secret := default (dict) (get (default (dict) .valueFrom) "secretKeyRef") }}
+{{- if has (get $secret "name") $created }}{{- $_ := set $secret "optional" true }}{{- $awaited = append $awaited .name }}{{- end }}
+{{- if ne .name "UNFOLD_DATA_DIR" }}{{- $env = append $env . }}{{- end }}
+{{- end }}
+{{- $unmounted := list "/data" }}
+{{- if and .Values.delivery.enabled .Values.delivery.inputs.volume }}{{- $unmounted = append $unmounted .Values.delivery.inputs.mountPath }}{{- end }}
+{{- $env = append $env (dict "name" "UNFOLD_START_CHECK_LIMITS" "value" (toJson (dict "awaited" $awaited "unmounted" $unmounted))) }}
+{{- $nearTheRunningVersion := dict "podAffinity" (dict "preferredDuringSchedulingIgnoredDuringExecution" (list (dict "weight" 100 "podAffinityTerm" (dict "topologyKey" "kubernetes.io/hostname" "labelSelector" (dict "matchLabels" (fromYaml (include "unfold.labels" .))))))) }}
+{{- $files := dict "config.json" (get (fromYaml (include (print $.Template.BasePath "/config.yaml") .)).data "config.json") }}
+{{- if .Values.featureFlags }}{{- $_ := set $files "flags.json" (toJson .Values.featureFlags) }}{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data: {{- toYaml $files | nindent 2 }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-output-log-policy: hook-failed
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: {{ .Values.startCheck.timeoutSeconds }}
+  terminationGracePeriodSeconds: 1
+  automountServiceAccountToken: false
+  {{- with .Values.priorityClassName }}
+  priorityClassName: {{ . | quote }}
+  {{- end }}
+  affinity: {{- toYaml (merge (deepCopy .Values.affinity) $nearTheRunningVersion) | nindent 4 }}
+  {{- include "unfold.preflightPod" . | nindent 2 }}
+  containers:
+    - name: start-check
+      image: {{ include "unfold.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: [node, scripts/start-check.ts]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      resources: {{- toYaml .Values.startCheck.resources | nindent 8 }}
+      env: {{- toYaml $env | nindent 8 }}
+      {{- if eq .Values.mode "live" }}
+      envFrom:
+        - secretRef:
+            name: {{ .Values.credentialsSecret }}
+      {{- end }}
+      volumeMounts:
+        - name: settings
+          mountPath: /etc/unfold
+          readOnly: true
+        {{- if .Values.featureFlags }}
+        - name: settings
+          mountPath: /etc/unfold-flags
+          readOnly: true
+        {{- end }}
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: settings
+      configMap:
+        name: {{ $name }}
+    - name: tmp
+      emptyDir:
+        sizeLimit: 256Mi
+{{- end }}

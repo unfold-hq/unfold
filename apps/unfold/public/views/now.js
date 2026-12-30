@@ -1,4 +1,6 @@
-import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusalSentence } from '../now.js';
+import { nowMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks, splitRunning, waitingToRun } from '../now.js';
+import { clearNowMarkup, firstRows } from '../live/clear-now.js';
+import { openSections } from '../core/folds.js';
 import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
@@ -8,37 +10,72 @@ import { plural } from '../core/format.js';
 import { shell } from '../shell.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { live } from '../core/live.js';
+import { brokenConnectionsMarkup } from '../core/broken-connection.js';
+import { silentNoticesMarkup } from '../core/silent-notices.js';
+import { awayNotice } from '../core/away.js';
+import { onStatusSignal } from '../core/status-signal.js';
+import { nowPace, restingPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
 import { applyNowCounts } from '../core/counts.js';
 import { loadSnoozes, snooze, snoozeKey, unsnooze } from '../core/snoozes.js';
 import { repoName, taskSources } from '../core/lookup.js';
-import { enabled, exposed, track } from '../core/flags.js';
-import { segmented } from '../core/ui.js';
-import { fleetBoard, fleetModel } from '../live/fleet.js';
+import { enabled } from '../core/flags.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
+import { unfinishedCard } from '../core/project-links.js';
 import { handedOffCard } from '../core/handed-off.js';
+import { answerAlerts, answeredAlerts, offCourseCard, offCourseRuns } from '../core/off-course.js';
+import { reportsCard } from '../core/report-desk.js';
+import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
-import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
-import { pushSupported, subscribeBrowser } from './notifications.js';
-import { startWorkButton } from './start-work.js';
-import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
+import { readStartTasks, startSources } from '../core/start-tasks.js';
+import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
+import { beginningMarkup, handsOver } from '../core/beginning.js';
+import { acceptedPreferences, offerMoment, offerWords, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
+import { pushSupported, savedNotices, subscribeBrowser } from './notifications.js';
+import { canStartWork, preparedStartsChanged, startWorkButton } from './start-work.js';
+import { preparedStartsCard } from '../core/prepared-start.js';
+import { guideContext } from './walk.js';
+import { onPloegReload } from './ploeg-common.js';
+import { currentFacts, readOwnTasks } from './help.js';
+import { handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
-const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
+const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false, openRow: null, showAll: false });
 
-onForget(() => Object.assign(view, { handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
+onForget(() => Object.assign(view, { handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false, openRow: null, showAll: false }));
+
+const beginningWaitMs = 1500;
+const beginning = { step: null };
+onForget(() => { beginning.step = null; });
+
+async function readBeginning(data) {
+  const { acts, hasTasks, starts } = guideContext();
+  const { epoch } = state;
+  if (!acts || !nothingYet(data)) return;
+  const person = { hasTasks, mayStart: starts };
+  const step = await readFirstStep({ read: api, ...person }).then(found => found ?? firstWork(person), () => beginning.step);
+  if (state.epoch !== epoch) return;
+  beginning.step = step;
+  if (onNow() && view.data) renderNow();
+  if (handsOver(step) && await readOwnTasks() && onNow()) renderNow();
+}
+
+const beginningShown = yours => Boolean(beginning.step) && nothingYet(view.data) && !yours;
 
 const offer = { data: null, busy: false };
 onForget(() => Object.assign(offer, { data: null, busy: false }));
 const notificationsPath = '/api/me/notifications';
 
+const agentsWork = data => Boolean(splitRunning(data).working.length || waitingToRun(data)?.length);
+const momentNow = () => offerMoment({ phone: phoneSized(), working: Boolean(view.data) && agentsWork(view.data), waiting: Boolean(view.data?.waiting?.length) });
+
 function offerKind() {
-  return pushOffer({ phone: phoneSized(), answered: prefs.get('pushOffer') !== null, data: offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
+  return pushOffer({ due: Boolean(momentNow()), answered: prefs.get('pushOffer') !== null, data: savedNotices() ?? offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
 }
 
 async function loadOffer() {
-  if (!phoneSized() || prefs.get('pushOffer') !== null || offer.data) return;
+  if (state.bootstrap?.mode === 'demo' || !momentNow() || prefs.get('pushOffer') !== null || offer.data) return;
   try { offer.data = await api(notificationsPath); } catch { offer.data = null; return; }
   if (state.view === 'now' && offerKind()) renderNow();
 }
@@ -52,14 +89,16 @@ function answerOffer(answer, message) {
 async function acceptOffer() {
   const push = offer.data?.channels?.find(channel => channel.id === 'web-push');
   if (offer.busy || !push?.publicKey) return;
+  const words = offerWords[momentNow() ?? 'waiting'];
   offer.busy = true;
   renderNow();
   try {
     const subscribed = await subscribeBrowser(push.publicKey);
-    if (!subscribed) { answerOffer('declined'); notify('Your phone did not allow notifications. You can turn them on later under Settings › Notifications.', true); return; }
-    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences)) });
+    if (!subscribed) { answerOffer('declined'); notify(words.refused, true); return; }
+    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, subscribed.triggers)) });
     answerOffer('accepted');
-    notify('This phone now tells you when work needs you and when a pull request is ready for review.');
+    await api(`${notificationsPath}/test`, { method: 'POST', body: '{}' });
+    notify(words.accepted);
   } catch (error) { notify(error.message, true); }
   finally { offer.busy = false; if (state.view === 'now') renderNow(); }
 }
@@ -122,17 +161,6 @@ function restoreFocus(keep) {
   (visible(refresh) ? refresh : document.getElementById('page-title'))?.focus({ preventScroll: true });
 }
 
-function fleetShown() {
-  if (!enabled('now.fleet')) return false;
-  exposed('now.fleet', { screen: 'now' });
-  return prefs.get('nowView') === 'fleet';
-}
-
-function modeSwitch(fleet) {
-  if (!enabled('now.fleet')) return '';
-  return `<span class="now-mode">${segmented({ label: 'Show Now as', action: 'now-mode', items: [{ id: 'desk', label: enabled('now.loop') ? 'Loop' : 'Desk', selected: !fleet }, { id: 'fleet', label: 'Fleet', selected: fleet }] })}</span>`;
-}
-
 const start = { lists: new Map(), connections: null, loading: false, loaded: false, handed: [], sheet: null, week: null, weekAt: 0, all: false, include: false };
 const teamKey = 'unfold.handoffTeam';
 const boardKey = 'unfold.startBoard';
@@ -155,15 +183,13 @@ function toggleStart(element) {
 }
 const weekFor = 5 * 60 * 1000;
 
-function loopShown() {
-  if (!enabled('now.loop')) return false;
-  exposed('now.loop', { screen: 'now' });
+function clearShown() {
+  if (!enabled('now.clear-page')) return false;
   return true;
 }
 
 const canStart = () => state.bootstrap?.user?.role !== 'viewer';
 const canCancel = () => ['operator', 'admin'].includes(state.bootstrap?.user?.role);
-const startSources = () => taskSources().filter(source => source.executionOwner === 'ploeg' || source.provider === 'demo');
 
 function rememberedTeam(sourceId) {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(teamKey) ?? 'null'); return saved && typeof saved[sourceId] === 'string' ? saved[sourceId] : ''; } catch { return ''; }
@@ -173,54 +199,74 @@ function rememberTeam(sourceId, team) {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(teamKey) ?? 'null'); globalThis.localStorage?.setItem(teamKey, JSON.stringify({ ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}), [sourceId]: team })); } catch {}
 }
 
-function startLane(standings) {
-  if (!canStart()) return '';
+function startInput(standings) {
   const sources = startSources();
   const lists = sources.map(source => ({ sourceId: source.id, tasks: start.lists.get(source.id)?.tasks || [] }));
   const errors = sources.map(source => start.lists.get(source.id)?.error).filter(Boolean);
   const errorCode = sources.map(source => start.lists.get(source.id)?.code).find(Boolean) || '';
   const failed = sources.length > 0 && errors.length === sources.length;
-  const refused = new Map((Array.isArray(view.data?.refused) ? view.data.refused : []).map(entry => [`${entry.provider}:${entry.externalId}`, refusalSentence(entry)]));
+  const refused = refusedTasks(view.data);
   const queue = !start.loaded || failed ? null : startQueue(lists, standings, start.handed, { sources, connections: start.connections, refused });
-  return startCard({ queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), singleKeys: singleKeysEnabled(), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' });
+  return { queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' };
 }
 
 function snoozeOptions() {
   return { snoozes: state.nowSnoozes ?? [], snoozeOpen: view.snoozeOpen, showSnoozed: view.showSnoozed, showOlder: view.showOlder };
 }
 
-function loopContent() {
+function clearContent() {
   const standings = taskStandings(view.data);
-  const pending = pendingHandoffs(start.handed, standings);
-  start.handed = pending;
-  return loopMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  start.handed = pendingHandoffs(start.handed, standings);
+  return clearNowMarkup(view, {
+    start: view.data && canStart() ? startInput(standings) : null, pending: start.handed, handed: view.handed?.handoffs, linked: view.linked?.sessions, permissions: view.linked?.permissions, prepared: view.prepared, reports: state.reportDesk, unfinished: view.unfinished,
+    mayStart: canStartWork(), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, openRow: view.openRow, showAll: view.showAll, sections: openSections(), ...snoozeOptions(),
+  });
 }
 
-function yoursCard() { return view.data ? `${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${handedOffCard(view.handed)}` : ''; }
+function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
+
+const handedCard = () => view.data ? handedOffCard(view.handed) : '';
 
 function renderNow() {
   if (view.since === undefined) arrive();
   const handOver = state.bootstrap?.user?.role !== 'viewer' && taskSources().some(source => source.executionOwner === 'ploeg');
   const connect = state.bootstrap?.user?.role === 'admin' && !taskSources().length;
-  const fleet = fleetShown();
-  const loop = !fleet && loopShown();
-  const content = fleet && view.data
-    ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
-    : loop ? loopContent()
-    : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
-  const subtitle = fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
+  const begins = beginningShown(askingCards() || handedCard());
+  const asks = Boolean(askingCards());
+  const asking = begins ? '' : askingCards(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
+  const yours = begins ? '' : `${asking}${handedCard()}`;
+  const clear = !begins && clearShown();
+  const offered = pushOfferMarkup(offerKind(), { moment: momentNow() ?? undefined, busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
+  const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
+    : clear ? clearContent()
+    : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  const subtitle = begins ? 'What waits on you shows up here once agents work.' : clear ? '' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
+  const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}${awayNotice(state.silence?.away)}`;
+  const offersLast = begins || Boolean(asking || view.data?.waiting?.length || view.data?.refused?.length);
+  renderHtml(shell(`${offersLast ? '' : offered}${broken ? `<div class="now-broken-connections">${broken}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
 }
 
-function switchMode(element) {
-  const mode = element.dataset.id;
-  if (!prefs.set('nowView', mode)) return;
-  track(`now.view_${mode}`);
+async function endAway() {
+  await api('/api/me/notifications/away', { method: 'DELETE' });
+  state.silence = { ...state.silence, away: null };
   renderNow();
-  announce(mode === 'fleet' ? 'Showing the fleet' : enabled('now.loop') ? 'Showing the loop' : 'Showing the desk');
-  document.querySelector(`[data-action="now-mode"][data-id="${mode}"]`)?.focus({ preventScroll: true });
+  notify('Welcome back. You get your notices again.');
+}
+
+async function sayFine(element) {
+  const { id, run } = element.dataset;
+  const called = offCourseRuns(view.data, answeredAlerts).find(entry => String(entry.runId) === run);
+  if (!id || !called) return;
+  element.disabled = true;
+  try {
+    await answerAlerts(api, { workItemId: id, runId: run, problems: called.problems.map(entry => entry.problem) });
+    applyNowCounts(view.data);
+    renderNow();
+    announce('Noted: the agent is fine. This alert stays quiet for the rest of its Run.');
+    document.getElementById('page-title')?.focus({ preventScroll: true });
+  } catch (error) { element.disabled = false; notify(error.message, true); }
 }
 
 async function loadSummary(fresh) {
@@ -257,7 +303,36 @@ async function loadHanded(fresh) {
   if (onNow() && view.data) renderNow();
 }
 
-if (globalThis.window) window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
+async function loadPrepared() {
+  if (!canStart()) return;
+  try { view.prepared = (await api('/api/prepared-starts')).starts; } catch { return; }
+  if (onNow() && view.data) renderNow();
+}
+
+async function loadUnfinished() {
+  if (!canStart()) return;
+  try { view.unfinished = await api('/api/client-projects/unfinished'); } catch { return; }
+  if (onNow() && view.data) renderNow();
+}
+
+onStatusSignal(() => { if (onNow()) renderNow(); });
+
+if (globalThis.window) {
+  window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
+  window.addEventListener(preparedStartsChanged, () => void loadPrepared());
+}
+
+function loadParts(fresh) {
+  view.partsAt = Date.now();
+  loadSummary(fresh);
+  loadAsks();
+  loadLinked();
+  loadHanded(fresh);
+  loadPrepared();
+  loadUnfinished();
+}
+
+const signature = ({ data, error }) => JSON.stringify([data, error], (key, value) => key === 'fetchedAt' ? undefined : value);
 
 async function loadNow(mode = 'open') {
   const request = ++view.request;
@@ -266,19 +341,24 @@ async function loadNow(mode = 'open') {
   view.refreshing = mode !== 'live' && Boolean(view.data);
   if (mode !== 'live' && onNow()) renderNow();
   const heldBefore = visibleNow(view.data, view.shown).held;
-  loadSummary(fresh);
-  loadAsks();
-  loadLinked();
-  loadHanded(fresh);
+  const before = signature(view);
+  const parts = mode !== 'live' || Date.now() - view.partsAt >= restingPace;
+  if (parts) loadParts(fresh);
   try {
     const [data] = await Promise.all([api(`/api/ploeg/now${fresh ? '?refresh=1' : ''}`), loadSnoozes()]);
     if (request !== view.request) return;
     const first = !view.data;
+    if (parts || first) {
+      const read = readBeginning(data);
+      if (first) await Promise.race([read, new Promise(resolve => { setTimeout(resolve, beginningWaitMs); })]);
+      if (request !== view.request) return;
+    }
     view.data = data;
     view.error = null;
     if (mode !== 'live' || first || !view.shown) view.shown = shownIds(data);
     else announceArrivals(heldBefore, visibleNow(data, view.shown).held);
     applyNowCounts(data);
+    void loadOffer();
     live.touch('now');
   } catch (error) {
     if (request !== view.request) return;
@@ -289,7 +369,7 @@ async function loadNow(mode = 'open') {
     if (request === view.request) {
       view.loading = false;
       view.refreshing = false;
-      if (onNow()) renderNow();
+      if (onNow() && (parts || signature(view) !== before)) renderNow();
       view.keepFocus = false;
     }
   }
@@ -386,18 +466,9 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 });
 
 async function loadStart() {
-  if (!loopShown() || !canStart()) return;
-  const sources = startSources();
+  if (!clearShown() || !canStart()) return;
   start.loading = true;
-  const connections = api('/api/ploeg/connections').catch(() => null);
-  const lists = await Promise.all(sources.map(async source => {
-    try { return [source.id, { tasks: (await api(`/api/task-sources/${encodeURIComponent(source.id)}/tasks?page=1`)).tasks || [] }]; }
-    catch (error) { return [source.id, { tasks: start.lists.get(source.id)?.tasks || [], error: error.message || 'The tracker did not answer.', code: error.code || '' }]; }
-  }));
-  start.lists = new Map(lists);
-  start.connections = await connections;
-  start.loading = false;
-  start.loaded = true;
+  Object.assign(start, await readStartTasks(start.lists), { loading: false, loaded: true });
   if (onNow()) renderNow();
 }
 
@@ -445,7 +516,6 @@ function openSheet(element) {
   dialog.addEventListener('close', () => { dialog.classList.remove('session-dialog', 'sheet-dialog'); const opener = start.sheet?.opener; start.sheet = null; if (opener) document.getElementById(opener)?.focus({ preventScroll: true }); }, { once: true });
   dialog.showModal();
   renderSheet();
-  track('now.start_sheet');
   loadSheet();
 }
 
@@ -468,7 +538,6 @@ async function handOff(data) {
     start.handed = [{ key: taskKey(task), sourceId: sheet.sourceId, taskId: String(task.id), title: task.title || `Task ${task.id}`, team, at: Date.now() }, ...start.handed.filter(entry => entry.key !== taskKey(task))];
     sheet.opener = '';
     sheetDialog()?.close();
-    track('now.start_handoff');
     notify(handedNotice(team, sheet.status?.teams?.find(entry => entry.id === team)?.assignee, taskSources().find(entry => entry.id === sheet.sourceId)?.provider));
     announce(`Handed to ${team}.`);
     for (const warning of status.warnings || []) notify(warning, true);
@@ -492,7 +561,6 @@ async function takeBack(element) {
   try {
     await api(`${statusPath(entry.sourceId, entry.taskId, 'handoff')}?team=${encodeURIComponent(entry.team)}`, { method: 'DELETE' });
     start.handed = start.handed.filter(item => item !== entry);
-    track('now.start_take_back');
     notify(`Taken back from ${entry.team}. Nothing was spent.`);
     announce(`Taken back from ${entry.team}.`);
     await Promise.all([loadStart(), loadNow('manual')]);
@@ -523,7 +591,6 @@ async function retry(data) {
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(entry.id)}/requeue`, { method: 'POST', body: JSON.stringify({ commandId: crypto.randomUUID(), expectedState: entry.state, ...(note ? { note } : {}) }) });
     dialog.close();
-    track('now.loop_retry');
     notify(retryNotice(entry, result));
     loadNow('manual');
   } catch (error) {
@@ -563,7 +630,6 @@ async function openCancel(element) {
 async function submitCancel(entry) {
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(entry.id)}/cancel`, { method: 'POST', body: '{}' });
-    track('now.cancel');
     const summary = cancelSummary(result);
     notify(`“${entry.title || `Work Item ${entry.id}`}”: ${summary.title}`);
     announce(summary.title);
@@ -605,7 +671,6 @@ async function setAside(element, kind) {
     view.snoozeOpen = null;
     applyNowCounts(view.data);
     renderNow();
-    track(kind === 'dismiss' ? 'now.dismiss' : 'now.snooze');
     const done = kind === 'dismiss' ? `Dismissed “${found.title}” until it changes.` : `Snoozed “${found.title}” ${untilText[until] || ''}; it comes back sooner if it changes.`;
     announce(`${done} Only your Now changed.${answer.demo ? ' This is the demo: nothing was written outside Unfold.' : ''}`);
     focusAfterSnooze(element.dataset.key);
@@ -619,7 +684,6 @@ async function endSnooze(element) {
     applyNowCounts(view.data);
     if (!(state.nowSnoozes || []).length) view.showSnoozed = false;
     renderNow();
-    track('now.unsnooze');
     announce('Unsnoozed. It shows on your Now again.');
     (document.querySelector('[data-action="now-unsnooze"]') || document.querySelector(`[data-action="now-snooze-menu"][data-key="${CSS.escape(key)}"]`) || document.getElementById('page-title'))?.focus({ preventScroll: true });
   } catch (error) { notify(error.message || 'Unfold could not unsnooze this.', true); }
@@ -629,6 +693,20 @@ function toggleQuiet(element, field) {
   view[field] = !view[field];
   renderNow();
   document.getElementById(element.id)?.focus({ preventScroll: true });
+}
+
+function openRow(element) {
+  view.openRow = view.openRow === element.dataset.key ? null : element.dataset.key;
+  view.snoozeOpen = null;
+  renderNow();
+  document.getElementById(element.id)?.focus({ preventScroll: true });
+}
+
+function showRest(element) {
+  view.showAll = !view.showAll;
+  renderNow();
+  const next = view.showAll ? document.querySelectorAll('.nc-list[aria-labelledby="now-clear-head"] [data-now-row]')[firstRows] : null;
+  (next || document.getElementById(element.id))?.focus({ preventScroll: Boolean(next) });
 }
 
 function snoozeKeys(event) {
@@ -653,7 +731,7 @@ function startKeys(event) {
     renderSheet();
     return true;
   }
-  if (state.view !== 'now' || key !== 'h' || !singleKeyAllowed(event) || !loopShown()) return false;
+  if (state.view !== 'now' || key !== 'h' || !singleKeyAllowed(event) || !clearShown()) return false;
   const focused = document.activeElement?.closest?.('[data-action="start-open"]');
   const row = focused || document.querySelector('[data-action="start-open"]');
   if (!row) return false;
@@ -662,7 +740,10 @@ function startKeys(event) {
   return true;
 }
 
-live.register('now', { interval: 30000, refresh: () => loadNow('live') });
+onReportUpdates(() => { if (onNow() && view.data) renderNow(); });
+onPloegReload('now', () => loadNow('manual'));
+
+live.register('now', { interval: () => nowPace(view.data), refresh: () => loadNow('live') });
 
 /** The Now page: the "Since you were away" digest, what waits on you, what runs now and what finished recently, across every Team you can read. `j`/`k` move between rows, Enter opens one and `o` opens its pull request or task. Refreshes every 30 seconds and holds new rows behind an "N new" button. */
 export default {
@@ -675,8 +756,8 @@ export default {
     'now-refresh': element => { loadStart(); return manualLoad(element); },
     'now-show-new': showNew,
     'now-caught-up': caughtUp,
+    'now-course-fine': sayFine,
     'now-digest-jump': jumpToDigest,
-    'now-mode': switchMode,
     'now-push-accept': acceptOffer,
     'now-push-dismiss': declineOffer,
     'now-push-settings': chooseHow,
@@ -691,6 +772,9 @@ export default {
     'now-snooze': element => setAside(element, 'snooze'),
     'now-dismiss': element => setAside(element, 'dismiss'),
     'now-unsnooze': endSnooze,
+    'now-away-end': endAway,
+    'now-open-row': openRow,
+    'now-show-rest': showRest,
     'now-snoozed-toggle': element => toggleQuiet(element, 'showSnoozed'),
     'now-older-toggle': element => toggleQuiet(element, 'showOlder'),
     'start-all': toggleStart,

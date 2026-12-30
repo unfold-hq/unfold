@@ -66,7 +66,7 @@ function gateway(replies: Reply[]) {
 }
 const answer = (content: string): Reply => ({ body: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
 
-function setup({ run = runOf(), entries = [planEntry(10, '08:37:00', 0), entry(11, '09:05:00', { kind: 'tool_call', toolCallId: 'a', input: 'go test ./...', status: 'completed' })], flag = true, demo = false, models, replies = [answer('{"health":"watch","reason":"Still on the CI timing, but slow.","evidence":[11]}')], authorityOverrides = {}, now = '2026-10-17T09:06:00Z', available, fail }: { run?: PloegRun; entries?: TranscriptEntry[]; flag?: boolean; demo?: boolean; models?: string[]; replies?: Reply[]; authorityOverrides?: Partial<AskAuthority>; now?: string; available?: boolean; fail?: boolean } = {}) {
+function setup({ run = runOf(), entries = [planEntry(10, '08:37:00', 1), entry(11, '09:05:00', { kind: 'tool_call', toolCallId: 'a', input: 'go test ./...', status: 'completed' })], flag = true, demo = false, models, replies = [answer('{"health":"watch","reason":"Still on the CI timing, but slow.","evidence":[11]}')], authorityOverrides = {}, now = '2026-10-17T09:06:00Z', available, fail }: { run?: PloegRun; entries?: TranscriptEntry[]; flag?: boolean; demo?: boolean; models?: string[]; replies?: Reply[]; authorityOverrides?: Partial<AskAuthority>; now?: string; available?: boolean; fail?: boolean } = {}) {
   const store = new Store(':memory:');
   const state = { run, entries, demo, available, fail };
   const work = items(state);
@@ -114,7 +114,7 @@ test('a judgement is an Ask: admitted with a fixed question, the first configure
   assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
   assert.match(body.messages[0].content, /untrusted data written by a tracker or by the agent/);
   assert.match(body.messages[1].content, /<work_item>\nTitle: ci: finish under 60 minutes\nAcceptance: the CI job finishes in under 60 minutes\.\n<\/work_item>/);
-  assert.match(body.messages[1].content, /<transcript>\n#10 08:37:00 plan: \[in_progress\] step 1/);
+  assert.match(body.messages[1].content, /<transcript>\n#10 08:37:00 plan: \[completed\] step 1/);
   assert.match(body.messages[1].content, /<signals>\nHealth from signals: watch/);
   const view = await t.service.health(operator, '190', '305');
   assert.equal(view.judge?.health, 'watch');
@@ -125,6 +125,14 @@ test('a judgement is an Ask: admitted with a fixed question, the first configure
   assert.equal(view.judge?.costUsd, null);
   assert.equal(view.judgements, 1);
   assert.equal(view.judgeState, 'idle');
+});
+
+test('the judge holds the agent to what a person asked for later too', async () => {
+  const t = setup();
+  t.work.value.personNotes = async () => [{ at: started, by: 'ann', text: 'Leave the browser tests alone' }];
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  assert.match(t.net.requests[0].messages[1].content, /Acceptance: the CI job finishes in under 60 minutes\.\nWhat a person asked for since[^\n]*: Leave the browser tests alone\n<\/work_item>/);
 });
 
 test('a model Ploeg does not offer is never called: the Ask is finished unused and no paid model stands in', async () => {
@@ -263,6 +271,32 @@ test('a plan change and a signal turning to Watch each trigger a judgement insid
   assert.equal(t.auth.calls.filter(call => call.startsWith('admit')).length, 3, 'quiet turned to Watch');
 });
 
+test('health names the step of the plan and the last output of a working Run, and nothing it cannot read', async () => {
+  const t = setup({ flag: false });
+  const view = await t.service.health(operator, '190', '305');
+  assert.deepEqual(view.doing?.output, { at: t.state.entries.at(-1)!.at, what: 'go test ./...' });
+  assert.equal(view.doing?.step?.number, 2);
+  t.state.fail = true;
+  assert.equal((await t.service.health(operator, '190', '305')).doing, null, 'a read that failed does not let an old output age');
+  const silent = setup({ flag: false, available: false });
+  assert.equal((await silent.service.health(operator, '190', '305')).doing, null);
+});
+
+test('a page that reads health every few seconds starts no judgement within 30 seconds of the last', async () => {
+  const t = setup();
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  t.state.entries.push(planEntry(20, '09:05:10', 2));
+  t.clock.now += 3000;
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  assert.equal(t.net.requests.length, 1);
+  t.clock.now += 27_000;
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  assert.equal(t.net.requests.length, 2, 'the changed plan is judged once the rest is over');
+});
+
 test('a viewer reads health and verdicts but never starts a judgement', async () => {
   const t = setup();
   const view = await t.service.health(viewer, '190', '305');
@@ -357,7 +391,7 @@ test('the server tallies every call\'s Activity once, past the tail it keeps, an
   const { service, clock, state } = setup({ entries: calls, flag: false, now: '2026-10-17T09:05:00Z' });
   const first = await service.health(operator, '190', '305');
   assert.deepEqual([first.work?.kind, first.work?.source, first.health, first.deciding], ['tests', 'prefix', 'off_track', 'first_change'], 'thirty minutes of reading is twice the 15 minutes Tests work gets to change a file');
-  assert.match(first.reason, /^No file changed after 30 min; Tests work usually changes one by 15 min \(default\)$/);
+  assert.match(first.reason, /^No file changed after 30 min; Tests work usually changes one by 15 min$/);
   state.entries = [...calls, entry(200, '09:05:30', { kind: 'tool_call', toolCallId: 'e1', toolKind: 'edit', title: 'Edit engine.ts', paths: ['/w/src/engine.ts'], status: 'completed' })];
   clock.now = Date.parse('2026-10-17T09:06:00Z');
   const second = await service.health(operator, '190', '305');
@@ -386,7 +420,7 @@ test('the judge reads the Run\'s progress against its time limit and forecasts w
   const body = t.net.requests[0];
   assert.deepEqual(body.response_format.json_schema.schema.required, ['health', 'reason', 'evidence', 'eta_minutes']);
   assert.match(body.messages[0].content, /eta_minutes/);
-  assert.match(body.messages[1].content, /<progress>\nWorking for \d+ min of a 90 min limit\.\nPlan: 0 of \d+ steps done\./);
+  assert.match(body.messages[1].content, /<progress>\nWorking for \d+ min of a 90 min limit\.\nPlan: 1 of \d+ steps done\./);
   assert.match(body.messages[1].content, /No file changed yet\./);
   const view = await t.service.health(operator, '190', '305');
   assert.equal(view.judge?.etaMinutes, 45);

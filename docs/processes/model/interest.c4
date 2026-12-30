@@ -1,0 +1,127 @@
+model {
+  interest = process 'Show Unfold to new people' {
+    description 'The website has a demo that anyone can open. Whoever wants to hear more leaves an address.'
+    metadata {
+      begins 'Someone hears about Unfold and wants to see it'
+      ends 'They have seen it work, or we have their address'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:apps/site/docs/deploy.md', 'unfold:apps/unfold/docs/operations/demo.md', 'unfold:docs/adr/adr-0015-the-hosted-demo-is-a-recorded-replay-of-the-deterministic-demo.md', 'unfold:docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md']
+    }
+
+    demo = part 'See it without an account' {
+
+      open-demo = step 'Open the demo on the website' {
+        description '''
+          It plays back a recording of Unfold with made-up work. A bar on top says so. Nothing runs and no model is called.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/site/scripts/build-demo.mjs#banner'
+        }
+      }
+
+      run-demo = step 'Run the demo yourself' {
+        description '''
+          One Docker command starts Unfold with a small example shop. Git and the tests are real, the agent is a script.
+
+          **Watch out:** The demo refuses to start with a real key, because everyone who opens it is an administrator.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/runtime/demo.ts#DemoRuntime'
+          test 'unfold:apps/unfold/test/demo-refuses-credentials.test.ts#"demo mode refuses the LiteLLM master key in the environment"'
+        }
+      }
+    }
+
+    sign-up = part 'Leave an address' {
+
+      leave-address = step 'Leave an address' {
+        description 'The form asks for an address, what the person is looking for, and consent.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/site/src/worker/signup.ts#handleSignup'
+          test 'unfold:apps/site/src/worker/signup.test.ts#"names the field that is wrong"'
+        }
+      }
+
+      store-address = step 'Keep it in the EU' {
+        description 'The website keeps one row per address. It does not keep an IP address or which browser it was.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/site/src/worker/signup.ts#storeSignup'
+          test 'unfold:apps/site/src/worker/signup.test.ts#"stores no address, user agent or other request metadata"'
+        }
+      }
+
+      read-addresses = step 'Read who left an address' {
+        description '''
+          The maintainer asks the database with a command.
+
+          **Watch out:** Nobody gets a message when someone leaves an address.
+
+          **Question:** Who reads the list, and how soon does someone get an answer?
+        '''
+        metadata {
+          certainty 'documented'
+          source 'unfold:apps/site/docs/deploy.md'
+        }
+      }
+
+      forget-address = step 'Delete it after two years' {
+        description '''
+          Each night the website deletes addresses that were not confirmed for 24 months. A person who asks is deleted by hand.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/site/src/worker/signup.ts#deleteExpired'
+          test 'unfold:apps/site/src/worker/signup.test.ts#"the scheduled job deletes sign-ups older than the retention period"'
+        }
+      }
+    }
+  }
+
+  visitor -[does]-> interest.demo.open-demo
+  interest.demo.open-demo -[uses]-> website
+  visitor -[does]-> interest.demo.run-demo
+  interest.demo.run-demo -[uses]-> product.unfold
+  visitor -[does]-> interest.sign-up.leave-address
+  interest.sign-up.leave-address -[uses]-> website
+  website -[does]-> interest.sign-up.store-address
+  interest.sign-up.store-address -[uses]-> docs-host
+  maintainer -[does]-> interest.sign-up.read-addresses
+  interest.sign-up.read-addresses -[uses]-> docs-host
+  website -[does]-> interest.sign-up.forget-address
+  interest.sign-up.forget-address -[uses]-> docs-host
+}
+
+views {
+  dynamic view interest_demo {
+    title 'See it without an account'
+    variant sequence
+    visitor -> website 'Open the demo on the website' {
+      notes '[[interest.demo.open-demo]]'
+    }
+    visitor -> product.unfold 'Run the demo yourself' {
+      notes '[[interest.demo.run-demo]]'
+    }
+  }
+
+  dynamic view interest_sign-up {
+    title 'Leave an address'
+    variant sequence
+    visitor -> website 'Leave an address' {
+      notes '[[interest.sign-up.leave-address]]'
+    }
+    website -> docs-host 'Keep it in the EU' {
+      notes '[[interest.sign-up.store-address]]'
+    }
+    maintainer -> docs-host 'Read who left an address' {
+      notes '[[interest.sign-up.read-addresses]]'
+    }
+    website -> docs-host 'Delete it after two years' {
+      notes '[[interest.sign-up.forget-address]]'
+    }
+  }
+}

@@ -150,7 +150,9 @@ TRADEMARK.md                terms for the name and mark (hand-written)
 
 The generator writes one file outside this directory: `apps/site/src/brand/geometry.json`, the master and favicon paths, the outlined wordmark and the horizontal lockup's placement. The site's `Mark.astro`, `Wordmark.astro`, `Lockup.astro` and favicon route draw from it, so the site and this directory cannot drift. The site's colours stay in `apps/site/src/styles/brand.css`, which the check compares with the palette above.
 
-Not generated yet: PNG exports and a 1200 × 630 Open Graph image.
+The image a shared link to the site shows is made by the site's own `mise run site-share-images` ([architecture](../../apps/site/docs/architecture.md#brand)).
+
+Not generated yet: PNG exports.
 
 ## Name and mark
 

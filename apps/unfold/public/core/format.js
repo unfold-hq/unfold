@@ -152,6 +152,11 @@ export function plural(value, singular, pluralForm = `${singular}s`) {
   return `${count(value)} ${value === 1 ? singular : pluralForm}`;
 }
 
+/** Parts of a sentence as one list: `a`, `a and b`, `a, b and c`, or with another `last` word than "and". */
+export function listed(parts, last = 'and') {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} ${last} ${parts.at(-1)}`;
+}
+
 /** Formats a date and time as `30-09-2026 21:30` (24-hour, browser time zone); empty for a missing or invalid value. */
 export function dateTime(value) {
   const date = toDate(value);
@@ -246,16 +251,22 @@ export function relative(value, now = Date.now()) {
   return seconds < 0 ? `in ${text}` : `${text} ago`;
 }
 
-/** Formats a duration in seconds: "45 s", "12 min", "1 h 05 min", "2 d 03 h". Empty for a missing value. */
+/** Formats a duration in seconds: "45 s", "1 min 03 s", "12 min", "1 h 05 min", "2 d 03 h". Empty for a missing value. */
 export function duration(seconds) {
   if (!isAmount(seconds)) return '';
   const total = Math.max(0, Math.round(seconds));
   if (total < 60) return `${total} s`;
   const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return total % 60 ? `${minutes} min ${String(total % 60).padStart(2, '0')} s` : `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
   return `${Math.floor(hours / 24)} d ${String(hours % 24).padStart(2, '0')} h`;
+}
+
+/** Formats a duration that is still running like `duration`, and keeps the seconds in place on the whole minute: "12 min 00 s". */
+export function elapsed(seconds) {
+  const text = duration(seconds);
+  return /^\d+ min$/.test(text) ? `${text} 00 s` : text;
 }
 
 /**

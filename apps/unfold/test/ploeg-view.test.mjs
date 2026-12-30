@@ -1,9 +1,11 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountParts, activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup, writerAccount } from '../public/ploeg.js';
+import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup } from '../public/ploeg.js';
+import { accountParts, changeLines, writerAccount } from '../public/core/writer-account.js';
 import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';
+import { noCourse } from '../public/core/run-course.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const space = '\u00a0';
@@ -110,7 +112,7 @@ test('All teams merges one overview per Team in id order, keeps each Team’s cu
   const merged = mergeOverviews([{ team: 'delivery', data: delivery }, { team: 'research', data: research }]);
   assert.equal(merged.available, true);
   assert.equal(merged.allTeams, true);
-  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['101', '108', '109', '110', '111', '112']);
+  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['109', '101', '108', '110', '111', '112'], 'the urgent one leads, the rest keeps its order');
   assert.deepEqual(merged.lanes.needs_human.cursors, { delivery: 'c-delivery' });
   assert.equal(merged.lanes.needs_human.partial, true);
   assert.equal(merged.lanes.queued.partial, false);
@@ -134,7 +136,7 @@ test('All teams merges one overview per Team in id order, keeps each Team’s cu
   assert.doesNotMatch(unavailable, /work-toolbar/, 'no toolbar Refresh beside the card that has its own Try again');
 });
 
-test('Open and Closed list newest first across Teams and pages, the other lanes oldest first', () => {
+test('Open and Closed list newest first across Teams and pages, the other lanes urgent and then oldest first', () => {
   const delivery = overview('delivery', ploegDemo.items.filter(item => item.team === 'delivery'));
   const research = overview('research', ploegDemo.items.filter(item => item.team === 'research'));
   const merged = mergeOverviews([{ team: 'delivery', data: delivery }, { team: 'research', data: research }]);
@@ -142,7 +144,9 @@ test('Open and Closed list newest first across Teams and pages, the other lanes 
   const descending = list => list.every((id, index) => index === 0 || id < list[index - 1]);
   assert(descending(ids(merged.lanes.open)) && merged.lanes.open.items.length > 1, 'Open is newest first');
   assert(descending(ids(merged.lanes.closed)) && merged.lanes.closed.items.length > 1, 'Closed is newest first');
-  assert(ids(merged.lanes.needs_human).every((id, index, all) => index === 0 || id > all[index - 1]), 'Needs you keeps the longest waiting first');
+  const [urgent, ...others] = ids(merged.lanes.needs_human);
+  assert.equal(urgent, 109n, 'Needs you starts with the one marked urgent');
+  assert(others.every((id, index, all) => index === 0 || id > all[index - 1]), 'then keeps the longest waiting first');
   const older = appendPage(merged.lanes.open, 'delivery', { items: [{ id: '1', state: 'queued', team: 'delivery', title: 'Oldest' }], nextCursor: null }, 'open');
   assert.equal(older.items.at(-1).id, '1', 'a further page of an Open lane lands at the bottom');
   assert.match(laneBackLabel('closed'), /^Closed Work Items$/);
@@ -178,7 +182,7 @@ test('a live refresh keeps the pages Load more added and their deeper cursors', 
   extended.lanes.needs_human = appendPage(extended.lanes.needs_human, 'delivery', { items: [{ id: '999', state: 'needs_human', title: 'From page two' }], nextCursor: 'c2' });
   const fresh = teamOverview(overview('delivery', ploegDemo.items.filter(item => item.team === 'delivery' && item.id !== '101'), 'c1'));
   const merged = refreshOverview(extended, fresh);
-  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['108', '109', '112', '999'], 'page one is fresh (101 left the lane) and the Load more item stays');
+  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['109', '108', '112', '999'], 'page one is fresh (101 left the lane) and the Load more item stays');
   assert.deepEqual(merged.lanes.needs_human.cursors, { delivery: 'c2' }, 'the next page continues after the deeper page');
   assert.equal(merged.lanes.queued, fresh.lanes.queued, 'lanes that never loaded more take the fresh page as it is');
   const exhausted = structuredClone(first);
@@ -264,8 +268,8 @@ test('a ready-for-review item leads with a status panel: the headline, the prima
   assert.match(box, /Findings name instruction files[^]*<code>CLAUDE\.md<\/code> <code>\.claude\/<\/code> are named in the findings\. Check them in the diff before you merge\./);
   const titles = [...box.matchAll(/<li class="work-check" data-tone="(\w+)">[^]*?<p class="work-check-title">([^<]*)/g)].map(match => [match[1], match[2]]);
   assert.equal(titles[0][1], 'Findings name instruction files', 'what needs attention comes first');
-  assert.match(box, /<details class="disclosure" id="work-forge-50"><summary><span class="disclosure-summary">On the forge<\/span>/);
-  assert.match(box, /<dt>Merge<\/dt><dd>Ploeg marks the Work Item Done\.<\/dd>[^]*<dt>Request changes<\/dt>[^]*<dt>Close without merging<\/dt><dd>The Work Item comes back to you as Needs you\.<\/dd>/);
+  assert.match(box, /<details class="disclosure" id="work-forge-50"><summary><span class="disclosure-summary">What happens when you merge, ask for changes or close it<\/span>/);
+  assert.match(box, /<dt>Merge<\/dt><dd>Ploeg marks the Work Item Done\.<\/dd>[^]*<dt>Submit a review with comments<\/dt><dd>If this Team acts on reviews, an agent starts on the same branch and reads your comments\. An approval starts nobody\.<\/dd>[^]*<dt>Close without merging<\/dt><dd>The Work Item comes back to you as Needs you\.<\/dd>/);
   assert.doesNotMatch(html, /<form|style=/);
 });
 
@@ -282,7 +286,91 @@ test('with delivery facts, the status panel reads tokens, the diff, checks, appr
   assert.equal(facts.Approval.value, 'ryan');
   const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', card }));
   const box = html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
-  assert.doesNotMatch(box, /CI checks: not reported/, 'the review box does not contradict the reported CI state');
+  assert.match(box, /CI passed/, 'the review box repeats the reported CI state');
+  assert.doesNotMatch(box, /not reported: CI|No CI result/, 'the review box does not contradict the reported CI state');
+});
+
+test('before a merge the review box says what CI checked, and a lone review bot does not pass for the tests', () => {
+  const boxWith = ci => {
+    const card = { workItemId: '50', state: 'in_review', totals: {}, roles: [], plays: [{ number: 9, state: 'open', url: 'https://forge.test/acme/shop/pulls/9', ci }] };
+    const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', card }));
+    return html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+  };
+  const passed = (...names) => names.map(context => ({ context, state: 'success' }));
+  assert.match(boxWith({ state: 'success', checks: passed('review-bot') }), /CI passed<\/p><p class="meta">Only one check ran: review-bot\.<\/p>/);
+  const full = boxWith({ state: 'success', checks: [...passed('lint', 'types', 'test 1', 'test 2'), { context: 'dependency-audit', state: 'failure' }] });
+  assert.match(full, /4 checks ran\. Did not pass, and may fail without stopping the merge: dependency-audit\./);
+  for (const ci of [null, { state: 'unknown', checks: [] }]) {
+    const box = boxWith(ci);
+    assert.match(box, /data-tone="neutral">[^]*No CI result<\/p><p class="meta">The forge reported none, so nothing shows that the tests ran on this change\./);
+    assert.doesNotMatch(box, /not reported: CI/);
+  }
+});
+
+test('a duration that also counts working hours says so, and never reads as if nobody worked', () => {
+  const span = { from: '2026-12-24T20:15:00Z', to: '2026-12-24T21:40:00Z', seconds: 5100, workingSeconds: 0, running: true, start: 'tracker_created', end: 'now' };
+  const groups = statusFacts(detail(), { workItemId: '50', state: 'leased', totals: { runs: 1 }, roles: [], plays: [], flow: { statuses: [], leadTime: span, cycleTime: span } }, { now: Date.parse('2026-12-24T21:40:00Z') });
+  const cycle = groups.find(group => group.id === 'flow').facts.find(fact => fact.label === 'Cycle time');
+  assert.deepEqual([cycle.value, cycle.detail], ['1 h 25 min', '0 h in working hours · so far']);
+});
+
+test('with more than one attempt the page says which figures are of all attempts and which of this one', () => {
+  const card = { workItemId: '50', state: 'awaiting_review', totals: { runs: 3, shifts: 2, costUsd: 2.5 }, roles: [], plays: [] };
+  const spend = shown => statusFacts(shown, card, {}).flatMap(group => group.facts).find(fact => fact.label === 'Spend').detailHtml;
+  assert.match(spend(detail()), /This attempt · Settled/);
+  assert.doesNotMatch(spend({ ...detail(), shifts: detail().shifts.slice(0, 1) }), /This attempt/);
+});
+
+test('work that no tracker holds never points at one', () => {
+  const queued = provider => { const shown = detail(); return detailMarkup({ ...shown, runs: [], shifts: [], item: { ...shown.item, provider, state: 'queued', latestShift: null } }, model({ detailId: '50', lane: 'queued' })); };
+  assert.match(queued('vikunja'), /The tracker sets its priority\.[^]*change it in the tracker/);
+  assert.doesNotMatch(queued('manual'), /The tracker sets its priority|change it in the tracker/);
+  const withdrawn = provider => { const shown = detail(); return detailMarkup({ ...shown, item: { ...shown.item, provider, state: 'withdrawn' } }, model({ detailId: '50', lane: 'closed' })); };
+  assert.match(withdrawn('vikunja'), /To start again, assign the task to the Team in Vikunja\./);
+  assert.match(withdrawn('manual'), /To do it after all, start new work with the same text\./);
+});
+
+test('the status panel shows the row of steps and what is known, and keeps every figure one click away', () => {
+  const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review' }));
+  const panel = html.slice(html.indexOf('id="work-status"'), html.indexOf('</section>', html.indexOf('id="work-status"')));
+  assert.match(panel, /<span class="work-status-total"/);
+  assert.match(panel, /<p class="work-known">US\$[^<]*1,23[^<]* of US\$[^<]*2,50<\/p>/, 'no checks, diff or approval are known, so none is named');
+  assert(panel.indexOf('class="step-row"') < panel.indexOf('id="work-figures"'));
+  assert.match(panel, /<details class="disclosure plain" id="work-figures"><summary data-action="fold" data-id="work-figures">/);
+  assert.match(panel, /data-action="work-run" data-id="14"/);
+  assert.doesNotMatch(panel, /data-id="12"/, 'a Run of an earlier attempt is no step of this one');
+});
+
+test('what an attempt cost never drops when its last Run ends before the cost settles', () => {
+  const amounts = (state, runs) => /<p class="work-known">([^<]*)/.exec(detailMarkup({ ...detail(), item: { ...detail().item, state }, shifts: [{ ...detail().shifts[0], spentUsd: 0.05, closedAt: state === 'leased' ? null : later }], runs }, model({ detailId: '50', lane: 'open' })))?.[1].replace(/\s/g, ' ');
+  const [reviewer, builder] = detail().runs;
+  const cost = (run, costUsd, costStatus = 'observed') => ({ ...run, costStatus, usage: { costUsd } });
+  assert.match(amounts('leased', [{ ...reviewer, state: 'running', finishedAt: null, verdict: '', outcome: null, costStatus: 'unknown', usage: null }, cost(builder, 0.22)]), /0,22 so far of/);
+  assert.match(amounts('awaiting_review', [cost(reviewer, 0.07), cost(builder, 0.22)]), /0,29 of/);
+  assert.match(amounts('awaiting_review', [{ ...reviewer, costStatus: 'unknown', usage: null }, cost(builder, 0.22)]), /0,22 so far of/, 'a Run without a reported cost leaves the amount open');
+});
+
+test('the cost of an attempt counts what the agent at work spent, and nothing of an earlier attempt', () => {
+  const line = (runs, costUsd) => /<p class="work-known">([^<]*)/.exec(detailMarkup({ ...detail(), item: { ...detail().item, state: 'leased' }, shifts: [{ ...detail().shifts[0], spentUsd: 0.05, closedAt: null }], runs }, model({ detailId: '50', lane: 'open', card: { workItemId: '50', state: 'running', plays: [], roles: [], live: { runningRuns: 1, runSeconds: 40, observedAt: later, usageComplete: false, costUsd } } })))?.[1].replace(/\s/g, ' ');
+  const [reviewer, builder] = detail().runs;
+  const ended = { ...builder, costStatus: 'observed', usage: { costUsd: 0.05 } };
+  const working = { ...reviewer, state: 'running', finishedAt: null, verdict: '', outcome: null, costStatus: 'unknown', usage: null };
+  assert.match(line([working, ended], 0.18), /0,18 so far of/);
+  assert.match(line([working, ended, { ...ended, id: '7', shiftId: 'an-earlier-attempt', usage: { costUsd: 1 } }], 1.18), /0,18 so far of/);
+  assert.match(line([working, ended], 0.02), /0,05 so far of/, 'an older running total never lowers the amount');
+});
+
+test('a reviewer that left no review reads as no review, and an earlier reader’s findings are not taken for one', () => {
+  const box = last => {
+    const shown = detail();
+    const [reviewer, builder] = shown.runs;
+    const html = detailMarkup({ ...shown, runs: [{ ...reviewer, verdict: '', findings: '', ...last }, builder, { ...reviewer, id: '11', role: 'tests', round: 0, verdict: '', findings: 'No test covers the rounding.' }] }, model({ detailId: '50', lane: 'awaiting_review' }));
+    return html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+  };
+  assert.match(box({}), /data-tone="attention">[^]*?No agent reviewed this change[^]*?The reviewer finished without leaving a review\. Look at the change yourself/);
+  assert.match(box({}), /data-action="work-run" data-id="14">Show what the reviewer did/);
+  assert.match(box({ outcome: 'failed' }), /No agent reviewed this change[^]*?The reviewer kept failing\./);
+  assert.match(box({ findings: 'Looks right.' }), /The reviewer reported no change needed but gave no verdict\.[^]*data-id="14">Read the findings/);
 });
 
 test('a ready-for-review item whose CI did not pass says it is not ready, lists the checks and leads with them, not the review', () => {
@@ -316,7 +404,7 @@ test('a needs-you item explains why with Ploeg’s own words, the evidence Runs 
   assert.equal((html.match(/Reviewer still wants changes/g) || []).length, 2, 'once in the status headline and once in the decision box');
   assert.match(html, /“the reviewer kept asking for changes and the fix-round cap was reached; a person is asked to take over”/);
   assert.match(html, /data-action="work-run" data-id="44"/);
-  assert.match(html, /Read the findings\. Finish the branch by hand, or sharpen the ticket\.<\/p><div class="work-step-actions"><a class="button primary" href="https:\/\/forge\.example\.invalid\/example\/order-service\/pulls\/7"[^>]*data-link-out="pr">[^]*Open pull request #7[^]*<button type="button" class="button ghost work-jump" data-action="work-run" data-id="44">Read the reviewer’s findings/, 'the step says which button to press: the pull request first, then the findings');
+  assert.match(html, /Read the findings\. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again\.<\/p><div class="work-step-actions"><a class="button primary" href="https:\/\/forge\.example\.invalid\/example\/order-service\/pulls\/7"[^>]*data-link-out="pr">[^]*Open pull request #7[^]*<button type="button" class="button ghost work-jump" data-action="work-run" data-id="44">Read the reviewer’s findings/, 'the step says which button to press: the pull request first, then the findings');
   assert.match(html, /Then assign the task to the Team again in Vikunja\./);
   assert.doesNotMatch(html, /proposed Ploeg work/, 'the page never advertises the roadmap');
   assert.match(html, /<div class="work-sticky-actions" role="group" aria-label="Next step"><a class="button primary"[^>]*>[^]*Open pull request #7/, 'phones carry the same primary action');
@@ -346,6 +434,28 @@ test('a writer that spent its model allowance reads as one plain sentence, with 
   assert.doesNotMatch(box, /<blockquote class="work-quote">/, 'Ploeg’s sentence only repeats the reason');
   assert.match(box, /<p class="work-evidence-text">It spent [^<]*2[.,]06 of the [^<]*2[.,]00 Ploeg authorized for it, so the model gateway refused its next call and the agent stopped\.<\/p><details class="disclosure plain"><summary><span class="disclosure-summary">What the agent printed<\/span>/);
   assert.match(box, /Split the ticket or raise the Role’s per-Run allowance, then retry the Work Item\./);
+});
+
+test('merged work that was reverted says so, and how to have it made again', () => {
+  const detail = demoDetail('111');
+  Object.assign(detail.item, { state: 'done', provider: 'vikunja' });
+  detail.events = [{ id: '1001', action: 'pull_request.reverted', at, detail: {} }, { id: '1000', action: 'work_item.done', at, detail: { reason: 'pull request merged' } }];
+  const html = detailMarkup(detail, model({ detailId: '111' }));
+  const box = html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+  assert.match(box, /Reverted/);
+  assert.match(box, /The pull request was merged, and a later pull request took the change out again\./);
+  assert.match(box, /take the task off the Team in Vikunja and assign it again/);
+  assert.doesNotMatch(box, /The pull request was merged\./);
+  assert.doesNotMatch(box, /work-undo/, 'what is out already is not offered again');
+  assert.match(detailMarkup({ ...detail, revertedBy: { number: 88, mergedAt: at } }, model({ detailId: '111' })), /The pull request was merged, and (<a [^>]*>)?pull request #88/);
+});
+
+test('merged work offers to undo the change, to who may start work', () => {
+  const detail = demoDetail('111');
+  Object.assign(detail.item, { state: 'done', pullRequest: { number: 7, url: 'https://forge.example/example/app/pull/7', mergedAt: at, baseBranch: 'main' } });
+  detail.events = [{ id: '1000', action: 'work_item.done', at, detail: { reason: 'pull request merged' } }];
+  assert.match(detailMarkup(detail, model({ detailId: '111', canWrite: true })), /data-action="work-undo"/);
+  assert.doesNotMatch(detailMarkup(detail, model({ detailId: '111', canWrite: false })), /work-undo/);
 });
 
 test('plan_exhausted tells no pull request apart from unresolved changes and never quotes Ploeg’s plan-complete sentence', () => {
@@ -384,7 +494,7 @@ test('a failed driving session sends the person to that session, never to a trac
   assert.equal(plan.entries.length, 1, 'one step: open the session');
   assert.match(plan.primary, /class="button primary" href="#session\/new-run"[^]*Open the session/, 'the newest driving session');
   const html = detailMarkup(failed, model({ detailId: '108', sessions }));
-  assert.doesNotMatch(html.slice(0, html.indexOf('id="work-ask"')), /tracker|forge\.test/i,'a manual Work Item has no task to open and no tracker to re-assign in');
+  assert.doesNotMatch(html.slice(0, html.indexOf('id="work-brief"')), /tracker|forge\.test/i,'a manual Work Item has no task to open and no tracker to re-assign in');
   assert.match(decisionPlan(failed, model(), detailReason(failed)).primary, /href="#sessions"[^]*Open Sessions/, 'without the session at hand it opens Sessions');
 });
 
@@ -395,7 +505,7 @@ test('a failed session Ploeg ran is duplicated or closed from the Work Item page
   if (failed.item.latestShift) failed.item.latestShift.closeReason = 'operator_failed';
   const session = { id: 's1', status: 'failed', costStatus: 'settled', failure: { message: 'The agent runtime rejected a request or reported a failure.' }, execution: { workItemId: '108' } };
   const loaded = { decision: '<div id="session-decision" tabindex="-1">failed</div>' };
-  const onePage = decisionPlan(failed, model({ sessions: [session], flags: { 'work.unified': true }, session: loaded }), detailReason(failed));
+  const onePage = decisionPlan(failed, model({ sessions: [session], flags: { 'work.clear-page': true }, session: loaded }), detailReason(failed));
   const [step] = onePage.entries;
   assert.match(step.text, /^The agent runtime rejected a request or reported a failure\. Start a new session for the same work, or close this Work Item/);
   assert.match(step.actions[0], /class="button primary" data-action="duplicate"[^]*Duplicate as a new session/);
@@ -411,7 +521,7 @@ test('a failed session Ploeg ran is duplicated or closed from the Work Item page
   assert.match(elsewhere.primary, /class="button primary" href="#session\/s1"[^]*Open the session/, 'without the one page the session page, which carries Duplicate, is the way to start anew');
   assert.match(elsewhere.entries[0].actions[1], /class="button secondary" data-action="work-session-close"/);
   assert.match(elsewhere.entries[0].note, /Open the session and press Duplicate as a new session/);
-  const notLoaded = decisionPlan(failed, model({ sessions: [session], flags: { 'work.unified': true } }), detailReason(failed));
+  const notLoaded = decisionPlan(failed, model({ sessions: [session], flags: { 'work.clear-page': true } }), detailReason(failed));
   assert.doesNotMatch(notLoaded.entries[0].actions.join(''), /Why it failed|data-action="duplicate"|href="#session\//, 'without the session loaded there is nothing to duplicate or jump to, so no dead control');
   assert.match(notLoaded.primary, /class="button primary" data-action="work-session-close"/);
   const closed = decisionPlan(failed, model({ sessions: [{ ...session, workItemClosedAt: '2026-09-20T12:00:00Z' }] }), detailReason(failed));
@@ -427,6 +537,30 @@ test('a budget stop shows its meter in the decision box and never zero money in 
   assert.match(box, /<div class="work-decision-meter"><div class="meter" data-demo>[^]*Demo · no model calls/);
   assert.doesNotMatch(html, new RegExp(`US\\$${space}0,00`));
   assert.match(box, /Then assign the task to the Team again in its tracker\.<\/p><div class="work-step-actions"><span class="work-find">Find <strong class="mono">DEMO-10<\/strong> in the demo tracker<\/span><button type="button" class="button secondary" data-action="work-copy-ref" data-value="DEMO-10">/, 'the tracker is the next step, named and copyable');
+});
+
+test('what a person rarely needs is one row with its title and a line, and stays open for who opens it', () => {
+  const sections = ['work-linked-handoff', 'work-rounds', 'work-actions', 'work-activity', 'work-tech'];
+  const recorded = { ...detail(), events: [{ action: 'shift.closed', at, actor: 'ploegd', detail: {} }] };
+  const page = openSections => detailMarkup(recorded, model({ detailId: '50', lane: 'awaiting_review', userRole: 'admin', actions: { records: [], nextBefore: null }, openSections: new Set(openSections) }));
+  const row = (html, id) => new RegExp(`<details class="card fold[^"]*" id="${id}"( open)?><summary class="fold-summary" data-action="fold" data-id="${id}"><h3 class="card-title" id="${id}-title">[^]*?</h3><span class="fold-note">[^<]`).exec(html);
+  const folded = page([]);
+  for (const id of sections) assert.equal(row(folded, id)?.[1], undefined, `${id} is folded`);
+  for (const id of sections) assert(row(folded, id), `${id} says what is in it`);
+  const positions = sections.map(id => folded.indexOf(`id="${id}"`));
+  assert.deepEqual(positions, positions.toSorted((a, b) => a - b), 'the rows keep one order');
+  assert(folded.indexOf('id="work-brief"') < positions[0], 'the decision, the delivery and the brief come before them');
+  const remembered = page(['work-rounds']);
+  assert.equal(row(remembered, 'work-rounds')[1], ' open');
+  assert.equal(row(remembered, 'work-activity')[1], undefined);
+});
+
+test('Your Claude Code is open when a Run waits for the person', () => {
+  const waiting = detail();
+  waiting.item.waitingForClient = { actsFor: 'u1', role: 'builder', round: 1, provider: 'claude' };
+  const html = detailMarkup(waiting, model({ detailId: '50', openSections: new Set() }));
+  assert.match(html, /<section class="card" id="work-linked-handoff"/);
+  assert.match(html, /Start in my Claude/);
 });
 
 test('the page says each thing once: checkpoints fold into Activity, an empty story is one line and failures read as a cause', () => {
@@ -516,6 +650,22 @@ test('a Work Item whose Runs all wait for a worker never reads as running', () =
   assert.doesNotMatch(decisionBox(html), /Round 1 is running|Running now/);
 });
 
+test('a waiting Work Item says what its earlier attempts failed on, and stops saying that nothing is needed once they repeat', () => {
+  const [waiting, view] = waitingDetail('leased', 2);
+  const [pending] = waiting.runs;
+  const refused = id => ({ ...pending, id, state: 'finished', outcome: 'failed', failureReason: 'infra_node', summary: 'could not mint a push credential', startedAt: '2026-09-20T09:50:00Z', finishedAt: `2026-09-20T09:5${id}:00Z` });
+  const boxAfter = (...runs) => decisionBox(detailMarkup({ ...waiting, runs: [pending, ...runs] }, view));
+  assert.match(boxAfter(refused('1')), /The last attempt failed\. Cause: no access to the forge\. Ploeg retries it automatically\./);
+  assert.match(boxAfter(refused('1')), /Nothing is needed now\./);
+  assert.match(boxAfter(refused('1'), refused('2'), refused('3')), /3 attempts failed\. Cause: /);
+  assert.doesNotMatch(boxAfter(refused('1'), refused('2'), refused('3')), /Nothing is needed now/);
+  assert.doesNotMatch(boxAfter({ ...refused('1'), role: 'implementer' }), /attempt failed/, 'another Role’s failure is not this Run’s');
+  const between = detailMarkup({ ...waiting, runs: [refused('1'), refused('2'), refused('3')] }, view);
+  assert.match(between, /id="work-status-headline">Between Runs</);
+  assert.match(decisionBox(between), /No Run works on this right now\. Ploeg opens the next one by itself\.[\s\S]*3 attempts failed\. Cause: /);
+  assert.doesNotMatch(decisionBox(between), /is running|Running now/);
+});
+
 test('work no worker picks up says how long it waits and who can help, instead of that nothing is needed', () => {
   for (const state of ['leased', 'queued']) {
     const box = decisionBox(detailMarkup(...waitingDetail(state, 25)));
@@ -531,14 +681,31 @@ test('work Ploeg retries later on purpose does not ask anyone to check the worke
   assert.doesNotMatch(box, /No worker has picked this up/);
 });
 
+test('queued work whose last attempts lost the model says what the provider did and what an administrator does', () => {
+  const [held, view] = waitingDetail('queued', 1);
+  const base = detail();
+  const attempt = (id, shiftId, summary) => ({ ...base.runs[1], id, shiftId, outcome: 'failed', failureReason: 'infra_llm', links: [], startedAt: at, finishedAt: at, summary });
+  const box = (cause, count = 1) => decisionBox(detailMarkup({ ...held, item: { ...held.item, infraFailures: count, nextEligibleAt: '2026-09-20T11:00:00Z' }, runs: Array.from({ length: count }, (_, index) => attempt(String(30 - index), String(9 - index), `openhands stopped before it was done, because its last model call failed: ${cause}`)) }, view));
+  const refused = box("the model provider refused the gateway's credential", 2);
+  assert.match(refused, /The last 2 attempts failed\. Cause: the model provider refused the model gateway’s key\. Ploeg retries it automatically\. Put a working key of the provider in the model gateway\./);
+  assert.match(refused, /Ploeg tries this again after/);
+  assert.match(refused, /Tell whoever manages the model gateway, if that is not you\. To start it at once after the repair, take the task off the Team in Vikunja and assign it again\./);
+  assert.doesNotMatch(refused, /Nothing is needed now/);
+  assert.match(box('the model provider is unavailable'), /The last attempt failed\. Cause: the model provider has an outage\.[^]*Nothing is needed now/);
+});
+
 test('a writer that changed nothing shows its own Run as the reason and points at the task', () => {
   const base = detail();
   const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };
   const writer = { ...base.runs[1], id: '21', shiftId: '8', outcome: 'no_change_needed', summary: 'The rounding is already in src/price.js.', links: [] };
   const html = detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift }, shifts: [shift], runs: [writer], checkpoints: [] }, model({ detailId: '50' }));
-  assert.match(html, /The writer changed nothing/);
+  assert.match(html, /An answer, no change/);
   assert.match(decisionBox(html), /The rounding is already in src\/price\.js\./);
-  assert.match(decisionBox(html), /If the change is already there, close the task/);
+  assert.match(decisionBox(html), /If it settles the task, close the task/);
+  const answered = detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift }, shifts: [shift], runs: [{ ...writer, problem: 'Which products have no VAT?', solution: 'Only the gift card.' }], checkpoints: [] }, model({ detailId: '50' }));
+  assert.match(answered, /The agent’s own answer: nobody checked it\./);
+  assert.doesNotMatch(answered, /verify it against|Problem and solution/);
+  assert.match(answered, /<\/span>Asked<\/h4>[^]+<\/span>Answer<\/h4>/);
 });
 
 test('a Run reads as its verdict when it reviewed and as its outcome when it wrote; a Run cancelled before it started says so', () => {
@@ -549,11 +716,13 @@ test('a Run reads as its verdict when it reviewed and as its outcome when it wro
   assert.equal(runResult({ state: 'finished', writes: false, verdict: 'approve' }).label, 'Agent approved', 'agent review never reads as a human approval');
   assert.equal(runResult({ state: 'finished', writes: false, outcome: 'no_change_needed', findings: 'Two readings of "over 25" are possible.' }).title, 'Reported findings');
   assert.equal(runResult({ state: 'finished', writes: false, outcome: 'no_change_needed', findings: '' }).title, 'Finished reading', 'a reading Run never says that the task needs no change');
+  assert.deepEqual([true, false].map(writes => runResult({ state: 'finished', writes, outcome: 'no_change_needed', askedPerson: true }).title), ['Asked a person a question', 'Asked a person a question'], 'a Run that asked a person has no opinion about the task yet');
+  assert.equal(runResult({ state: 'finished', writes: true, outcome: 'pr_updated', askedPerson: true }).title, 'Updated the pull request');
   assert.equal(runResult({ state: 'finished', writes: true, outcome: 'no_change_needed' }).title, 'No change needed');
   assert.equal(runResult({ state: 'running' }).label, 'Running');
   assert.equal(runResult(ploegDemo.details['110'].runs[0]).label, 'Cancelled before it started');
   assert.equal(linkLabel('https://forge.test/acme/shop/pulls/9'), 'Pull request #9');
-  assert.equal(linkLabel('https://gitlab.test/a/b/-/merge_requests/3'), 'Pull request #3');
+  assert.equal(linkLabel('https://gitlab.test/a/b/-/merge_requests/3'), 'Merge request !3', 'GitLab’s own word and sign');
   assert.equal(linkLabel('https://forge.test/acme/shop/issues/2'), 'Issue #2');
   assert.equal(linkLabel('https://forge.test/acme/shop/commit/abcdef1234'), 'Commit abcdef1');
   assert.equal(linkLabel('javascript:alert(1)'), '');
@@ -589,6 +758,11 @@ test('the writer’s problem and solution sit under the title, from the newest w
   assert.match(html, /The agent’s own account: verify it against pull request #9\./);
   assert.match(html, /data-action="work-run" data-id="13"/);
   assert.doesNotMatch(html, /A reviewer never reports this|Older Shift problem/);
+  const lost = structuredClone(current);
+  lost.runs[1].summary = 'the writer changed the checkout but delivered none of it';
+  assert.match(detailMarkup(lost, model({ detailId: '50' })), /work-account-caveat">This was never handed in: it is not in pull request #9\.</);
+  lost.runs[1].summary = 'the writer opened a pull request without a change';
+  assert.match(detailMarkup(lost, model({ detailId: '50' })), /work-account-caveat">This is not in pull request #9: it holds no change\.</);
 
   current.runs[1].problem = '';
   current.runs[1].solution = '';
@@ -613,6 +787,24 @@ test('a writer’s account leads with plain words and folds the developer detail
   const html = detailMarkup(current, model({ detailId: '50', lane: 'awaiting_review' }));
   assert.match(html, /data-side="problem"><h4 class="work-account-label">.*?Problem<\/h4><div data-private class="prose work-account-text"><p>Shoppers could lower an order total\.<\/p><\/div><details class="work-account-dev"><summary>For developers<\/summary><div data-private class="prose work-account-dev-text"><ul><li>The cart API accepted/);
   assert.doesNotMatch(html, /data-side="solution">.*?work-account-dev/, 'an account without the heading has no fold');
+});
+
+test('a row says in one plain line what the writer changed, for the person who has to decide on it', () => {
+  const current = detail();
+  current.runs[1].solution = '**The invoice** shows the VAT per rate, see [the example](https://example.test/a).\n\n- Use `--dry-run` or NEW__YEAR to try it.\n\n### For developers\n- `src/invoice.js` rounds per rate.';
+  assert.equal(changeLines(current).change, 'The invoice shows the VAT per rate, see the example. Use --dry-run or NEW__YEAR to try it.');
+  current.runs[1].solution = 'word '.repeat(100);
+  assert.equal(changeLines(current).change.length, 300);
+  assert.match(changeLines(current).change, /word…$/);
+  current.runs[1].solution = 'The invoice has its lines. Not done: an invoice number, because the task does not say where it comes from.\n\n### For developers\n- src/invoice.js';
+  assert.deepEqual(changeLines(current), { change: 'The invoice has its lines.', notDone: 'an invoice number, because the task does not say where it comes from.' });
+  current.runs[1].solution = 'Not done: all of it.';
+  assert.deepEqual(changeLines(current), { change: '', notDone: 'all of it.' });
+  current.runs[1].solution = '## For developers\n- Only detail.';
+  assert.equal(changeLines(current).change, '', 'text for developers alone is no line for a product owner');
+  current.runs[1].solution = 'The cart refuses a negative amount.';
+  current.shifts = [{ ...current.shifts[0], id: '999' }];
+  assert.equal(changeLines(current).change, '', 'the account of an earlier attempt says nothing about the pull request of this one');
 });
 
 test('the demo’s writer accounts say they are illustrative', () => {
@@ -683,7 +875,7 @@ test('every demo Work Item renders its title as the focus target, with no inline
   }
 });
 
-test('Cancel is offered to operators on live work only, and its dialog lists what Ploeg does', () => {
+test('Cancel is offered to operators only, and its dialog lists what Ploeg does', () => {
   const live = detail();
   live.item.state = 'needs_human';
   live.runs[0].state = 'running';
@@ -697,9 +889,10 @@ test('Cancel is offered to operators on live work only, and its dialog lists wha
   assert.match(dialog, /Revokes the forge tokens/);
   assert.match(dialog, /Comments on the task in Vikunja/);
   assert.match(dialog, /This cannot be undone/);
+  assert.match(dialog, /take the task off the Team in [^.]+ and assign it again/);
   assert.match(dialog, /<button type="submit" class="button secondary" value="keep" autofocus>Keep it<\/button><button type="submit" class="button danger" value="cancel">Cancel Work Item<\/button>/);
   const stopped = cancelDialogMarkup(demoDetail('109'));
-  assert.match(stopped, /<ul class="work-consequences"><li><svg[^]*?<\/svg><span>Withdraws the Work Item\.<\/span><\/li><li><svg[^]*?<\/svg><span>Comments on the task in Vikunja/, 'nothing runs, so the dialog promises no stopped Runs');
+  assert.match(stopped, /<ul class="work-consequences"><li><svg[^]*?<\/svg><span>Looks for the task in Vikunja again\./, 'nothing runs, so the dialog promises no stopped Runs');
   assert.doesNotMatch(stopped, /Stops any Run/);
   assert.match(cancelDialogMarkup(demoDetail('102')), /Withdraws the Work Item and closes its open attempt\./);
   const demo = cancelDialogMarkup(demoDetail('109'), { demo: true });
@@ -718,6 +911,7 @@ test('the Work Item page offers its branch for checkout, in VS Code or as a git 
   assert.match(dialog, /<h2 id="confirm-title">Check out this branch<\/h2>/);
   assert.match(dialog, /href="vscode:\/\/unfold-hq\.unfold-workbench\/checkout\?workItem=50&amp;origin=https%3A%2F%2Funfold\.example"/);
   assert.match(dialog, /<pre data-private class="work-checkout-command mono">git fetch origin agent\/vik-50 &amp;&amp; git worktree add \.\.\/shop-agent-vik-50 agent\/vik-50 &amp;&amp; cd \.\.\/shop-agent-vik-50 &amp;&amp; git merge --ff-only origin\/agent\/vik-50<\/pre>/);
+  assert.match(dialog, /Checked it out before\?[^<]*<\/p><pre data-private class="work-checkout-command mono">cd \.\.\/shop-agent-vik-50 &amp;&amp; git pull --rebase origin agent\/vik-50<\/pre>/, 'an agent replaces its commits when it corrects them');
   assert.match(dialog, /adds a worktree for the branch beside that clone and opens it in a new window/);
   assert.match(dialog, /data-action="work-copy-command"/);
   assert.match(dialog, /a clone of acme\/shop open in VS Code/);
@@ -800,7 +994,7 @@ test('a Round cell explains itself by its failures, not by the Run that never st
   live.runs = runs;
   const html = detailMarkup(live, model({ detailId: '50' }));
   assert.equal(html.match(/class="stream-bar" data-tone="[a-z]+"[^>]*data-action="work-run"/g).length, 4, 'the value stream draws the four Runs that started and leaves out the one that never did');
-  assert.match(html, /<span class="work-fact" title="Round 2 of the latest attempt\. Attempt: [^"]+ Round: [^"]+">5 agent runs in 2 attempts<\/span>/, 'the header says how much agent work it took in plain words, with the glossary terms on hover');
+  assert.match(html, /<span class="work-fact" title="Round 2 of the latest attempt\. Attempt: [^"]+ Round: [^"]+">4 agent runs in 2 attempts<\/span>/, 'the header says how much agent work it took in plain words, with the glossary terms on hover');
   assert.doesNotMatch(html, /<span class="work-fact">Round \d/, 'the header does not lead with the Round jargon');
   const row = html.slice(html.indexOf('id="work-run-5"'));
   assert.doesNotMatch(row.slice(0, row.indexOf('</summary>')), /Not reported/, 'a Run that never started has no cost to report');
@@ -813,17 +1007,105 @@ test('Cancel shows only when Ploeg would stop something', () => {
   stoppedItem.shifts[0].closedAt = '2026-09-28T10:10:00Z';
   stoppedItem.runs.forEach(run => { run.state = 'finished'; });
   assert.equal(canStop(stoppedItem), false);
-  assert.doesNotMatch(detailMarkup(stoppedItem, model({ detailId: '50' })), /work-cancel/, 'a stopped item with a closed Shift offers no no-op Cancel');
+  assert.match(detailMarkup(stoppedItem, model({ detailId: '50' })), /data-action="work-cancel" data-id="50"/, 'a stopped item can be cancelled in case its task is gone');
+  assert.doesNotMatch(detailMarkup(stoppedItem, model({ detailId: '50', canCancel: false })), /work-cancel/);
   const open = structuredClone(stoppedItem);
   open.shifts[0].closedAt = null;
   assert.equal(canStop(open), true, 'an open Shift can be closed');
   const queued = structuredClone(stoppedItem);
   queued.item.state = 'queued';
   assert.equal(canStop(queued), true);
-  const unified = extra => model({ detailId: '50', flags: { 'work.unified': true }, ...extra });
-  assert.doesNotMatch(detailMarkup(stoppedItem, unified()), /work-cancel/, 'the unified page offers no no-op Cancel on a stopped item either');
-  assert.match(detailMarkup(open, unified()), /data-action="work-cancel" data-id="50"/);
-  assert.doesNotMatch(detailMarkup(open, unified({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the unified page');
+  const clear = extra => model({ detailId: '50', flags: { 'work.clear-page': true }, ...extra });
+  assert.match(detailMarkup(stoppedItem, clear()), /data-action="work-cancel"/, 'the clear page offers it too');
+  assert.match(detailMarkup(open, clear()), /data-action="work-cancel" data-id="50"/);
+  assert.doesNotMatch(detailMarkup(open, clear({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the clear page');
+});
+
+test('on the clear page the header opens the change where a person merges it, in the forge’s own words', () => {
+  const at = url => { const item = detail(); item.item.pullRequest = { url, number: 9, mergeState: 'clean', baseBranch: 'main', headSha: '', checkedAt: null }; for (const run of item.runs) if (run.links) run.links = run.links.map(link => link.includes('/pulls/') ? url : link); return item; };
+  const gitlab = 'https://gitlab.test/acme/shop/-/merge_requests/9';
+  const shown = (item, extra = {}) => detailMarkup(item, model({ detailId: '50', canWrite: true, flags: { 'work.clear-page': true }, ...extra }));
+  const page = shown(at(gitlab));
+  assert.equal((page.match(/<a class="button primary" href="https:\/\/gitlab\.test\/acme\/shop\/-\/merge_requests\/9"[^>]*>[^]*?Open merge request !9 in GitLab/g) || []).length, 1, 'once, in the header');
+  assert.ok(page.indexOf('Open merge request !9 in GitLab') < page.indexOf('The task'), 'the first one stands above everything else');
+  assert.match(page, /Look at the change in GitLab\. Is it good\? Press <strong>Merge<\/strong> there, and this work is done\. Is it not\? Send it back and say what is missing\./);
+  assert.equal((page.match(/data-action="work-send-back"/g) || []).length, 1, 'Send back stands beside it and nowhere else');
+  assert.doesNotMatch(page.slice(0, page.indexOf('The task')), /pull request/i, 'GitLab knows no pull request');
+
+  const reading = shown(at(gitlab), { canWrite: false });
+  assert.match(reading, /Press <strong>Merge<\/strong> there, and this work is done\.<\/p>/, 'who cannot send it back is not told to');
+  assert.doesNotMatch(reading, /work-send-back/);
+  assert.match(shown(at('https://github.com/acme/shop/pull/9')), /Look at the change on GitHub\.[^]*Open pull request #9/);
+
+  const conflicting = at(gitlab);
+  conflicting.item.pullRequest.mergeState = 'conflicted';
+  assert.match(shown(conflicting), /It conflicts with main, so it cannot be merged yet\. Send it back and ask the agents to resolve that\./);
+  assert.doesNotMatch(shown(conflicting), /Press <strong>Merge/);
+  const draft = at(gitlab);
+  draft.item.pullRequest.draft = true;
+  assert.match(shown(draft), /It is still a draft\. Look at the change, mark it as ready in GitLab and merge it there\./);
+
+  const failing = { workItemId: '50', state: 'in_review', totals: {}, roles: [], plays: [{ number: 9, state: 'open', url: gitlab, ci: { state: 'failure', checks: [{ context: 'pest', state: 'failure' }] } }] };
+  assert.match(shown(at(gitlab), { card: failing }), /The checks did not pass, so it is not ready to merge\. See what failed or send it back with what must change\./);
+
+  const working = at(gitlab);
+  Object.assign(working.item, { state: 'leased' });
+  working.shifts[0].closedAt = null;
+  assert.doesNotMatch(shown(working), /What you do now|class="button primary"[^>]*merge_requests/, 'while the agents still work, nothing asks for a merge');
+});
+
+test('an agent that goes off course stands above the task, with what fits its problem and the ways to act once', () => {
+  const working = detail();
+  Object.assign(working.item, { state: 'leased', latestShift: { ...working.shifts[0], closedAt: null } });
+  working.shifts[0].closedAt = null;
+  Object.assign(working.runs[1], { state: 'running', outcome: '', finishedAt: null, harness: 'acp' });
+  const page = (problem, extra = {}) => detailMarkup(working, model({ detailId: '50', userRole: 'operator', flags: { 'work.clear-page': true }, course: { data: { runs: [{ runId: '13', ...noCourse('', true), alerts: problem ? [{ problem, title: 'Thinks the work is already done', ask: 'Check it.', reason: '', wrote: 'It is on main already.', since: at, endedAt: null }] : [] }] } }, ...extra }));
+  const called = page('already_done');
+  assert.ok(called.indexOf('The agent thinks the work is already done') < called.indexOf('The task'));
+  assert.match(called, /It wrote: “It is on main already\.”/);
+  const box = markup => { const from = markup.indexOf('work-off-course'); return markup.slice(from, markup.indexOf('</section>', from)); };
+  assert.match(box(called), /data-action="work-cancel"/, 'work that is done already is cancelled');
+  assert.doesNotMatch(box(page('repeat')), /data-action="work-cancel"/);
+  assert.doesNotMatch(box(page('already_done', { canCancel: false })), /data-action="work-cancel"/);
+  assert.match(box(called), /data-action="work-take-control"/);
+  assert.match(page('already_done', { takeOverResult: { error: 'Ploeg is away.' } }), /Ploeg is away\./, 'a refused Take control still says why');
+});
+
+test('cancelling stopped work of a tracker says that only a missing task closes it', () => {
+  const stopped = detail();
+  stopped.runs.forEach(run => { run.state = 'finished'; });
+  stopped.shifts[0].closedAt = '2026-09-28T10:10:00Z';
+  Object.assign(stopped.item, { provider: 'clickup', state: 'needs_human' });
+  const dialog = cancelDialogMarkup(stopped);
+  assert.match(dialog, /Looks for the task in ClickUp again\./);
+  assert.match(dialog, /Withdraws the Work Item if the task was deleted, or if Ploeg may no longer read it\./);
+  assert.match(dialog, /Changes nothing if the task is still there\. Close the task in ClickUp instead; that closes the Work Item too\./);
+  assert.doesNotMatch(dialog, /Comments on the task/);
+  stopped.item.state = 'stale';
+  assert.doesNotMatch(cancelDialogMarkup(stopped), /that closes the Work Item too/, 'closing the task does not settle a stale item');
+  stopped.item.state = 'done';
+  assert.doesNotMatch(detailMarkup(stopped, model({ detailId: '50' })), /work-cancel/);
+});
+
+test('work no tracker holds can be cancelled while it waits on a person', () => {
+  const parked = detail();
+  parked.runs.forEach(run => { run.state = 'finished'; });
+  parked.shifts[0].closedAt = '2026-09-28T10:10:00Z';
+  for (const provider of ['manual', 'ploeg']) {
+    for (const state of ['needs_human', 'awaiting_review', 'stale']) {
+      Object.assign(parked.item, { provider, state });
+      assert.equal(canStop(parked), true, `${provider} ${state}`);
+      assert.match(detailMarkup(parked, model({ detailId: '50' })), /data-action="work-cancel" data-id="50"/);
+    }
+    for (const state of ['proposed', 'done', 'withdrawn']) {
+      Object.assign(parked.item, { provider, state });
+      assert.equal(canStop(parked), false, `${provider} ${state}`);
+    }
+  }
+  Object.assign(parked.item, { provider: 'manual', state: 'needs_human' });
+  const dialog = cancelDialogMarkup(parked);
+  assert.doesNotMatch(dialog, /Comments on the task|its tracker/, 'there is no task to comment on');
+  assert.match(dialog, /To try again later, start it as new work\./);
 });
 
 test('the Context card lists attached files, flags steering uploads and says which Run a new file reaches', () => {
@@ -850,8 +1132,10 @@ test('the Context card lists attached files, flags steering uploads and says whi
   fresh.item.latestShift = null;
   fresh.item.state = 'queued';
   const before = contextMarkup(fresh, model({ detailId: '50', canAddContext: true, context: { items: [], demo: false, error: '' } }));
-  assert.match(before, /Every Run on this Work Item gets these files\./);
-  assert.match(before, /No context files yet\./);
+  assert.match(before, /No files yet\. What you add goes to every Run from now on\./);
+  assert.match(before, /data-action="work-context-add"/, 'one row still offers the upload');
+  assert.doesNotMatch(contextMarkup(fresh, model({ detailId: '50', canAddContext: true, context: null })), /No files/, 'nothing is claimed before the files are read');
+  assert.match(contextMarkup({ ...open }, model({ detailId: '50', canAddContext: true, context: { items: [], demo: false, error: '' } })), /What you add goes to the next Run, not the one running now\./);
   assert.doesNotMatch(contextMarkup(fresh, model({ detailId: '50', canAddContext: false, context: { items: [], demo: false, error: '' } })), /work-context-add/, 'a viewer reads the list without the upload control');
   assert.equal(contextReach(detail()).text, 'Every Run claimed from now on gets these files.');
 
@@ -916,32 +1200,6 @@ test('each Run shows what the agent did above its Pod logs', () => {
   const transcript = html.indexOf('id="work-run-transcript-14"');
   assert.ok(transcript > 0 && transcript < html.indexOf('id="work-run-logs-14"'));
   assert.match(html, /data-run-transcript="14"[^]*<p>Done\.<\/p>/);
-});
-
-test('the live view shows the health the Run row’s badge shows, says why calls are missing, and replaces the Running now box', async () => {
-  const { liveViewMarkup } = await import('../public/ploeg.js');
-  const base = detail();
-  const running = { ...base.runs[1], id: '15', state: 'running', finishedAt: null, outcome: null, startedAt: '2026-09-20T10:00:00Z', costStatus: 'observed', usage: { costUsd: 0.95 }, authorizedUsd: 1 };
-  const live = { ...base, item: { ...base.item, state: 'leased' }, runs: [running, ...base.runs] };
-  const entries = [{ seq: 1, kind: 'tool_call', at: '2026-09-20T10:13:00Z', toolCallId: 't1', title: 'Run tests', toolKind: 'execute', status: 'completed', input: 'npm test' }];
-  const runTranscripts = new Map([['15', { data: { available: true, complete: false }, entries, trimmed: false }]]);
-  const now = Date.parse('2026-09-20T10:14:00Z');
-  const served = { data: { health: 'watch', combined: { health: 'watch', source: 'signals' }, reason: 'A command has had no output for 6 min; the idle stop is at 10 min', deciding: 'quiet', signals: [], judge: null, history: [], judgeState: 'off', stale: false, demo: false, asOf: new Date(now).toISOString() } };
-  const runHealth = new Map([['15', served]]);
-  const page = detailMarkup(live, model({ detailId: '50', now, runTranscripts, runHealth, flags: { 'work.live-view': true } }));
-  assert.match(page, /<span class="work-run-health-badge"><span class="badge sm" data-tone="attention"[^>]*>.*?<span class="sr-only">Health: <\/span>Watch<\/span>/, 'the badge reads Health: Watch to a screen reader and Watch on screen');
-  assert.match(page, /Watch: A command has had no output for 6 min; the idle stop is at 10 min\./, 'the live view says the badge’s word and reason');
-  assert.doesNotMatch(page, /Off track/, 'the live view never computes its own, different answer while the server’s is there');
-  assert.doesNotMatch(page, /id="work-decision"/, 'with the live view on, a leased Work Item has no separate Running now box');
-  assert.match(page, /data-action="work-run"/, 'every hop opens its Run');
-  const own = liveViewMarkup(live, model({ detailId: '50', now, runTranscripts }));
-  assert.match(own, /Off track: US\$\s?0,95 of US\$\s?1,00 authorized spent \(95 %\)/, 'before the server entry is read, the live view computes the same rules from the Run and its raw entries');
-  const demo = liveViewMarkup(live, model({ detailId: '50', now, runTranscripts: new Map([['15', { data: { available: false, reason: 'demo' }, entries: [] }]]) }));
-  assert.match(demo, /The demo records no transcripts, so its calls are not shown\./);
-  const old = liveViewMarkup(live, model({ detailId: '50', now, runTranscripts: new Map([['15', { data: { available: false, reason: 'unsupported' }, entries: [] }]]) }));
-  assert.match(old, /This Ploeg does not report transcripts, so its calls are not shown\./);
-  assert.match(liveViewMarkup(live, model({ detailId: '50', now })), /Loading its calls…/);
-  assert.match(liveViewMarkup(live, model({ detailId: '50', now, runTranscripts: new Map([['15', { data: null, entries: [], error: { message: 'offline' } }]]) })), /Its calls could not be read\./);
 });
 
 test('the Run row badge reads Health: and its word to a screen reader', async () => {
@@ -1058,4 +1316,22 @@ test('Try again is the quieter button whenever its confirmation adds a caution, 
   const faulted = detailReason(gateway);
   assert.equal(faulted.caution, 'Not the Work Item’s fault. Trying again is likely to fail the same way until the model gateway is healthy, so check Status first.', 'failed Runs that all failed on infrastructure name the part that has to be healthy');
   assert.match(decisionPlan(gateway, model({ detailId: '113', canWrite: true }), faulted).primary, /class="button secondary" data-action="work-retry" data-id="113"/);
+});
+
+test('an agent that still waits for a worker does not count as agent work', () => {
+  const shown = detail();
+  const text = runs => /\d+ agent runs?(?: in \d+ attempts?)?/.exec(detailMarkup({ ...shown, runs, item: { ...shown.item, state: 'leased' } }, model({ detailId: '50' })))?.[0] ?? '';
+  const [reviewer, builder] = shown.runs;
+  assert.equal(text([reviewer, builder]), '2 agent runs in 2 attempts');
+  assert.equal(text([{ ...reviewer, state: 'pending', startedAt: null, finishedAt: null, outcome: '', verdict: '' }, builder]), '1 agent run in 2 attempts');
+});
+
+test('a Work Item somebody took control of says so on every page, with the way to hand it back', () => {
+  const held = detail();
+  held.item.state = 'needs_human';
+  Object.assign(held, { takeOver: { id: '7', state: 'taken_over', by: 'ryan', shiftId: '2', round: 1, branch: 'agent/x', requestedAt: '2026-12-20T09:00:00.000Z', yieldedAt: '2026-12-20T09:01:00.000Z', commit: null, workInProgress: null, pushed: null, detail: null, handedBackAt: null, handedBackShiftId: null } });
+  for (const flags of [{}, { 'work.clear-page': true }]) {
+    assert.match(detailMarkup(held, model({ detailId: '50', userId: 'ryan', userRole: 'operator', flags })), /data-form="work-hand-back"/);
+    assert.doesNotMatch(detailMarkup(detail(), model({ detailId: '50', userId: 'ryan', userRole: 'operator', flags })), /data-form="work-hand-back"/);
+  }
 });

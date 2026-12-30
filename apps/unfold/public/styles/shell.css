@@ -103,6 +103,9 @@
 
 #toast.toast {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
   bottom: calc(var(--space-6) + env(safe-area-inset-bottom) + var(--bottombar-height));
   left: 50%;
   z-index: var(--z-toast);
@@ -1021,34 +1024,12 @@
 }
 
 .app-subnav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
   margin: -8px 0 20px;
-  border-bottom: 1px solid var(--shell-border);
-}
-
-.app-subnav-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 8px;
-}
-
-.app-subnav-heading {
-  flex: 0 0 7rem;
-  margin: 0;
-  color: var(--shell-subtle);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  line-height: 16px;
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
 }
 
 .app-subnav ul {
   display: flex;
-  flex: 1 1 0;
   flex-wrap: wrap;
   gap: 0 4px;
   min-width: 0;
@@ -1057,11 +1038,12 @@
   list-style: none;
 }
 
-@media (max-width: 40rem) {
-  .app-subnav-heading {
-    flex-basis: 100%;
-    padding-top: 8px;
-  }
+.app-subnav-sections {
+  border-bottom: 1px solid var(--shell-border);
+}
+
+.app-subnav-pages {
+  padding-top: 8px;
 }
 
 .app-subnav a {
@@ -1087,9 +1069,20 @@
   outline-offset: -2px;
 }
 
-.app-subnav a[aria-current="page"] {
+.app-subnav a[aria-current] {
   border-bottom-color: var(--shell-accent-graphic);
   color: var(--shell-text);
+}
+
+.app-subnav-pages a {
+  height: 28px;
+  margin-bottom: 0;
+  border-bottom: 0;
+  border-radius: 6px;
+}
+
+.app-subnav-pages a[aria-current] {
+  background: var(--shell-hover);
 }
 
 .app-tabbar {
@@ -1490,8 +1483,13 @@
     text-overflow: ellipsis;
   }
 
-  .app-shell:has(.app-back) .app-breadcrumbs {
+  .app-shell:has(.app-back) :is(.app-breadcrumbs, .app-home) {
     display: none;
+  }
+
+  .app-topbar .app-icon-button,
+  .app-topbar .app-home {
+    flex: none;
   }
 
   .app-page-actions .kbd-group {
@@ -1507,6 +1505,7 @@
   }
 
   .app-topbar-end {
+    flex: none;
     gap: 4px;
   }
 
@@ -1726,10 +1725,40 @@
   position: relative;
 }
 
+.app-report-text,
+.app-help-text {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .app-help,
+  .app-report {
+    grid-auto-flow: column;
+    gap: 6px;
+    width: auto;
+    padding-inline: 10px;
+  }
+
+  .app-help-text,
+  .app-report-text {
+    display: inline;
+  }
+}
+
 .app-report-signal {
   position: absolute;
   inset-block-start: 6px;
   inset-inline-end: 6px;
   margin: 0;
   box-shadow: 0 0 0 2px var(--shell-surface);
+}
+
+.app-help[aria-expanded="true"] {
+  background: var(--shell-hover);
+}
+
+@media (max-width: 379.98px) {
+  .app-report {
+    display: none;
+  }
 }

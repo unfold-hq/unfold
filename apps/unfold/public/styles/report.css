@@ -7,9 +7,10 @@
 .report-dialog.is-done {
   width: min(var(--dialog-md), calc(100vw - var(--space-6)));
   height: fit-content;
+  max-height: calc(100dvh - var(--space-6));
 }
 
-.report-dialog > form {
+.report-dialog:not(.is-done) > form {
   height: 100%;
 }
 
@@ -80,6 +81,7 @@
 .report-canvas {
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   padding: var(--space-2);
@@ -111,6 +113,10 @@
   font-size: var(--text-sm);
 }
 
+:is(.report-mark-again, .report-footer > [data-action="report-next"]) {
+  display: none;
+}
+
 .report-stage-hint {
   margin: 0;
   color: var(--text-muted);
@@ -132,7 +138,7 @@
   gap: var(--space-4);
   min-height: 0;
   padding-inline-end: var(--space-1);
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 .report-panel .field {
@@ -185,6 +191,27 @@
   color: var(--text);
 }
 
+.report-numbered {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.report-numbered p {
+  margin: 0;
+}
+
+.report-numbered ul {
+  display: grid;
+  gap: var(--space-0-5);
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
 :is(.report-draft, .report-pointed, .report-always, .report-target) > .icon {
   flex: none;
   width: var(--icon-sm);
@@ -226,13 +253,6 @@
   background: var(--bg-surface-subtle);
 }
 
-.report-included legend {
-  float: left;
-  width: 100%;
-  margin-bottom: var(--space-1);
-  padding: 0;
-}
-
 .report-include {
   display: flex;
   align-items: flex-start;
@@ -250,11 +270,9 @@
 }
 
 .report-include-text small {
-  overflow: hidden;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .report-always {
@@ -303,7 +321,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: none;
   justify-content: center;
-  align-content: center;
+  align-content: safe center;
   overflow-y: auto;
 }
 
@@ -320,7 +338,7 @@
   margin: 0;
 }
 
-.report-outcome .icon {
+.report-outcome > .icon {
   width: var(--icon-lg);
   height: var(--icon-lg);
   color: var(--success-fg);
@@ -337,31 +355,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.report-recent li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0 var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.report-recent li .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.report-recent-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.report-recent-meta {
-  grid-column: 2;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 
 .report-dialog.report-mine-dialog {
@@ -516,7 +509,8 @@
 }
 
 .report-follow-title,
-.report-follow-proof {
+.report-follow-proof,
+.report-follow-stayed {
   margin: 0;
 }
 
@@ -525,9 +519,30 @@
   font-weight: 600;
 }
 
-.report-follow-proof {
+.report-follow-proof,
+.report-follow-stayed {
   color: var(--text-muted);
   font-size: var(--text-xs);
+}
+
+.report-follow-picture {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.report-follow-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 7rem;
+}
+
+.report-follow-picture.is-large img {
+  max-height: 14rem;
 }
 
 .report-comments {
@@ -582,6 +597,48 @@
   color: var(--text-muted);
 }
 
+.report-reply-row > .button {
+  flex: none;
+}
+
+.report-claude {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+}
+
+.report-tell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.report-tell > span {
+  flex: 1 1 14rem;
+}
+
+.report-follow[data-chosen] {
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--accent-solid);
+}
+
+.report-follow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+}
+
 .report-acknowledgement {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -602,8 +659,58 @@
     overflow-y: auto;
   }
 
-  .report-stage {
-    grid-template-rows: auto minmax(12rem, 40dvh) auto;
+  .report-dialog .dialog-header h2 {
+    white-space: nowrap;
+  }
+
+  [data-step="mark"] > .report-body {
+    grid-template-rows: minmax(0, 1fr);
+    padding-top: var(--space-1);
+    overflow: hidden;
+  }
+
+  [data-step="mark"] :is(.report-panel, .report-footer > :not([data-action="close-dialog"], [data-action="report-next"])) {
+    display: none;
+  }
+
+  [data-step="mark"] > .report-footer > [data-action="report-next"] {
+    display: inline-flex;
+  }
+
+  [data-step="say"] .report-stage {
+    grid-template-rows: 26dvh;
+  }
+
+  [data-step="say"] :is(.report-tools, .report-stage-hint) {
+    display: none;
+  }
+
+  [data-step="say"] :is(.report-canvas, .report-mark-again) {
+    grid-area: 1 / 1;
+  }
+
+  [data-step="say"] .report-mark-again {
+    position: relative;
+    display: grid;
+    place-content: end;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    cursor: pointer;
+  }
+
+  .report-mark-again > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    min-height: var(--control-sm);
+    padding: 0 var(--space-2-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    color: var(--text);
+    font-size: var(--text-sm);
   }
 
   .report-panel {
@@ -619,8 +726,13 @@
   }
 
   .report-kinds .segment {
+    flex: 1 0 auto;
     min-width: 0;
-    padding-inline: var(--space-1-5);
+    padding-inline: var(--space-2);
+  }
+
+  .report-dialog .dialog-footer :is(kbd, .kbd, .kbd-group) {
+    display: none;
   }
 
   .report-kinds .segment .icon {

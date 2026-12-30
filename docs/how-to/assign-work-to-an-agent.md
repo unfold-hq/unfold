@@ -68,25 +68,27 @@ ClickUp is only registered when `PLOEG_CLICKUP_SECRET` or `PLOEG_CLICKUP_TOKEN` 
 
 ## Hand it off from Now
 
-With **The loop on Now** turned on under Settings › Labs, Now ends in an **Up next** lane: the next five open tasks of the boards Ploeg runs that no Team holds yet, ones labelled `ready` first and epics left out, with a switch per board. Press `h` on one, or click it, to open the hand-off sheet. It shows what Unfold reads from the task (a ready or not-ready label, a brief, acceptance conditions), each Team you may use with its Roles, queue and last 7 days, and what handing it over does: Unfold assigns the Team's tracker user and leaves a comment, exactly as in step 2. The hand-off then shows under **Just handed over** with **Take back** until a worker starts it. When four agent pull requests already wait for you, the lane says to decide first, but still lets you hand off.
+With **Clear Now page** turned on under Settings › Labs, Now has a folded **Up next** list: the next five open tasks of the boards Ploeg runs that no Team holds yet, ones labelled `ready` first and epics left out, with a switch per board. Press `h` on one, or click it, to open the hand-off sheet. It shows what Unfold reads from the task (a ready or not-ready label, a brief, acceptance conditions), each Team you may use with its Roles, queue and last 7 days, and what handing it over does: Unfold assigns the Team's tracker user and leaves a comment, exactly as in step 2. The hand-off then shows under **Just handed over** with **Take back** until a worker starts it. When four agent pull requests already wait for you, the list says to decide first, but still lets you hand off.
 
 ## Start it without a ticket
 
-When the work has no ticket, an operator or administrator can start it from Unfold. This is behind the Labs flag `work.start` (**Settings › Labs › Start work without a ticket**).
+When the work has no ticket, an operator or administrator can start it from Unfold.
 
 1. On **Now** or **Work**, choose **Start work**, or search for it in the command palette.
 2. Say what should be done and when it is done. This text and its title are all the agents read from you, next to the repository and the files you add.
 3. Check the Team, the repository and what is left of the Team's spend cap, then choose **Start work**.
 
+When the Team allows more than one coding agent, the sheet also has **Agent**. Leave it on the Team's own, or choose another one for this work alone, for example to compare Claude Code with OpenHands on the same kind of task. The budget and the rules stay the same. A Role that may not use the agent you chose keeps its own, and the sheet says which. An administrator decides what a Team offers with [`executor.teams[].harnesses`](../../apps/ploeg/docs/reference/configuration.md) in Ploeg's chart. The page of the Work Item and the **Runs** page show which agent, and which version of it, did each Run.
+
 Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold sends your files right after that. If a Run had already started, Unfold says which files it did not get; the next Run gets them.
 
 ### Write it once in a project
 
-When you explain the same things with every task, put them in a project. This is behind the Labs flag `work.projects` (**Settings › Labs › Projects**).
+When you explain the same things with every task, put them in a project.
 
-1. Open **Projects** and choose **New project**. Give it a name and a goal, and write what every agent should know.
-2. Choose its repositories, a default Team and, if you want one, a budget for one attempt. It can only lower what the Team may spend.
-3. On the project page, add the files agents should have, such as a list of terms or a design.
+1. Open **Projects** and choose the project, or make one with **New project**.
+2. Choose **Write the brief** and write what every agent should know. **Edit** also has a goal and a budget for one attempt. The budget can only lower what the Team may spend. When the Team allows more than one coding agent, **Agent** there sets which one does the work of this project, also the tasks of its Lists.
+3. Add the files agents should have, such as a list of terms or a design.
 4. Choose **Start work** there. The sheet shows the exact text the project adds before you start.
 
 The project's text comes after yours, and tells the agent to follow your task where the two disagree. A ticket that starts in the tracker does not get it: put what holds for every Run in a repository in its `AGENTS.md`.
@@ -109,6 +111,12 @@ The **Ploeg** group in Unfold's sidebar reads Ploeg's operator activity API for 
 - **Proposed:** Work Items an agent created, across your Teams, held in state `proposed` until a person decides ([how work flows](../concepts/how-work-flows.md)). Each shows its kind, its Ready flag, the Work Item it came from, the repository it would run in and whose budget it spends, when Ploeg reports them. Operators and administrators see **Approve**, which asks for confirmation and then queues it, and **Reject**, which asks for a reason; Ploeg then marks the proposal done without running it and keeps the reason. Viewers only read. Unfold sends the decision to Ploeg as you, through its own authenticated proxy.
 
 A Ploeg without these routes shows "This Ploeg version has no activity data yet"; Work and the list of what waits on you on Now keep working. The demo (`mise run demo`) shows illustrative records, says so on every page, and makes no model calls, so it shows no spend.
+
+## Tell your client or colleagues
+
+Open the project under **Projects** and choose **Write an update**. Unfold gathers what was done in the last 7, 14 or 30 days, and what waits for an answer, stands still, is being checked or is in progress now. Each item has the ticket's title and the first part of the agent's own explanation. A change that was taken out again stands apart, so you don't tell a client that they have it. Prices, code and links stay out.
+
+Read the text, change what your reader does not need and choose **Copy**. Unfold sends nothing itself. It covers the newest 60 Work Items of the project and says so when there is more, or when some belong to a Team you are not in.
 
 ## Stop it
 
@@ -151,6 +159,6 @@ These limits also bound the exposure: the per-Run key budget, the harness timeou
 | Queued, but no Run starts | No worker workload for the Team or Role | Add `executor.teams` entry; check KEDA |
 | Run is `stuck`: `no repository for this work item` | No route and no fallback repository | Add the project route |
 | No comment on the ticket | Tracker URL or token unset | Set `PLOEG_VIKUNJA_URL` and `PLOEG_VIKUNJA_TOKEN` |
-| Unfold: `Your account has no Ploeg team access` | `userTeams` lacks your user | Add the team to your user in Unfold's config |
+| Unfold: `Your account has access to no Team in Ploeg` | No Team is shared with everyone, or `userTeams` gives you none | Add the Team to `ploeg.sharedTeams` in Unfold's config, or to your user in `ploeg.userTeams` |
 
 Next: [review the agent's pull request](review-an-agent-pr.md). Background: [ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md) and the [tracker execution contract](../../apps/ploeg/docs/contracts/tracker-execution.md).

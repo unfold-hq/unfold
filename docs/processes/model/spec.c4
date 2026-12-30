@@ -1,0 +1,47 @@
+specification {
+  color people #B4552D
+  color agents #C93B4E
+  color ours #2F7A6B
+  color others #4A5A66
+  color unclear #7A858B
+
+  element process {
+    style { color ours }
+  }
+  element part {
+    style { color ours }
+  }
+  element step {
+    style { color ours }
+  }
+
+  element person {
+    style { shape person; color people; size small; textSize large }
+  }
+  element agent {
+    style { color agents; size small; textSize large }
+  }
+  element system {
+    style { color ours }
+  }
+  element application {
+    style { color ours; size small; textSize large }
+  }
+  element component {
+    style { color ours; size small }
+  }
+  element database {
+    style { shape storage; color ours; size small }
+  }
+  element software {
+    style { color others; size small; textSize large }
+  }
+  element open {
+    style { shape person; color unclear; border dashed; size small; textSize large }
+  }
+
+  relationship does
+  relationship uses
+  relationship then
+  relationship talks
+}

@@ -81,7 +81,7 @@ for (const path of sources) {
 }
 await writeFile(join(out, 'replay', 'replay.json'), replay);
 
-const banner = `<aside class="replay-banner" aria-label="About this replay"><p>Recorded replay of Unfold's deterministic demo at <code>${escape(manifest.commit)}</code> (recorded ${escape(manifest.recordedAt)}). Nothing runs here; run <code>mise run demo</code> locally.</p><div class="replay-banner-actions"><button type="button" class="replay-banner-button" data-replay-restart>Restart the replay</button><a class="replay-banner-link" href="/">Unfold home</a></div></aside>`;
+const banner = `<aside class="replay-banner" aria-label="About this replay"><p>Recorded replay of Unfold's deterministic demo at <code>${escape(manifest.commit)}</code> (recorded ${escape(manifest.recordedAt)}). No agent runs here; run <code>mise run demo</code> locally.</p><div class="replay-banner-actions"><button type="button" class="replay-banner-button" data-replay-restart>Restart the replay</button><a class="replay-banner-link" href="/">Unfold home</a></div></aside>`;
 let html = await readFile(join(unfoldPublic, 'index.html'), 'utf8');
 html = insert(
   html,

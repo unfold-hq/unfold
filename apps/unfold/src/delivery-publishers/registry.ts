@@ -27,12 +27,16 @@ export interface DeliveryPublisherAdapter {
   /** The `delivery.publisher.kind` that selects it. */
   readonly kind: string;
   readonly label: string;
+  /** The page where an administrator connects this forge, where Unfold has one. */
+  readonly connectPage?: string;
   /** Whether `url` is an API root of this forge. */
   acceptsApiUrl(url: URL): boolean;
   /** Whether a registered repository URL is one this forge can publish to. */
   acceptsRepository(url: string): boolean;
   /** The request that answers which account `token` belongs to, on the forge a person opens at `address`. */
   accountRequest(address: string, token: string): AccountRequest;
+  /** The address of one changed file on the page of a pull request, or null when `pullRequestUrl` is no pull request address. */
+  changedFileUrl(pullRequestUrl: string, path: string): string | null;
   create(config: PublisherConfig, options?: { plainHttp?: boolean }): DeliveryPublisher;
 }
 

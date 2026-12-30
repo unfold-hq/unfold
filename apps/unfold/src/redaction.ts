@@ -34,21 +34,25 @@ function billingSecrets(config: AppConfig): string[] {
   return value ? [value, ...value.split(':').filter(part => part.length >= 8)] : [];
 }
 
-/** The configured secret values the workbench never serves: card theme, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
+/** The configured secret values the workbench never serves: card theme, decider, dictation, refiner, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the keys of the audit and backup buckets, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
 export function knownSecrets(config: AppConfig): string[] {
   return [
     config.cardThemes?.ai ? process.env[config.cardThemes.ai.keyEnv] : undefined,
     config.decider ? process.env[config.decider.keyEnv] : undefined,
+    config.dictation?.keyEnv ? process.env[config.dictation.keyEnv] : undefined,
+    ...(config.refiner ? [config.refiner, ...config.refiner.others ?? []].map(({ keyEnv }) => process.env[keyEnv]) : []),
     config.delivery?.verifierTokenEnv ? process.env[config.delivery.verifierTokenEnv] : undefined,
     config.delivery?.publisher ? process.env[config.delivery.publisher.tokenEnv] : undefined,
     config.litellm?.masterKey, config.runtime.password, config.auth.bootstrapPassword,
     config.ploeg?.tokenEnv ? process.env[config.ploeg.tokenEnv] : undefined,
     config.ploeg?.personTokens ? process.env[config.ploeg.personTokens.clientSecretEnv] : undefined,
+    config.knowledge ? process.env[config.knowledge.personTokens.clientSecretEnv] : undefined,
     ...[...(config.taskSources ?? []), ...(config.reports ? [config.reports.source] : [])].flatMap(source => [source.token, ...secretParts(appKey(source.app))]),
     config.errorReports?.sentryDsn,
+    config.audit?.checkpointStorage?.secretAccessKey, config.backup?.bucket.secretAccessKey,
     ...billingSecrets(config),
     config.notifications?.ntfy?.tokenEnv ? process.env[config.notifications.ntfy.tokenEnv] : undefined,
-    config.notifications?.webPush ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,
+    config.notifications?.webPush && config.notifications.webPush.privateKeyEnv ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,
     config.notifications?.slack ? process.env[config.notifications.slack.tokenEnv] : undefined,
     config.notifications?.slack ? process.env[config.notifications.slack.signingSecretEnv] : undefined,
     ...runtimeSecrets,

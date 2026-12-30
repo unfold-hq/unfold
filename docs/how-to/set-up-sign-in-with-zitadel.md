@@ -35,7 +35,7 @@ docker compose up --wait
 
 1. Open `https://unfold.localhost:8443` in Chrome, Edge or Firefox. The example makes its own certificate, so the browser warns twice: once for Unfold and once for Zitadel.
 2. Choose **Continue with Zitadel** and sign in as `ada@example.com` with password `Example-only-1`.
-3. Open **Settings › Connections › Connect GitHub**, choose **Create the GitHub App** and then **Continue to GitHub**. GitHub's own form opens with the App filled in. Stop there: this example has no secret store to keep the App's key in, and no address GitHub can reach.
+3. Open **Settings › Connections › Connect GitHub**, choose **Continue to GitHub**, and choose it again on the page that follows. GitHub's own form opens with the App filled in. Stop there: this example has no secret store to keep the App's key in, and no address GitHub can reach.
 4. See that Ploeg recorded who asked:
 
     ```sh
@@ -101,7 +101,7 @@ signIn:
 **`values.yaml`** is for an installation whose [Helm values you write by hand](self-host-the-whole-stack.md#4-write-the-values), such as one with code on Forgejo. Leave it out when you use the settings file, which becomes the same values. Pass it to Helm after your own: `-f values.live.local.yaml -f sign-in/values.yaml`.
 
 - Helm replaces a list whole, so its entry under `ploeg.operator.consumers` replaces yours. If yours has another budget or another Secret, change that here.
-- It says who may connect. What they may connect to and where Ploeg keeps the credentials stay your own settings: [Let operators connect trackers and forges](../../apps/ploeg/docs/how-to/let-operators-connect-trackers-and-forges.md) and [Configure a connection secret store](../../apps/ploeg/docs/how-to/configure-a-connection-secret-store.md). To add repositories from the screen, turn on the feature flag `repositories.stored` under `featureFlags.flags`.
+- It says who may connect. What they may connect to and where Ploeg keeps the credentials stay your own settings: [Let operators connect trackers and forges](../../apps/ploeg/docs/how-to/let-operators-connect-trackers-and-forges.md) and [Configure a connection secret store](../../apps/ploeg/docs/how-to/configure-a-connection-secret-store.md).
 
 Then delete the service account from step 1 in Zitadel.
 
@@ -114,7 +114,7 @@ In Zitadel's console, under **Role Assignments**, choose **New**, the person, th
 | `unfold-admins`, `unfold-operators` or `unfold-viewers` | What they may do in Unfold. Without one they cannot sign in. Only `unfold-admins` can connect a forge or a tracker |
 | `unfold/default/admin`, `unfold/default/member` or `unfold/default/viewer` | Their membership of the default [Tenant](../reference/glossary.md#tenant) |
 
-A person who is not an administrator also needs a Ploeg Team in `config.ploeg.userTeams` ([Managed execution](../workflows/managed-execution.md#configure-the-services)).
+A person who is not an administrator also needs a Ploeg Team: one everybody shares in `config.ploeg.sharedTeams`, or their own in `config.ploeg.userTeams` ([Managed execution](../workflows/managed-execution.md#configure-the-services)).
 
 Ploeg reads the roles from the proof itself. When you take `unfold-admins` away, Ploeg refuses that person's next connection within five minutes, even while their Unfold session is still open.
 

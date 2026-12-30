@@ -18,6 +18,10 @@
   overflow-wrap: anywhere;
 }
 
+.project-row > .badge {
+  justify-self: start;
+}
+
 .project-row:hover .project-row-name {
   text-decoration: underline;
 }
@@ -99,9 +103,13 @@
   overflow-wrap: anywhere;
 }
 
+#project-files-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .project-files,
-.project-work,
-.project-targets {
+.project-work {
   display: grid;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
@@ -117,15 +125,14 @@
   font-size: var(--text-sm);
 }
 
-.project-file-name,
-.project-targets li {
+.project-file-name {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.project-targets {
-  gap: var(--space-1);
-  margin: 0;
+.project-audience,
+#project-work .callout {
+  margin-bottom: var(--space-3);
 }
 
 .project-work-row {
@@ -148,37 +155,301 @@
   gap: var(--space-1) var(--space-3);
 }
 
+.project-update-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
 .project-form :is(input:not([type="checkbox"]), select, textarea) {
   width: 100%;
 }
 
-.project-form #project-failure:not(:empty) {
-  padding: 0 var(--space-5) var(--space-3);
-}
-
-.project-choices-body {
+.project-delivery,
+.project-delivery-choices {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
-.project-fieldset {
+.project-delivery {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.project-choices {
-  display: grid;
-  gap: var(--space-1);
+.project-delivery:not(:has([name="delivery"]:checked)) .project-delivery-choices {
+  display: none;
 }
 
-.dialog-body label.project-choice {
+.project-check {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   gap: var(--space-2);
-  padding: var(--space-1) 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-md);
+}
+
+select + .agent-choice {
+  margin-block-start: var(--space-4);
+}
+
+.agent-choice {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-check:has(input:disabled) {
+  color: var(--text-muted);
+}
+
+.project-proofs {
+  margin-bottom: var(--space-3);
+}
+
+.project-form #project-failure:not(:empty) {
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.project-main .meta + .button,
+.project-main .button + .meta {
+  margin-top: var(--space-3);
+}
+
+.project-next {
+  border-color: var(--accent-border);
+}
+
+.project-next > .card-body {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.project-next p {
+  max-width: var(--prose-max);
+  margin: 0;
   overflow-wrap: anywhere;
+}
+
+.project-next-label {
+  color: var(--accent-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.project-next-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.now-unfinished {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.now-unfinished-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.now-unfinished-row p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.now-unfinished-step {
+  font-weight: var(--weight-semibold);
+}
+
+.project-links-title {
+  margin: 0 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+* + .project-links-title {
+  margin-top: var(--space-4);
+}
+
+.project-links-who {
+  margin-top: var(--space-4);
+}
+
+.project-links {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.project-link-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.project-link-choice {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.project-link-tags {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+#project-links .button.ghost:not(.icon-only) {
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+
+.project-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.project-team-fact {
+  color: var(--text-muted);
+}
+
+.project-or {
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+
+.setup-main > .button.ghost {
+  justify-self: start;
+}
+
+.setup-main > .button.ghost,
+.project-or > .button {
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.project-permissions {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.project-agreement {
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  overflow-wrap: anywhere;
+}
+
+.project-messages {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-message {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+
+.project-message p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-message-head {
+  font-weight: var(--weight-medium);
+}
+
+.project-message-text {
+  max-width: var(--prose-max);
+  white-space: pre-wrap;
+}
+
+.project-message-answer {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+
+.project-message-quotes {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.project-choices {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-choice {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.project-form .project-choice input {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.project-choice .field-hint {
+  display: block;
 }

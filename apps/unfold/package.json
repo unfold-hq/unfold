@@ -18,6 +18,13 @@
     "config:check": "node scripts/config-reference.mjs --check",
     "proof-matrix": "node scripts/proof-matrix.mjs",
     "user:add": "node scripts/user-add.ts",
+    "user:list": "node scripts/user-access.ts list",
+    "user:off": "node scripts/user-access.ts off",
+    "user:on": "node scripts/user-access.ts on",
+    "user:role": "node scripts/user-access.ts role",
+    "user:password": "node scripts/user-access.ts password",
+    "decider:check": "node scripts/decider-check.ts",
+    "store:forget-secrets": "node scripts/store-key.ts forget",
     "mcp": "node scripts/mcp.ts",
     "smoke": "node scripts/smoke.mjs",
     "ahp:e2e": "node test/sdk-e2e/ahp-e2e.mjs",
@@ -61,7 +68,10 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
+    "dictionary-nl": "2.0.0",
     "hyparquet-writer": "0.18.0",
+    "nspell": "2.1.5",
+    "unpdf": "3.1.0",
     "ws": "8.23.0",
     "yaml": "2.9.1"
   }

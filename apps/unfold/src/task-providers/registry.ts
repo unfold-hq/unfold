@@ -44,7 +44,7 @@ export interface TaskHandoff {
 export interface IssueFiling {
   /** The body format the tracker renders. */
   readonly bodyFormat: 'markdown' | 'html';
-  /** The field of the token's own user record that holds its login. */
+  /** The field of the token's own user record that holds its login; a dot steps into a record inside it, as in `user.id`. */
   readonly loginField: string;
   /** Where the token's own user record is read; `/user` when absent. */
   readonly loginPath?: string;
@@ -55,8 +55,28 @@ export interface IssueFiling {
   attach?(source: TaskSourceConfig, project: string, issue: FiledIssue, file: IssueFile, call: FileRequest): Promise<string | undefined>;
   /** Replaces the filed body, so it can show a screenshot uploaded after it. Absent when the tracker cannot show one. */
   updateBody?(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string, call: FileRequest): Promise<void>;
+  /** Whether `issue`, filed under an earlier setting perhaps, is this tracker's own: where numbers repeat between projects or trackers, the number alone names somebody else's issue. */
+  holds(source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<boolean>;
   state(source: TaskSourceConfig, project: string, issue: FiledIssue, version: string, login: string, call: FileRequest): Promise<IssueState>;
   comment(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string, call: FileRequest): Promise<void>;
+  /** Opens a closed issue again. Absent when the tracker has no single open state to go back to. */
+  reopen?(source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<void>;
+}
+
+/** A field of a project that every new ticket can start with. `choice` takes one of its options, `number` a number. */
+export type BoardField = { id: string; name: string; kind: 'choice' | 'number'; required: boolean; options: { id: string; name: string }[] };
+/** What a new ticket in one project can hold: the status it starts in, its fields and its ticket types. `elsewhere` names required fields that a person fills in on the tracker itself. */
+export type BoardShape = { name: string; path: string[]; archived: boolean; status: string; fields: BoardField[]; types: { id: string; name: string }[]; elsewhere: string[] };
+/** One ticket to make. `values` holds an option id for a choice and a number for a number field. */
+export type BoardTicket = { title: string; body: string; hours: number | null; type: string; values: { field: BoardField; value: string | number }[] };
+
+/** Putting written-out work in a project as tickets, with the account of the person who does it. Nobody is assigned: in a List that Ploeg reads, that would start work. */
+export interface TaskBoard {
+  shape(project: string, request: TaskRequest): Promise<BoardShape>;
+  create(project: string, ticket: BoardTicket, call: FileRequest): Promise<FiledIssue>;
+  /** The ticket made since `since` whose text holds `mark`, for a create whose answer never came. */
+  find(project: string, mark: string, since: string, request: TaskRequest): Promise<FiledIssue | undefined>;
+  waitsOn(ticket: string, other: string, call: FileRequest): Promise<void>;
 }
 
 /** The app identity a source authenticates as instead of a static token: the app, its installation when configured, and where its private key is read. */
@@ -112,8 +132,8 @@ export type ServiceAccountGuide = {
   readonly tokenShape: string;
   /** How the token is sent: `bearer` adds the Bearer scheme; otherwise the token is the whole Authorization header. */
   readonly tokenType?: 'bearer';
-  /** The member guide of the onboarding's connect step: why the tracker needs a dedicated member, and how to make it and its token, in plain words. */
-  readonly member?: { readonly why: string; readonly steps: readonly string[] };
+  /** The member guide of the onboarding's connect step, in plain words: why the tracker needs a dedicated member, how to make it and copy its token, and the last step instead where the installation signs in to the tracker. */
+  readonly member?: { readonly why: string; readonly steps: readonly string[]; readonly signInStep: string };
 };
 
 /** A tracker's reference format: `prefix` and the native id, such as `ABC-12` for prefix `ABC`, or `native` when the native id is already the reference people write, such as a Jira issue key. */
@@ -125,6 +145,8 @@ export interface TaskProviderAdapter {
   readonly name: string;
   /** The product name for messages. */
   readonly label: string;
+  /** The page of Unfold that connects this tracker through Ploeg, for one people connect from the screen. */
+  readonly connectPage?: string;
   /** A fixture that only demo mode may configure. */
   readonly fixture?: true;
   /** `html` when the tracker sends descriptions as HTML, which the browser shows as Markdown. */
@@ -137,11 +159,14 @@ export interface TaskProviderAdapter {
   readonly idMark?: string;
   /** The tracker's priority words by the number it stores (index 0 unused), and whether 1 is the highest. Absent when the tracker has no named priorities. */
   readonly priorities?: { readonly names: readonly string[]; readonly oneIsHighest: boolean };
+  /** Present when Ploeg reads people's comments on a task as the answer to an agent's question, once the task is assigned to the Team again. */
+  readonly commentsAnswerQuestions?: true;
   /** The link provider whose personal token a source without its own token reads with. */
   readonly linkedAccount?: string;
   readonly handoff?: TaskHandoff;
   readonly issues?: IssueFiling;
   readonly setup?: TaskSetup;
+  readonly board?: TaskBoard;
   /** Present when a source may authenticate as an app instead of with a token. */
   readonly appAuth?: AppAuthentication;
   /** One sentence on how often the tracker lets one account ask, for a rate-limit message. */
@@ -169,6 +194,11 @@ export interface TaskProviderAdapter {
    * Unfold recognises for this tracker.
    */
   resolveReference?(source: TaskSourceConfig, candidate: TaskCandidate, webHost: string, request: TaskRequest): Promise<ResolvedTask | undefined>;
+  /**
+   * The id under which Ploeg keeps the task that `candidate` names on its own, without a source or a read of the tracker,
+   * or undefined when it names none. Absent when Ploeg takes no work from this tracker.
+   */
+  ploegTaskId?(candidate: TaskCandidate): string | undefined;
 }
 
 /**

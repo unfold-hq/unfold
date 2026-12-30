@@ -1,14 +1,11 @@
 import { liveModel } from '../model.js';
-import { fleetInputs, scenarios } from '../fixtures.js';
+import { scenarios } from '../fixtures.js';
 
 /** The scenario names a story's `scenario` control offers. */
 export const scenarioNames = Object.keys(scenarios);
 
 /** The model of one fixture scenario. */
 export const modelOf = scenario => liveModel(scenarios[scenario].input());
-
-/** The models of the fleet fixture list. */
-export const fleetModels = () => fleetInputs().map(liveModel);
 
 /**
  * The parts of a Component Story Format default export every live story shares: the scenario control and a decorator

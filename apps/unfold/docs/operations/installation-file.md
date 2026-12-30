@@ -102,6 +102,16 @@ The Ploeg Team that does the work, and what it may spend.
 | `team.taskBudgetUsd` | number, 0.01–10000 | `5` | Most one task may spend on models, in US dollars. |
 | `team.dailyCapUsd` | number, 0.01–100000 | `20` | Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it. |
 
+### `moreTeams`
+
+Other Teams, each with workers, a budget per task and a cap per day of its own. Add its keys to the Secret ploeg-worker-bootstrap before the upgrade. Default: `[]`.
+
+| Setting | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `moreTeams[].name` | string | required | Name of the Team. |
+| `moreTeams[].taskBudgetUsd` | number, 0.01–10000 | `5` | Most one task may spend on models, in US dollars. |
+| `moreTeams[].dailyCapUsd` | number, 0.01–100000 | `20` | Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it. |
+
 ### `agents`
 
 Where agent code runs. Required.
@@ -119,7 +129,7 @@ What an administrator may connect on the screen once Unfold runs. At least one f
 | Setting | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `connect.github` | boolean | `false` | Whether GitHub can be connected, through a GitHub App Unfold helps you create. |
-| `connect.gitlab` | string |  | Address of the GitLab that can be connected. |
+| `connect.gitlab` | string |  | Address of the GitLab that can be connected: on the standard HTTPS port and a public host name, because Unfold adds repositories from no other. |
 | `connect.clickup` | boolean | `false` | Whether ClickUp can be connected as the tracker. |
 | `connect.forgejo` | refused |  | Unfold cannot connect Forgejo on the screen yet. Configure it in your own Helm values, under ploeg.executor.forgejo. |
 
@@ -145,3 +155,15 @@ Ploeg's PostgreSQL.
 | --- | --- | --- | --- |
 | `database.secret` | string | `ploeg-app` | Secret with the connection URI under the key uri, in the namespace you install into. |
 | `database.namespace` | string |  | Namespace PostgreSQL runs in, when that is not the one you install into. |
+
+### `backup`
+
+Where Unfold backs up its own database every six hours: the accounts, connections, projects, notes and who did what. Without it, a lost volume takes those along. Ploeg's PostgreSQL needs a backup of its own.
+
+| Setting | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `backup.bucket` | string | required | Address of an S3-compatible bucket outside the cluster, with the bucket's name in it. Its key pair goes in the Secret unfold-credentials. |
+| `backup.region` | string | `us-east-1` | Region of the bucket; auto for Cloudflare R2. |
+| `backup.prefix` | string | `unfold-backup` | Path in the bucket. Give each installation its own, or one would come back from another's backup. |
+| `backup.accessKeyId` | refused |  | This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY. |
+| `backup.secretAccessKey` | refused |  | This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY. |

@@ -3,11 +3,8 @@ import assert from 'node:assert/strict';
 import { collisionCallout, collisionSentence, collisions, collisionsOf, isLiveSession, repositoryKey, runningRunsOf } from '../public/core/collisions.js';
 import { linkedWaitReason, linkedWaitingCard, waitedSeconds, waitingLinked } from '../public/core/linked-waiting.js';
 import { linkedSessionPage, linkedSessionsMarkup } from '../public/core/linked-sessions.js';
-import { nowMarkup, loopMarkup } from '../public/now.js';
-import { fleetBoard, fleetModel } from '../public/live/fleet.js';
-import { fleetAt, fleetScenarios } from '../public/live/fleet-fixtures.js';
+import { nowMarkup } from '../public/now.js';
 import { workView } from '../public/live/work-view.js';
-import { decisionDock } from '../public/live/work-parts.js';
 import { workInputOf } from '../public/live/work-fixtures.js';
 
 const now = Date.parse('2026-10-24T10:00:00.000Z');
@@ -52,11 +49,10 @@ test('the Now card names why each session waits, how long, and offers its page, 
   assert.doesNotMatch(html, /<b>x<\/b>/);
 });
 
-test('the desk and the loop put your waiting sessions above Ploeg work, and leave them out while loading', () => {
+test('Now puts your waiting sessions above Ploeg work, and leaves them out while loading', () => {
   const data = { demo: false, waiting: [], running: [], active: [], recent: [], refused: [], errors: {} };
   const yours = '<section id="probe-yours"></section>';
   assert.match(nowMarkup({ data, since: null }, { yours }, now), /<div class="now-main"><section id="probe-yours">/);
-  assert.match(loopMarkup({ data, since: null }, { yours }, now), /<div class="now-main loop-lanes"><section id="probe-yours">/);
   assert.doesNotMatch(nowMarkup({ loading: true }, { yours }, now), /probe-yours/);
 });
 
@@ -124,47 +120,3 @@ test('the Agent sessions card and the session page warn about a collision with l
   assert.doesNotMatch(linkedSessionPage(linked.sessions[0], { now }), /collision-warning/);
 });
 
-test('the one-page Work Item dock says a waiting session in plain words and warns about a collision', () => {
-  const input = workInputOf('running');
-  const id = input.detail.item.id;
-  const linked = { sessions: [
-    session('hhhhhhhh1', { state: 'waiting', waitingFor: 'permission_prompt', workItems: [{ id, how: 'branch' }] }),
-    session('hhhhhhhh2', { mine: false, ownerName: 'sam', state: 'stale', waitingFor: 'permission_prompt', workItems: [{ id, how: 'branch' }] }),
-  ] };
-  const view = workView({ ...input, linked });
-  const kinds = view.decisions.map(each => each.kind);
-  assert.ok(kinds.includes('linked'));
-  assert.ok(kinds.includes('collision'), JSON.stringify(view.decisions));
-  assert.equal(view.decisions.find(each => each.kind === 'linked').title, 'Your Claude Code session waits for you to approve a tool.');
-  assert.equal(view.decisions.filter(each => each.kind === 'linked').length, 1, 'a stale session no longer waits');
-  const dock = decisionDock({ ...view, decisions: view.decisions.filter(each => each.kind === 'collision') });
-  assert.match(dock, /work Work Item/);
-  assert.match(dock, /href="#linked-session\/hhhhhhhh1"/);
-});
-
-test('the fleet board flies your live sessions in a lane of their own, apart from the Teams', () => {
-  const { now: data, summary } = fleetScenarios.today();
-  const at = fleetAt;
-  const when = minutes => new Date(at - minutes * 60_000).toISOString();
-  const linked = [
-    session('iiiiiiii1', { state: 'waiting', waitingFor: 'permission_prompt', lastSeenAt: when(7) }),
-    session('iiiiiiii2', { state: 'working', lastSeenAt: when(1) }),
-    session('iiiiiiii3', { state: 'idle', lastSeenAt: when(30) }),
-    session('iiiiiiii4', { state: 'ended' }),
-    session('iiiiiiii5', { state: 'stale' }),
-    session('iiiiiiii6', { state: 'working', mine: false }),
-  ];
-  const model = fleetModel({ now: data, summary, linked, at });
-  assert.deepEqual(['holding', 'air', 'gate'].map(stage => model.yours[stage].map(entry => entry.id)), [['iiiiiiii1'], ['iiiiiiii2'], ['iiiiiiii3']]);
-  assert.equal(model.yours.tone, 'attention');
-  assert.equal(model.lanes.some(lane => lane.yours), false, 'your lane stays out of the Team lanes');
-  assert.deepEqual(model.totals, fleetModel({ now: data, summary, at }).totals, 'your sessions never change the Team totals');
-  const html = fleetBoard(model);
-  assert.match(html, /Your sessions<\/h3><p class="fb-lane-note">3 sessions on your machine · not a Ploeg Run/);
-  assert.match(html, /class="fb-chip is-holding is-yours" href="#linked-session\/iiiiiiii1"/);
-  assert.match(html, /class="fb-chip-sub">waiting 7 min · Approve a tool</);
-  assert.match(html, /class="fb-chip-sub">feat\/iiiiiiii3 · idle 30 min</);
-  assert.match(html, /Your Claude Code session<\/span>/);
-  assert.equal(fleetModel({ now: data, summary, linked: [linked[3], linked[4]], at }).yours, null);
-  assert.doesNotMatch(fleetBoard(fleetModel({ now: data, summary, at })), /fb-lanes-yours/);
-});

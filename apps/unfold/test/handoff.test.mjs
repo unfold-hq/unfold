@@ -58,8 +58,20 @@ test('the last step names what the work waits for, and following stops once it w
 test('withdrawn and stopped-retrying work leaves the track to the situation callout', () => {
   assert.equal(handoffTrack(status({ workItems: [item('withdrawn')] })), null);
   assert.equal(handoffTrack(status({ assignedTeams: ['bronze'], workItems: [item('stale')] })), null);
-  const again = handoffTrack(status({ assignedTeams: ['bronze'], workItems: [item('withdrawn')] }));
-  assert.equal(again.steps[1].state, 'current', 'a task handed over again after a withdrawal is tracked anew');
+  const again = handoffTrack(status({ assignedTeams: ['bronze'], workItems: [item('withdrawn', { closeReason: 'withdrawn_unassigned' })] }));
+  assert.equal(again.steps[1].state, 'current', 'a task assigned again after it was unassigned is tracked anew');
+});
+
+test('work cancelled on a task that is still assigned is not waiting for a pick-up, until this browser hands it over again', () => {
+  const cancelled = { assignedTeams: ['bronze'], workItems: [item('withdrawn', { closeReason: 'withdrawn_by_operator' })] };
+  assert.equal(handoffTrack(status(cancelled)), null);
+  assert.equal(standingFromStatus(status(cancelled)), null, 'the task list does not show it as handed over');
+  assert.equal(followDelay(status(cancelled)), null, 'nothing to follow');
+  const beforeItsFirstRun = { assignedTeams: ['bronze'], workItems: [item('withdrawn')] };
+  assert.equal(handoffTrack(status(beforeItsFirstRun)), null, 'cancelled in the queue, so no attempt records a reason');
+  const handedAgain = status({ ...cancelled, justHanded: true });
+  assert.equal(handoffTrack(handedAgain).steps[1].detail, 'Waiting for Ploeg to pick up the assignment');
+  assert.deepEqual(standingFromStatus(handedAgain), { id: '', state: 'handed', team: 'bronze' });
 });
 
 test('the track key changes only when the work moves on', () => {

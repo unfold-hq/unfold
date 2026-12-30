@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { micros } from './go.ts';
 import type { WorkItemFacts } from './facts.ts';
-import type { CrackRecord, PullRequestRef, RarityRecord, CardRarityInputs } from './assemble.ts';
+import type { CrackRecord, PullRequestRef } from './assemble.ts';
 import type { Shape } from './playkpi.ts';
 
 /** The first id of a crack Unfold records itself; cracks imported from Ploeg keep Ploeg's lower ids. */
@@ -126,23 +126,6 @@ export class CardStore {
   /** Mends whose window has not settled yet. */
   openMends(): CrackRecord[] { return (this.db.prepare('SELECT * FROM card_cracks WHERE mended_at IS NOT NULL AND mend_confirmed_at IS NULL AND mend_reopened_at IS NULL').all() as Row[]).map(crackFromRow); }
 
-  storedRarity(workItemId: string): RarityRecord | null {
-    const row = this.db.prepare('SELECT * FROM card_rarity WHERE work_item_id=?').get(workItemId) as Row | undefined;
-    return row ? this.rarityFromRow(row) : null;
-  }
-  private rarityFromRow(row: Row): RarityRecord {
-    return { workItemId: String(row.work_item_id), formula: String(row.formula), revealedTier: String(row.revealed_tier), predictedTier: String(row.predicted_tier), score: Number(row.score), predictedScore: Number(row.predicted_score), percentile: row.percentile === null ? null : Number(row.percentile), cohortTarget: String(row.cohort_target), cohortQuarter: String(row.cohort_quarter), cohortSize: Number(row.cohort_size), inputs: JSON.parse(String(row.inputs)) as CardRarityInputs, revealedAt: String(row.revealed_at), recordedAt: String(row.recorded_at), checkedAt: String(row.checked_at) };
-  }
-  cohort(formula: string, target: string, quarter: string, exclude: string): number[] {
-    return (this.db.prepare('SELECT score FROM card_rarity WHERE formula=? AND cohort_target=? AND cohort_quarter=? AND work_item_id<>?').all(formula, target, quarter, exclude) as { score: number }[]).map(row => Number(row.score));
-  }
-  /** Stores a frozen rarity unless the Work Item already has one; returns the row that stands. */
-  freezeRarity(row: RarityRecord, origin: 'ploeg' | 'unfold'): { record: RarityRecord; inserted: boolean } {
-    const result = this.db.prepare('INSERT INTO card_rarity(work_item_id,formula,revealed_tier,predicted_tier,score,predicted_score,percentile,cohort_target,cohort_quarter,cohort_size,inputs,revealed_at,recorded_at,checked_at,origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(work_item_id) DO NOTHING')
-      .run(row.workItemId, row.formula, row.revealedTier, row.predictedTier, Math.round(row.score * 10) / 10, Math.round(row.predictedScore * 10) / 10, row.percentile === null ? null : Math.round(row.percentile * 10) / 10, row.cohortTarget, row.cohortQuarter, row.cohortSize, JSON.stringify(row.inputs), row.revealedAt, row.recordedAt, row.checkedAt, origin);
-    return { record: this.storedRarity(row.workItemId)!, inserted: Number(result.changes) > 0 };
-  }
-
   playShape(pullRequestId: string): Shape | null {
     const row = this.db.prepare('SELECT shape FROM card_play_shapes WHERE pull_request_id=?').get(pullRequestId) as { shape: string } | undefined;
     return row ? JSON.parse(row.shape) as Shape : null;
@@ -197,10 +180,6 @@ export class CardStore {
   }
   epicMembers(provider: string, epicExternalId: string, team: string): string[] {
     return (this.db.prepare('SELECT work_item_id AS id FROM card_epic_links WHERE provider=? AND epic_external_id=? AND team=? AND removed_at IS NULL').all(provider, epicExternalId, team) as { id: string }[]).map(row => String(row.id));
-  }
-  /** Whether a merged pull request of another Work Item touched `path` in `repo` (lowercased) at or after `from` and before `until` (epoch microseconds). */
-  touchedBefore(repo: string, path: string, from: number, until: number, exclude: string): boolean {
-    return Boolean(this.db.prepare('SELECT 1 FROM card_file_touches WHERE repo=? AND path=? AND merged_at_us>=? AND merged_at_us<? AND work_item_id<>? LIMIT 1').get(repo, path, from, until, exclude));
   }
   /** Merged files of a Team's other Work Items in the given repositories and paths, merged after `since` and at or before `until`. */
   touchesFor(team: string, exclude: string, keys: { forge: string; repo: string; path: string }[], since: number, until: number): FileTouch[] {

@@ -3,6 +3,7 @@ import type { User } from '../types.ts';
 import { defaultTenant, validTenancyId } from '../tenancy.ts';
 import type { AuditFact, AuditOutcome, AuditPerson } from './ocsf.ts';
 import { isLinkProvider, linkProviderLabel } from '../links.ts';
+import { personTarget } from '../identity/people.ts';
 
 /** What the request tap knows about one finished request, with the lookups a rule may need. */
 export type TapRequest = {
@@ -20,6 +21,7 @@ export type TapRequest = {
   user(): User | undefined;
   inputs(): Record<string, unknown>;
   userByName(name: string): User | undefined;
+  userById(id: string): User | undefined;
   /** The person the response's `Set-Cookie` signed in, for single sign-on. */
   signedInByResponse(): User | undefined;
   editorLabel(code: string, user: User): string | undefined;
@@ -51,6 +53,7 @@ const downloads: Array<{ pattern: RegExp; resource: (match: RegExpExecArray, que
   { pattern: /^\/api\/linked-sessions\/([^/]+)\/agent-trace$/, resource: match => ({ type: 'Agent Trace records', uid: match[1], name: `Agent Trace records of Linked Session ${match[1]}` }) },
   { pattern: /^\/api\/admin\/audit$/, resource: (_match, query) => ({ type: 'Audit records', ...(query.get('tenant') ? { uid: query.get('tenant')! } : {}), name: `Audit records${query.get('tenant') ? ` of Tenant ${query.get('tenant')}` : ''}` }) },
   { pattern: /^\/api\/admin\/tenant-exports\/([^/]+)\/download$/, resource: match => ({ type: 'Tenant export', uid: match[1], name: `Tenant export ${match[1]}` }) },
+  { pattern: /^\/api\/admin\/people\/([^/]+)\/data$/, resource: match => ({ type: 'Personal data', uid: match[1], name: 'What Unfold keeps about a person' }) },
   { pattern: /^\/api\/billing\/lines$/, resource: (_match, query) => ({ type: 'Billing lines', name: `Billing lines (${query.get('format') ?? 'csv'})` }) },
   { pattern: /^\/api\/ploeg\/cost-export$/, resource: (_match, query) => ({ type: 'FOCUS cost export', name: `FOCUS cost export (${query.get('format') ?? 'csv'})` }) },
 ];
@@ -65,9 +68,7 @@ const entityRules: readonly EntityRule[] = [
   { method: 'POST', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/token$/, entity: 'SCIM token', action: 'update', change: 'token_issued', tenant: 'path' },
   { method: 'DELETE', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/token$/, entity: 'SCIM token', action: 'delete', tenant: 'path' },
   { method: 'PUT', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/group-mappings$/, entity: 'SCIM group mapping', action: 'update', tenant: 'path' },
-  { method: 'POST', pattern: /^\/api\/intake\/sources$/, entity: 'Intake source', action: 'create', tenant: 'body' },
-  { method: 'DELETE', pattern: /^\/api\/intake\/sources\/([^/]+)$/, entity: 'Intake source', action: 'delete' },
-  { method: 'POST', pattern: /^\/api\/intake\/sources\/([^/]+)\/secret$/, entity: 'Intake source', action: 'update', change: 'secret_replaced' },
+  { method: 'DELETE', pattern: /^\/api\/admin\/people\/([^/]+)\/data$/, entity: 'Personal data', action: 'delete' },
   { method: 'PUT', pattern: /^\/api\/billing\/mappings$/, entity: 'Billing mapping', action: 'update', tenant: 'body', owner: true },
   { method: 'DELETE', pattern: /^\/api\/billing\/mappings$/, entity: 'Billing mapping', action: 'delete', tenant: 'query', owner: true },
   { method: 'POST', pattern: /^\/api\/billing\/lines\/([^/]+)\/send$/, entity: 'Billing line', action: 'update', change: 'sent_again' },
@@ -84,11 +85,21 @@ const entityRules: readonly EntityRule[] = [
   { method: 'POST', pattern: /^\/api\/repositories$/, entity: 'Repository', action: 'create', change: 'added_from_screen', tenant: 'body', uid: 'location' },
   { method: 'PATCH', pattern: /^\/api\/repositories\/([^/]+)$/, entity: 'Repository', action: 'update', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/repositories\/([^/]+)$/, entity: 'Repository', action: 'delete', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/agents$/, entity: 'Agent', action: 'create', tenant: 'body', uid: 'location' },
+  { method: 'PATCH', pattern: /^\/api\/agents\/([^/]+)$/, entity: 'Agent', action: 'update', tenant: 'owner' },
+  { method: 'DELETE', pattern: /^\/api\/agents\/([^/]+)$/, entity: 'Agent', action: 'delete', tenant: 'owner' },
+  { method: 'PUT', pattern: /^\/api\/agent-placements$/, entity: 'Agent placement', action: 'update', tenant: 'body' },
+  { method: 'POST', pattern: /^\/api\/agent-placements\/lists$/, entity: 'Agent placement', action: 'update', change: 'lists_brought_along' },
   { method: 'POST', pattern: /^\/api\/client-projects$/, entity: 'Client Project', action: 'create', tenant: 'body', uid: 'location' },
   { method: 'PATCH', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'update', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'delete', tenant: 'owner' },
   { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/files$/, entity: 'Client Project', action: 'update', change: 'file_added', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/files\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'file_removed', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/start-permissions$/, entity: 'Client Project', action: 'update', change: 'start_permission_given', tenant: 'owner' },
+  { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/start-permissions\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'start_permission_ended', tenant: 'owner' },
+  { method: 'PUT', pattern: /^\/api\/client-projects\/([^/]+)\/coordination$/, entity: 'Client Project', action: 'update', change: 'coordinator_on', tenant: 'owner' },
+  { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/coordination$/, entity: 'Client Project', action: 'update', change: 'coordinator_off', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/coordination\/messages(?:\/[^/]+)?$/, entity: 'Client Project', action: 'update', change: 'coordinator_message', tenant: 'owner' },
 ];
 
 function createdId(request: TapRequest): string | undefined {
@@ -121,7 +132,7 @@ function entityChange(request: TapRequest, user: User): Captured | undefined {
 
 /**
  * The security-relevant fact one finished request carries, or undefined. Sign-in, sign-out, credentials, linked
- * accounts, feature flags and Client Sign-off map to their own OCSF classes; downloads to Web Resources Activity; every
+ * accounts, and feature flags map to their own OCSF classes; downloads to Web Resources Activity; every
  * other Action (system ADR-0037) to API Activity. Requests nobody was signed in for are left out, except sign-ins.
  */
 export function capture(request: TapRequest): Captured | undefined {
@@ -164,22 +175,13 @@ export function capture(request: TapRequest): Captured | undefined {
     const failed = reason(status);
     return { actor: user, fact: { kind: 'credential', credential: 'linked_account', action: method === 'DELETE' ? 'revoke' : 'issue', user: person(user), name: linkProviderLabel(link[1]), outcome: failed ? 'failure' : 'success', ...(failed ? { reason: failed } : {}) } };
   }
-  const flag = /^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/(override|rollout)$/.exec(path);
+  const turned = method === 'PUT' && done === 'success' ? personTarget(path) : undefined;
+  if (turned?.about === 'access') return { actor: user, fact: { kind: 'account', action: request.inputs().on === true ? 'enable' : 'disable', user: person(request.userById(turned.id)) } };
+  const flag = /^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/override$/.exec(path);
   if (method === 'PUT' && flag) {
     const inputs = recordedInputs(request.inputs()) as Record<string, unknown>;
-    const data = flag[2] === 'override' ? { change: inputs.variant === null ? 'override_cleared' : 'override_set', variant: inputs.variant ?? null, reason: inputs.reason ?? '' } : { change: inputs.rollout === null || inputs.rollout === undefined ? 'rollout_cleared' : 'rollout_set', reason: inputs.reason ?? '' };
+    const data = { change: inputs.variant === null ? 'override_cleared' : 'override_set', variant: inputs.variant ?? null, ...(Array.isArray(inputs.teams) ? { teams: inputs.teams } : {}), reason: inputs.reason ?? '' };
     return { actor: user, fact: { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: flag[1], data }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
-  }
-  const segment = /^\/api\/admin\/flag-segments\/([a-z][a-z0-9-]{0,63})$/.exec(path);
-  if (segment && (method === 'PUT' || method === 'DELETE')) return { actor: user, fact: { kind: 'entity', action: method === 'PUT' ? 'update' : 'delete', entity: { type: 'Feature flag segment', uid: segment[1] }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
-  const signOff = /^\/api\/ploeg\/work-items\/([^/]+)\/client-sign-off(\/withdraw)?$/.exec(path);
-  if (method === 'POST' && signOff) {
-    const inputs = recordedInputs(request.inputs()) as Record<string, unknown>;
-    return { actor: user, target: { kind: 'work-item', id: signOff[1] }, fact: { kind: 'entity', action: signOff[2] ? 'deactivate' : 'create', entity: { type: 'Client Sign-off', uid: signOff[1], name: `Client Sign-off on Work Item ${signOff[1]}`, ...(signOff[2] ? {} : { data: { answer: inputs.answer ?? null } }) }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
-  }
-  if (method === 'PUT' && path === '/api/client-sign-off/exclusions') {
-    const repository = text(request.inputs().repository, 300);
-    return { actor: user, fact: { kind: 'entity', action: 'update', entity: { type: 'Client Sign-off exclusions', ...(repository ? { uid: repository } : {}), name: `Client Sign-off exclusions${repository ? ` of ${repository}` : ''}` }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
   }
   if (method === 'POST' && path === '/api/admin/tenant-exports') {
     const tenant = text(request.inputs().tenant, 100) ?? defaultTenant;
@@ -203,7 +205,7 @@ export function capture(request: TapRequest): Captured | undefined {
   const changed = method === 'GET' ? undefined : entityChange(request, user);
   if (changed) return changed;
   if (method === 'GET') return undefined;
-  const { action, target } = describeAction(method, path);
-  const inputs = recordedInputs({ ...request.inputs(), ...(request.query.size ? { query: Object.fromEntries(request.query) } : {}) }) as Record<string, unknown>;
+  const { action, target, alsoNamed } = describeAction(method, path);
+  const inputs = recordedInputs({ ...request.inputs(), ...(alsoNamed.length ? { alsoNamed } : {}), ...(request.query.size ? { query: Object.fromEntries(request.query) } : {}) }) as Record<string, unknown>;
   return { actor: user, target, fact: { kind: 'api', service: 'unfold-api', operation: action, method, status, outcome: done, target, inputs } };
 }

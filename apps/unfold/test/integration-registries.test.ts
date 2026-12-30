@@ -67,7 +67,7 @@ test('each task provider adapter declares its capabilities and the shared code h
     github: { handoff: false, issues: true, html: false, routes: false, fixture: false },
     gitlab: { handoff: false, issues: false, html: false, link: 'gitlab', routes: false, fixture: false },
     vikunja: { handoff: true, issues: true, html: true, reference: 'VIK-7', routes: true, fixture: false },
-    clickup: { handoff: true, issues: false, html: false, link: 'clickup', routes: false, fixture: false },
+    clickup: { handoff: true, issues: true, html: false, link: 'clickup', routes: false, fixture: false },
     jira: { handoff: false, issues: true, html: true, routes: false, fixture: false },
     demo: { handoff: false, issues: false, html: false, routes: false, fixture: true },
   };
@@ -293,6 +293,7 @@ test('Report a problem files into a third registered tracker that declares issue
         form.append('file', new Blob([file.bytes], { type: file.type }), file.name);
         return (await call('POST', `/items/${issue.id}/files`, form) as { download: string }).download;
       },
+      holds: async (_source, _project, issue) => /^[A-Z]+-\d+$/.test(issue.id),
       async state(_source, _project, issue, _version, login, call) {
         const item = await call('GET', `/items/${issue.id}`) as { open: boolean; tags: string[]; owner: string | null; notes: { id: number; by: string; text: string; at: string }[] };
         return { open: item.open, labels: item.tags, assigned: Boolean(item.owner), comments: item.notes.map(note => ({ id: String(note.id), author: note.by, text: note.text, at: note.at, mine: note.by === login })) };
@@ -309,8 +310,8 @@ test('Report a problem files into a third registered tracker that declares issue
 
   const source: TaskSourceConfig = { id: 'desk-feedback', name: 'Feedback', provider: 'desk', baseUrl: `${server.origin}/rest`, project: 'ops', repositoryId: 'orders', executionOwner: 'interactive', token: 'desk-token' };
   assert.deepEqual(reportSettings(undefined, [source], 'live'), { source, project: 'ops' }, 'a registered tracker that files issues can be the default target');
-  assert.throws(() => reportSettings({ source: 'nope' }, [source], 'live'), /must name a Forgejo, GitHub, Vikunja, Jira or Desk task source/);
-  assert.throws(() => reportSettings({ provider: 'gitlab', baseUrl: 'https://gitlab.example/api/v4', project: 'a/b', tokenEnv: 'X' }, [], 'live'), /reports.provider must be forgejo, github, vikunja, jira or desk/);
+  assert.throws(() => reportSettings({ source: 'nope' }, [source], 'live'), /must name a Forgejo, GitHub, Vikunja, ClickUp, Jira or Desk task source/);
+  assert.throws(() => reportSettings({ provider: 'gitlab', baseUrl: 'https://gitlab.example/api/v4', project: 'a/b', tokenEnv: 'X' }, [], 'live'), /reports.provider must be forgejo, github, vikunja, clickup, jira or desk/);
 
   const store = new Store(':memory:');
   t.after(() => store.close());

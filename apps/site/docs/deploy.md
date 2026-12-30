@@ -106,6 +106,5 @@ The cron trigger in `wrangler.toml` deletes rows not confirmed for 24 months eve
 ## Follow-ups
 
 - Preview deploys for pull requests (`environment: preview`). Left out for now: a preview upload on every pull request, including ones that never touch the site, is cost and noise without a reviewer asking for it.
-- An Open Graph image; the pages declare a `summary` card without one.
 - A double opt-in mail for sign-ups. The form stores consent but sends nothing; the first mail to the list is written by hand.
 - Lighthouse budgets in CI. `lighthouserc.json` exists, but its SEO assertion fails while every page is `noindex`.

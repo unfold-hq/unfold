@@ -39,12 +39,13 @@ const says = (finding: Finding, status: Finding['status'], found: RegExp, fix?: 
 };
 
 const master = { namespace: 'unfold', name: 'agent-litellm-master', key: 'LITELLM_MASTER_KEY' };
-const liteLlm = (state: { db?: string; version?: string; manages?: number; aliases?: string[] } = {}) => (request: IncomingMessage): Reply | undefined => {
+const liteLlm = (state: { db?: string; version?: string; manages?: number; aliases?: string[]; info?: unknown[] } = {}) => (request: IncomingMessage): Reply | undefined => {
   const known = request.headers.authorization === 'Bearer sk-master';
   switch (request.url?.split('?')[0]) {
     case '/health/readiness': return { body: { status: 'healthy', db: state.db ?? 'connected' } };
     case '/health/readiness/details': return known ? { body: { litellm_version: state.version ?? '1.115.0' } } : { status: 401 };
     case '/key/list': return known ? { status: state.manages ?? 200, body: { keys: [] } } : { status: 401 };
+    case '/model/info': return known ? state.info ? { body: { data: state.info } } : { status: 500 } : { status: 401 };
     case '/v1/models': return known ? { body: { data: (state.aliases ?? ['coding', 'review']).map(id => ({ id })) } } : { status: 401 };
   }
 };
@@ -74,6 +75,22 @@ test('a model the gateway lacks fails at the value that names it, with the model
   assert.equal(findings.length, 2);
 });
 
+test('a model without a price is a warning, because no budget in dollars stops it', async context => {
+  const priced = { input_cost_per_token: 3e-6, output_cost_per_token: 15e-6 }, unknown = { input_cost_per_token: null, output_cost_per_token: null };
+  const info = [
+    { model_name: 'coding', model_info: priced }, { model_name: 'coding', model_info: unknown },
+    { model_name: 'review', model_info: priced }, { model_name: 'local', model_info: { input_cost_per_token: 0, output_cost_per_token: 0 } },
+    { model_name: 'auto', model_info: unknown, litellm_params: { complexity_router_config: { tiers: { SIMPLE: 'local', COMPLEX: 'fresh' } } } }, { model_name: 'fresh', model_info: unknown },
+    { model_name: 'unused', model_info: unknown },
+  ];
+  const aliases = ['coding', 'review', 'local', 'auto'];
+  const named = aliases.map((alias, index) => ({ value: `config.models[${index}].modelId`, alias }));
+  const findings = await gateway(context, { aliases, info }, { models: [...named, { value: 'ploeg.executor.teams[0].model', alias: 'coding' }] });
+  says(only(findings, 'config.models[0].modelId'), 'WARN', /no price for coding\. .* no budget in dollars stops it/, /input_cost_per_token .* Set both to 0 if it is free/);
+  says(only(findings, 'config.models[3].modelId'), 'WARN', /no price for fresh\./);
+  assert.equal(findings.filter(finding => finding.status === 'WARN').length, 2, JSON.stringify(findings));
+});
+
 test('without the master key the gateway is only reached', async context => {
   const { url, requests } = await service(context, liteLlm());
   says(only(await checkReach(values({ gateway: { url, key: master }, models: [{ value: 'any', alias: 'gone' }] }), credentials()), admin), 'PASS', /answers at .*, with its database/);
@@ -90,11 +107,42 @@ test('an address nothing answers on says so before the installation', async () =
   assert.doesNotMatch(JSON.stringify(findings), /not-in-the-report/);
 });
 
+test('each reason an address does not answer gets its own advice', async context => {
+  const failWith = (code: string) => context.mock.method(globalThis, 'fetch', async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code } }); });
+  for (const [code, found, fix] of [
+    ['DEPTH_ZERO_SELF_SIGNED_CERT', /forge\.example shows a certificate this image does not trust \(DEPTH_ZERO_SELF_SIGNED_CERT\)/, /run images of Unfold, Ploeg and Ploeg's workers that trust yours/],
+    ['CERT_HAS_EXPIRED', /The certificate of forge\.example has expired/, /^Renew the certificate/],
+    ['ERR_TLS_CERT_ALTNAME_INVALID', /is for another name/, /a certificate for this name/],
+    ['ENOTFOUND', /has no address in this cluster's DNS/, /add the name to the DNS/],
+    ['ECONNREFUSED', /refuses the connection/, /let pods in this namespace reach it/],
+  ] as const) {
+    const mocked = failWith(code);
+    says(only(await checkReach(values({ forges: [{ value: 'ploeg.executor.gitlab.url', kind: 'gitlab', url: 'https://forge.example' }] }), credentials()), 'ploeg.executor.gitlab.url'), 'FAIL', found, fix);
+    mocked.mock.restore();
+  }
+});
+
 test('PostgreSQL passes when it takes connections and fails on a value that is no URI', async context => {
   const { port } = await service(context, () => undefined);
   const check = (uri: string) => checkReach(values({ database: { namespace: 'unfold', name: 'ploeg-app', key: 'uri' } }), credentials({ 'ploeg-app/uri': uri }));
   says((await check(`postgres://ploeg:x@127.0.0.1:${port}/app`))[0], 'PASS', /takes connections/);
   says((await check('host=db user=ploeg'))[0], 'FAIL', /not a postgresql:\/\/ connection URI/);
+});
+
+test('KEDA must count the waiting Runs in the database Ploeg writes them to', async context => {
+  const { port } = await service(context, () => undefined);
+  const check = async (host: string, uri: string, scaler: Partial<NonNullable<ReachValues['scaler']>> = {}) => (await checkReach(values({ database: { namespace: 'unfold', name: 'ploeg-app', key: 'uri' }, scaler: { host, port: String(port), dbName: 'app', ...scaler } }), credentials({ 'ploeg-app/uri': uri })))[1];
+  const uri = (host: string, database = 'app') => `postgresql://ploeg:not-in-the-report@${host}:${port}/${database}`;
+  says(await check('127.0.0.1', uri('127.0.0.1')), 'PASS', /the database Ploeg uses/);
+  for (const host of ['ploeg-db-rw', 'ploeg-db-rw.unfold', 'ploeg-db-rw.unfold.svc', 'PLOEG-DB-RW.unfold.svc.cluster.local.']) says(await check('ploeg-db-rw.unfold.svc.cluster.local', uri(host)), 'PASS', /the database Ploeg uses/);
+  const moved = await check('ploeg-db-rw.unfold.svc.cluster.local', uri('new-db-rw.unfold.svc'));
+  assert.equal(moved.subject, 'ploeg.executor.scaler.host');
+  says(moved, 'WARN', new RegExp(`in ploeg-db-rw\\.unfold\\.svc\\.cluster\\.local:${port}/app, and Ploeg keeps them in new-db-rw\\.unfold\\.svc:${port}/app\\. If these are two databases, no worker starts`), /connection URI/);
+  says(await check('ploeg-db-rw.other.svc', uri('ploeg-db-rw.unfold.svc')), 'WARN', /two databases/);
+  says(await check('127.0.0.1', uri('127.0.0.1'), { port: '6432' }), 'WARN', /127\.0\.0\.1:6432/);
+  says(await check('127.0.0.1', uri('127.0.0.1', 'ploeg')), 'FAIL', new RegExp(`${port}/ploeg`), /^Set ploeg\.executor\.scaler\.dbName: ploeg$/);
+  says(await check('127.0.0.1', uri('127.0.0.1', ''), { dbName: 'ploeg' }), 'PASS', /the database Ploeg uses/);
+  assert.doesNotMatch(JSON.stringify(moved), /not-in-the-report/);
 });
 
 test('the identity provider must name the issuer the values name', async context => {

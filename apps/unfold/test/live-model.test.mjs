@@ -4,12 +4,8 @@ import { liveModel, moveRules, movesOf } from '../public/live/model.js';
 import { quietWatch } from '../public/core/run-health.js';
 import { runHealthBadge } from '../public/ploeg.js';
 import { healthEntry } from '../public/live/stories/shared.js';
-import { standingAnswers } from '../public/live/answers.js';
-import { instruments } from '../public/live/instruments.js';
 import { fixtureNow, scenarios } from '../public/live/fixtures.js';
-import { liveSentence } from '../public/live/parts.js';
-import { flightLegs } from '../public/live/flight-path.js';
-import { foldStrip } from '../public/live/fold-strip.js';
+import { liveSentence, moveWords, tokens, usd } from '../public/live/parts.js';
 
 const model = (name, change = input => input) => liveModel(change(scenarios[name].input()));
 
@@ -34,9 +30,7 @@ test('spend is one figure: the total, the latest attempt’s share of it and wha
 test('a figure Ploeg did not report stays null and reads Not reported, never zero', () => {
   const live = model('unreported');
   assert.deepEqual([live.spend.usd, live.tokens.in, live.tokens.out], [null, null, null]);
-  const markup = instruments(live);
-  assert.match(markup, /Not reported/);
-  assert.doesNotMatch(markup, /US\$\s0,00/);
+  assert.deepEqual([usd(live.spend.usd), tokens(live.tokens.in)], ['Not reported', 'Not reported']);
 });
 
 test('agent time is useful time plus time lost to infrastructure faults, for every scenario', () => {
@@ -52,7 +46,7 @@ test('the running Run’s health comes from runHealth over its raw entries, in t
   const running = model('running');
   assert.deepEqual([running.health.health, running.health.label, running.health.deciding], ['watch', 'Watch', 'first_change'], 'without limits the clock cannot judge it, but 17 minutes without a change is long for Tests work');
   assert.deepEqual(running.health.signals.filter(signal => !signal.judged).map(signal => signal.key).sort(), ['pace', 'quiet', 'time']);
-  assert.equal(running.health.reason, 'No file changed after 17 min; Tests work usually changes one by 15 min (default)');
+  assert.equal(running.health.reason, 'No file changed after 17 min; Tests work usually changes one by 15 min');
   assert.deepEqual([running.work.kind, running.work.source], ['tests', 'prefix']);
   assert.deepEqual([model('firstTry').health.health, model('firstTry').health.label, model('firstTry').health.glyph], ['on_track', 'On track', 'check']);
   assert.equal(model('stalled').health.health, 'watch', 'seven quiet minutes of a ten-minute idle stop');
@@ -93,6 +87,15 @@ test('with two Runs at once the live sentence speaks for the Run whose transcrip
   assert.equal(liveSentence(live).head, 'Tests · Feature · Harness started for role tests');
 });
 
+test('the live sentence says what the agent does in words and leaves the shell command to the log', () => {
+  assert.equal(moveWords('Re-read exact test lines: $ cd /mnt/work && sed -n 180,202p tests/PageTest.php'), 'Re-read exact test lines');
+  assert.deepEqual(['$ npm test', 'Edit src/cart.ts', 'Compare US$ 5 and US$ 6', ''].map(moveWords), ['', 'Edit src/cart.ts', 'Compare US$ 5 and US$ 6', '']);
+  const live = liveModel(twoRunning('acp', '23'));
+  const says = title => liveSentence({ ...live, moves: [{ live: true, title, activity: 'explore' }] }).head;
+  assert.equal(says('Re-read exact test lines: $ sed -n 1,9p a.php'), 'Tests · Feature · Explore: Re-read exact test lines');
+  assert.equal(says('$ sed -n 1,9p a.php'), 'Tests · Feature · Explore');
+});
+
 test('a Run whose Harness reports no steps says so, with no move, no call count and no claim about changed files', () => {
   const live = liveModel(twoRunning('openhands', '23'));
   assert.deepEqual([live.moves, live.calls.total, live.transcriptKnown], [[], null, false]);
@@ -128,16 +131,6 @@ test('the stages say how long building, the pull request and your review took, a
   assert.deepEqual(minutes(model('running').stageTimes), { build: null, pr: null, review: null }, 'a stage not reached has no time');
   const asked = model('review', input => { input.detail.events = [{ id: '1', at: new Date(fixtureNow - 10 * 60000).toISOString(), actor: 'ploegd', action: 'work_item.awaiting_review', workItemId: '190', team: 'bronze', detail: {} }]; return input; });
   assert.deepEqual(minutes(asked.stageTimes).review, [10, true], 'Ploeg’s own event marks when your review began');
-  const notes = [...foldStrip(model('review')).matchAll(/lv-fold-note">([^<]*)/g)].map(match => match[1]);
-  assert.ok(notes.includes('23 min') && notes.includes('#812 · 7 min') && notes.includes('ready for 24 min'), notes.join(' | '));
-});
-
-test('an estimate appears only when the caller passes one', () => {
-  const review = live => standingAnswers(live).find(answer => answer.id === 'review');
-  assert.equal(review(model('running')).source, 'none');
-  assert.match(review(model('running')).answer, /no estimate/);
-  assert.equal(review(model('stress')).source, 'estimate');
-  assert.equal(review(model('review')).source, 'record');
 });
 
 test('the model is deterministic for the same input and moment', () => {
@@ -170,12 +163,8 @@ test('without the followed Run’s transcript nothing claims silence or counts c
   assert.deepEqual([blind.calls.total, blind.calls.lastAt, blind.edits], [null, null, null]);
   const sentence = liveSentence(blind);
   assert.deepEqual([sentence.head, sentence.sub], ['Builder is working.', 'Loading its calls…']);
-  assert.match(standingAnswers(blind).find(answer => answer.id === 'progress').answer, /Loading its calls/);
-  assert.doesNotMatch(instruments(blind), /null|0 tool calls/);
   const known = model('firstTry', input => ({ ...input, transcript: [], transcriptKnown: true }));
   assert.deepEqual([known.transcriptKnown, known.calls.total, known.health.signals.find(signal => signal.key === 'quiet').judged], [true, 0, true]);
-  const flat = flightLegs(blind).find(leg => leg.kind === 'attempt').hops[0];
-  assert.equal(flat.profile, null, 'the live hop cruises flat');
 });
 
 test('a transcript the demo or Ploeg cannot give says why, instead of asking to load it', () => {
@@ -190,6 +179,11 @@ test('a transcript the demo or Ploeg cannot give says why, instead of asking to 
   assert.equal(liveModel({ ...scenarios.landed.input(), transcriptKnown: false }).transcriptMissing, null, 'nothing loads when no Run works');
 });
 
+test('a Run that waits for Claude Code reads as waiting, never as stopped', () => {
+  const live = model('running', input => { Object.assign(input.detail.item, { state: 'needs_human', waitingForClient: { reason: 'start_from_claude_code', actsFor: 'op', role: 'builder', round: 1 } }); return input; });
+  assert.equal(liveSentence(live).head, 'Waiting for Claude Code.');
+});
+
 test('a stuck Run without a failure reason reads as stuck, never as a worker that stopped responding', () => {
   const stuckOnly = input => { input.detail.item.state = 'needs_human'; input.detail.runs = input.detail.runs.filter(run => run.id === '6').map(run => ({ ...run, failureReason: null })); return input; };
   const live = model('running', stuckOnly);
@@ -197,7 +191,6 @@ test('a stuck Run without a failure reason reads as stuck, never as a worker tha
   assert.deepEqual([run.status, run.failure, run.machine], ['stuck', null, false]);
   assert.deepEqual([live.lost.runs, live.lost.agentFailures, live.time.lost], [0, 0, 0], 'Ploeg reported no failure, so nothing is lost to infrastructure');
   assert.deepEqual(liveSentence(live), { head: 'Stopped. It needs you.', sub: 'Ploeg stopped and asks a person to decide.', tone: 'attention' });
-  assert.deepEqual(flightLegs(live).filter(leg => leg.kind === 'attempt').flatMap(leg => leg.hops.map(hop => hop.end)), ['stuck']);
   const reported = model('running', input => { input.detail.runs = input.detail.runs.filter(run => run.id === '6'); return input; });
   assert.deepEqual([reported.runs[0].status, reported.runs[0].failure.key, reported.runs[0].machine, reported.lost.runs], ['stuck', 'lease_lost', true, 1], 'a failure reason Ploeg did report still counts as infrastructure');
   const lostLease = model('running', input => { input.detail.runs = input.detail.runs.filter(run => run.id === '6').map(run => ({ ...run, outcome: 'failed' })); return input; });
@@ -212,11 +205,13 @@ test('work Ploeg calls done is merged only when a pull request or a merge is rec
   assert.equal(finished.landed, false);
   assert.deepEqual(statuses(finished), { ask: 'done', wait: 'done', build: 'done', pr: 'unknown', review: 'unknown', merge: 'unknown', production: 'unknown' }, 'no stage after the build is claimed');
   assert.deepEqual(liveSentence(finished), { head: 'Finished.', sub: 'No pull request is recorded.', tone: 'neutral' });
-  assert.equal(standingAnswers(finished).find(entry => entry.id === 'review').answer, 'No pull request is recorded for this Work Item.');
-  assert.deepEqual(flightLegs(finished).filter(leg => leg.kind === 'stop').map(leg => [leg.label, leg.note]), [['Finished', 'No pull request']]);
-  assert.equal(flightLegs(finished).some(leg => leg.parked), false, 'the plane does not park at Merge');
 
   const merged = liveModel({ ...bare, detail: { ...bare.detail, events: [{ id: '1', action: 'work_item.done', at: new Date(bare.now).toISOString(), detail: { reason: 'pull request merged' } }] } });
   assert.deepEqual([merged.landed, statuses(merged).merge, liveSentence(merged).head], [true, 'done', 'Landed.'], 'Ploeg said it was merged');
-  assert.match(standingAnswers(liveModel(input)).find(entry => entry.id === 'review').answer, /^It is merged/);
+});
+
+test('work that a person cancelled while an agent was at it reads as cancelled, not as building, waiting or landed', () => {
+  const live = model('withdrawn');
+  assert.deepEqual(live.runs.map(entry => entry.status), ['cancelled']);
+  assert.deepEqual([liveSentence(live).sub, live.runs[0].said], ['Robin cancelled the Work Item. Its Runs are kept.', 'Robin cancelled the Work Item.']);
 });

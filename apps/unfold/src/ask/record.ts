@@ -200,14 +200,18 @@ function runningRoles(brief: WorkItemBrief): string[] {
   return brief.state === 'leased' ? brief.runs.filter(run => run.state === 'running').map(run => run.role) : [];
 }
 
+function blockedBy(brief: WorkItemBrief, audience: AskAudience): string {
+  return audience === 'internal' && brief.internal.waitsFor ? ` It waits for ${brief.internal.waitsFor}.` : '';
+}
+
 const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience) => string | null> = {
-  doing(brief) {
+  doing(brief, audience) {
     const progress = brief.progress;
     if (progress) return `${statusLine(progress)}${progress.stop ? ` ${progress.stop}` : ''}`;
     const roles = runningRoles(brief);
-    return `It is ${brief.stateText}.${brief.stoppedBecause ? ` It stopped because ${brief.stoppedBecause}.` : ''}${roles.length ? ` Running now: ${list(roles)}.` : ''}`;
+    return `It is ${brief.stateText}.${blockedBy(brief, audience)}${brief.stoppedBecause ? ` It stopped because ${brief.stoppedBecause}.` : ''}${roles.length ? ` Running now: ${list(roles)}.` : ''}`;
   },
-  stopped(brief) {
+  stopped(brief, audience) {
     const progress = brief.progress;
     if (progress) {
       if (['stopped', 'failed', 'paused', 'cancelled'].includes(progress.phase)) return progress.stop ?? `It ${progress.phase === 'failed' ? 'failed' : 'stopped'}, and the record does not say why.`;
@@ -215,8 +219,8 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
       return `It has not stopped. ${statusLine(progress)}`;
     }
     if (brief.stoppedBecause) return `It stopped because ${brief.stoppedBecause}.`;
-    if (brief.state === 'needs_human' || brief.state === 'withdrawn') return `It is ${brief.stateText}; the record does not say why.`;
-    return `It has not stopped. It is ${brief.stateText}.`;
+    if (brief.state === 'needs_human' || brief.state === 'withdrawn') return `It is ${brief.stateText}. Its Work Item page shows what Ploeg recorded.`;
+    return `It has not stopped. It is ${brief.stateText}.${blockedBy(brief, audience)}`;
   },
   spend(brief) {
     if (brief.spend.status === 'demo' || brief.progress?.spend.status === 'demo') return 'This is a demo, so no model ran and nothing was spent.';
@@ -240,7 +244,7 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
       case 'proposed': return 'An agent proposed this work. Nothing runs until a person approves it on Proposed.';
       case 'withdrawn': return 'To start again, assign the task to the Team in its tracker.';
       case 'done': return 'Nothing; it is done.';
-      default: return null;
+      default: return brief.internal.nextStep;
     }
   },
   who(brief) {
@@ -265,6 +269,8 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
   pull_request(brief) {
     if (brief.pullRequest) {
       const number = brief.pullRequest.number === null ? 'The pull request' : `Pull request #${brief.pullRequest.number}`;
+      if (brief.pullRequest.status === 'merged') return `${number} was merged.`;
+      if (brief.pullRequest.status === 'closed') return `${number} was closed without merging.`;
       if (brief.state === 'done') return `${number} belongs to it, and the Work Item is done.`;
       if (brief.state === 'withdrawn') return `${number} was left as it was when the work was withdrawn; the record does not say whether it is still open.`;
       return `${number} is open${brief.pullRequest.status === 'conflicted' ? ' and has merge conflicts' : ''}. It is linked on the Work Item page.`;

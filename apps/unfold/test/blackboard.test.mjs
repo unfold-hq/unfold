@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerNote, answeredBy, answeredNotResumed, detailQuestions, disagreementSummary, resumeOffer, reviewDisagreements, waitingQuestion, waitingQuestions, workItemFindings, writeError } from '../public/core/blackboard.js';
+import { answerNote, answeredBy, answeredNotResumed, askingPart, detailQuestions, disagreementSummary, earlierAnswers, optionAnswer, resumeOffer, reviewDisagreements, waitingQuestion, waitingQuestions, workItemFindings, writeError } from '../public/core/blackboard.js';
 import { detailReason, listReason } from '../public/core/reasons.js';
 import { closeReasonLabel } from '../public/core/states.js';
 import { detailMarkup, ploegReview } from '../public/ploeg.js';
-import { answerDialogMarkup, disagreementsMarkup, findingsMarkup, noteAction, noteDialogMarkup, resumeDialogMarkup } from '../public/blackboard-view.js';
+import { answerDialogMarkup, disagreementsMarkup, findingsMarkup, noteAction, noteDialogMarkup, questionMarkup, resumeDialogMarkup } from '../public/blackboard-view.js';
 import { nowMarkup } from '../public/now.js';
+import { setTrackers } from '../public/core/trackers.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { detail as parseDetail } from '../src/ploeg.ts';
+import { trackerDisplay } from '../src/tracker-display.ts';
 
 const at = '2026-10-18T10:00:00Z';
 const demoDetail = id => ({ ...structuredClone(ploegDemo.details[id]), demo: true, fetchedAt: at });
@@ -35,6 +37,86 @@ test('a question_for_person Shift reads “Question for you”, and the waiting 
   const toReviewer = asking({ to: 'reviewer' });
   assert.notEqual(waitingQuestion(toReviewer, detailReason(toReviewer))?.id, 'q43-1', 'a question to the reviewer is answered inside the Shift');
   assert.equal(waitingQuestion({ ...detail, item: { ...detail.item, state: 'queued' } }, reason), null, 'only a needs_human item waits on a question');
+});
+
+test('the page points at tracker comments only where Ploeg reads them as the answer', () => {
+  setTrackers(trackerDisplay());
+  const page = (provider, canWrite) => detailMarkup({ ...asking(), item: { ...asking().item, provider } }, model({ detailId: '109', canWrite }));
+  assert.match(page('clickup', true), /You can also answer in a comment in ClickUp and assign the task to the Team again there\./);
+  assert.match(page('clickup', false), /You can still answer in a comment in ClickUp\./);
+  for (const provider of ['vikunja', 'ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /You can also answer|You can still answer/, provider);
+  setTrackers([]);
+});
+
+test('the decision box offers Answer once, and says why the agent stopped when that adds something', () => {
+  const box = (detail, canWrite = true) => { const page = detailMarkup(detail, model({ detailId: '109', canWrite })); return page.slice(page.indexOf('id="work-decision"'), page.indexOf('</section>', page.indexOf('id="work-decision"'))); };
+  const stopped = asking();
+  stopped.runs = stopped.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'The task names no status for an invalid quantity.' } : run);
+  const shown = box(stopped);
+  assert.equal(shown.split('data-form="work-answer"').length - 1, 1);
+  assert.doesNotMatch(shown, /data-action="work-answer-open"/);
+  assert.match(shown, /A question for you[^]*Must the API answer 422[^]*The task names no status for an invalid quantity\./);
+  assert.doesNotMatch(shown, /Answer it here/);
+  const same = asking();
+  same.runs = same.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'Must the API answer 422 or is 400 fine?' } : run);
+  assert.doesNotMatch(box(same), /work-question-why/, 'the question is not said twice');
+  assert.doesNotMatch(box(stopped, false), /Answer it here|data-form="work-answer"|data-action="work-answer/, 'who cannot answer is not told to answer');
+});
+
+test('work that only Ploeg holds is never sent to a tracker', () => {
+  const page = (provider, canWrite) => detailMarkup({ ...demoDetail('109'), item: { ...demoDetail('109').item, provider, externalId: 'run-9-3', url: '' } }, model({ detailId: '109', canWrite }));
+  assert.match(page('vikunja', true), /also starts it again/);
+  for (const provider of ['ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /its tracker|assign the task to the Team again|class="work-find"/, provider);
+});
+
+const checked = (verdict, asked, extra = {}) => {
+  const detail = { ...demoDetail('109'), demo: false, shifts: [], runs: [], events: [{ id: '1', at, actor: 'ploegd', action: 'work_item.needs_human', workItemId: '109', team: 'delivery', detail: { reason: `premise check: ${verdict}: ${asked}` } }] };
+  detail.item = { ...detail.item, latestShift: null, pullRequest: null, premiseCheck: { verdict, question: asked, reason: 'the task names no day', checkedAt: at }, ...extra };
+  return detail;
+};
+
+test('what Ploeg asks before the first Run is a question in Unfold too, and the answer carries it', () => {
+  const detail = checked('ask', 'Which day do we close early?');
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip, reason.headline, reason.requeue], ['start_question', 'Question for you', null, '']);
+  const asked = waitingQuestion(detail, reason);
+  assert.deepEqual([asked.id, asked.text, asked.typed, asked.beforeStart], ['', 'Which day do we close early?', true, 'ask']);
+  assert.match(answerNote(asked, 'Friday.'), /^Before the work started, Ploeg asked a question, and a person answered\.\n\nQuestion: “Which day do we close early\?”\n\nAnswer: Friday\.$/);
+  const page = detailMarkup(detail, model({ detailId: '109', canWrite: true }));
+  assert.match(page, /Ploeg asks you/);
+  assert.match(page, /No agent has run and nothing was spent\./);
+  assert.match(page, /data-action="work-answer-open"/);
+  assert.doesNotMatch(page.split('Show the raw events')[0], /the agent raised|restarts the Work Item|premise check:/);
+  const dialog = answerDialogMarkup(detail, [asked]);
+  assert.match(dialog, /Answer Ploeg[^]*This starts the work[^]*Answer and start/);
+});
+
+test('an answer that came with a link fills the field of its question, as text, and says where it came from', () => {
+  const detail = checked('ask', 'Which day do we close early?');
+  const questions = [{ id: 'q1-1', text: 'Which day?', role: 'builder', round: 1 }, { id: 'q1-2', text: 'Which hour?', role: 'builder', round: 1 }];
+  const fields = filled => [...answerDialogMarkup(detail, questions, { filled }).matchAll(/<textarea[^>]*>([^]*?)<\/textarea>/g)].map(([, text]) => text);
+  assert.deepEqual(fields({ say: 'At 5 </textarea><b>', question: 'q1-2' }), ['', '\nAt 5 &lt;/textarea&gt;&lt;b&gt;']);
+  assert.deepEqual(fields({ say: 'Friday', question: '' }), ['\nFriday', '']);
+  assert.match(answerDialogMarkup(detail, questions, { filled: { say: 'Friday', question: '' } }), /This answer came with the link you opened/);
+  for (const filled of [null, { say: '', question: '' }, { say: 'Friday', question: 'q1-9' }]) {
+    assert.deepEqual(fields(filled), ['', '']);
+    assert.doesNotMatch(answerDialogMarkup(detail, questions, { filled }), /came with the link/);
+  }
+});
+
+test('a task Ploeg finds too big shows the suggested split, and a person says how to go on', () => {
+  const detail = checked('too_big', 'First the export, then the import.');
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip], ['start_too_big', 'Too big for one go']);
+  assert.match(detailMarkup(detail, model({ detailId: '109', canWrite: true })), /Ploeg suggests a split[^]*First the export, then the import\.</);
+  assert.match(answerNote(waitingQuestion(detail, reason), 'Only the export.'), /suggested a split, and a person answered\.\n\nSuggested split: “First the export/);
+});
+
+test('the question before the start is over once an attempt started or the work waits for nobody', () => {
+  const started = checked('ask', 'Which day?', { latestShift: { closeReason: 'pool_exhausted', closedAt: at } });
+  assert.notEqual(listReason(started.item).code, 'start_question');
+  assert.equal(waitingQuestion(checked('ask', 'Which day?', { state: 'queued' }), null), null);
+  assert.notEqual(listReason(checked('proceed', '').item).code, 'start_question');
 });
 
 test('without Ploeg’s questions list the close message, and on an older ploegd the stuck reason, stand in for the question', () => {
@@ -93,6 +175,19 @@ test('questions, findings and disagreements are read defensively: absent lists a
   assert.equal(findingsMarkup({ item: { id: '1' } }), '');
 });
 
+test('a finding the writer disagreed with says when the reviewer approved after that answer, unless it was raised again', () => {
+  const finding = (extra = {}) => ({ id: 'f1-1', shiftId: '7', runId: '3', role: 'reviewer', round: 3, lastRaisedRound: 3, severity: 'blocking', title: 'A test fails', answer: { status: 'disagree', reason: 'Every test passes.', runId: '4', role: 'builder', round: 4 }, ...extra });
+  const page = (runs, extra) => findingsMarkup({ item: { id: '50' }, runs, findings: [finding(extra)] });
+  const approved = reader('5', 'approve', { round: 5 });
+  assert.match(page([approved]), /data-tone="neutral"[^]*Disagrees · builder, Round 4[^]*The reviewer approved after this answer, in Round 5\./);
+  const open = [
+    page([]), page([approved], { lastRaisedRound: 5 }), page([{ ...approved, shadow: true }]), page([{ ...approved, state: 'running' }]), page([{ ...approved, shiftId: '6' }]),
+    page([approved, reader('6', 'request_changes', { round: 5, role: 'security' })]), page([reader('2', 'approve', { round: 2 })]),
+  ];
+  for (const markup of open) { assert.match(markup, /data-tone="attention"/); assert.doesNotMatch(markup, /approved after/); }
+  assert.doesNotMatch(page([approved], { answer: { status: 'deferred', reason: 'Later.', runId: '4', role: 'builder', round: 4 } }), /approved after/, 'what still has to be done stays as it is');
+});
+
 test('an answer without a question id becomes one restart note that quotes the question and fits Ploeg’s note limit', () => {
   const note = answerNote({ text: 'q'.repeat(5000), role: 'builder', round: 2 }, `  ${'a'.repeat(2000)}  `);
   assert(note.length <= 4096, `${note.length}`);
@@ -146,15 +241,30 @@ test('the Findings card lists acting findings with answers, flags unanswered one
   assert.deepEqual(answeredBy(detail, { id: '43' }).map(entry => entry.id), ['f42-1', 'f42-2']);
 });
 
+test('fixed findings are folded and counted, and what is still open stays in sight', () => {
+  const detail = demoDetail('109');
+  const answered = (id, status) => ({ ...detail.findings[0], id, title: `Finding ${id}`, shadow: false, unanswered: false, answer: { status, reason: '', runId: '43', role: 'implementer', round: 3 } });
+  const outsideFold = html => html.replace(/<details[^]*?<\/details>/g, '');
+  const mixed = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('b', 'disagree'), answered('c', 'fixed')] });
+  assert.match(outsideFold(mixed), /Finding b/);
+  assert.doesNotMatch(outsideFold(mixed), /Finding [ac]/);
+  assert.match(mixed, /<details[^>]*id="work-findings-fixed-[^>]*><summary[^]*The agent says it fixed 2 of 3[^]*Finding a[^]*Finding c/);
+  const done = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('c', 'fixed')] });
+  assert.match(done, /The agent says it fixed 2 of 2/);
+  assert.doesNotMatch(outsideFold(done), /Finding|<ul/);
+});
+
 test('the Work Item page shows the question with an Answer action, both verdicts and the findings', () => {
   const stuck = detailMarkup(demoDetail('111'), model({ detailId: '111', canWrite: true }));
-  assert.match(stuck, /What the builder needs from you in Round 2[^]*every source in the repository stops at 2023[^]*data-action="work-answer-open"/);
+  assert.match(stuck, /What the builder needs from you<[^]*every source in the repository stops at 2023[^]*data-form="work-answer"/);
+  assert.equal(stuck.match(/data-action="work-answer-open"/g).length, 2, 'the status panel and the phone bar lead to the question, which has the field itself');
   assert.match(stuck, /<div class="work-sticky-actions" role="group" aria-label="Next step"><button[^>]*data-action="work-answer-open"/, 'answering is the primary next step');
   const viewer = detailMarkup(demoDetail('111'), model({ detailId: '111' }));
   assert.doesNotMatch(viewer, /data-action="work-answer-open"/, 'a viewer cannot restart work');
   assert.match(viewer, /Only a member who may restart work can answer here/);
   const typed = detailMarkup(asking(), model({ detailId: '109', canWrite: true }));
-  assert.match(typed, /The implementer asks you in Round 3[^]*Must the API answer 422 or is 400 fine\?/);
+  assert.match(typed, /The implementer asks you<[^]*Must the API answer 422 or is 400 fine\?/);
+  assert.match(questionMarkup({ ...waitingQuestion(asking(), detailReason(asking())), role: 'tests', round: 1 }), /The tests agent asks you</, 'a Role that names no person reads as an agent');
   const split = detailMarkup(demoDetail('109'), model({ detailId: '109', canWrite: true }));
   assert.match(split, /id="work-disagreements"[^]*Reviewers disagree[^]*<strong>reviewer<\/strong> <span class="meta">acts<\/span>[^]*Agent asked for changes[^]*data-shadow[^]*<strong>second-reviewer<\/strong>[^]*Agent approved[^]*Ploeg followed the acting reviewer: agent asked for changes\./);
   assert.match(split, /id="work-findings"/);
@@ -167,15 +277,26 @@ test('the answer and note dialogs say what they do and cost, from what Ploeg rep
   const detail = asking();
   const typed = waitingQuestion(detail, detailReason(detail));
   const live = answerDialogMarkup({ ...detail, demo: false }, [typed], { budget: 'US$ 3.00' });
-  assert.match(live, /data-form="work-answer"[^]*Ploeg stores your answer with the question, then opens a new attempt[^]*Ploeg says which Round it starts from[^]*up to US\$ 3\.00 like the last attempt[^]*Answer and restart/);
+  assert.match(live, /data-form="work-answer"[^]*It is stored under your name[^]*The agents start again[^]*up to US\$ 3\.00 like the last attempt[^]*Answer and restart/);
   assert.doesNotMatch(live, /Round 1/, 'the dialog does not promise where the restart begins');
+  const long = `${'Which of these should it be? '.repeat(30)}(c) a person points at the exact list.`;
+  assert.match(answerDialogMarkup(detail, [{ ...typed, text: long }]), /\(c\) a person points at the exact list\./, 'the dialog shows the whole question, also its last option');
   const stuck = demoDetail('111');
-  assert.match(answerDialogMarkup({ ...stuck, demo: false }, waitingQuestion(stuck, detailReason(stuck))), /Ploeg opens a new attempt/);
+  assert.match(answerDialogMarkup({ ...stuck, demo: false }, waitingQuestion(stuck, detailReason(stuck))), /The agents start again/);
   assert.match(answerDialogMarkup(detail, [typed], { demo: true }), /Not available in the demo[^]*disabled/);
-  assert.match(noteDialogMarkup(detail), /data-form="work-note"[^]*The running Run does not see it/);
+  assert.match(noteDialogMarkup(detail), /data-form="work-note"[^]*The Run working now can read it before it finishes/);
   assert.equal(noteAction({ state: 'needs_human' }, { canWrite: true }), '');
   assert.equal(noteAction({ state: 'queued' }, { canWrite: false }), '');
   for (const state of ['queued', 'leased', 'active']) assert.match(noteAction({ state }, { canWrite: true }), /data-action="work-note-open"/);
+});
+
+test('a row ready for review says in the agent’s own words what changed, and only there', () => {
+  const row = { id: '112', team: 'research', state: 'awaiting_review', title: 'Kortingscode', url: '', createdAt: at, updatedAt: at, provider: 'demo', externalId: 'DEMO-12', target: null, closeReason: null, latestShift: null, spentUsd: null, pullRequestUrl: 'https://forge.example.com/demo/checkout/pulls/12', change: 'NEW <b>15</b> percent off.' };
+  const markup = waiting => nowMarkup({ data: { demo: false, teams: ['research'], fetchedAt: at, errors: {}, waiting, active: [], running: [], recent: [], runningTruncated: false, recentTruncated: false, truncatedStates: [] }, error: null, since: at, summary: { data: null, error: null } }, { grafanaUrl: '', singleKeys: true });
+  assert.match(markup([row]), /<span class="now-why now-change" title="The agent’s own account of its change: check it against the pull request\."><span class="sr-only">The agent says: <\/span><span data-private>“NEW &lt;b&gt;15&lt;\/b&gt; percent off\.”<\/span>/);
+  assert.doesNotMatch(markup([{ ...row, change: '' }]), /now-change/);
+  assert.match(markup([{ ...row, notDone: 'an <i>invoice</i> number.' }]), /now-not-done[^]*<strong>Not done:<\/strong> <span data-private>an &lt;i&gt;invoice&lt;\/i&gt; number\.</, 'what is missing has a line of its own, so it is never clipped off the end');
+  assert.doesNotMatch(markup([{ ...row, state: 'needs_human' }]), /now-change/);
 });
 
 test('Now shows the question a row waits on with an Answer link, and a Reviewers disagree chip', () => {
@@ -184,7 +305,7 @@ test('Now shows the question a row waits on with an Answer link, and a Reviewers
   const html = nowMarkup({ data, error: null, since: at, summary: { data: null, error: null } }, { grafanaUrl: '', singleKeys: true });
   assert.match(html, /Question for you/);
   assert.match(html, /now-question[^]*“Are 2023 figures acceptable\?”/);
-  assert.match(html, /href="#work\/111" id="now-answer-111"/);
+  assert.match(html, /href="#work\/111\?answer=open" id="now-answer-111"/);
   assert.match(html, /Round 4: agent asked for changes by the acting reviewer, agent approved by the shadow reviewer/);
 });
 
@@ -221,20 +342,21 @@ test('when Ploeg offers to resume, answering every question of the Round resumes
   const html = answerDialogMarkup({ ...detail, demo: false }, questions, { budget: 'US$ 3,00', resume: offer });
   assert.match(html, /Answer the agent’s 2 questions/);
   assert.match(html, /name="answer:q43-1"[^]*name="answer:q43-2"/);
-  assert.match(html, /Resume Round 3[^]*This Round: up to US\$\s0,40, in total up to US\$\s2,25\./);
-  assert.match(html, /Or start over: a new attempt from the start of the plan\. It spends from the Team’s budget, up to US\$ 3,00 like the last attempt\./);
-  assert.match(html, /value="restart"[^]*Answer and start over[^]*value="resume"[^]*Answer and resume Round 3/, 'resuming is the main action, starting over the secondary one');
+  assert.match(html, /The work goes on where it stopped[^]*continue on the same branch\. That costs at most US\$\s2,25, of which US\$\s0,40 in this Round\./);
+  assert.match(html, /Starting over begins again with the first agent instead\. It spends from the Team’s budget, up to US\$ 3,00 like the last attempt\./);
+  assert.match(html, /value="restart"[^]*Answer and start over[^]*value="resume"[^]*Send answer/, 'resuming is the main action, starting over the secondary one');
   const partial = answerDialogMarkup({ ...detail, demo: false }, questions.slice(0, 1), { resume: offer });
   assert.doesNotMatch(partial, /value="resume"/, 'no resume while another question of the Round would still wait');
   const older = answerDialogMarkup({ ...detail, demo: false }, questions, { budget: 'US$ 3,00' });
-  assert.doesNotMatch(older, /value="resume"|Resume Round/, 'an older ploegd offers no resume');
+  assert.doesNotMatch(older, /value="resume"|goes on where it stopped/, 'an older ploegd offers no resume');
   const page = detailMarkup({ ...detail, demo: false }, model({ detailId: '109', canWrite: true }));
-  assert.match(page, /One more question from the same Round[^]*Answer all/);
-  const order = markup => [...markup.matchAll(/Question (\d): “([^”]*)”/g)].map(match => [match[1], match[2]]);
-  assert.deepEqual(order(page), [['1', 'Must the API answer 422 or is 400 fine?'], ['2', 'And for a quantity of zero?']]);
-  assert.deepEqual(order(page), order(html), 'the page and the dialog number the questions alike');
+  assert.match(page, /Question 1 of 2[^]*Question 2 of 2[^]*Answer all/);
+  const order = (markup, pattern) => [...markup.matchAll(pattern)].map(match => [match[1], match[2]]);
+  const inPage = order(page, /Question (\d) of 2<\/p><p class="work-question-ask" data-private>([^<]*)</g);
+  assert.deepEqual(inPage, [['1', 'Must the API answer 422 or is 400 fine?'], ['2', 'And for a quantity of zero?']]);
+  assert.deepEqual(inPage, order(html, /Question (\d): “([^”]*)”/g), 'the page and the dialog number the questions alike');
   assert.doesNotMatch(answerDialogMarkup({ ...detail, demo: false }, questions.slice(0, 1)), /Question 1/, 'a single question needs no number');
-  assert.match(page, /can resume Round 3 on the same branch: this Round up to US\$\s0,40, in total up to US\$\s2,25/);
+  assert.match(page, /Nothing happens until you answer\. After that the work goes on where it stopped, for at most US\$\s2,25\./);
 });
 
 test('the git output of a failed clone is never the question a Work Item waits on', () => {
@@ -244,4 +366,96 @@ test('the git output of a failed clone is never the question a Work Item waits o
   assert.equal(reason.variant, 'clone_failed');
   assert.equal(waitingQuestion(stuck, reason), null);
   assert.equal(waitingQuestion(stuck, { ...reason, variant: null })?.typed, false, 'only the clone variant drops the stand-in question');
+});
+
+test('a point nobody answered is settled once a later review of the change approved without raising it again', () => {
+  const raised = { id: 'f1-1', shiftId: '1', runId: '1', role: 'tests', round: 1, lastRaisedRound: 1, shadow: false, severity: 'blocking', title: 'Which day is the last one?', answer: null, unanswered: true };
+  const step = (round, writes, verdict = '') => ({ id: String(round), shiftId: '1', role: writes ? 'builder' : 'reviewer', round, writes, state: 'finished', verdict });
+  const card = (runs, finding = raised) => findingsMarkup({ item: { id: '7' }, findings: [finding], runs });
+  const settled = card([step(1, false, 'request_changes'), step(2, true), step(3, false, 'approve')]);
+  assert.match(settled, /data-tone="neutral"[^]*Not answered · Blocking[^]*The reviewer approved in Round 3 without raising it again\./);
+  assert.doesNotMatch(settled, /not answered by the writer that came after it|data-tone="attention"/);
+  for (const runs of [[step(1, false, 'request_changes'), step(2, true)], [step(1, false, 'request_changes'), step(2, true), step(3, false, 'request_changes')], [step(1, false, 'request_changes'), step(2, false, 'approve')]]) {
+    assert.match(card(runs), /1 finding was not answered by the writer that came after it\./, 'without an approval of a change it stays open');
+  }
+  assert.match(card([step(2, true), step(3, false, 'approve')], { ...raised, lastRaisedRound: 3 }), /1 finding was not answered/, 'raised again in the Round that approved');
+});
+
+test('a finding of an earlier attempt folds away once a later attempt was approved, and never reads as waiting for a writer who will not come', () => {
+  const raised = (id, extra = {}) => ({ id, shiftId: '21', runId: '1', role: 'tests', round: 1, lastRaisedRound: 1, shadow: false, severity: 'blocking', title: `Finding ${id}`, answer: null, unanswered: false, ...extra });
+  const review = (shiftId, round, verdict, extra = {}) => ({ id: `${shiftId}-${round}`, shiftId, role: 'reviewer', round, writes: false, state: 'finished', verdict, ...extra });
+  const closed = id => ({ id, closedAt: '2026-12-25T04:00:00Z' });
+  const card = (runs, findings, shifts) => findingsMarkup({ item: { id: '16' }, findings, runs, shifts });
+  const outsideFold = html => html.replace(/<details[^]*?<\/details>/g, '');
+  const shifts = [closed('21'), closed('26')];
+
+  const settled = card([review('21', 1, 'request_changes'), review('26', 3, 'approve')], [raised('a'), raised('b', { unanswered: true }), raised('c', { shiftId: '26', lastRaisedRound: 3 })], shifts);
+  assert.match(settled, /<details[^>]*id="work-findings-earlier-16"[^>]*><summary[^]*2 raised in an earlier attempt; a later one was approved[^]*Finding b[^]*Finding a/);
+  assert.match(outsideFold(settled), /data-tone="neutral"[^]*Finding c<\/p><p class="meta">The reviewer approved with this remark · Blocking/);
+  assert.doesNotMatch(settled, /Waiting for the writer|not answered by the writer|data-tone="(danger|attention)"/);
+
+  const later = [review('26', 3, 'request_changes'), review('26', 3, 'approve', { shadow: true }), review('26', 3, 'approve', { state: 'running' })];
+  for (const run of later) assert.match(outsideFold(card([review('21', 1, 'request_changes'), run], [raised('a')], shifts)), /Finding a<\/p><p class="meta">No answer recorded/, 'only an approval by the acting reviewers of a later attempt settles it');
+  assert.match(card([review('26', 2, 'approve'), review('26', 3, 'request_changes')], [raised('a')], shifts), /No answer recorded/, 'the last review of the newest attempt counts');
+  assert.match(card([review('20', 3, 'approve')], [raised('a')], shifts), /No answer recorded/, 'an approval from before it settles nothing');
+  assert.match(card([review('21', 1, 'request_changes')], [raised('a')], [{ id: '21', closedAt: null }]), /Waiting for the writer/);
+});
+
+const offers = [{ answer: 'Only <b>teams</b>', consequence: 'Nothing changes for users.', advised: true }, { answer: 'Every list', consequence: 'Status filters move too.' }];
+const decisionBox = html => html.slice(html.indexOf('id="work-decision"'), html.indexOf('</section>', html.indexOf('id="work-decision"')));
+
+test('a question with options is a choice: each answer with what follows from it, the advised one first in weight', () => {
+  const detail = asking({ text: 'Which filters?', options: offers, background: 'FilterField::isListValued()' });
+  const box = decisionBox(detailMarkup({ ...detail, demo: false }, model({ detailId: '109', canWrite: true })));
+  assert.match(box, /class="work-question-ask" data-private>Which filters\?</);
+  assert.match(box, /The agent advises this[^]*Only &lt;b&gt;teams&lt;\/b&gt;[^]*Nothing changes for users\.[^]*class="button primary"[^>]*data-action="work-choose" data-id="0"[^]*Every list[^]*class="button secondary"[^>]*data-action="work-choose" data-id="1"/);
+  assert.match(box, /Write your own answer/);
+  assert.match(box, /<details class="disclosure plain"[^>]*><summary>[^]*Read what the agent wrote[^]*FilterField::isListValued\(\)/, 'the technical part is folded');
+  assert.match(box, /Nothing happens until you choose\./);
+  assert.doesNotMatch(box, /data-form="work-answer"|Answered earlier/);
+  const viewer = decisionBox(detailMarkup(detail, model({ detailId: '109' })));
+  assert.match(viewer, /Every list/);
+  assert.doesNotMatch(viewer, /data-action="work-choose"/);
+  const chosen = { question: 'q43-1', answer: 'Every list' };
+  const sent = decisionBox(detailMarkup(detail, model({ detailId: '109', canWrite: true, chosen })));
+  assert.match(sent, /Every list[^]*Your answer goes out in 10 seconds[^]*data-action="work-choose-undo"/);
+  assert.doesNotMatch(sent, /data-action="work-choose"/);
+  assert.equal(optionAnswer(offers[1]), 'Every list\n\nStatus filters move too.');
+  assert.match(answerDialogMarkup(detail, waitingQuestions(detail)), /data-action="work-answer-use" data-say="Every list/);
+});
+
+test('one option, or options Unfold cannot read, leave a question to answer in words', () => {
+  for (const options of [[offers[0]], 'both', [{ consequence: 'x' }, null]]) assert.equal(detailQuestions(asking({ options })).at(-1).options, undefined);
+});
+
+test('a long question shows what it asks, and the rest stays readable below it', () => {
+  const written = `The merge kept \`isListValued()\` for every field. ${'The other branch narrowed it. '.repeat(8)}Must the filter work for every choice field (so also Priority and Status), or only for teams? Should I go on?`;
+  assert.deepEqual(askingPart(written), { ask: 'Must the filter work for every choice field, or only for teams? Should I go on?', whole: false });
+  assert.deepEqual(askingPart('Is 400 fine (or 422)?'), { ask: 'Is 400 fine (or 422)?', whole: true });
+  const statement = 'It stops here. '.repeat(30).trim();
+  assert.deepEqual(askingPart(statement), { ask: statement, whole: true });
+  const box = decisionBox(detailMarkup(asking({ text: written }), model({ detailId: '109', canWrite: true })));
+  assert.match(box, /class="work-question-ask" data-private>Must the filter work for every choice field, or only for teams\?[^]*Read what the agent wrote[^]*The merge kept[^]*so also Priority and Status/);
+});
+
+test('what people answered earlier about the same change is ready to use, with where it was said', () => {
+  const detail = asking();
+  detail.earlierAnswers = [{ workItemId: '16', questionId: 'q53-1', text: 'Every choice field?', answer: 'Only teams.', answeredAt: '2026-10-15T10:00:00Z' }, { workItemId: '16', text: 'No answer' }];
+  assert.deepEqual(earlierAnswers(detail).map(entry => [entry.workItemId, entry.answer]), [['', 'Yes'], ['16', 'Only teams.']]);
+  const box = decisionBox(detailMarkup(detail, model({ detailId: '109', canWrite: true })));
+  assert.match(box, /Answered earlier on <a href="#work\/16">Work Item 16<\/a>[^]*Only teams\.[^]*data-action="work-answer-use"[^>]*data-say="Only teams\."/);
+  assert.deepEqual(earlierAnswers({}), []);
+});
+
+test('the client keeps the options, background and earlier answers Ploeg sends, and drops what it cannot read', () => {
+  const base = structuredClone(ploegDemo.details['109']);
+  const raw = { schemaVersion: '1.0', item: base.item, shifts: base.shifts, runs: base.runs, checkpoints: base.checkpoints, events: base.events, truncated: base.truncated };
+  assert.equal(parseDetail(raw).earlierAnswers, undefined);
+  raw.questions = [{ ...question(), options: [...offers, { answer: 7 }], background: 'a.go' }, { ...question({ id: 'q43-2' }), options: [offers[0]] }];
+  raw.earlierAnswers = [{ workItemId: '16', questionId: 'q53-1', text: 'Every field?', answer: 'Only teams.', answeredAt: 'yesterday' }, { workItemId: 'x' }];
+  const read = parseDetail(raw);
+  assert.deepEqual(read.questions[0].options, [offers[0], { ...offers[1], advised: false }]);
+  assert.equal(read.questions[0].background, 'a.go');
+  assert.equal('options' in read.questions[1], false);
+  assert.deepEqual(read.earlierAnswers, [{ workItemId: '16', questionId: 'q53-1', text: 'Every field?', answer: 'Only teams.', answeredAt: null }]);
 });

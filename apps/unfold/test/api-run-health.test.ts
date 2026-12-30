@@ -2,16 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { application, request } from './api-support.ts';
 
-test('the demo computes a running Run\'s health from its illustrative limits, labelled demo, with no judge', async t => {
+test('the demo judges a running Run on its sample record, labelled demo, with no judge', async t => {
   const api = await application('demo');
   t.after(() => api.close());
   const read = await request(api.url, '/api/ploeg/work-items/102/runs/51/health');
   assert.equal(read.status, 200, read.text);
   assert.equal(read.body.demo, true);
   assert.equal(read.body.judgeState, 'off');
-  assert.equal(read.body.health, 'on_track');
-  assert.match(read.body.reason, /^\d+ of 90 min$/);
-  assert.deepEqual(read.body.signals.filter((signal: { reason: string }) => signal.reason === 'The demo records no transcripts').map((signal: { key: string }) => signal.key), ['tripwire', 'quiet', 'pace', 'repeat']);
+  assert.deepEqual([read.body.health, read.body.deciding], ['off_track', 'repeat']);
+  assert.match(read.body.reason, /^The same command ran \d times/);
   const finished = await request(api.url, '/api/ploeg/work-items/105/runs/50/health');
   assert.equal(finished.status, 200, finished.text);
   assert.equal(finished.body.health, null);

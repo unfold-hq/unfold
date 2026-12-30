@@ -1,7 +1,7 @@
 import { deliveryFailure } from '../trusted-candidate.ts';
 import { aiGeneratedLabel } from '../ai-marking.ts';
 import type { DeliveryPublisher, DeliveryPublisherAdapter, PublisherConfig } from './registry.ts';
-import { ForgeConnection, httpsRepository, publicationMarker, underAddress, type PublicationRecord, type PullRequestEvidence, type PushOutcome } from './shared.ts';
+import { ForgeConnection, changedFileAddress, httpsRepository, publicationMarker, underAddress, type PublicationRecord, type PullRequestEvidence, type PushOutcome } from './shared.ts';
 
 type ForgePullRequest = { number: number; html_url: string; body: string; state: string; user?: { login?: string }; head: { ref: string; sha: string; repo?: { full_name?: string } }; base: { ref: string; repo?: { full_name?: string } } };
 
@@ -83,5 +83,6 @@ export const forgejoPublishing: DeliveryPublisherAdapter = {
   acceptsApiUrl: () => true,
   acceptsRepository: url => httpsRepository(url),
   accountRequest: (address, token) => ({ url: underAddress(address, '/api/v1/user'), headers: { authorization: `token ${token}` } }),
+  changedFileUrl: (pullRequestUrl, path) => changedFileAddress(pullRequestUrl, '/files#diff-', 'sha1', path),
   create: (config, options) => new ForgejoPublisher(config, options),
 };

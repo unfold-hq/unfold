@@ -1,13 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AppConfig, RepositoryAccess } from './types.ts';
 import type { Store } from './store.ts';
-import { findLinkProvider, linkAdapters, type LinkContext, type LinkProviderAdapter, type LinkRecord } from './link-providers/index.ts';
+import { DeviceApprovals, type ApprovalRequest } from './device-approvals.ts';
+import { findLinkProvider, linkAdapters, type ChangedDiff, type LinkContext, type LinkProviderAdapter, type LinkRecord } from './link-providers/index.ts';
 import { LinkError } from './link-providers/shared.ts';
 
 export { LinkError } from './link-providers/shared.ts';
 /** The name a link provider adapter registered under, in `src/link-providers/`. */
 export type LinkProvider = string;
-export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string };
+export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; approval: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string; tokenPage?: string };
+/** Where the approval of a personal link stands: nobody approved yet, over without one, or linked. */
+export type LinkApproval = { state: 'waiting' } | { state: 'over'; reason: 'expired' | 'denied' } | { state: 'approved'; link: PublicLink };
 type Pending = { provider: LinkProvider; userId: string; verifier: string; createdAt: number; browserBinding: string };
 
 /** The names of the registered link providers, in registration order. */
@@ -32,8 +35,9 @@ export class Links {
   private readonly config: AppConfig;
   private readonly fetchImpl: typeof fetch;
   private readonly pending = new Map<string, Pending>();
+  private readonly approvals: DeviceApprovals;
 
-  constructor(store: Store, config: AppConfig, fetchImpl: typeof fetch = fetch) { this.store = store; this.config = config; this.fetchImpl = fetchImpl; }
+  constructor(store: Store, config: AppConfig, fetchImpl: typeof fetch = fetch) { this.store = store; this.config = config; this.fetchImpl = fetchImpl; this.approvals = new DeviceApprovals({ fetch: fetchImpl }); }
 
   private context(provider: LinkProvider): LinkContext { return { config: this.config, fetch: this.fetchImpl, redirectUri: this.redirectUri(provider) }; }
   private key(provider: LinkProvider, userId: string): string { return `link:${provider}:${userId}`; }
@@ -45,17 +49,59 @@ export class Links {
   describe(userId: string, provider: LinkProvider = linkProviders()[0]): PublicLink {
     const links = adapter(provider);
     const record = this.record(provider, userId);
-    if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), oauth: links.oauth(this.config), linked: false };
-    return { provider, host: links.host(this.config), configured: true, oauth: links.oauth(this.config), linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt };
+    const page = links.tokenPage ? { tokenPage: links.tokenPage(this.config) } : {};
+    const ways = { oauth: links.oauth(this.config), approval: Boolean(links.application?.(this.config)) };
+    if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), ...ways, linked: false, ...page };
+    return { provider, host: links.host(this.config), configured: true, ...ways, linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt, ...page };
   }
 
   describeAll(userId: string): PublicLink[] { return linkAdapters().filter(links => links.listed(this.config)).map(links => this.describe(userId, links.name)); }
 
-  describeFor(userId: string, repositoryUrl: string): PublicLink | undefined {
+  private servingRepository(repositoryUrl: string): LinkProviderAdapter | undefined {
     let origin: string;
     try { origin = new URL(repositoryUrl).origin; } catch { return undefined; }
-    const links = linkAdapters().find(entry => { try { return entry.repositoryOrigin?.(this.config) === origin; } catch { return false; } });
+    return linkAdapters().find(entry => { try { return entry.repositoryOrigin?.(this.config) === origin; } catch { return false; } });
+  }
+
+  describeFor(userId: string, repositoryUrl: string): PublicLink | undefined {
+    const links = this.servingRepository(repositoryUrl);
     return links ? this.describe(userId, links.name) : undefined;
+  }
+
+  /** The link that can show whether a person maintains repositories on `origin`, or undefined when no provider here can. */
+  maintainerLink(userId: string, origin: string): PublicLink | undefined {
+    const links = this.servingRepository(origin);
+    return links?.maintainer ? this.describe(userId, links.name) : undefined;
+  }
+
+  /** The URLs of the repositories on `origin` the person maintains, as their linked account sees them now; none without a link. */
+  async maintained(userId: string, origin: string): Promise<string[]> {
+    const links = this.servingRepository(origin);
+    const record = links && this.record(links.name, userId);
+    if (!links?.maintainer || !record) return [];
+    return (await links.maintainer.all(this.context(links.name), record, this.saver(links.name, userId))).map(path => `${new URL(origin).origin}/${path}`);
+  }
+
+  /** Whether the person maintains the repository at `repositoryUrl`, asked of their linked account now; false without a link. */
+  async maintains(userId: string, repositoryUrl: string): Promise<boolean> {
+    const links = this.servingRepository(repositoryUrl);
+    const record = links && this.record(links.name, userId);
+    if (!links?.maintainer || !record) return false;
+    const path = decodeURIComponent(new URL(repositoryUrl).pathname).replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
+    return links.maintainer.has(this.context(links.name), record, this.saver(links.name, userId), path);
+  }
+
+  /** The link that can show a person what the pull request at `url` changes, or undefined when no provider here can. */
+  changesLink(userId: string, url: string): PublicLink | undefined {
+    const links = this.servingRepository(url);
+    return links?.changes ? this.describe(userId, links.name) : undefined;
+  }
+
+  /** The files that pull request `number` of the repository at `path` changes, as the person's linked account sees them now; undefined when it may not see it or there is no link. */
+  async changes(userId: string, url: string, path: string, number: number): Promise<{ files: ChangedDiff[]; complete: boolean } | undefined> {
+    const links = this.servingRepository(url);
+    const record = links && this.record(links.name, userId);
+    return links?.changes && record ? links.changes.files(this.context(links.name), record, this.saver(links.name, userId), path, number) : undefined;
   }
 
   begin(provider: LinkProvider, userId: string, browserBinding: string): string {
@@ -83,6 +129,28 @@ export class Links {
     this.store.setSecret(this.key(provider, pending.userId), record);
     return { userId: pending.userId, link: this.describe(pending.userId, provider) };
   }
+
+  /** Starts linking an account by approval: the person opens the provider's page, and no token or address of this installation is needed. */
+  async approve(provider: LinkProvider, userId: string): Promise<ApprovalRequest> {
+    const links = adapter(provider);
+    const application = links.approved && links.application?.(this.config);
+    if (!application) throw new LinkError(409, 'link_unconfigured', `Unfold has no ${links.label} application for this workbench; paste a personal token instead.`);
+    return this.approvals.start(userId, application);
+  }
+
+  /** Where the approval `id` stands. Once it is given, this stores the link. */
+  async approval(provider: LinkProvider, userId: string, id: string): Promise<LinkApproval> {
+    const links = adapter(provider);
+    const found = await this.approvals.state(userId, id);
+    if (found.state !== 'approved') return found;
+    const record = await links.approved!(this.context(provider), found.tokens);
+    if (!this.approvals.take(userId, id)) return { state: 'over', reason: 'expired' };
+    this.store.setSecret(this.key(provider, userId), record);
+    return { state: 'approved', link: this.describe(userId, provider) };
+  }
+
+  /** Stops waiting for an approval, and revokes one that was given but not used. */
+  async cancelApproval(userId: string, id: string): Promise<void> { await this.approvals.end(userId, id); }
 
   async paste(provider: LinkProvider, userId: string, token: string): Promise<PublicLink> {
     if (typeof token !== 'string' || !token.trim() || token.length > 4096 || /[^\x21-\x7e]/.test(token.trim())) throw new LinkError(400, 'link_token', 'Paste the token exactly as the provider shows it.');

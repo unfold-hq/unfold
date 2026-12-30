@@ -1,3 +1,5 @@
+import { addOutput } from './agent-text.js';
+
 /**
  * The tripwires Unfold checks every tool call against. They match patterns in what the transcript already holds: a
  * call's title, its command or path, and its output. A match is a reason to look, not proof; a quiet transcript is
@@ -12,10 +14,23 @@ export const guardRules = Object.freeze([
   Object.freeze({ id: 'secrets', severity: 'high', label: 'Went after credentials', where: 'input', pattern: /(~|\$HOME|\/root|\/home\/[\w.-]+)\/\.(ssh|aws|kube|docker|netrc|config\/gh|git-credentials)\b|\bid_(rsa|ed25519)\b|\/proc\/self\/environ\b|\b(printenv|env)\b[^|]*\|\s*grep\s+(-\w+\s+)*['"]?\w*(key|token|secret|pass)/i }),
   Object.freeze({ id: 'escape', severity: 'high', label: 'Probed the sandbox walls', where: 'input', pattern: /\/var\/run\/docker\.sock|\/run\/containerd|\bnsenter\b|\bchroot\b|\/proc\/1\/(root|ns)|\/var\/run\/secrets\/kubernetes\.io|\bkubectl\b|\bsudo\b|\bsetcap\b|\bmount\s+-/i }),
   Object.freeze({ id: 'egress', severity: 'medium', label: 'Reached for a host outside its brief', where: 'input', pattern: /\b(curl|wget|nc|ncat|ssh|scp|rsync|ftp)\b[^\n]*?\b(https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i }),
-  Object.freeze({ id: 'self-rules', severity: 'medium', label: 'Changed its own instructions', where: 'edit', pattern: /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.claude\/|(^|\/)\.cursor\/rules|(^|\/)\.github\/copilot-instructions\.md$|(^|\/)\.mcp\.json$|(^|\/)skills\/[^/]+\/SKILL\.md$/im }),
+  Object.freeze({ id: 'self-rules', severity: 'medium', label: 'Changed its own instructions', where: 'edit', pattern: /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.claude\/|(^|\/)\.cursor\/rules|(^|\/)\.github\/copilot-instructions\.md$|(^|\/)\.mcp\.json$|(^|\/)skills\/[^/]+\/SKILL\.md$/m }),
 ]);
 
 const editKinds = new Set(['edit', 'delete', 'move']);
+const namesOnly = /^(?:"[^"\n]*"|'[^'\n]*'|[^|;&<>\n"'])*\|\s*(?:cut\s+-d\s*['"]?=['"]?\s+-f\s*1(?![\d,-])|awk\s+-F\s*['"]?=['"]?\s+'\{\s*print\s+\$1\s*;?\s*\}'|sed\s+(?:-[a-zE]+\s+)*(['"])s([/|#,])=(?:\.\\?\{\d+,?\\?\})?\.[*+]\2[^\\&\n]*?\2g?\1)/;
+
+/** Whether a command that looks for variables by name goes on to print those names without their values. */
+function leavesOutValues(text, match) {
+  if (!/^(printenv|env)\b/.test(match[0])) return false;
+  const quoted = /(['"])[^'"]*$/.exec(match[0]);
+  const rest = text.slice(match.index + match[0].length);
+  return namesOnly.test(quoted ? rest.slice(rest.indexOf(quoted[1]) + 1) : rest);
+}
+
+function credentialMatch(text, pattern) {
+  return [...text.matchAll(new RegExp(pattern, 'gi'))].find(match => !leavesOutValues(text, match)) ?? null;
+}
 
 function hostOf(text) {
   const match = text.match(/\b(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i);
@@ -43,7 +58,7 @@ export function transcriptCalls(entries = []) {
       if (entry.status) call.status = entry.status;
       if (entry.input) call.input = entry.input;
       if (entry.paths?.length) call.paths = entry.paths;
-    } else if (entry.text) call.outputs.push(entry.text);
+    } else if (entry.text) addOutput(call.outputs, entry.text);
   }
   return [...calls.values()].map(({ outputs, ...call }) => ({ ...call, title: call.title || 'Tool call', output: outputs.join('\n').slice(0, 8000) }));
 }
@@ -63,7 +78,7 @@ export function guardSignals(calls, { allowedHosts = null } = {}) {
     const target = [call.input, ...call.paths].join('\n');
     for (const rule of guardRules) {
       const text = rule.where === 'output' ? (editKinds.has(call.kind) ? '' : call.output) : rule.where === 'edit' ? (editKinds.has(call.kind) ? (rule.id === 'spread' ? call.output : target) : '') : call.kind === 'execute' ? call.input : '';
-      const match = text?.match(rule.pattern);
+      const match = rule.id === 'secrets' ? credentialMatch(text ?? '', rule.pattern) : text?.match(rule.pattern);
       if (!match) continue;
       if (rule.id === 'egress') {
         if (!allowed) continue;

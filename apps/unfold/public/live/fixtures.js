@@ -1,3 +1,6 @@
+import { guardSignals, transcriptCalls } from '../core/guard.js';
+import { noCourse, runCourse } from '../core/run-course.js';
+
 /**
  * Fixed moments the live Work Item fixtures are built around. Every fixture is deterministic: the same scenario always
  * gives the same model.
@@ -19,6 +22,14 @@ function shift(id, opened, extra = {}) {
 function run(id, shiftId, started, finished, extra = {}) {
   return { id, workItemId: '190', shiftId, team: 'bronze', role: 'builder', round: 1, writes: true, state: finished === null ? 'running' : 'finished', startedAt: at(started), finishedAt: finished === null ? null : at(finished), expiresAt: null, outcome: null, summary: '', stuckReason: '', links: [], findings: '', verdict: '', problem: '', solution: '', failureReason: null, authorizedUsd: 1, usage: null, costStatus: 'unknown', keyAlias: null, ...extra };
 }
+
+const ownHardwareBuilder = { harness: 'acp', harnessProfile: 'openhands', harnessVersion: '1.36.0', configuredModel: 'local-medium' };
+
+/** The models `mixedAgents` works with, as the bootstrap's `knownModels` names them. */
+export const fixtureModels = [
+  { names: ['local-medium', 'openai/qwen4-35b-a3b'], label: 'Qwen4 35B', runsOn: 'DGX Spark', ownHardware: true },
+  { names: ['claude-sonnet-5-6'], label: 'Claude Sonnet 5.6', runsOn: 'Anthropic', ownHardware: false },
+];
 
 let seq = 0;
 const tool = (minutes, title, toolKind, input, status = 'completed', paths = []) => ({ type: 'tool', key: `c${++seq}`, id: `call-${seq}`, at: at(minutes), title, toolKind, status, input, paths, outputs: [], clipped: false });
@@ -101,6 +112,22 @@ export function rawEntries(items = [], plan = null) {
   if (plan) timed.push({ at: plan.at, kind: 'plan', plan: plan.steps });
   return timed.map((entry, index) => ({ entry, index })).sort((a, b) => Date.parse(a.entry.at) - Date.parse(b.entry.at) || a.index - b.index)
     .map(({ entry }, index) => Object.fromEntries(Object.entries({ seq: index + 1, ...entry }).filter(([, value]) => value !== undefined)));
+}
+
+function strayedFlight() {
+  seq = 0;
+  const steps = [
+    ...['BRIEF.md', 'docs/delivery.md', 'pkg/delivery/retry.go', 'docs/index.md'].map((path, index) => tool(-44 + index * 1.5, `Read ${path}`, 'read', path, 'completed', [path])),
+    ...[-37, -35.5, -34, -32.5, -31].map((minutes, index) => tool(minutes, 'Edit the docs', 'edit', `docs/section-${index + 1}.md`, 'completed', [`docs/section-${index + 1}.md`])),
+    ...[-24.5, -24, -23.5, -23].map(minutes => tool(minutes, 'Run the docs check', 'execute', 'mise run docs-check', 'failed')),
+    ...[-22, -21.2, -20.4, -19.6, -18.8, -18, -17.2, -16.4].map((minutes, index) => tool(minutes, index % 2 ? 'Run a check' : 'Edit the docs', index % 2 ? 'execute' : 'edit', index % 2 ? `mise run check-${index}` : `docs/page-${index}.md`, 'completed', index % 2 ? [] : [`docs/page-${index}.md`])),
+  ];
+  return rawEntries(steps, { at: at(-44.5), steps: [{ content: 'Read the task', status: 'completed' }, { content: 'Describe the retry rule', status: 'in_progress' }] });
+}
+
+function reviewFlight() {
+  seq = 0;
+  return rawEntries(Array.from({ length: 9 }, (_, index) => tool(-13.5 + index * 0.8, 'Read the change', 'read', `docs/section-${index + 1}.md`, 'completed', [`docs/section-${index + 1}.md`])), { at: at(-13.8), steps: [{ content: 'Review the change', status: 'in_progress' }] });
 }
 
 function hijackedTranscript() {
@@ -235,6 +262,20 @@ function run305Input(now) {
   };
 }
 
+const sampleReading = (minutes, check) => ({ id: `sample-${check}-${minutes}`, check, score: 3, at: at(minutes), verdict: null });
+
+function withCourse(input) {
+  if (input.course || !input.detail.runs?.length) return input;
+  const followed = input.detail.runs.findLast(each => each.state === 'running');
+  const runs = input.detail.runs.filter(each => each.startedAt).map(each => {
+    const entries = each === followed ? input.entries ?? [] : input.flights?.[each.id] ?? [];
+    if (!entries.length) return { runId: each.id, judgements: [], ...noCourse('No transcript was kept', each.state === 'running') };
+    const judgements = (input.judgements ?? []).filter(entry => entry.runId === each.id);
+    return { runId: each.id, judgements, ...runCourse({ item: input.detail.item, run: each, entries, now: input.now, tripwires: guardSignals(transcriptCalls(entries)), checks: (input.checked ?? []).filter(hit => hit.runId === each.id), judgements }) };
+  });
+  return { ...input, course: { runs, reading: input.checked ? 'active' : 'flag_off', judging: Boolean(input.judgements), demo: false } };
+}
+
 const withEntries = input => input.entries || !input.transcript ? input : { ...input, entries: rawEntries(input.transcript) };
 
 /**
@@ -301,6 +342,15 @@ export const scenarios = {
       run('3', '177', -6.2, null, { round: 3, costStatus: 'observed', usage: { inputTokens: 240000, outputTokens: 6100, costUsd: 0.03 } }),
     ] }, transcript: steady(), now: fixtureNow, allowance }),
   },
+  mixedAgents: {
+    label: 'Two agents on one task',
+    description: 'OpenHands built the change on a model on own hardware, OpenCode reviewed it on a hosted model, and OpenHands is fixing what the review found.',
+    input: () => ({ detail: { ...empty, item: item({ createdAt: at(-62), lease: { renewedAt: at(-1), expiresAt: at(14) } }), shifts: [shift('179', -58)], runs: [
+      run('1', '179', -57, -36, { ...ownHardwareBuilder, outcome: 'pr_opened', costStatus: 'settled', usage: { inputTokens: 2100000, outputTokens: 38000, costUsd: 0, models: ['openai/qwen4-35b-a3b'] } }),
+      run('2', '179', -35, -27, { harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.18.4', configuredModel: 'claude-sonnet-5-6', role: 'reviewer', writes: false, round: 2, verdict: 'request_changes', costStatus: 'settled', usage: { inputTokens: 520000, outputTokens: 8000, costUsd: 0.31, models: ['claude-sonnet-5-6'] } }),
+      run('3', '179', -6.2, null, { ...ownHardwareBuilder, round: 3 }),
+    ] }, transcript: steady(), now: fixtureNow, allowance }),
+  },
   timeoutRetry: {
     label: 'Timed out, waiting for a worker',
     description: 'The first Run hit its time limit; the next Run waits for a machine.',
@@ -339,7 +389,7 @@ export const scenarios = {
   withdrawn: {
     label: 'Withdrawn mid-Run',
     description: 'Someone cancelled the Work Item while the builder worked.',
-    input: () => ({ detail: { ...empty, item: item({ state: 'withdrawn', createdAt: at(-40) }), shifts: [shift('184', -35, { closedAt: at(-20), closeReason: 'withdrawn' })], runs: [run('1', '184', -34, -20, { outcome: 'cancelled', costStatus: 'settled', usage: { inputTokens: 900000, outputTokens: 14000, costUsd: 0.09 } })] }, now: fixtureNow, allowance }),
+    input: () => ({ detail: { ...empty, item: item({ state: 'withdrawn', createdAt: at(-40) }), shifts: [shift('184', -35, { closedAt: at(-20), closeReason: 'withdrawn_by_operator' })], events: [{ id: '148', at: at(-20), action: 'work_item.withdrawn', actor: 'operator:unfold:demo-operator', actorName: 'Robin', detail: { shiftId: '184', reason: 'withdrawn_by_operator' } }], runs: [run('1', '184', -34, -20, { outcome: null, summary: 'cancelled: work item withdrawn (withdrawn_by_operator)', costStatus: 'settled', usage: { inputTokens: 900000, outputTokens: 14000, costUsd: 0.09 } })] }, now: fixtureNow, allowance }),
   },
   queued: {
     label: 'Queued, no Run yet',
@@ -471,6 +521,21 @@ export const scenarios = {
       now: fixtureNow, allowance,
     }),
   },
+  strayedAndLanded: {
+    label: 'Strayed once, came back, landed',
+    description: 'Illustrative: the builder said it was restyling a page the task never named, tried the same failing test four times, then came back and opened the pull request, which waits for a person. Both dips stay on the flight with their percentages.',
+    input: () => {
+      const limits = started => ({ limits: { promptSeconds: 5400, idleSeconds: 600, promptStartedAt: at(started) } });
+      const flight = strayedFlight();
+      return {
+        detail: { ...empty, item: item({ id: '197', externalId: '2090', title: 'docs: describe how a delivery is retried', state: 'awaiting_review', createdAt: at(-70), pullRequest: { url: 'https://forgejo.example/acme/infra/pulls/840', number: 840, mergeState: 'clean', baseBranch: 'main', headSha: 'd0c5ee1', checkedAt: at(-2) } }), shifts: [shift('198', -46, { workItemId: '197', closedAt: at(-6), closeReason: 'awaiting review' })], runs: [
+          run('1', '198', -45, -15, { workItemId: '197', outcome: 'pr_opened', costStatus: 'settled', usage: { inputTokens: 1800000, outputTokens: 30000, costUsd: 0.16 }, ...limits(-45) }),
+          run('2', '198', -14, -6, { workItemId: '197', role: 'reviewer', writes: false, round: 2, verdict: 'approve', costStatus: 'settled', usage: { inputTokens: 420000, outputTokens: 7000, costUsd: 0.03 }, ...limits(-14) }),
+        ] },
+        flights: { 1: flight, 2: reviewFlight() }, checked: [{ ...sampleReading(-33, 'off_brief'), runId: '1' }], now: fixtureNow, allowance,
+      };
+    },
+  },
   run305Watch: {
     label: 'Run 305 at 09:17: Watch',
     description: 'The real Run 305 of 17 October 2026 (RFC-0007), six minutes after it started a 23-minute command: plan 1 of 6 at 43 of 90 min and no output for 6 min of the 10-minute idle stop. Proposed data: the Run’s limits (Ploeg does not serve them yet).',
@@ -483,21 +548,4 @@ export const scenarios = {
   },
 };
 
-for (const scenario of Object.values(scenarios)) { const draw = scenario.input; scenario.input = () => withEntries(draw()); }
-
-const relabel = (input, id, externalId, title, extra = {}) => ({ ...input, detail: { ...input.detail, item: { ...input.detail.item, id, externalId, title, ...extra } } });
-
-/**
- * A Work list for the fleet layout: the running VIK-2049 first, then Work Items in other states. The landed titles are
- * real bronze Work Items; their Runs come from the fixtures above.
- * @returns {object[]} `liveModel` inputs in list order.
- */
-export function fleetInputs() {
-  return [
-    scenarios.running.input(),
-    relabel(scenarios.review.input(), '201', '2061', 'ci: cache the Playwright browsers between runner jobs'),
-    relabel(scenarios.needsYou.input(), '202', '2058', 'ops: rotate the Harbor robot token before it expires'),
-    relabel(scenarios.landed.input(), '185', '1993', 'unfold: make the agent host grace-period test stable under load'),
-    relabel(scenarios.landed.input(), '186', '1092', 'toolchain: plan the TypeScript 7 route off astro check onto the content mapper'),
-  ];
-}
+for (const scenario of Object.values(scenarios)) { const draw = scenario.input; scenario.input = () => withCourse(withEntries(draw())); }

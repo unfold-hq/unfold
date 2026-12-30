@@ -2,8 +2,8 @@
 type: how-to
 audience: [operator]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "Followed on a throwaway k3s 1.34 cluster with NetworkPolicy enforcement, from an image built from this checkout through the commands of steps 2 to 4, the cluster check included, to a signed-in administrator who connected ClickUp and started the GitHub App flow, with Ploeg 0.2.0-rc.163 and stand-ins for the identity provider and ClickUp. Not done with a real identity provider, GitHub or ClickUp, not with a sandbox runtime, and no agent reached a model. The authentik settings were read in Ploeg's and Unfold's code and pages, not clicked through."
+last_verified: 2026-12-25
+verified_by: "Followed on a throwaway k3s 1.34 cluster with NetworkPolicy enforcement, from an image built from this checkout through the commands of steps 2 to 4, the cluster check included, to a signed-in administrator who connected ClickUp and started the GitHub App flow, with Ploeg 0.2.0-rc.163 and stand-ins for the identity provider and ClickUp. Not done with a real identity provider, GitHub or ClickUp, not with a sandbox runtime, and no agent reached a model. The authentik settings were read in Ploeg's and Unfold's code and pages, not clicked through. Adding another Team was followed on 2026-12-25 on a kind cluster with NetworkPolicy enforced, a real GitLab and a real Keycloak, while an agent of the first Team worked; the new Team then opened a merge request."
 ---
 
 # Install from one settings file
@@ -19,6 +19,8 @@ You need the cluster and services in [Before you start](self-host-the-whole-stac
 * **A sandbox runtime** on the nodes, Kata Containers or gVisor ([Run agent code in a sandbox runtime](run-agent-code-in-a-sandbox-runtime.md)). For a trial you can do without.
 * **Two host names:** one for Unfold, and one at which GitHub and ClickUp reach Ploeg from the internet.
 * **Token exchange** (RFC 8693) at your identity provider. Ploeg connects a repository or board only for a person the provider vouches for.
+
+On a cluster that other people run, first read [Install on a cluster other people run](install-on-a-cluster-other-people-run.md): it has the manifest to send them and the check that needs no rights on the whole cluster.
 
 ## 1. Fill in the settings file
 
@@ -98,23 +100,74 @@ helm install unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n
 
 Add your own file after it when you have one: `-f values.yaml -f more.yaml`.
 
+Helm returns before Unfold runs. It prints the command that follows the start until Unfold is ready, and the address where you sign in.
+
 ## 5. Connect your repositories and boards
 
-Sign in at `url` as a member of the administrators' group and open **Settings → Connections**. The checklist there goes from connecting GitHub or GitLab through the first List to the first pull request, and says what each step still needs ([how it works](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
+Sign in at `url` as a member of the administrators' group and open **Projects › New project**. It asks where your code and your tasks are, connects them, and then says the next step until the first pull request ([how it works](../../apps/unfold/docs/browser-ui.md#projects)).
 
-Until you say which Teams they may use, only administrators can start work. After a person's first sign-in, add their Unfold user id to `config.ploeg.userTeams` in your second values file ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
+Colleagues need nothing more than their group at your identity provider: operators start work with every Team in the file, viewers read. To give somebody fewer Teams, name those in your second values file under `config.ploeg.userTeams` with the person's Unfold user id ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
 
-Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely on it.
+## 6. Turn on backups
+
+Unfold backs its own database up when the file names a bucket, best one outside the cluster:
+
+```yaml
+backup:
+  bucket: https://s3.eu-central-1.amazonaws.com/acme-backups
+  region: eu-central-1
+  prefix: unfold/production
+```
+
+Add the key pair of that bucket to the Secret `unfold-credentials`, under `UNFOLD_BACKUP_ACCESS_KEY_ID` and `UNFOLD_BACKUP_SECRET_ACCESS_KEY`. Then write the values again (step 2) and [check and install](#4-check-the-cluster-then-install) them with `helm upgrade`. Half a minute after the start, **Settings › Administration › Backups** shows the first one. [Backups](../../apps/unfold/docs/operations/storage.md#backups) says how often they are made and how one comes back.
+
+Ploeg's PostgreSQL and the store key need [a backup of their own](self-host-the-whole-stack.md#10-back-up).
+
+## Add another Team
+
+A Team has its own workers, budget per task and cap per day. Add it to the settings file; work that is under way goes on during the change.
+
+1. Name it in `installation.yaml`:
+
+    ```yaml
+    moreTeams:
+      - name: marketing
+        taskBudgetUsd: 3
+        dailyCapUsd: 10
+    ```
+
+2. Give its workers a token, before the upgrade. Ploeg reads the list of tokens when it starts, and the upgrade restarts it. This keeps the tokens that are there and needs `jq`:
+
+    ```sh
+    team=marketing
+    worker_token="$(openssl rand -hex 32)"
+    kubectl -n unfold get secret ploeg-worker-bootstrap -o json \
+      | jq --arg team "$team" --arg token "$worker_token" '
+          (.data["registry.json"] | @base64d | fromjson + [{token: $token, team: $team, role: ""}] | tojson | @base64) as $registry
+          | {data: {"registry.json": $registry, "\($team)--default": ($token | @base64)}}' \
+      | kubectl -n unfold patch secret ploeg-worker-bootstrap --patch-file /dev/stdin
+    ```
+
+    If you keep your Secrets in a vault, add the key `marketing--default` and the entry in `registry.json` there instead.
+
+3. Write `values.yaml` again (step 2), [check the cluster](#4-check-the-cluster-then-install), and upgrade with the same files as before:
+
+    ```sh
+    helm upgrade unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold -f values.yaml
+    ```
+
+The Team is then one of the choices when you make or edit a project. Its workers ask for CPU and memory once a minute even when nothing waits, so leave room for one worker per Team. When they stop with `claim: HTTP 401`, the token is missing in `registry.json` or Ploeg has not restarted since you added it: `kubectl -n unfold rollout restart deployment/ploeg`.
 
 ## What the file decides for you
 
 | Choice | Value | Why |
 | --- | --- | --- |
 | Changes in Ploeg | Proven by the person's own sign-in; name-and-password sign-in is off | Ploeg refuses to connect anything for a person it cannot check |
-| Connecting accounts, registering repositories and binding Lists | On, for the administrators' group only | They are what an administrator does on the screen |
+| Connecting accounts | On, for the administrators' group only. The screens offer only the forges and trackers under `connect` | They do it once, on the screen |
+| Registering repositories and binding Lists | On, for the administrators' group. With GitLab also for whoever is Maintainer of the repository there; Unfold asks GitLab, for which people link their own account with the scope `read_api` | The person who answers for a repository decides whether agents work in it ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)) |
 | Credentials people connect | In the namespace `unfold-connections`, or in OpenBao | Ploeg writes them; neither Unfold nor an agent reads them |
-| Spending | One budget per task and one cap per day for the Team | Ploeg starts nothing over it |
-| Workers | A CronJob that looks for work every two minutes | It needs no KEDA |
-| Network | Agents reach the gateway and the forge. With a forge on the internet, that is every public address on its port | A NetworkPolicy knows no host names. A Service or an IP address in the file gives a rule for that one alone |
+| Spending | One budget per task and one cap per day for each Team | Ploeg starts nothing over it |
+| Workers | A CronJob that looks for work every minute | It needs no KEDA |
+| Network | Agents reach the gateway and the forge. With a forge on the internet, that is every public address on its port | A NetworkPolicy knows no host names. A Service or an IP address in the file gives a rule for that one alone. A GitLab on a private address needs two rules in your second values file, which the cluster check writes out for you |
 
 Every other value keeps the chart's default. [ADR 0077](../../apps/unfold/docs/adrs/0077-one-settings-file-becomes-the-helm-values-of-a-fresh-installation.md) records the reasons.

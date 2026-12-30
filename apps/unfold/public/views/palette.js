@@ -12,7 +12,10 @@ import { onCountsChange } from '../core/counts.js';
 import { parseHash, redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
+import { readsReports } from '../core/report-follow.js';
 import { canStartWork } from './start-work.js';
+import { guideContext } from './walk.js';
+import { guideQuestion, guidesFor } from '../core/guides.js';
 
 /** The localStorage key of the recently opened Work Items and sessions, newest first, stored per user. */
 export const recentKey = 'unfold.recent';
@@ -26,10 +29,10 @@ const combining = /[\u0300-\u036f]/g;
 const nowFresh = 60000;
 const shortQuery = 2;
 
-const groupLabels = { recent: 'Recent', items: 'Work Items', go: 'Go to', commands: 'Commands', sessions: 'Sessions', next: 'Next step' };
+const groupLabels = { recent: 'Recent', items: 'Work Items', go: 'Go to', commands: 'Commands', sessions: 'Sessions', guides: 'How do I…', next: 'Next step' };
 const emptyGroups = ['recent', 'commands', 'go'];
 const commandGroups = ['go', 'commands'];
-const limits = { recent: 5, items: 8, go: 6, commands: 7, sessions: 5 };
+const limits = { recent: 5, items: 8, go: 6, commands: 7, sessions: 5, guides: 4 };
 const listNames = { waiting: 'Waiting Work Items', running: 'Running Runs', recent: 'Finished Runs' };
 
 function fold(text) {
@@ -155,17 +158,17 @@ const list = value => Array.isArray(value) ? value : [];
 
 /**
  * Every Work Item the tab has already loaded, one entry per id: the open detail, the Work lanes, the proposed
- * list, Now's groups (in `source.now.data`, then any older Now responses in `more`), the Runs list and the
- * Activity feed. The first source that names a field wins it. A Run that is running puts its Work Item in the
+ * list, Now's groups (in `source.now.data`, then any older Now responses in `more`), what a ticket was looked up
+ * to (`source.found.items`), the Runs list and the Activity feed. The first source that names a field wins it. A Run that is running puts its Work Item in the
  * `leased` state. Ids that are not Work Item ids are dropped.
- * @returns {{ id: string, title: string, team: string, state: string, externalId: string, provider: string, source: string }[]}
+ * @returns {{ id: string, title: string, team: string, state: string, externalId: string, provider: string, source: string, url: string, pullRequestUrl: string }[]}
  */
 export function workItemIndex(source = {}, more = []) {
   const found = new Map();
   const add = (id, fields = {}) => {
     const key = String(id ?? '');
     if (!workItemId.test(key)) return;
-    const known = found.get(key) || { id: key, title: '', team: '', state: '', externalId: '', provider: '', source: '' };
+    const known = found.get(key) || { id: key, title: '', team: '', state: '', externalId: '', provider: '', source: '', url: '', pullRequestUrl: '' };
     const origin = String(fields.sourceWorkItemId ?? '');
     found.set(key, {
       id: key,
@@ -175,6 +178,8 @@ export function workItemIndex(source = {}, more = []) {
       externalId: known.externalId || text(fields.externalId),
       provider: known.provider || text(fields.provider),
       source: known.source || (workItemId.test(origin) && origin !== key ? origin : ''),
+      url: known.url || text(fields.url),
+      pullRequestUrl: known.pullRequestUrl || text(fields.pullRequestUrl) || text(fields.pullRequest?.url),
     });
   };
   const nows = [source.now?.data, ...more].filter(Boolean);
@@ -183,6 +188,7 @@ export function workItemIndex(source = {}, more = []) {
   for (const lane of Object.values(source.ploeg?.lanes || {})) for (const item of list(lane?.items)) add(item?.id, item);
   for (const item of list(source.ploegProposed?.items)) add(item?.id, item);
   for (const now of nows) for (const item of list(now.waiting)) add(item?.id, item);
+  for (const item of list(source.found?.items)) add(item?.id, item);
   const fromRun = (run, running) => add(run?.workItemId, { title: run?.workItemTitle, team: run?.team, externalId: run?.externalRef, state: running ? 'leased' : '' });
   for (const now of nows) for (const run of list(now.running)) fromRun(run, true);
   for (const now of nows) for (const run of list(now.recent)) fromRun(run, false);
@@ -305,6 +311,7 @@ const pages = [
   { id: 'activity', label: 'Activity', icon: 'activity', keys: ['g', 'a'], keywords: 'audit events feed log history' },
   { id: 'insights', label: 'Insights', icon: 'insights', keys: ['g', 'i'], keywords: 'spend cost budget money throughput overview' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks', keys: ['g', 't'], keywords: 'tracker import vikunja clickup issues tickets' },
+  { id: 'reports', label: 'Reports', icon: 'flag', keywords: 'feedback problems screenshots marker answer administrator', count: 'reports', tone: 'attention', describe: n => `${n} waiting for an answer`, reports: true },
   { id: 'take-on', label: 'Take on', icon: 'check-circle', keywords: 'approve hand back stop cancel phone proposals running queued taken over' },
   { id: 'sessions', label: 'Sessions', icon: 'sessions', keys: ['g', 's'], keywords: 'workbench teams interactive', count: 'sessions', tone: 'attention', describe: n => `${n} need you`, sessions: true },
 ];
@@ -317,12 +324,17 @@ const lanes = [
   { hash: 'work?lane=closed', label: 'Closed Work Items', icon: 'check-circle', keywords: 'done withdrawn finished archived history' },
 ];
 const settings = [
-  { hash: 'settings/accounts', label: 'Linked accounts', icon: 'link', keywords: 'github gitlab clickup vikunja token credentials connect' },
   { hash: 'settings/notifications', label: 'Notifications', icon: 'bell', keywords: 'ntfy web push alerts notify phone quiet hours' },
   { hash: 'settings/environment', label: 'Environment', icon: 'globe', keywords: 'health system configuration checks gateway status' },
-  { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect' },
-  { hash: 'settings/task-setup', label: 'Connect a tracker', icon: 'link', keywords: 'clickup workspace space folder list board pick test connection setup add task source' },
-  { hash: 'projects', label: 'Projects', icon: 'folder', keywords: 'project goal brief context files repositories budget client labs' },
+  { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect linked own accounts github gitlab clickup claude token credentials signed-in editors apps' },
+  { hash: 'settings/editors', label: 'Connect VS Code', icon: 'code', keywords: 'editor extension agents window sign in' },
+  { hash: 'settings/claude-code', label: 'Connect Claude Code', icon: 'terminal', keywords: 'plugin sessions terminal sign in' },
+  { hash: 'settings/connect-clickup', label: 'Connect ClickUp', icon: 'link', keywords: 'clickup list member token tasks tracker add', admin: true, connects: 'clickup' },
+  { hash: 'settings/connections/github', label: 'Connect GitHub', icon: 'link', keywords: 'github app organisation repository install', admin: true, connects: 'github' },
+  { hash: 'settings/connections/gitlab', label: 'Connect GitLab', icon: 'link', keywords: 'gitlab group project service account repository', admin: true, connects: 'gitlab' },
+  { hash: 'settings/task-setup', label: 'Connect a tracker', icon: 'link', keywords: 'clickup vikunja jira workspace space folder list board pick test connection setup add task source' },
+  { hash: 'projects', label: 'Projects', icon: 'folder', keywords: 'project goal brief context files repositories budget client' },
+  { hash: 'projects/new', label: 'New project', icon: 'plus', keywords: 'make create project connect repository list code tasks setup', starts: true },
   { hash: 'teams', label: 'Teams', icon: 'layers', keywords: 'team builder agents harness model skills permissions budget record assign gate labs' },
   { hash: 'design', label: 'Style guide', icon: 'grid', keywords: 'design system components tokens colours' },
 ];
@@ -344,7 +356,7 @@ const originFact = /^by a Run on #/;
 function workItemEntry(item, fields) {
   const standing = item?.state ? workItemState(item.state) : null;
   const facts = workItemFacts(item);
-  return { itemId: item.id, label: item.title || `Work Item #${item.id}`, facts, meta: facts.filter(fact => !originFact.test(fact)).join(' · '), standing, icon: standing?.glyph || 'work', tone: standing?.tone, hash: `work/${item.id}`, run: 'go', ...fields };
+  return { itemId: item.id, label: item.title || `Work Item #${item.id}`, facts, meta: facts.filter(fact => !originFact.test(fact)).join(' · '), standing, icon: standing?.glyph || 'work', tone: standing?.tone, hash: `work/${item.id}`, run: 'go', externalId: item.externalId, links: [item.url, item.pullRequestUrl].filter(Boolean), ...fields };
 }
 
 /**
@@ -373,11 +385,11 @@ export function paletteEntries(context) {
     }
   }
   for (const page of pages) {
-    if (page.sessions && !context.sessionsShown) continue;
+    if (page.sessions && !context.sessionsShown || page.reports && !context.reportsShown) continue;
     entries.push({ id: `go-${page.id}`, group: 'go', primary: true, label: page.label, keywords: page.keywords, icon: page.icon, keys: page.keys, single: true, count: counted(page, counts), hash: page.id, run: 'go' });
   }
   for (const lane of lanes) entries.push({ id: `go-${lane.hash}`, group: 'go', label: lane.label, parent: 'Work', keywords: lane.keywords, icon: lane.icon, tone: lane.tone, count: counted(lane, counts), hash: lane.hash, run: 'go' });
-  for (const page of settings) entries.push({ id: `go-${page.hash}`, group: 'go', label: page.label, parent: 'Settings', keywords: page.keywords, icon: page.icon, hash: page.hash, run: 'go' });
+  for (const page of settings.filter(page => (!page.admin || context.admin) && (!page.starts || context.canStartWork) && (!page.connects || !context.connects || context.connects.includes(page.connects)))) entries.push({ id: `go-${page.hash}`, group: 'go', label: page.label, parent: 'Settings', keywords: page.keywords, icon: page.icon, hash: page.hash, run: 'go' });
   const dark = Boolean(context.dark);
   entries.push({ id: 'theme', group: 'commands', primary: true, label: dark ? 'Switch to light theme' : 'Switch to dark theme', keywords: 'theme appearance colour mode dark light', icon: dark ? 'sun' : 'moon', run: 'theme', value: dark ? 'light' : 'dark', restore: true });
   if (context.theme !== 'system') entries.push({ id: 'theme-system', group: 'commands', label: 'Follow the system theme', keywords: 'theme appearance automatic os', icon: 'monitor', run: 'theme', value: 'system', restore: true });
@@ -386,14 +398,16 @@ export function paletteEntries(context) {
   if (context.canStartWork) entries.push({ id: 'start-work', group: 'commands', primary: true, label: 'Start work', keywords: 'new task idea ticket brief agent team create', icon: 'plus', action: 'start-work', restore: true });
   if (context.canCreate) entries.push({ id: 'new-session', group: 'commands', primary: true, label: 'New session', keywords: 'create start team objective', icon: 'plus', action: 'new', keys: context.view === 'sessions' ? ['n'] : null, single: true, restore: true });
   entries.push({ id: 'shortcuts', group: 'commands', primary: true, label: 'Show keyboard shortcuts', keywords: 'keys help hotkeys', icon: 'keyboard', action: 'shortcuts-open', keys: ['?'], single: true, restore: true });
-  entries.push({ id: 'report', group: 'commands', label: 'Report a problem', keywords: 'bug issue feedback broken wrong screenshot file', icon: 'flag', action: 'report-open' });
-  if (state.bootstrap?.reports?.target && !state.bootstrap.reports.demo) entries.push({ id: 'report-mine', group: 'commands', label: 'Your reports', keywords: 'bug issue feedback status fixed reply follow', icon: 'inbox', action: 'report-mine' });
+  entries.push({ id: 'report', group: 'commands', label: 'Report a problem', keywords: 'bug issue feedback broken wrong missing screenshot picture marker draw mark up file', icon: 'flag', action: 'report-open' });
+  entries.push({ id: 'report-mine', group: 'commands', label: 'Your reports', keywords: 'bug issue feedback status fixed reply follow', icon: 'inbox', action: 'report-mine' });
   entries.push({ id: 'preferences', group: 'commands', primary: true, label: 'Open preferences', keywords: 'prefs settings theme density format shortcuts options', icon: 'settings', hash: 'settings/preferences', run: 'go' });
   entries.push({ id: 'notify', group: 'commands', keywords: 'notifications desktop alerts bell notify', icon: 'bell', run: 'notify', restore: true, quiet: true, ...notificationCommand(context.notifications) });
   entries.push({ id: 'density', group: 'commands', label: context.density === 'compact' ? 'Use comfortable density' : 'Use compact density', keywords: 'density rows spacing compact comfortable', icon: 'list', run: 'density', restore: true });
   entries.push({ id: 'single-keys', group: 'commands', label: context.singleKeys ? 'Turn off single-key shortcuts' : 'Turn on single-key shortcuts', keywords: 'keyboard shortcuts speech accessibility keys', icon: 'keyboard', run: 'single-keys', restore: true });
   entries.push({ id: 'copy-link', group: 'commands', label: 'Copy link to this page', keywords: 'share url address clipboard', icon: 'copy', run: 'copy-link', restore: true });
   if (!context.demo) entries.push({ id: 'sign-out', group: 'commands', primary: true, label: 'Sign out', keywords: 'log out logout leave', icon: 'logout', action: 'logout' });
+  for (const guide of context.guides ?? []) entries.push({ id: `guide-${guide.id}`, group: 'guides', label: guideQuestion(guide), keywords: guide.keywords, icon: 'help-circle', action: 'help-open', value: guide.id });
+  entries.push({ id: 'practice', group: 'commands', label: 'Practice with a made-up task', keywords: 'tutorial tour learn try start help oefenen uitleg', icon: 'play', hash: 'practice', run: 'go' });
   for (const item of items) entries.push(workItemEntry(item, { id: `item-${item.id}`, group: 'items', boost: recentIds.has(`work:${item.id}`) ? 6 : 0 }));
   if (context.sessionsShown) {
     for (const session of sessions) {
@@ -409,16 +423,63 @@ const noMatch = { score: 0, base: 0, label: [], meta: [], parent: [] };
 const retryEntry = { id: 'retry-work-items', run: 'retry' };
 const nextStep = { id: 'next-work', group: 'next', label: 'Open Work', meta: 'Every lane of every Team', quiet: true, icon: 'work', hash: 'work', run: 'go', enter: true };
 
-function numberQuery(typed) { return /^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, '')); }
+const branchReference = /^[a-z]{2,10}-([a-z0-9]+)$/i;
+
+function addressOf(value) {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) ? url : null;
+  } catch { return null; }
+}
+
+const placeOf = url => `${url.host}${url.pathname.replace(/\/+$/, '')}`.toLowerCase();
+
+function namesTask(url, entry) {
+  const external = text(entry.externalId).toLowerCase();
+  if (!external || /^[0-9]+$/.test(external)) return false;
+  return url.pathname.toLowerCase().split('/').includes(external);
+}
+
+/**
+ * The loaded Work Items a pasted reference names: the link of the tracker task or of the pull request, whatever query
+ * or fragment it was copied with, or the reference agents put in a branch and a commit (`CU-86abc`). Empty for
+ * ordinary words. A numeric task id counts only through the task's own link, because any address can hold a number.
+ */
+function pastedReference(typed, entries) {
+  const items = entries.filter(entry => entry.group === 'items' && entry.itemId);
+  const url = addressOf(typed);
+  if (url) return items.filter(entry => (entry.links ?? []).some(link => { const known = addressOf(link); return known && placeOf(known) === placeOf(url); }) || namesTask(url, entry));
+  const reference = branchReference.exec(typed)?.[1].toLowerCase();
+  return reference ? items.filter(entry => text(entry.externalId).toLowerCase() === reference) : [];
+}
+
+const pullRequestAddress = /\/(?:pulls?|merge_requests)\/[0-9]+/;
+const ticketShapes = [/^#?(?=[0-9a-z]*[a-z])(?=[0-9a-z]*[0-9])[0-9a-z]{6,12}$/i, /^[a-z][a-z0-9_]{1,9}-(?=[a-z]*[0-9])[0-9a-z]{1,12}$/i, /^[\w.-]+\/[\w.-]+#[0-9]{1,10}$/];
+
+/**
+ * The reference to a tracker task in `query` that Unfold's server can look up, or an empty string: a task's link, key
+ * or native id. The link of a pull request or of a page of Unfold is none.
+ */
+export function ticketReference(query) {
+  const typed = String(query ?? '').trim();
+  if (!typed || typed.length > 500 || /\s/.test(typed) || numberQuery(typed)) return '';
+  const url = addressOf(typed);
+  if (url) return pullRequestAddress.test(url.pathname) || url.pathname.length < 2 ? '' : typed;
+  return ticketShapes.some(shape => shape.test(typed)) ? typed : '';
+}
+
+function numberQuery(typed) { return (/^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, ''))) || /^https?:\/\/[^\s#]+#work\/([1-9][0-9]{0,19})(?:\?\S*)?$/.exec(typed); }
 
 /**
  * Filters and orders `entries` for `query`. Without a query: the primary entries under Recent, Commands and Go
  * to. With one: every match, best first within each group (a recent item's boost counts there), a few per group,
  * groups ordered by their best match without that boost; for one or two letters Go to and Commands come first. A
- * Work Item number (`105` or `#105`) always offers that Work Item first, by title when it is loaded. Without
+ * Work Item number (`105`, `#105` or a link to its page) always offers that Work Item first, by title when it is
+ * loaded. A pasted link of a tracker task or a pull request finds the loaded Work Item it belongs to. Without
  * any match there is one `next` group that offers the Work page. `status` holds the state of the Work Item
- * search: `loading` shows a loading Work Items group when the query matched no page or command, and `offline` (no
- * Ploeg for this account) drops the number jump and the Work page.
+ * search: `loading` shows a loading Work Items group when the query matched no page or command, `found` lists the ids
+ * of the Work Items the typed ticket was looked up to, and `offline` (no Ploeg for this account) drops the number jump
+ * and the Work page.
  * @returns {{ id: string, label: string, note?: string, loading?: boolean, results: { entry: object, match: object }[] }[]}
  */
 export function searchPalette(query, entries, status = {}) {
@@ -432,6 +493,7 @@ export function searchPalette(query, entries, status = {}) {
     const match = matchEntry(typed, entry);
     if (match) scored.push({ entry, match, order });
   });
+  for (const entry of [...pastedReference(typed, entries), ...entries.filter(entry => entry.itemId && status.found?.includes(entry.itemId) && entry.group === 'items')]) if (!scored.some(result => result.entry === entry)) scored.push({ entry, match: noMatch, order: 0 });
   const jump = status.offline ? null : numberQuery(typed);
   if (jump) {
     const known = scored.find(result => result.entry.itemId === jump[1]);
@@ -521,9 +583,14 @@ export function resultsMarkup(groups, active = 0, { singleKeys = true, mac = fal
   }).join('');
 }
 
-/** The note shown outside the listbox when a query matched nothing: what was searched and what search covers. */
-export function emptyMarkup(query, { offline = false } = {}) {
-  return emptyState({ icon: 'search', compact: true, title: `No matches for “${String(query ?? '').trim()}”`, body: `<p>${offline ? 'Search covers pages and commands.' : 'Search covers pages, commands and the Work Items this tab has loaded.'}</p>` });
+/**
+ * The note shown outside the listbox when a query matched nothing: what was searched and what search covers. `lookedUp`
+ * says that Ploeg was asked for the ticket in the query and holds no Work Item for it.
+ */
+export function emptyMarkup(query, { offline = false, lookedUp = false } = {}) {
+  const typed = String(query ?? '').trim();
+  if (lookedUp) return emptyState({ icon: 'search', compact: true, title: `No Work Item for “${typed}”`, body: '<p>No agent was given this task in the Teams you can see.</p>' });
+  return emptyState({ icon: 'search', compact: true, title: `No matches for “${typed}”`, body: `<p>${offline ? 'Search covers pages and commands.' : 'Search covers pages, commands and the Work Items this tab has loaded. Paste the link or id of a task to find older work.'}</p>` });
 }
 
 /** The notice from {@link searchNotice} as markup: a tinted icon, the sentence and, when it can help, a Retry button. */
@@ -534,6 +601,8 @@ export function noticeMarkup(notice) {
 
 const palette = { opener: null, again: null, query: '', active: 0, groups: [], results: [], statusTimer: null, wired: false };
 const nowCache = { data: null, error: null, loading: false, at: 0, generation: 0 };
+const lookup = { reference: '', items: [], error: null, loading: false, done: false, timer: null };
+const lookupDelay = 300;
 const scope = createScope();
 const firstSeen = new WeakMap();
 let pendingRoute = null;
@@ -541,7 +610,12 @@ let pendingRoute = null;
 const signedIn = () => (state.bootstrap ? scope.user : null);
 const offline = () => ['unconfigured', 'no-access'].includes(state.ploegStatus);
 
-function resetNowCache() { Object.assign(nowCache, { data: null, error: null, loading: false, at: 0, generation: nowCache.generation + 1 }); }
+function resetLookup(reference = '') {
+  clearTimeout(lookup.timer);
+  Object.assign(lookup, { reference, items: [], error: null, loading: Boolean(reference), done: false, timer: null });
+}
+
+function resetNowCache() { resetLookup(); Object.assign(nowCache, { data: null, error: null, loading: false, at: 0, generation: nowCache.generation + 1 }); }
 
 function seenAt(data) {
   if (!data) return 0;
@@ -600,9 +674,10 @@ function paletteContext() {
   const trusted = value => (user ? scope.trusted(value) : null);
   const page = trusted(state.now?.data);
   const { newest, older, error, missing } = newestNow({ page, pageAt: seenAt(page), cache: nowCache });
-  const items = workItemIndex({ now: { data: newest }, ploegDetail: trusted(state.ploegDetail), ploeg: trusted(state.ploeg), ploegProposed: trusted(state.ploegProposed), ploegRuns: trusted(state.ploegRuns), ploegFeed: trusted(state.ploegFeed) }, [older].filter(Boolean));
+  const items = workItemIndex({ now: { data: newest }, ploegDetail: trusted(state.ploegDetail), ploeg: trusted(state.ploeg), ploegProposed: trusted(state.ploegProposed), ploegRuns: trusted(state.ploegRuns), ploegFeed: trusted(state.ploegFeed), found: user ? lookup : null }, [older].filter(Boolean));
   const sessions = list(trusted(state.sessions));
   const sessionsShown = Boolean(user) && showsSessions();
+  const reportsShown = readsReports();
   const theme = prefs.get('theme');
   return {
     counts: state.counts,
@@ -611,8 +686,12 @@ function paletteContext() {
     recent: resolvedRecent(items, sessions),
     current: recentFromHash(location.hash),
     sessionsShown,
+    reportsShown,
     canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
     canStartWork: canStartWork(),
+    connects: state.bootstrap?.connects,
+    guides: guidesFor(guideContext()).flatMap(group => group.guides),
+    admin: state.bootstrap?.user?.role === 'admin',
     demo: state.bootstrap?.mode === 'demo',
     view: state.view,
     theme,
@@ -622,14 +701,14 @@ function paletteContext() {
     singleKeys: singleKeysEnabled(),
     mac: isMac(),
     notifications: attention.status(),
-    status: { loading: nowCache.loading && !newest, error: nowCache.loading ? false : error, partial: missing, offline: offline() },
+    status: { loading: (nowCache.loading && !newest) || lookup.loading, error: lookup.error || (nowCache.loading ? false : error), partial: missing, offline: offline(), found: lookup.items.map(item => String(item.id)), lookedUp: lookup.done },
   };
 }
 
 function frameMarkup() {
   const hints = [[['↑', '↓'], 'Move'], [['↵'], 'Open'], [['Esc'], 'Close']].map(([keys, label]) => `<span class="palette-hint">${kbd(keys)}<span>${label}</span></span>`).join('');
-  const tip = offline() ? '' : '<span class="palette-footer-tip">Type a number to open that Work Item</span>';
-  return `<div class="palette-frame"><h2 id="palette-title" class="sr-only">Search and commands</h2><div class="palette-search">${icon('search', 'palette-search-icon')}<input id="palette-input" class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-describedby="palette-help" aria-label="Search pages, commands and Work Items" placeholder="Search or jump to…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button ghost icon-only sm palette-dismiss" type="button" data-action="palette-close" aria-label="Close search" title="Close" aria-keyshortcuts="Escape">${icon('x')}</button></div><div class="palette-notice" id="palette-notice" hidden></div><div class="palette-empty" id="palette-empty" hidden></div><div class="palette-results" id="palette-list" role="listbox" aria-label="Results" tabindex="-1"></div><div class="palette-footer" aria-hidden="true"><span class="palette-hints">${hints}</span>${tip}</div><p class="sr-only" id="palette-help">Type a page, command or Work Item title or number. Arrow keys choose a result, Enter opens it, Escape closes the search.</p><p class="sr-only" id="palette-status" role="status" aria-live="polite"></p></div>`;
+  const tip = offline() ? '' : '<span class="palette-footer-tip">Type a number or paste a task link to open its Work Item</span>';
+  return `<div class="palette-frame"><h2 id="palette-title" class="sr-only">Search and commands</h2><div class="palette-search">${icon('search', 'palette-search-icon')}<input id="palette-input" class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-describedby="palette-help" aria-label="Search pages, commands and Work Items" placeholder="Search or jump to…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button ghost icon-only sm palette-dismiss" type="button" data-action="palette-close" aria-label="Close search" title="Close" aria-keyshortcuts="Escape">${icon('x')}</button></div><div class="palette-notice" id="palette-notice" hidden></div><div class="palette-empty" id="palette-empty" hidden></div><div class="palette-results" id="palette-list" role="listbox" aria-label="Results" tabindex="-1"></div><div class="palette-footer" aria-hidden="true"><span class="palette-hints">${hints}</span>${tip}</div><p class="sr-only" id="palette-help">Type a page, a command, a Work Item title or number, or paste the link of a task. Arrow keys choose a result, Enter opens it, Escape closes the search.</p><p class="sr-only" id="palette-status" role="status" aria-live="polite"></p></div>`;
 }
 
 function announceResults(notice) {
@@ -666,11 +745,19 @@ function refreshResults({ keep = false } = {}) {
   const list = $('#palette-list');
   const input = $('#palette-input');
   if (!list || !input) return;
-  const context = paletteContext();
   const typed = palette.query.trim();
+  const reference = offline() || !signedIn() ? '' : ticketReference(typed);
+  if (reference !== lookup.reference) resetLookup();
+  const context = paletteContext();
   const status = typed ? context.status : {};
   const kept = keep ? palette.results[palette.active]?.entry.id : null;
-  palette.groups = searchPalette(palette.query, paletteEntries(context), status);
+  const entries = paletteEntries(context);
+  palette.groups = searchPalette(palette.query, entries, status);
+  if (reference && !lookup.reference && !palette.groups.some(group => group.id === 'items' && group.results.length)) {
+    askForTicket(reference);
+    status.loading = true;
+    palette.groups = searchPalette(palette.query, entries, status);
+  }
   palette.results = palette.groups.flatMap(group => group.results);
   const again = kept ? palette.results.findIndex(result => result.entry.id === kept) : -1;
   palette.active = again >= 0 ? again : firstEnabled();
@@ -682,7 +769,7 @@ function refreshResults({ keep = false } = {}) {
   if (palette.results.length) input.setAttribute('aria-activedescendant', `palette-option-${palette.active}`);
   else input.removeAttribute('aria-activedescendant');
   const empty = $('#palette-empty');
-  if (empty) { empty.hidden = matched; empty.innerHTML = matched ? '' : emptyMarkup(typed, { offline: context.status.offline }); }
+  if (empty) { empty.hidden = matched; empty.innerHTML = matched ? '' : emptyMarkup(typed, { offline: context.status.offline, lookedUp: context.status.lookedUp }); }
   const notice = searchNotice(palette.query, palette.groups, status);
   const band = $('#palette-notice');
   if (band) {
@@ -825,6 +912,24 @@ async function loadWorkItems(force = false) {
   }
 }
 
+function askForTicket(reference) {
+  resetLookup(reference);
+  lookup.timer = setTimeout(() => void findTicket(reference), lookupDelay);
+}
+
+async function findTicket(reference) {
+  const user = signedIn();
+  const current = () => lookup.reference === reference && signedIn() === user;
+  try {
+    const { items } = await api(`/api/ploeg/find?${new URLSearchParams({ reference })}`);
+    if (current()) Object.assign(lookup, { items: list(items), done: true });
+  } catch (error) {
+    if (current()) lookup.error = error.message || true;
+  } finally {
+    if (current()) { lookup.loading = false; if ($('#palette')?.open) refreshResults({ keep: true }); }
+  }
+}
+
 function closePalette(restore = true) {
   const dialog = $('#palette');
   if (!dialog?.open) return;
@@ -925,7 +1030,7 @@ function runEntry(element) {
   if (entry.run === 'single-keys') return toggleSingleKeys();
   if (entry.run === 'notify') return toggleNotifications();
   if (entry.run === 'copy-link') return copyLink();
-  if (entry.run === 'retry') { $('#palette-input')?.focus(); return loadWorkItems(true); }
+  if (entry.run === 'retry') { $('#palette-input')?.focus(); resetLookup(); return loadWorkItems(true); }
 }
 
 installAttention();

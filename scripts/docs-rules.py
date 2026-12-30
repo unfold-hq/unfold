@@ -30,6 +30,7 @@ REMOVED_FROM_TREE = {
     'scripts/restore_extension_asset.py': 'c19fdd492b9c866607b6adbca933f1b597b7b86c',
     'scripts/sign_extension_asset.py': 'c19fdd492b9c866607b6adbca933f1b597b7b86c',
     'scripts/workflow-policy.test.cjs': 'c19fdd492b9c866607b6adbca933f1b597b7b86c',
+    'apps/unfold/src/mcp-skills.ts': 'dedd9f5da6c66ce0b4f597768d618f8cdacc4aa8',
 }
 FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$', re.M | re.S)
 FRONT_MATTER = re.compile(r'\A---\n(.*?\n)?---\n', re.S)

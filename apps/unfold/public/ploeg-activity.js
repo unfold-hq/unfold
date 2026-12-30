@@ -1,11 +1,17 @@
 import * as ui from './core/ui.js';
-import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
+import { elapsedTag } from './core/elapsed.js';
+import { harnessWords, modelLabel, runProfile } from './core/run-profile.js';
+import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
+import { withTaskVerdicts } from './core/early-read.js';
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
 import { routingWarning } from './core/reasons.js';
+import { inShort } from './core/in-short.js';
 import { buildHash } from './core/route.js';
 import { sinceLabel } from './now.js';
+import { uptakeMarkup } from './uptake.js';
 import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
+import { administrator } from './core/administrators.js';
 
 /** The Insights time windows as `[id, label]`. */
 export const ploegWindows = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days']];
@@ -21,7 +27,7 @@ const runStateOptions = [['pending', 'Pending'], ['running', 'Running'], ['finis
 const runOutcomeOptions = ['pr_opened', 'pr_updated', 'issue_updated', 'follow_up_created', 'no_change_needed', 'stuck', 'failed'];
 const problems = {
   ploeg_unsupported: { glyph: 'info', title: 'This Ploeg version has no activity data yet', body: 'Upgrade Ploeg to read Insights, Runs and Activity here. Work and review keep working.', link: ['Open Work', '#work'] },
-  ploeg_scope: { glyph: 'lock', title: 'Your account has no Ploeg Teams', body: 'Ask an administrator to give your account access to a Team.' },
+  ploeg_scope: { glyph: 'lock', title: 'Your account has no Ploeg Teams', get body() { return `Ask ${administrator()} to give your account access to a Team.`; } },
 };
 
 const words = value => String(value ?? '').replaceAll('_', ' ').trim();
@@ -241,20 +247,21 @@ function unsettledTile(data, { icon }) {
 /** The merged Work Items cost per merged Work Item needs before it divides, as the server's `minimumSample` also says. */
 export const minimumMerged = 20;
 
-/** Merge rate from Ploeg's current Done and Withdrawn counts, which span all time: Ploeg reports no per-window count. */
-export function mergeRate(workItems) {
-  const done = workItems?.done, withdrawn = workItems?.withdrawn;
-  if (!isNumber(done) || !isNumber(withdrawn)) return { rate: null, done: null, closed: null };
-  const closed = done + withdrawn;
-  return { rate: closed > 0 ? done / closed : null, done, closed };
+/** The share of the agents' pull requests that merged, of those merged or closed; null while there is none. A ticket withdrawn before an agent made a pull request is not in it. */
+export function mergeRate({ merged, closed }) {
+  return merged + closed > 0 ? merged / (merged + closed) : null;
 }
 
-function mergeTile(workItems, helpers) {
-  const { rate, done, closed } = mergeRate(workItems);
+const demoOutcome = workItems => ({ merged: workItems.done, closed: workItems.withdrawn });
+
+function mergeTile(view, workItems, windowName, helpers) {
   const base = { label: 'Merge rate', icon: 'check-circle', href: '#work?lane=closed' };
-  if (closed === null) return ui.stat({ ...base, value: '—', quiet: true, detail: 'Done and Withdrawn not reported' }, helpers);
-  if (rate === null) return ui.stat({ ...base, value: '—', quiet: true, detail: 'No Work Item is Done or Withdrawn yet' }, helpers);
-  return ui.stat({ ...base, value: percent(rate), detail: `${count(done)} Done of ${count(closed)} closed · all time` }, helpers);
+  const missing = view.data.demo ? '' : economicsMissing(view.economics, view.economicsError);
+  if (missing) return ui.stat({ ...base, value: '—', quiet: true, detail: missing }, helpers);
+  const outcome = view.data.demo ? demoOutcome(workItems) : view.economics.cleanMerge;
+  const rate = mergeRate(outcome);
+  if (rate === null) return ui.stat({ ...base, value: '—', quiet: true, detail: `No pull request merged or closed in the last ${windowName}` }, helpers);
+  return ui.stat({ ...base, value: percent(rate), detail: `${count(outcome.merged)} of ${plural(outcome.merged + outcome.closed, 'pull request')} merged` }, helpers);
 }
 
 const economicsMissing = (economics, error) => error?.code === 'ploeg_unsupported' ? 'Not reported by this Ploeg' : error ? 'Could not be loaded' : economics ? '' : 'Loading…';
@@ -310,11 +317,11 @@ function openSpendNote(economics, helpers) {
 
 /** The words for each Acceptance kind of `/api/ploeg/deliveries`. */
 export const acceptanceLabels = { merged: 'Merged', approved: 'Approved', silent: 'Accepted by silence', closed_without_acceptance: 'Closed without acceptance', open: 'Open' };
-const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no Token Charge base or Acceptance to show.</p>';
+const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no model cost or Acceptance to show.</p>';
 
 /**
  * The Deliveries section's body for the window, from `/api/ploeg/deliveries`: per Work Item its Acceptance kind and
- * date, Token Charge base and unsettled spend. Figures only; the demo shows no amounts.
+ * date, model cost (the base of a Token Charge) and the spend not settled yet. Figures only; the demo shows no amounts.
  */
 export function deliveriesMarkup(view, windowName, demo, helpers) {
   const { escape } = helpers;
@@ -324,25 +331,26 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   if (missing) return `<p class="meta">${escape(missing)}</p>`;
   if (ledger.demo) return deliveriesDemo;
   const { kinds } = ledger.totals;
-  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `Token Charge base ${money(ledger.totals.tokenChargeBaseUsd)}`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} unsettled` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
+  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `${money(ledger.totals.tokenChargeBaseUsd)} in model use`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} not settled yet` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
   const none = '<span class="subtle">—</span>';
-  const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`Silent on ${calendarDate(entry.silentDueAt)}`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
+  const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`${calendarDate(entry.silentDueAt)} if nobody decides`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
   const open = entry => {
     if (!entry.unsettled.runs && !entry.unknownRuns) return none;
     return escape(parts(entry.unsettled.runs ? `${money(entry.unsettled.usd)} · ${plural(entry.unsettled.runs, 'Run')}` : '', entry.unknownRuns ? `${plural(entry.unknownRuns, 'Run')} not reported` : ''));
   };
-  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Token Charge base', true], ['Unsettled', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
+  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Model cost', true], ['Not settled yet', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
-    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a> <span class="subtle">${escape(parts(entry.externalRef, entry.team))}</span>`,
-    1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
+    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
+    1: `${escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind))}${entry.undoneAt ? `<span class="insights-delivery-ref">Undone ${escape(calendarDate(entry.undoneAt))}</span>` : ''}`,
     2: when(entry),
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
   }));
-  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
+  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Model cost</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Not settled yet</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
+  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table insights-deliveries-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
   const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
-  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after the agents' last writing Run; Ploeg records no ready-for-review moment, so that Run stands in for it. Working days are Monday to Friday${extra}. The Token Charge base is the settled cost of every attempt, failed Runs included, before any Markup. These are figures only: nothing is charged, and Credits, the Delivery Fee and invoices are not built.`;
-  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
+  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after an agent last wrote to it. Working days are Monday to Friday${extra}. The model cost covers every attempt, failed ones included, before any Markup. These are figures only: Unfold charges nothing for them.`;
+  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${cards ? `<ul class="insights-delivery-cards">${cards}</ul>` : ''}${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
 }
 
 /** The CSV download of the window's Deliveries, once they loaded outside the demo. */
@@ -351,17 +359,57 @@ export function deliveriesCsvLink(view, windowId, demo, { escape }) {
   return `<a class="button secondary sm" id="insights-deliveries-csv" href="/api/ploeg/deliveries?window=${escape(encodeURIComponent(windowId))}&amp;format=csv" download>Download CSV</a>`;
 }
 
+/** How many calendar months back the FOCUS cost downloads reach, this month included. */
+const costMonthsBack = 13;
+
+/** The UTC calendar months the FOCUS cost downloads offer, newest first: `{ id: 'YYYY-MM', label }`. This month says it is not over. */
+export function costMonths(now = Date.now()) {
+  const today = new Date(now);
+  const name = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return Array.from({ length: costMonthsBack }, (_, back) => {
+    const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 1));
+    return { id: start.toISOString().slice(0, 7), label: back ? name.format(start) : `${name.format(start)}, so far` };
+  });
+}
+
 /**
- * The FinOps FOCUS 1.4 cost downloads for this calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
- * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). The demo exports nothing and says so.
+ * The FinOps FOCUS 1.4 cost downloads for one calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
+ * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). `view.costMonth` is the chosen
+ * month; without one it is this month. The demo exports nothing and says so.
  */
-export function focusCostLink(view, demo, { escape, costExport }) {
+export function focusCostLink(view, demo, { escape, costExport }, now = Date.now()) {
   if (!costExport) return '';
   if (demo || view.deliveries?.demo) return `<span class="meta" id="insights-focus-demo">${escape('Demo · no cost to export')}</span>`;
   if (!view.deliveries) return '';
-  const what = 'This month’s settled model cost per Run as FinOps FOCUS 1.4, in US$';
-  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?format=${format}" download aria-label="${escape(`Download this month’s FOCUS cost as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
-  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">FOCUS cost</span>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+  const months = costMonths(now);
+  const chosen = months.find(({ id }) => id === view.costMonth) ?? months[0];
+  const what = `Settled model cost per Run in ${chosen.label} as FinOps FOCUS 1.4, in US$`;
+  const busy = view.costFile?.loading ? ' aria-disabled="true"' : '';
+  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" data-action="cost-file" data-label="${escape(chosen.label)}"${busy} href="/api/ploeg/cost-export?month=${chosen.id}&amp;format=${format}" download aria-label="${escape(`Download the FOCUS cost of ${chosen.label} as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
+  const options = months.map(({ id, label }) => `<option value="${id}"${id === chosen.id ? ' selected' : ''}>${escape(label)}</option>`).join('');
+  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month (FOCUS)</label><select id="insights-focus-month">${options}</select>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+}
+
+/**
+ * What the last downloaded cost file adds up to and what it leaves out, from the headers of the answer
+ * (`costFileFigures`), because the file itself cannot say it and it is compared with a provider's invoice.
+ */
+export function costFileNote(file, { escape }) {
+  if (!file) return '';
+  if (file.loading) return `<p class="meta" id="insights-cost-file" role="status">${escape(`Adding up ${file.label}. A month with a lot of work takes a while.`)}</p>`;
+  const { label, usd, settledRuns, freeRuns, unsettledRuns, unreportedRuns, unownedWorkItems, truncated } = file;
+  const missing = [
+    truncated ? 'The file is incomplete: this period has more work than one file reads, and the oldest is missing.' : '',
+    freeRuns ? `${plural(freeRuns, 'Run')} used a model and ${freeRuns === 1 ? 'counts' : 'count'} as ${money(0)}: the model is free, or the model gateway has no price for it. Give it one there if your provider charges for it.` : '',
+    unreportedRuns ? `${plural(unreportedRuns, 'Run')} ${unreportedRuns === 1 ? 'is' : 'are'} not in it, because the model gateway booked no cost for ${unreportedRuns === 1 ? 'it' : 'them'}. Usually ${unreportedRuns === 1 ? 'it' : 'they'} stopped before the model answered.` : '',
+    unsettledRuns ? `${plural(unsettledRuns, 'Run')} ${unsettledRuns === 1 ? 'is' : 'are'} not settled yet. Download the file again later to include ${unsettledRuns === 1 ? 'it' : 'them'}.` : '',
+    unownedWorkItems ? `${plural(unownedWorkItems, 'Work Item')} ${unownedWorkItems === 1 ? 'is' : 'are'} not in it, because the repository belongs to more than one owner.` : '',
+  ].filter(Boolean);
+  const list = missing.length ? `<ul>${missing.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '<p>Every Run of this period is in it.</p>';
+  return `<div id="insights-cost-file" role="status">${ui.callout({
+    tone: missing.length ? 'attention' : 'neutral', icon: 'download', title: `${label}: ${money(usd)} for ${plural(settledRuns, 'Run')}`,
+    body: `${list}<p>${escape('A Run counts on the day it finished (UTC). Sessions and questions to Ask are on the invoice of your model provider, but not in this file.')}</p>`,
+  })}</div>`;
 }
 
 function teamTable({ caption, columns, rows }, { escape }) {
@@ -374,6 +422,27 @@ function insightsSection(id, title, description, body, { escape }, actions = '')
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
 }
 
+function untoldCallout(summary, windowName, { escape }) {
+  if (!summary.untold) return '';
+  const period = Date.parse(summary.untoldSince) > Date.parse(summary.since) ? '14 days' : windowName;
+  const [agents, went] = summary.untold === 1 ? ['1 agent', 'It'] : [`${count(summary.untold)} agents`, 'They'];
+  return ui.callout({
+    tone: 'attention', icon: 'bell', title: `Nobody was told about ${agents} in the last ${period}`,
+    body: `<p>${escape(`${went} went off course while nobody who can see the work had asked for a notice, so only somebody who happened to look could step in.`)} Everybody chooses it for themselves: <strong>A running agent goes off course</strong> under <a href="#settings/notifications">Notifications</a>.</p>`,
+  });
+}
+
+/** What went wrong with running agents in the window and what a Team can change about it, from `GET /api/ploeg/course-alerts`: nothing while nobody was called and nobody corrected an agent. */
+export function courseAlertsSection(summary, windowName, helpers, now = Date.now()) {
+  if (!summary?.alerts && !summary?.unnoticed) return '';
+  const { escape } = helpers;
+  const judged = entry => [entry.right ? `${count(entry.right)} right` : '', entry.fine ? `${count(entry.fine)} fine` : ''].filter(Boolean).join(' · ') || 'Nobody answered';
+  const rows = summary.problems.map(entry => `<li class="insights-problem" data-problem="${escape(entry.problem)}"><div class="insights-problem-text"><h3 class="insights-problem-title">${escape(entry.title)}</h3><p>${escape(entry.prevent)}</p><p class="meta">Latest: <a href="#work/${escape(entry.latest.workItemId)}">${escape(entry.latest.title)}</a>, ${timeHtml(entry.latest.at, { now })}</p></div><p class="insights-problem-count"><strong>${escape(plural(entry.alerts, 'time'))}</strong><span class="meta">${escape(judged(entry))}</span></p></li>`).join('');
+  const answers = [summary.right ? `${count(summary.right)} right` : '', summary.fine ? `${count(summary.fine)} fine` : '', summary.unanswered ? `${count(summary.unanswered)} not answered` : ''].filter(Boolean).join(', ');
+  const called = `${summary.alerts ? `${plural(summary.alerts, 'alert')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No alerts.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without an alert.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
+  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${untoldCallout(summary, windowName, helpers)}${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
+}
+
 /** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
 export function onboardingSection(clocks, helpers, now = Date.now()) {
   if (!clocks?.started) return '';
@@ -383,22 +452,29 @@ export function onboardingSection(clocks, helpers, now = Date.now()) {
   const waited = clocks.waitingSince ? span((now - Date.parse(clocks.waitingSince)) / 1000) : '';
   const agent = clocks.agent
     ? tile({ label: 'First agent pull request', value: span(clocks.agent.p50), detail: `${spread(clocks.agent, 'From the first sign-in')} · goal ${goal}`, glyph: 'pull-request' }, helpers)
-    : ui.stat({ label: 'First agent pull request', value: 'Not yet', text: true, detail: `Started ${waited} ago · goal ${goal}`, href: '#settings/connections', icon: 'pull-request' }, helpers);
+    : ui.stat({ label: 'First agent pull request', value: 'Not yet', text: true, detail: `Started ${waited} ago · goal ${goal}`, href: '#projects', icon: 'pull-request' }, helpers);
   const task = [
     clocks.task.ready ? tile({ label: 'First task pull request', value: span(clocks.task.ready.p50), detail: spread(clocks.task.ready, 'On a repository that was ready'), glyph: 'tasks' }, helpers) : '',
     clocks.task.afterReadiness ? tile({ label: 'First task pull request', value: span(clocks.task.afterReadiness.p50), detail: spread(clocks.task.afterReadiness, 'After a readiness pull request a person merged'), glyph: 'tasks' }, helpers) : '',
-  ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The checklist names the next step', href: '#settings/connections', icon: 'tasks' }, helpers) : '');
+  ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The page of a project says what the next step is', href: '#projects', icon: 'tasks' }, helpers) : '');
   return insightsSection('insights-onboarding', 'Onboarding', 'From the first sign-in to a pull request', `<div class="stat-row insights-stats insights-stats-outcomes insights-stats-onboarding">${agent}${task}</div>`, helpers);
 }
+
+function usedSection(uptake, windowName, helpers) {
+  const body = uptakeMarkup(uptake);
+  return body ? insightsSection('insights-uptake', 'Help and notices', `Last ${windowName} · counts without names`, body, helpers) : '';
+}
+
+const shortHeading = ['In short', 'What the work brought and what it waits for'];
 
 function insightsSkeleton(windowName, switcher, helpers) {
   const tiles = (total, kind) => `<div class="stat-row insights-stats${kind ? ` insights-stats-${kind}` : ''}" aria-hidden="true">${'<div class="stat insights-tile-skeleton"><span class="skeleton insights-skeleton-label"></span><span class="skeleton insights-skeleton-value"></span><span class="skeleton insights-skeleton-detail"></span></div>'.repeat(total)}</div>`;
   const table = rows => `<div class="card insights-table-skeleton" aria-hidden="true">${'<div class="insights-skeleton-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>'.repeat(rows)}</div>`;
-  return `<div class="insights" aria-busy="true"><span class="sr-only">Loading…</span>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', tiles(3, 'outcomes'), helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName}`, `${tiles(4)}${table(3)}`, helpers)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', `${tiles(5, 'work')}${table(3)}`, helpers)}</div>`;
+  return `<div class="insights" aria-busy="true"><span class="sr-only">Loading…</span>${insightsSection('insights-short', ...shortHeading, '<div class="card insights-short" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>', helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', tiles(3, 'outcomes'), helpers)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName}`, `${tiles(4)}${table(3)}`, helpers)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', `${tiles(5, 'work')}${table(3)}`, helpers)}</div>`;
 }
 
 /**
- * Insights: the window switch, outcome tiles (merge rate, cost per merged Work Item, clean-merge rate), Run and spend tiles for the
+ * Insights: the window switch, the window in a few sentences, outcome tiles (merge rate, cost per merged Work Item, clean-merge rate), Run and spend tiles for the
  * window, Work Item tiles for right now, and per-Team tables (cards on narrow screens). Stats and tables only, never a
  * chart; glyphs come from `helpers.icon`.
  */
@@ -411,7 +487,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   if (!data && view.error) return page('insights', problemMarkup(view.error, 'Insights', helpers));
   if (!data) return page('insights', insightsSkeleton(windowName, switcher, helpers));
   const stale = view.error ? staleNotice(view, helpers) : '';
-  if (!data.teams.length) return page('insights', demoNote(data.demo), stale, `<div class="card">${empty({ glyph: 'lock', title: 'No Teams are visible to your account', body: '<p>Ask an administrator to check your Team access in Unfold and in Ploeg.</p>', compact: false }, helpers)}</div>`);
+  if (!data.teams.length) return page('insights', demoNote(data.demo), stale, `<div class="card">${empty({ glyph: 'lock', title: 'No Teams are visible to your account', body: `<p>Ask ${escape(administrator())} to check your Team access in Unfold and in Ploeg.</p>`, compact: false }, helpers)}</div>`);
   const { runs, workItems: items, spend } = data.totals;
   const settledTile = data.demo
     ? tile({ label: 'Settled spend', value: 'No model calls', detail: 'Demo', glyph: 'coins', text: true }, helpers)
@@ -422,7 +498,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
     tile({ label: 'Stuck', value: count(runs.stuck), detail: 'An agent asked for a person', href: '#runs?state=finished&outcome=stuck', tone: 'attention', glyph: 'alert' }, helpers),
     settledTile,
   ].join('');
-  const outcomeTiles = [mergeTile(items, helpers), costPerMergedTile(view, windowName, helpers), cleanMergeTile(view, windowName, helpers)].join('');
+  const outcomeTiles = [mergeTile(view, items, windowName, helpers), costPerMergedTile(view, windowName, helpers), cleanMergeTile(view, windowName, helpers)].join('');
   const workTiles = [
     tile({ label: 'Ready for review', value: count(items.awaitingReview), detail: tileDetail.review(), href: '#work?lane=awaiting_review', tone: 'review', glyph: 'pull-request' }, helpers),
     tile({ label: 'Needs you', value: count(items.needsHuman), detail: tileDetail.needsYou(), href: '#work?lane=needs_human', tone: 'attention', glyph: 'alert' }, helpers),
@@ -441,13 +517,17 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
     if (team.costPerMergedUsd === null) return `<span class="subtle" title="${escape(`Sample too small: needs ${count(view.economics.minimumSample)}`)}">${escape(`${count(team.merged)} merged`)}</span>`;
     return escape(money(team.costPerMergedUsd));
   };
-  const rateOf = entry => { const { rate } = mergeRate(entry.workItems); return rate === null ? '<span class="subtle">—</span>' : escape(percent(rate)); };
-  const runColumns = [['Team'], ['Finished', true], ['Failed', true], ['Stuck', true], ['Settled', true], ['Held now', true], ['Cost per merged', true], ['Last activity']];
-  const runCells = entry => [count(entry.runs.finished), count(entry.runs.failed), count(entry.runs.stuck), settled(entry), reserved(entry), perMerged(entry), when(entry.lastActivityAt)];
+  const rateOf = entry => {
+    const outcome = data.demo ? demoOutcome(entry.workItems) : view.economics?.teams?.find(candidate => candidate.team === entry.team)?.cleanMerge;
+    const rate = outcome ? mergeRate(outcome) : null;
+    return rate === null ? '<span class="subtle">—</span>' : escape(percent(rate));
+  };
+  const runColumns = [['Team'], ['Finished', true], ['Failed', true], ['Stuck', true], ['Settled', true], ['Held now', true], ['Merge rate', true], ['Cost per merged', true], ['Last activity']];
+  const runCells = entry => [count(entry.runs.finished), count(entry.runs.failed), count(entry.runs.stuck), settled(entry), reserved(entry), rateOf(entry), perMerged(entry), when(entry.lastActivityAt)];
   const workKeys = [['awaitingReview', 'Ready for review'], ['needsHuman', 'Needs you'], ['leased', 'Running'], ['queued', 'Queued'], ['proposed', 'Proposed'], ['stale', 'Stopped retrying'], ['done', 'Done'], ['withdrawn', 'Withdrawn']];
-  const workColumns = [['Team'], ...workKeys.map(([, label]) => [label, true]), ['Merge rate', true]];
-  const workCells = entry => [...workKeys.map(([key]) => count(entry.workItems[key])), rateOf(entry)];
-  const teamCard = entry => `<article class="card insights-team" aria-labelledby="insights-team-${escape(entry.team)}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="insights-team-${escape(entry.team)}">${escape(entry.team)}</h3><p class="card-subtitle">Last activity ${entry.lastActivityAt ? timeHtml(entry.lastActivityAt, { now }) : 'none'}</p></div></header><div class="card-body stack gap-md"><div class="stack gap-sm"><p class="overline">Runs and spend · ${escape(windowName)}</p>${ui.dl([['Finished', count(entry.runs.finished)], ['Failed', count(entry.runs.failed)], ['Stuck', count(entry.runs.stuck)], ['Settled', settled(entry)], ['Held', reserved(entry)], ['Cost per merged', perMerged(entry)]])}</div><div class="stack gap-sm"><p class="overline">Work Items now</p>${ui.dl([...workKeys.map(([key, label]) => [label, count(entry.workItems[key])]), ['Merge rate · all time', rateOf(entry)]])}</div></div></article>`;
+  const workColumns = [['Team'], ...workKeys.map(([, label]) => [label, true])];
+  const workCells = entry => workKeys.map(([key]) => count(entry.workItems[key]));
+  const teamCard = entry => `<article class="card insights-team" aria-labelledby="insights-team-${escape(entry.team)}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="insights-team-${escape(entry.team)}">${escape(entry.team)}</h3><p class="card-subtitle">Last activity ${entry.lastActivityAt ? timeHtml(entry.lastActivityAt, { now }) : 'none'}</p></div></header><div class="card-body stack gap-md"><div class="stack gap-sm"><p class="overline">Runs and spend · ${escape(windowName)}</p>${ui.dl([['Finished', count(entry.runs.finished)], ['Failed', count(entry.runs.failed)], ['Stuck', count(entry.runs.stuck)], ['Settled', settled(entry)], ['Held', reserved(entry)], ['Merge rate', rateOf(entry)], ['Cost per merged', perMerged(entry)]])}</div><div class="stack gap-sm"><p class="overline">Work Items now</p>${ui.dl([...workKeys.map(([key, label]) => [label, count(entry.workItems[key])])])}</div></div></article>`;
   const runTable = teamTable({ caption: `Runs and spend per Team, last ${windowName}`, columns: runColumns, rows: data.teams.map(entry => [entry.team, runCells(entry)]) }, helpers);
   const workTable = teamTable({ caption: 'Work Items per Team, right now', columns: workColumns, rows: data.teams.map(entry => [entry.team, workCells(entry)]) }, helpers);
   const footnote = data.demo ? '' : `<p class="meta insights-footnote">Settled spend is what Ploeg settled with the model gateway. A running Run holds a reservation until it settles. Cost per merged Work Item adds the settled spend of every Shift of each Work Item whose pull request merged in the window, failed Runs included, and divides it by those Work Items once there are ${count(minimumMerged)}. Spend that has not settled is left out and listed apart.</p>`;
@@ -455,13 +535,13 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, `${costFileNote(view.costFile, helpers)}${deliveriesMarkup(view, windowName, data.demo, helpers)}`, helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}${data.demo ? '' : usedSection(view.uptake, windowName, helpers)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {
   const { escape, icon } = helpers;
   const story = eventStory(entry);
-  const actor = auditActor(entry.actor, { userId: user?.id });
+  const actor = auditActor(entry.actor, { userId: user?.id, personName: entry.actorName });
   const title = entry.workItemTitle || `Work Item ${entry.workItemId}`;
   const link = entry.workItemId ? `<a class="activity-event-item" href="#work/${escape(entry.workItemId)}">${escape(title)}</a>` : '';
   const team = entry.team && actor.team !== entry.team ? `<span class="activity-event-team" title="${escape(entry.team)}">${escape(entry.team)}</span>` : '';
@@ -493,9 +573,9 @@ export function activityMarkup(view, teams, helpers, now = Date.now(), user = nu
   const older = covered ? `<span class="meta">Older events fall outside this time range.</span>` : view.nextCursor ? `<button type="button" class="button secondary" id="ploeg-feed-older" data-action="ploeg-feed-older"${busy ? ' disabled aria-busy="true"' : ''}>${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">${view.rangeFilling ? 'Reaching the start of the range' : 'Load older'}</span></button>` : '<span class="meta">This is where the history starts.</span>';
   const footer = `<footer class="activity-footer">${older}${loaded}</footer>`;
   let body;
-  if (!view.events.length) body = empty({ glyph: 'activity', title: 'No activity yet', body: '<p>Events appear here as Ploeg queues, runs and reviews work for your Teams.</p>' }, helpers);
-  else if (!shown.length && view.range && !view.kind) body = empty({ glyph: 'clock', title: 'No events in this time range', body: `<p>${view.nextCursor ? 'None of the events loaded so far. Load older events to look further back.' : 'Zoom out or choose another time range.'}</p>`, actions: `<button type="button" class="button secondary sm" data-action="activity-range-zoom-out">${zoomOutLabel(icon)}</button>` }, helpers);
-  else if (!shown.length) body = empty({ glyph: 'filter', title: `No ${groupNouns[view.kind] || 'matching'} events loaded`, body: `<p>${view.nextCursor ? 'Load older events, or show every kind.' : 'Show every kind to see the rest of the history.'}</p>`, actions: `<a class="button secondary sm" href="#activity${view.team ? `?team=${escape(encodeURIComponent(view.team))}` : ''}">${icon('x')}<span class="button-label">Show all kinds</span></a>` }, helpers);
+  if (!view.events.length && !view.until) body = empty({ glyph: 'activity', title: 'No activity yet', body: '<p>Events appear here as Ploeg queues, runs and reviews work for your Teams.</p>' }, helpers);
+  else if (!shown.length && view.range && !view.kind) body = empty({ glyph: 'clock', title: 'No events in this time range', body: `<p>${view.nextCursor && !covered ? 'None of the events loaded so far. Load older events to look further back.' : 'Zoom out or choose another time range.'}</p>`, actions: `<button type="button" class="button secondary sm" data-action="activity-range-zoom-out">${zoomOutLabel(icon)}</button>` }, helpers);
+  else if (!shown.length) body = empty({ glyph: 'filter', title: `No ${groupNouns[view.kind] || 'matching'} events loaded`, body: `<p>${view.nextCursor && !covered ? 'Load older events, or show every kind.' : 'Show every kind to see the rest of the history.'}</p>`, actions: `<a class="button secondary sm" href="#activity${view.team ? `?team=${escape(encodeURIComponent(view.team))}` : ''}">${icon('x')}<span class="button-label">Show all kinds</span></a>` }, helpers);
   else body = eventDays(shown, now).map(day => `<section class="activity-day" aria-labelledby="activity-day-${day.key}"><header class="activity-day-header"><h2 class="activity-day-title" id="activity-day-${day.key}">${escape(day.label)}</h2><span class="meta">${plural(day.events.length, 'event')}</span></header><ol class="timeline activity-events">${day.events.map(entry => eventItem(entry, helpers, now, user)).join('')}</ol></section>`).join('');
   return page('activity', demoNote(view.demo), toolbar, view.error ? staleNotice(view, helpers) : '', `<div class="card flush activity-feed" id="activity-feed" tabindex="-1" aria-label="Ploeg events, newest first">${pill}${body}${footer}</div>`);
 }
@@ -526,16 +606,18 @@ function runNotes(run, escape, { grouped = false } = {}) {
 const firstLower = text => text ? text[0].toLowerCase() + text.slice(1) : '';
 const sentences = text => String(text || '').split(/(?<=\.)\s+/).filter(Boolean);
 
+const rerun = (runs, index) => runs.slice(0, index).some(later => later.role === runs[index].role && !runFailure(later)?.infra);
+
 function infraNote(runs) {
+  const failed = runs.map((run, index) => ({ failure: runFailure(run), again: rerun(runs, index) })).filter(({ failure }) => failure?.infra);
+  if (!failed.length) return '';
+  const open = failed.filter(({ again }) => !again);
   const kinds = new Map();
-  for (const run of runs) {
-    const failure = runFailure(run);
-    if (failure?.infra) kinds.set(failure.label, { failure, runs: (kinds.get(failure.label)?.runs ?? 0) + 1 });
-  }
-  if (!kinds.size) return '';
+  for (const { failure } of open.length ? open : failed) kinds.set(failure.label, { failure, runs: (kinds.get(failure.label)?.runs ?? 0) + 1 });
+  const named = [...kinds.values()].map(({ failure, runs: total }) => `${firstLower(failure.label)} (${plural(total, 'Run')})`).join(', ');
+  if (!open.length) return `Not the agent’s fault: ${named}. Ploeg ran it again.`;
   const steps = [...new Set([...kinds.values()].flatMap(({ failure }) => sentences(failure.action)))].join(' ');
-  if (kinds.size === 1) return `Not the agent’s fault. ${steps}`;
-  return `Not the agent’s fault: ${[...kinds.values()].map(({ failure, runs: total }) => `${firstLower(failure.label)} (${plural(total, 'Run')})`).join(', ')}. ${steps}`;
+  return kinds.size === 1 ? `Not the agent’s fault. ${steps}` : `Not the agent’s fault: ${named}. ${steps}`;
 }
 
 function runRole(run) {
@@ -549,7 +631,7 @@ function runTiming(run, now, escape) {
   if (run.state === 'pending') return { started: '<span class="subtle">Waiting for a worker</span>', took: '' };
   const start = run.startedAt ? new Date(run.startedAt) : null;
   if (!start || Number.isNaN(start.getTime())) return { started: '<span class="subtle">Never started</span>', took: '' };
-  if (run.state === 'running') return { started: `<time class="num" datetime="${start.toISOString()}" title="Started ${escape(dateTime(start))}">Running for ${escape(span((now - start.getTime()) / 1000))}</time>`, took: '' };
+  if (run.state === 'running') return { started: `<span class="num">Running for ${elapsedTag(run.startedAt, now)}</span>`, took: '' };
   return { started: timeHtml(start, { now }), took: isNumber(run.durationSeconds) ? `Took ${span(run.durationSeconds)}` : '' };
 }
 
@@ -571,10 +653,18 @@ function runSpendCell(run, demo, { escape }) {
 }
 
 function modelNames(run, escape) {
-  const listed = run.usage?.models?.length ? run.usage.models : run.reservedModels?.length ? run.reservedModels : [];
+  const own = runProfile(run).model;
+  if (own?.ownPlan) return [`<span class="runs-model-name">${escape(own.name)}</span>`];
+  const listed = run.usage?.models?.length ? run.usage.models : run.reservedModels?.length ? run.reservedModels : run.configuredModel ? [run.configuredModel] : [];
   const names = new Map();
-  for (const model of listed) { const short = modelName(model); names.set(short, [...(names.get(short) || []), model]); }
+  for (const model of listed) { const short = modelLabel(model); names.set(short, [...(names.get(short) || []), model]); }
   return [...names].map(([short, full]) => `<span class="runs-model-name" title="${escape(full.join(', '))}">${escape(short)}</span>`);
+}
+
+const insteadOf = (run, escape) => run.insteadOf ? `<span class="meta">Instead of ${escape(modelLabel(run.insteadOf))}</span>` : '';
+
+function runAgentNote(run, escape) {
+  return [run.agent?.name, harnessWords(run), runProfile(run).model?.runsOn].filter(Boolean).map(fact => `<span class="meta">${escape(fact)}</span>`).join('');
 }
 
 function runTokens(run, escape) {
@@ -595,7 +685,7 @@ function runRow(run, demo, helpers, now, { grouped = false, hidden = false } = {
   const models = modelNames(run, escape);
   const tokens = runTokens(run, escape);
   const model = models.length ? `<span class="runs-models">${models.join('')}</span>` : '<span class="subtle">Not reported</span>';
-  const usage = demo ? '' : `<td class="runs-spend">${runSpendCell(run, demo, helpers)}</td><td class="runs-model">${model}${tokens ? `<span class="meta">${tokens}</span>` : ''}</td>`;
+  const usage = demo ? '' : `<td class="runs-spend">${runSpendCell(run, demo, helpers)}</td><td class="runs-model">${model}${insteadOf(run, escape)}${runAgentNote(run, escape)}${tokens ? `<span class="meta">${tokens}</span>` : ''}</td>`;
   const item = grouped ? dots([...runRole(run), `Run ${run.id}`], escape) : `<a class="runs-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots(runRole(run), escape)}${dots([run.externalRef, run.team, `Run ${run.id}`], escape)}`;
   return `<tr data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${hidden ? ' hidden' : ''}><td class="runs-status"><span class="runs-badge">${runBadge(run)}</span>${notes}${next}</td><td class="runs-item">${item}</td><td class="runs-started">${started}${took ? `<span class="meta num">${escape(took)}</span>` : ''}</td>${usage}</tr>`;
 }
@@ -606,7 +696,8 @@ function runCard(run, demo, helpers, now, { grouped = false, hidden = false } = 
   const { started, took } = runTiming(run, now, escape);
   const models = modelNames(run, escape);
   const tokens = runTokens(run, escape);
-  const model = `${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${tokens ? ` · ${tokens}` : ''}`;
+  const agent = [run.agent?.name, harnessWords(run), runProfile(run).model?.runsOn].filter(Boolean).join(' · ');
+  const model = `${agent ? `${escape(agent)} · ` : ''}${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${run.insteadOf ? ` · instead of ${escape(modelLabel(run.insteadOf))}` : ''}${tokens ? ` · ${tokens}` : ''}`;
   const usage = demo ? '' : `<p class="meta runs-card-line">${model}</p><div class="runs-card-spend">${runSpendCell(run, demo, helpers)}</div>`;
   const item = grouped ? dots(runRole(run), escape, 'runs-card-line') : `<a class="runs-card-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots([run.externalRef, run.team, ...runRole(run)], escape, 'runs-card-line')}`;
   return `<li class="runs-card" data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${grouped ? ' data-grouped' : ''}${hidden ? ' hidden' : ''}><div class="runs-card-head">${runBadge(run)}<span class="meta">Run ${escape(run.id)}</span></div>${notes || next ? `<div class="runs-card-notes">${notes}${next}</div>` : ''}${item}<p class="meta runs-card-line">${started}${took ? ` · ${escape(took)}` : ''}</p>${usage}</li>`;
@@ -718,13 +809,15 @@ export function runsMarkup(view, teams, helpers, now = Date.now()) {
   const filtered = Boolean(filter.team || filter.state || filter.outcome);
   const stale = view.error ? staleNotice(view, helpers) : '';
   const sinceLine = filter.since ? sinceNotice(filter, helpers, now) : '';
-  const listed = sinceRuns(view.runs, filter.since).filter(run => !view.range || runInRange(run, view.range, now));
+  const listed = sinceRuns(withTaskVerdicts(view.runs), filter.since).filter(run => !view.range || runInRange(run, view.range, now));
+  const covered = view.range && view.nextBefore && !view.rangeFilling && reachesStart(view.runs, run => runSpan(run, now).start, view.range, true);
   if (!listed.length) {
-    const ranged = Boolean(view.range && view.runs.length);
+    const ranged = Boolean(view.range && (view.runs.length || view.until));
+    const deeper = Boolean(view.nextBefore) && !covered;
     const title = filter.since ? `No Run finished ${sinceLabel(filter.since, now).replace(/^Since/, 'since')}` : ranged ? `No Runs${filtered ? ' match these filters' : ''} in this time range` : filtered ? 'No Runs match these filters' : 'No Runs yet';
-    const body = filter.since || ranged ? (view.nextBefore ? 'None of the Runs loaded so far. Load older Runs to look further back.' : filter.since ? 'Show every finished Run to look further back.' : 'Zoom out or choose another time range.') : filtered ? 'Choose another Team, state or outcome.' : 'Runs appear here once a Team’s worker picks up a Work Item.';
-    const more = (filter.since || ranged) && view.nextBefore ? olderButton(view, helpers) : '';
-    const zoom = ranged && !view.nextBefore ? `<button type="button" class="button secondary sm" data-action="runs-range-zoom-out">${zoomOutLabel(icon)}</button>` : '';
+    const body = filter.since || ranged ? (deeper ? 'None of the Runs loaded so far. Load older Runs to look further back.' : filter.since ? 'Show every finished Run to look further back.' : 'Zoom out or choose another time range.') : filtered ? 'Choose another Team, state or outcome.' : 'Runs appear here once a Team’s worker picks up a Work Item.';
+    const more = (filter.since || ranged) && deeper ? olderButton(view, helpers) : '';
+    const zoom = ranged && !deeper ? `<button type="button" class="button secondary sm" data-action="runs-range-zoom-out">${zoomOutLabel(icon)}</button>` : '';
     return page('runs', demoNote(view.demo), toolbar, sinceLine, stale, `<div class="card">${empty({ glyph: ranged ? 'clock' : 'runs', title, body: `<p>${escape(body)}</p>`, actions: `${more}${zoom}${filtered ? linkButton('Clear filters', '#runs', helpers, 'x') : ''}` }, helpers)}</div>`);
   }
   const stopped = view.stopped instanceof Set ? view.stopped : new Set();
@@ -740,7 +833,6 @@ export function runsMarkup(view, teams, helpers, now = Date.now()) {
   const table = `<div class="table-wrap runs-table"${view.demo ? ' data-demo' : ''}><table class="table"><caption class="sr-only">Runs, running first, then finished Runs by Work Item, newest first</caption>${runHead(view.demo)}${activeBody}${doneBodies}</table></div>`;
   const cardGroup = (label, total) => grouped ? `<li class="runs-cards-group">${escape(label)} <span class="count">${count(total)}</span></li>` : '';
   const cards = `<ul class="runs-cards" aria-label="Runs, running first, then finished Runs by Work Item">${cardGroup('Running and waiting', active.length)}${active.map(run => runCard(run, view.demo, helpers, now)).join('')}${cardGroup('Finished', done.length)}${works.map(group => groupCards(group, view, helpers, now, unfolded)).join('')}</ul>`;
-  const covered = view.range && view.nextBefore && !view.rangeFilling && reachesStart(view.runs, run => runSpan(run, now).start, view.range, true);
   const older = covered ? '<span class="meta">Older Runs fall outside this time range.</span>' : view.nextBefore ? olderButton(view, helpers) : '<span class="meta">No older Runs.</span>';
   const loaded = filter.since || view.range ? `${plural(listed.length, 'Run')} of ${count(view.runs.length)} loaded${view.range && !filter.since ? ' in this time range' : ''}` : `${plural(view.runs.length, 'Run')} loaded`;
   return page('runs', demoNote(view.demo), toolbar, sinceLine, stale, `<div class="card flush runs-list">${table}${cards}<footer class="runs-footer">${older}<span class="meta">${loaded}</span></footer></div>`);

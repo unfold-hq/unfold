@@ -1,5 +1,6 @@
 {{- if not (include "unfold.installs" .) -}}
-install is false: this release checks the cluster and installs nothing. Run the check:
+install is false: this release checks the cluster and installs nothing.
+Run the check. It takes about half a minute and prints everything at the end:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }} --logs
 Remove it afterwards:
   helm uninstall {{ .Release.Name }} --namespace {{ .Release.Namespace }}
@@ -10,6 +11,25 @@ This is the deterministic demo: it makes no model calls and spends nothing.
 {{- end }}
 {{- if .Values.ploeg.enabled }}
 Ploeg runs beside it as {{ include "unfold.ploegFullname" . }}.
+{{- end }}
+
+Follow it until it is ready:
+  kubectl rollout status deployment/{{ include "unfold.name" . }} --namespace {{ .Release.Namespace }}
+{{- $address := .Values.baseUrl | default (ternary (printf "https://%s" .Values.ingress.host) "" (and .Values.ingress.enabled (ne .Values.ingress.host ""))) | trimSuffix "/" }}
+{{- if not $address }}
+{{- $address = printf "http://127.0.0.1:%v" .Values.service.port }}
+Make it reachable from this computer, and leave this running:
+  kubectl port-forward service/{{ include "unfold.name" . }} {{ .Values.service.port }} --namespace {{ .Release.Namespace }}
+{{- end }}
+{{- if and .Release.IsInstall (eq .Values.mode "live") }}
+Then sign in as an administrator and connect your repositories and boards:
+  {{ $address }}/#settings/connections
+{{- else if .Release.IsUpgrade }}
+Then it answers again at the same address, and a page that is open goes on by itself:
+  {{ $address }}
+{{- else }}
+Then open:
+  {{ $address }}
 {{- end }}
 {{- if include "unfold.workspaceUnsandboxed" . }}
 

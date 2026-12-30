@@ -92,7 +92,7 @@ const workCases = [
   { tool: 'unfold_reject_work', args: { id: '106', reason: 'Covered by DEMO-5 already' }, kind: 'reject', message: /^Reject Work Item 106 ".*"\? Ploeg withdraws the proposal with your reason; nothing runs and nothing is spent\. Reason: Covered by DEMO-5 already$/ },
   { tool: 'unfold_stop_work', args: { id: '102' }, kind: 'cancel', message: /^Stop Work Item 102 "Prepare a regression investigation", now leased\? Ploeg withdraws it, stops its running Runs and blocks their model keys, so nothing more is spent\. The \$\d+\.\d\d spent so far stays spent\.$/ },
   { tool: 'unfold_retry_work', args: { id: '101', note: 'Use the rounding fixture' }, kind: 'requeue', message: /^Restart Work Item 101 ".*" from Round 1 with your note\? Ploeg opens a new attempt that spends from Team delivery's budget, up to \$3\.00 like the last attempt\. Note: Use the rounding fixture$/ },
-  { tool: 'unfold_add_note', args: { id: '102', text: 'Check negative totals too' }, kind: 'notes', message: /^Leave this note on Work Item 102 ".*" for its next Run\? The running Run does not see it, and the note costs nothing by itself\. Note: Check negative totals too$/ },
+  { tool: 'unfold_add_note', args: { id: '102', text: 'Check negative totals too' }, kind: 'notes', message: /^Leave this note on Work Item 102 ".*" for its next Run\? The Run working now can read it before it finishes, and the note costs nothing by itself\. Note: Check negative totals too$/ },
 ] as const;
 
 test('each Work Item action over stdio calls Unfold\'s route only after the person accepts, and leaves an Action Record with the client and the agreed text', async t => {
@@ -336,6 +336,9 @@ test('POST /api/ploeg/work-items/:id/requeue and /notes call Ploeg as the person
   assert.deepEqual(ploeg.posted.at(-1)!.body, { commandId: 'cmd-1', expectedState: 'needs_human', note: 'Try the fixture' });
   const adminId = server.app.store.getUserByName('admin')!.id;
   assert.equal(ploeg.posted.at(-1)!.headers['x-ploeg-actor'], adminId);
+  const sentBack = await request(server.url, '/api/ploeg/work-items/101/requeue', { method: 'POST', body: { commandId: 'cmd-2', expectedState: 'awaiting_review', note: 'Show the percentage' }, ...admin });
+  assert.equal(sentBack.status, 200, sentBack.text);
+  assert.deepEqual(ploeg.posted.at(-1)!.body, { commandId: 'cmd-2', expectedState: 'awaiting_review', note: 'Show the percentage' });
 
   const noted = await request(server.url, '/api/ploeg/work-items/102/notes', { method: 'POST', body: { text: 'Check negative totals', expectedShiftId: '20' }, ...admin });
   assert.equal(noted.status, 201, noted.text);
@@ -346,6 +349,7 @@ test('POST /api/ploeg/work-items/:id/requeue and /notes call Ploeg as the person
   const posts = ploeg.posted.length;
   for (const [path, body, status] of [
     ['/api/ploeg/work-items/101/requeue', { expectedState: 'leased' }, 400],
+    ['/api/ploeg/work-items/101/requeue', { expectedState: 'awaiting_review', note: ' ' }, 400],
     ['/api/ploeg/work-items/101/requeue', {}, 400],
     ['/api/ploeg/work-items/102/notes', { text: '' }, 400],
     ['/api/ploeg/work-items/102/notes', { text: 'x'.repeat(4097) }, 400],
@@ -377,6 +381,29 @@ test('unfold_answer_question stores the answer under the question, then resumes 
   assert.equal(ploeg.posted[1].body.resume, true);
   assert.equal(ploeg.posted[1].body.note, undefined, 'the answer travels with the question, not as a note');
   assert.equal(done.result.structuredContent.result.resumed, true);
+});
+
+test('an answer a client cannot have confirmed waits behind a link with the answer filled in, and nothing is sent', async t => {
+  const ploeg = await fakePloeg(t);
+  const server = await application('live', config => { config.ploeg = ploeg.config; }); t.after(() => server.close());
+  const token = credential(server, server.app.store.getUserByName('admin')!.id);
+  const page = `${server.url}/#work/109?answer=open`;
+  const ask = async (args: Json, decision: Decision | null = null) => (await overStdio(server.url, token, 'unfold_answer_question', { id: '109', ...args }, decision)).result;
+  const text = 'Use 422 (not 400), "always" & only for /orders!';
+  const say = 'Use%20422%20%28not%20400%29%2C%20%22always%22%20%26%20only%20for%20%2Forders%21';
+  assert.equal(decodeURIComponent(say), text);
+  for (const decision of [null, { action: 'cancel' }, 'fail' as const]) {
+    const ready = (await ask({ text }, decision)).structuredContent;
+    assert.deepEqual([ready.done, ready.link], [false, `${server.url}/#work/109?say=${say}&answer=open`]);
+    assert.match(ready.summary, /^Nothing sent yet\. The answer is filled in and waits for the person: http/);
+  }
+  assert.equal((await ask({ text, questionId: 'q43-1' })).structuredContent.link, `${server.url}/#work/109?say=${say}&question=q43-1&answer=open`);
+  const long = (await ask({ text: 'Use 422. '.repeat(200) })).structuredContent;
+  assert.equal(long.link, page);
+  assert.match(long.summary, /too long to go along in a link/);
+  assert.equal((await ask({ text }, { action: 'decline' })).structuredContent.summary, 'Not done: you did not confirm. Nothing was changed.', 'a person who said no gets no link');
+  assert.match((await ask({ text, questionId: 'q43-9' })).content[0].text, /waits on no question q43-9/, 'a question nobody asks any more gives no link');
+  assert.equal(ploeg.posted.length, 0);
 });
 
 test('unfold_message_session sends a message to the person\'s linked session only after they confirm', async t => {

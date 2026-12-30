@@ -1,4 +1,5 @@
 import { navigate } from './navigate.mjs';
+import { openSection } from './sections.mjs';
 
 const pageTwo = {
   id: '999', team: 'delivery', state: 'needs_human', title: 'Loaded from the second page', provider: 'demo', externalId: 'DEMO-99', url: '', description: '', descriptionMarkdown: '',
@@ -49,7 +50,7 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await page.locator('#work-status-headline').textContent(), 'Ready for your review · No verdict PR #5 after 2 Rounds', 'the status headline states what happened');
     assert.deepEqual(await page.locator('#work-status .work-status-label').allTextContents(), ['Agent work', 'Change', 'Flow'], 'the status panel groups every figure');
     assert.match(await page.locator('#work-decision .work-checklist-note').last().textContent(), /^\d+ not reported: /, 'the neutral checks fold into one muted line');
-    assert.equal(await page.locator('#work-decision').getByText('CI checks: not reported').count(), 0, 'the review box does not contradict the CI state the status panel shows');
+    assert.equal(await page.locator('#work-decision').getByText('No CI result').count(), 0, 'the review box does not contradict the CI state the status panel shows');
     assert.equal(await page.locator('#work-status .stat', { hasText: 'Checks' }).locator('.stat-value').textContent(), 'CI passed');
     assert.equal(await page.locator('#work-decision details#work-forge-105').evaluate(node => node.open), false, 'the forge outcomes are a closed disclosure');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the Work Item page overflows horizontally at 390 px');
@@ -77,7 +78,7 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await page.locator('#work-decision').getByRole('link', { name: /Open pull request #7/ }).isVisible(), true, 'the decision box carries the action to take');
     await page.locator('#work-decision [data-action="work-run"][data-id="44"]').first().click();
     assert.equal(await page.locator('#work-run-44').evaluate(element => element.open), true, 'the evidence link opens its Run');
-    assert.equal(await page.getByRole('button', { name: 'Cancel Work Item' }).count(), 0, 'a stopped Work Item with a closed Shift offers no Cancel that would do nothing');
+    assert.equal(await page.getByRole('button', { name: 'Cancel Work Item' }).count(), 1, 'a stopped Work Item offers Cancel, because its task in the tracker may be gone');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => location.hash === '#work?lane=needs_human');
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
@@ -86,8 +87,8 @@ export async function run({ page, app, assert, screenshot }) {
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
     assert(detailReads.slice(reads).includes('/api/ploeg/work-items/109'), 'opening a Work Item again reads it again');
     await page.keyboard.press('j');
-    await page.waitForFunction(() => location.hash.startsWith('#work/110'));
-    await page.locator('#ploeg-item-title', { hasText: 'Summarise payment-provider fees for the pricing brief' }).waitFor();
+    await page.waitForFunction(() => location.hash.startsWith('#work/101'));
+    await page.locator('#ploeg-item-title', { hasText: 'Review the rounding acceptance criteria' }).waitFor();
     await page.keyboard.press('k');
     await page.waitForFunction(() => location.hash.startsWith('#work/109'));
     await page.locator('#ploeg-item-title', { hasText: 'Reject negative quantities in the cart API' }).waitFor();
@@ -95,10 +96,10 @@ export async function run({ page, app, assert, screenshot }) {
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
     await page.locator('[data-work-row][data-id="109"]').focus();
     await page.keyboard.press('j');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.id), '110', 'j moves to the next row');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.id), '101', 'j moves to the next row');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
-    assert.equal(await page.locator('#ploeg-item-title').textContent(), 'Summarise payment-provider fees for the pricing brief');
+    assert.equal(await page.locator('#ploeg-item-title').textContent(), 'Review the rounding acceptance criteria');
     await page.getByRole('button', { name: 'Close work item details' }).click();
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/102?lane=leased`);
@@ -110,12 +111,14 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await dialog.getByRole('button', { name: 'Cancel Work Item' }).isDisabled(), true, 'the demo cannot cancel anything');
     await dialog.getByRole('button', { name: 'Keep it' }).click();
     await dialog.waitFor({ state: 'hidden' });
+    await openSection(page, 'work-rounds');
     await page.locator('#work-run-51 > summary').click();
     const transcript = page.locator('#work-run-transcript-51');
     assert.equal(await transcript.evaluate(element => element.open), true, 'what the agent did is open while the Run runs');
     await transcript.getByText('No agent in the demo').waitFor();
     assert.equal(await transcript.getByText('The demo runs no agents, so it has no transcript to show.').isVisible(), true, 'the demo invents no transcript');
     assert.ok(await page.evaluate(() => document.querySelector('#work-run-transcript-51').compareDocumentPosition(document.querySelector('#work-run-logs-51')) & Node.DOCUMENT_POSITION_FOLLOWING), 'above the Pod logs');
+    assert.equal(await page.locator('#work-activity').evaluate(element => element.open), false, 'the audit log stays one row until someone opens it');
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/115?lane=closed`);
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
     assert.equal(await page.locator('.work-list-pane').isVisible(), false, 'a deep link opens the Work Item without the list');
@@ -134,7 +137,9 @@ export async function run({ page, app, assert, screenshot }) {
     const statusBox = await status.boundingBox();
     const detailBox = await page.locator('.work-detail').boundingBox();
     assert(Math.abs(statusBox.width - detailBox.width) < 4, 'the status panel spans the content width');
-    assert.match(await status.locator('.stat', { hasText: 'Spend' }).innerText(), /Demo/, 'the demo invents no spend');
+    assert.match(await status.locator('.work-known').innerText(), /Demo · no model calls/, 'the demo invents no spend');
+    await status.getByText('All figures').click();
+    assert.match(await status.locator('.stat', { hasText: 'Spend' }).innerText(), /Demo/, 'the figures open under the steps');
     assert.equal(await page.locator('unfold-card').count(), 0, 'the Work Item page shows no card');
     const tryAgain = page.locator('#work-decision [data-action="work-retry"]');
     assert.equal(await tryAgain.count(), 1, 'a stopped Work Item offers Try again in What you can do');
@@ -159,6 +164,14 @@ export async function run({ page, app, assert, screenshot }) {
     await page.getByRole('button', { name: 'Close work item details' }).click();
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
     assert(sessionReads.length <= 1, `Work reads the sessions at most once, read ${sessionReads.length} times`);
+
+    await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/109?lane=needs_human`);
+    await page.locator('#ploeg-item-title', { hasText: 'Reject negative quantities in the cart API' }).waitFor();
+    assert.equal(await page.locator('#work-rounds').evaluate(element => element.open), true, 'a section a person opened is open on the next Work Item');
+    await page.reload();
+    await page.locator('#work-rounds[open]').waitFor();
+    await page.locator('#work-rounds > summary').click();
+    await page.waitForFunction(() => !document.getElementById('work-rounds').open);
 
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/112`);
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');

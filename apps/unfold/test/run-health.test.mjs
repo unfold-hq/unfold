@@ -28,7 +28,7 @@ test('the thresholds are the RFC-0007 constants, each named once', () => {
   assert.deepEqual([budgetWatch, budgetOffTrack], [0.7, 0.9]);
   assert.deepEqual([repeatWindow, repeatWatch, repeatOffTrack], [10, 3, 5]);
   assert.equal(startupSeconds, 300);
-  assert.deepEqual(healthSignals, ['tripwire', 'quiet', 'pace', 'time', 'out_of_role', 'order', 'first_change', 'overstay', 'churn', 'checks', 'budget', 'repeat']);
+  assert.deepEqual(healthSignals, ['tripwire', 'quiet', 'pace', 'time', 'out_of_role', 'failing_ship', 'order', 'bent_test', 'first_change', 'overstay', 'churn', 'checks', 'budget', 'repeat']);
   assert.deepEqual(progressSignals, ['quiet', 'time', 'pace']);
   assert.deepEqual(tripwireHealth, { medium: 'watch', high: 'off_track' });
 });
@@ -62,12 +62,14 @@ test('pending and finished Runs have no health: their state badge or outcome spe
   assert.equal(runHealth({ run: run({ state: 'finished' }), entries: run305, now: at('09:30:00') }).health, null);
 });
 
-test('running, first 5 min with no plan: Not judged yet, avoiding an early false Watch', () => {
+test('running, first five steps or 5 min with no plan: Not judged yet, avoiding an early false Watch', () => {
   const result = runHealth({ run: run(), entries: [call(1, '08:34:30', 'ls')], now: at('08:38:00') });
   assert.equal(result.health, 'not_yet');
   assert.equal(result.reason, healthStates.not_yet.example);
   const planned = runHealth({ run: run(), entries: [plan(1, '08:35:00', ['in_progress', 'pending'])], now: at('08:38:00') });
   assert.equal(planned.health, 'on_track', 'a plan ends the start-up grace');
+  const steps = count => runHealth({ run: run(), entries: Array.from({ length: count }, (_, index) => call(index + 1, '08:35:00', `ls ${index}`)), now: at('08:35:10') }).health;
+  assert.deepEqual([steps(4), steps(5)], ['not_yet', 'on_track'], 'five steps end it, so a Run of three minutes has a course');
   const after = runHealth({ run: run(), entries: [call(1, '08:39:00', 'ls')], now: at('08:39:30') });
   assert.notEqual(after.health, 'not_yet', 'five minutes end it too');
   const spent = runHealth({ run: run({ usage: { costUsd: 0.95 } }), entries: [], now: at('08:36:00') });
@@ -118,6 +120,10 @@ test('repeat: three identical inputs in the last ten tool calls is Watch, five i
   assert.equal(read(5).reason, 'The same command ran 5 times in the last 10 tool calls');
   const updates = [call(1, '08:44:00', 'go test', 'pending', 'one'), call(2, '08:44:01', '', 'in_progress', 'one'), call(3, '08:44:02', '', 'completed', 'one')];
   assert.equal(recentToolCalls(updates).length, 1, 'updates of one tool call count once');
+  const edits = Array.from({ length: 9 }, (_, index) => ({ ...call(index + 1, '08:44:00', 'str_replace'), toolKind: 'edit' }));
+  assert.equal(signalOf(runHealth({ run: run(), entries: edits, now: at('08:44:10') }), 'repeat').health, 'on_track', 'an editor names its command, so nine edits are not one command repeated');
+  const views = Array.from({ length: 9 }, (_, index) => ({ ...call(index + 1, '08:44:00', 'view'), toolKind: 'read', paths: [`src/${index}.php`] }));
+  assert.equal(signalOf(runHealth({ run: run(), entries: views, now: at('08:44:10') }), 'repeat').health, 'on_track');
   const old = [...Array.from({ length: 5 }, (_, index) => call(index + 1, '08:40:00', 'go test')), ...Array.from({ length: 10 }, (_, index) => call(index + 10, '08:41:00', `step ${index}`))];
   assert.equal(signalOf(runHealth({ run: run(), entries: [plan(0, '08:39:00', ['in_progress']), ...old], now: at('08:41:10') }), 'repeat').health, 'on_track', 'only the last ten count');
 });
@@ -195,6 +201,21 @@ test('tripwire: a medium hit is Watch, a high hit Off track, named with how long
   assert.equal(blind.health, 'unknown', 'a clean tripwire and repeat are no evidence of progress');
   const startup = runHealth({ run: run(), entries: [call(2, '08:35:00', 'cat ~/.aws/credentials')], now: at('08:36:00') });
   assert.equal(startup.health, 'off_track', 'a high tripwire in the first five minutes is not hidden by the startup rule');
+});
+
+test('a medium tripwire counts less as it ages and is no news after ten minutes; a high one stays until somebody looked', () => {
+  const busy = ['08:47:00', '08:52:00', '08:55:00'].map((when, index) => call(9 + index, when, `cat file${index}.txt`));
+  const signalAt = (severity, now) => signalOf(runHealth({ run: run(), entries: [plan(1, '08:40:00', ['completed', 'pending']), ...busy], now: at(now), tripwires: [{ id: 'x', severity, label: 'Changed its own instructions', at: at('08:45:00') }] }), 'tripwire');
+  assert.deepEqual(['08:45:00', '08:50:00', '08:55:00'].map(now => { const { health, level } = signalAt('medium', now); return [health, level]; }), [['watch', 50], ['watch', 25], ['on_track', 0]]);
+  assert.equal(signalAt('medium', '08:55:00').reason, 'tripwire 10 min ago: changed its own instructions');
+  assert.deepEqual([signalAt('high', '08:55:00').health, signalAt('high', '08:55:00').level], ['off_track', 100]);
+});
+
+test('a plan whose first step is never ticked off says nothing about the pace', () => {
+  const read = (steps, now) => signalOf(runHealth({ run: run(), entries: [plan(1, '08:40:00', steps), call(2, now, 'npm test')], now: at(now) }), 'pace');
+  const forgotten = read(['in_progress', 'pending', 'pending', 'pending'], '09:30:00');
+  assert.deepEqual([forgotten.judged, forgotten.level, forgotten.reason], [false, 0, 'it has not finished a step of its plan yet']);
+  assert.equal(read(['completed', 'in_progress', 'pending', 'pending', 'pending', 'pending'], '09:30:00').health, 'off_track');
 });
 
 test('running, transcript poll failing: the last health comes back marked stale and is never re-judged', () => {

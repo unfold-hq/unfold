@@ -4,9 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseAllDocuments } from 'yaml';
 import type { PreflightValues } from '../src/preflight.ts';
+import { ploegEgress } from '../src/preflight-fences.ts';
 import { standInPorts } from '../src/preflight-stand-in.ts';
+import { minimalLive, minimalLiveValues, setValues } from './chart-support.ts';
 
-type Manifest = { kind: string; metadata: { name: string; namespace?: string; labels?: Record<string, string>; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
+type Manifest = { kind: string; metadata: { name: string; namespace?: string; labels?: Record<string, string>; annotations?: Record<string, string> }; rules?: { apiGroups: string[]; resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
 
 const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
 const live = ['-f', `${chart}/values.live.example.yaml`];
@@ -37,6 +39,23 @@ test('the check may list classes and nodes and read the named namespaces, nothin
   ]);
 });
 
+test('without rights on the whole cluster the check renders nothing outside its namespaces', { skip }, () => {
+  const { manifests, passed } = preflight([...complete, '--set', 'preflight.clusterRights=false', '--set', 'createWorkspaceNamespace=false']);
+  assert.deepEqual(manifests.filter(({ kind }) => kind.startsWith('Cluster')), []);
+  assert.deepEqual(manifests.filter(({ kind, rules }) => kind === 'Role' && rules?.some(({ resources }) => resources.includes('secrets'))).map(({ metadata }) => metadata.namespace), [...new Set(passed.secrets.map(({ namespace }) => namespace))].sort());
+  assert.equal(passed.clusterRights, false);
+  const installed = helm([...complete, '--set', 'ploeg.security.workerAdmission.enabled=true']);
+  assert.equal(documents(installed.stdout).find(({ kind }) => kind === 'ValidatingAdmissionPolicy')?.metadata.name, passed.ploeg.admissionPolicy);
+  assert.equal(preflight([...complete, '--set', 'ploeg.security.workerAdmission.enabled=false']).passed.ploeg.admissionPolicy, '');
+  assert.deepEqual(['P1', 'unsupported'].map(profile => preflight(['--set', 'mode=live', '--set', `ploeg.supportProfile=${profile}`]).passed.ploeg.admissionPolicy), ['ploeg-unfold-agent-security', '']);
+});
+
+test('the workbench gets rights on sandboxes only when agents run in them', { skip }, () => {
+  const groups = (...args: string[]) => documents(helm([...complete, ...args]).stdout).flatMap(({ kind, rules }) => kind === 'Role' ? (rules ?? []).flatMap(({ apiGroups }) => apiGroups) : []);
+  assert.equal(groups().some(group => group.endsWith('agents.x-k8s.io')), false);
+  assert.equal(groups('--set', 'workspaceProvisioner=sandbox').filter(group => group.endsWith('agents.x-k8s.io')).length, 2);
+});
+
 test('the check works before the values are complete, which the installation refuses', { skip }, () => {
   const incomplete = ['--set', 'mode=live'];
   assert.notEqual(helm(incomplete).status, 0);
@@ -45,8 +64,19 @@ test('the check works before the values are complete, which the installation ref
   assert.equal(passed.ploeg.enabled, true);
 });
 
+test('live values without a Ploeg address, token or Team are refused before anything changes, and the check names them', { skip }, () => {
+  assert.equal(helm(minimalLive).status, 0);
+  for (const setting of ['config.ploeg.url', 'config.ploeg.tokenEnv', 'config.execution.team']) {
+    const without = setValues(minimalLiveValues.filter(value => !value.startsWith(`${setting}=`)));
+    assert.match(helm(without).stderr, new RegExp(`set ${setting.replaceAll('.', '\\.')} \\(`));
+    assert.deepEqual(preflight(without).passed.missingLiveSettings, [setting]);
+  }
+  assert.deepEqual(preflight(live).passed.missingLiveSettings, []);
+  assert.deepEqual(preflight(['--set', 'mode=demo']).passed.missingLiveSettings, []);
+});
+
 test('the pod gets the values a person set at the paths the check reads, and no other', { skip }, () => {
-  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true']);
+  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true', '--set-json', 'ploeg.executor.nodeSelector={"kubernetes.io/arch":"amd64"}']);
   assert.deepEqual(passed.ploeg, {
     enabled: true,
     namesConsumers: true,
@@ -58,6 +88,8 @@ test('the pod gets the values a person set at the paths the check reads, and no 
       { value: 'ploeg.security.workerAdmission.runtimeClassNames[0]', name: 'kata' },
       { value: 'ploeg.security.workerAdmission.runtimeClassNames[1]', name: 'gvisor' },
     ],
+    nodeArchitectures: [{ value: 'ploeg.nodeSelector', architecture: '' }, { value: 'ploeg.executor.nodeSelector', architecture: 'amd64' }],
+    admissionPolicy: 'ploeg-unfold-agent-security',
     monitoring: { serviceMonitor: true, prometheusRule: false },
   });
   assert.doesNotMatch(JSON.stringify(passed), /not-for-the-check/);
@@ -73,6 +105,7 @@ const secretKeys = (node: unknown): string[] => {
     return field === 'secretName' ? [`${child}/`] : secretKeys(child);
   });
 };
+const sorted = (node: any): unknown => Array.isArray(node) ? node.map(sorted) : node && typeof node === 'object' ? Object.fromEntries(Object.keys(node).sort().map(key => [key, sorted(node[key])])) : node;
 const documents = (yaml: string) => parseAllDocuments(yaml).map(document => document.toJS() as Manifest | null).filter((manifest): manifest is Manifest => Boolean(manifest?.kind));
 
 test('the check knows every Secret key the installed pods read, Ploeg\'s defaults included', { skip }, () => {
@@ -99,6 +132,12 @@ test('credentials the configuration names come from the Secret that holds them',
   assert.equal(passed.passwordSignIn, false);
 });
 
+test('a backup bucket needs its key pair in the Secret with the credentials', { skip }, () => {
+  const keys = (...extra: string[]) => preflight([...complete, ...extra]).passed.secrets.filter(({ value }) => value === 'config.backup.url').map(({ name, key }) => `${name}/${key}`);
+  assert.deepEqual(keys(), []);
+  assert.deepEqual(keys('--set', 'config.backup.url=https://s3.example.com/acme-backups').sort(), ['unfold-credentials/UNFOLD_BACKUP_ACCESS_KEY_ID', 'unfold-credentials/UNFOLD_BACKUP_SECRET_ACCESS_KEY']);
+});
+
 test('the check calls the addresses the values name with the credentials that belong to them', { skip }, () => {
   const { reach } = preflight([...complete, '--set', 'config.auth.oidc.issuer=https://idp.example/o/unfold/', '--set', 'ploeg.operator.personTokens.issuer=https://idp.example/o/ploeg/', '--set', 'ploeg.executor.forgejo.publicUrl=https://forge.example', '--set-json', 'ploeg.executor.workerAuth.additionalLLMPolicies=[{"team":"delivery","role":"operator","budgetUsd":5,"models":["openai/review"],"ttl":"4h"}]']).passed;
   const here = (name: string, key: string) => ({ namespace: 'unfold', name, key });
@@ -116,8 +155,44 @@ test('the check calls the addresses the values name with the credentials that be
     repositoryCredential: { namespace: 'unfold-workspaces', name: 'repository-readonly' },
     gitRewrites: [{ url: 'http://forgejo-http.forge.svc.cluster.local:3000/', insteadOf: 'https://forge.example/' }],
     database: here('ploeg-app', 'uri'),
+    scaler: { host: 'ploeg-db-rw.unfold.svc', port: '5432', dbName: 'app' },
   });
+  assert.equal(preflight([...complete, '--set', 'ploeg.executor.type=cronjob']).passed.reach.scaler, undefined, 'a CronJob asks no database whether work waits');
   assert.deepEqual(preflight(['--set', 'ploeg.enabled=false']).passed.reach, { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] }, 'the demo reaches nothing');
+});
+
+const connectedGitlab = ['--set-json', 'ploeg.config.connections={"enabled":true,"requireClaims":{"groups":["admins"]},"allow":[{"port":"forge","kind":"gitlab","instance":"gitlab","methods":["token"]}],"instances":{"gitlab":{"kind":"gitlab","url":"https://gitlab.example.com/"},"clickup":{"kind":"clickup"}}}', '--set-json', 'ploeg.secretStore={"type":"kubernetes","kubernetes":{"namespace":"unfold-connections"}}'];
+
+test('a forge that can be connected on screen is called too', { skip }, () => {
+  const { reach, fences } = preflight([...complete, ...connectedGitlab]).passed;
+  assert.deepEqual(reach.forges.at(-1), { value: 'ploeg.config.connections.instances.gitlab.url', kind: 'gitlab', url: 'https://gitlab.example.com' });
+  assert.deepEqual(fences?.connectedForgeUrls, ['https://gitlab.example.com']);
+  assert.equal(preflight(['--set', 'mode=demo']).passed.fences, undefined);
+  assert.equal(preflight([...complete, '--set', 'ploeg.networkPolicy.enabled=false']).passed.fences?.ploeg, undefined);
+});
+
+test('the check expects the network rules that Ploeg\'s chart renders', { skip }, () => {
+  const peers = '[{"ipBlock":{"cidr":"192.168.7.4/32"}}]';
+  const extra = '[{"to":[{"ipBlock":{"cidr":"203.0.113.7/32"}}],"ports":[{"protocol":"TCP","port":443}]}]';
+  const behindGateway = ['--set', 'ploeg.executor.credentialGateway.enabled=true', '--set-json', `ploeg.executor.credentialGateway.mcp={"egress":${extra}}`];
+  const cases: { args: string[]; workers?: string }[] = [
+    { args: [] },
+    { args: [...connectedGitlab, '--set', 'ploeg.networkPolicy.runtimeForgeUrls={https://gitlab.example.com,http://10.1.2.3:8080}', '--set', 'ploeg.networkPolicy.privateCidrs={10.0.0.0/8}'] },
+    { args: ['--set-json', `ploeg.networkPolicy={"database":{"peers":${peers},"port":6432},"gateway":{"peers":${peers},"port":4001},"forge":{"peers":${peers}},"ploegd":{"extraEgress":${extra}},"worker":{"extraEgress":${extra}}}`] },
+    { args: ['--set', 'ploeg.executor.litellm.adminUrl=http://litellm:4000', '--set', 'ploeg.executor.forgejo.url=https://forge.example.com'] },
+    { args: behindGateway, workers: 'ploeg-credential-gateway' },
+  ];
+  for (const { args, workers = 'ploeg-worker' } of cases) {
+    const { fences, reach } = preflight([...complete, ...args]).passed;
+    const installed = helm([...complete, ...args]);
+    assert.equal(installed.status, 0, installed.stderr);
+    const policies = documents(installed.stdout).filter(({ kind }) => kind === 'NetworkPolicy');
+    const rendered = (name: string) => policies.find(({ metadata }) => metadata.name === name)!.spec.egress.map((rule: unknown) => JSON.stringify(sorted(rule)));
+    const expected = ploegEgress(fences!.ploeg!, reach.gateway?.url);
+    for (const [name, rules] of [['ploeg-ploegd', expected.ploegd], [workers, expected.workers]] as const) {
+      for (const rule of rules) assert.ok(rendered(name).includes(JSON.stringify(sorted(rule))), `${name} has no rule ${JSON.stringify(rule)} with ${args.join(' ') || 'the complete values'}, only ${rendered(name).join('\n')}`);
+    }
+  }
 });
 
 test('the check may read the Secrets the values name, one by one, and no other', { skip }, () => {

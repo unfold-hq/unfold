@@ -1,5 +1,5 @@
 ---
-import { SOURCE_URL } from '../config/site.ts';
+import { DEMO_PRACTICE_PATH } from '../config/site.ts';
 import timeline from '../data/demo-timeline.json';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
@@ -22,11 +22,14 @@ const change = timeline.diff.split('\n').filter((line) => /^[+-]/.test(line));
       <h1 id="hero-title">{r.heroLine}<br /><span>{r.heroAccent}</span></h1>
       <div class="hero-copy">
         <p class="hero-intro">{r.heroIntro}</p>
-        <div class="button-row">
-          <a class="button button--primary" href="#how"
-            >{r.explore}<span aria-hidden="true">↗</span></a
-          >
-          <a class="source-link" href={SOURCE_URL}>{r.source}<span aria-hidden="true">↗</span></a>
+        <div>
+          <div class="button-row">
+            <a class="button button--primary" href={DEMO_PRACTICE_PATH}
+              >{r.practice}<span aria-hidden="true">↗</span></a
+            >
+            <a class="explore-link" href="#how">{r.explore}<span aria-hidden="true">↓</span></a>
+          </div>
+          <p class="practice-note">{r.practiceNote}</p>
         </div>
       </div>
     </div>
@@ -175,7 +178,7 @@ const change = timeline.diff.split('\n').filter((line) => /^[+-]/.test(line));
   .button span {
     font-size: 1.3rem;
   }
-  .source-link {
+  .explore-link {
     font-size: 0.8rem;
     text-decoration: none;
     color: var(--fg);
@@ -184,8 +187,14 @@ const change = timeline.diff.split('\n').filter((line) => /^[+-]/.test(line));
     align-items: center;
     min-height: 44px;
   }
-  .source-link:hover {
+  .explore-link:hover {
     text-decoration: underline;
+  }
+  .practice-note {
+    margin-top: 0.6rem;
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+    line-height: 1.6;
   }
   .work-sculpture {
     --fg: var(--brand-ink);

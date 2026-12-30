@@ -31,7 +31,7 @@ Ploeg pushes the agents' branches and opens their pull requests. It needs a cred
 | --- | --- | --- | --- |
 | GitHub (github.com or Enterprise Server) | Your own GitHub App with five repository permissions: Contents read and write, Pull requests read and write, Checks read, Commit statuses read, Metadata read. Install it only on the repositories agents may work on | An installation token for its one repository, valid for at most an hour and refreshed while it runs. Ploeg revokes it when the Run settles. A reading Run gets a read-only token | Ploeg refuses a token wider than it asked for. Ploeg never merges |
 | Forgejo 15 or later | A bot user, with its password in `botPasswordSecret` | A `write:repository` token restricted to its one repository, which Ploeg mints and deletes when the Run's outcome is recorded. A reading Run gets `read:repository` on that repository | Ploeg refuses to start below Forgejo 15, because earlier versions cannot restrict a token to one repository |
-| GitLab | A group service account, which Ploeg can create from an Owner's temporary token | A project access token for its one project, which Ploeg mints and revokes ([Ploeg ADR-0203](../../apps/ploeg/docs/adrs/0203-a-gitlab-forge-connection-is-a-group-service-account-that-mints-a-project-token-per-run.md)). A GitLab configured in the chart without `executor.gitlab.mintPerRun` shares one token between Runs | Outside Ploeg's supported profile: tested against a fake GitLab only. gitlab.com needs Premium or Ultimate. Without per-Run tokens, GitLab can only be the sole forge |
+| GitLab | A group service account, which Ploeg creates after an Owner approves Unfold in GitLab, or from a pasted token | A project access token for its one project, which Ploeg mints and revokes ([Ploeg ADR-0203](../../apps/ploeg/docs/adrs/0203-a-gitlab-forge-connection-is-a-group-service-account-that-mints-a-project-token-per-run.md)). A GitLab configured in the chart without `executor.gitlab.mintPerRun` shares one token between Runs | Outside Ploeg's supported profile: tested against a fake GitLab only. gitlab.com needs Premium or Ultimate. Without per-Run tokens, GitLab can only be the sole forge |
 
 Sources: [Connect GitHub as a forge](../../apps/ploeg/docs/how-to/connect-github-as-a-forge.md) and [Ploeg ADR-0086](../../apps/ploeg/docs/adrs/0086-github-is-a-forge-and-a-run-pushes-with-its-own-github-app-installation-token.md) for GitHub, the [credential flow of a Run](../../apps/ploeg/docs/security/credential-flow.md#inventory) for both minted tokens, and the [support matrix](../../apps/ploeg/docs/reference/support-matrix.md#forges) for what is supported.
 
@@ -45,7 +45,7 @@ Unfold reads tasks from six trackers, one adapter each in [`src/task-providers/`
 
 | Tracker | Ploeg takes its work | Unfold hands tasks to Ploeg | Report a problem files here |
 | --- | --- | --- | --- |
-| ClickUp | yes, by assignee | yes | no |
+| ClickUp | yes, by assignee | yes | yes, as a task |
 | Vikunja | yes, by assignee | yes | yes, as a task |
 | GitHub Issues | yes, by a `ploeg:<team>` label or a mapped assignee | no | yes, as an issue without attachments |
 | Forgejo issues | no | no | yes, as an issue |
@@ -75,7 +75,7 @@ Once you have [opted Ploeg in to connection flows](../../apps/ploeg/docs/how-to/
 ## How you know it works
 
 * The Status page shows the workspaces, gateway and Ploeg as `ok` or `idle`, and `GET /healthz` reports a compatible `ploegContract`.
-* **Settings → Connections** lists each board and repository with its checks green ([Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
+* **Settings → Connections** has nothing under **To fix**, and **All checks** lists each board and repository with its checks green ([Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
 * ploegd logs `per-run forge credentials enabled` for Forgejo and `per-run GitHub App installation tokens enabled` for GitHub, and a Run's worker logs `using a per-run forge credential minted for this run` ([Verify](../../apps/ploeg/docs/how-to/connect-github-as-a-forge.md#verify), [Credential flow](../../apps/ploeg/docs/security/credential-flow.md#how-the-broker-knows-a-forgejo-token-is-restricted)).
 * [First managed session](../../apps/unfold/docs/operations/live.md#first-managed-session) runs to its end on a small budget and shows the final spend.
 * A test report from **Report a problem** appears in the tracker you chose.

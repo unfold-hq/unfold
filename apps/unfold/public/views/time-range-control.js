@@ -11,16 +11,17 @@ export const listRange = Object.freeze({ from: 'now-7d', to: 'now' });
  * @param {string} id The picker's element id.
  * @param {Record<string, string>} query The page's address query.
  * @param {(range: { from: string, to: string }) => void} onChange
+ * @param {{ from: string, to: string }} [usual] The range the page shows when its address names none.
  */
-export function listRangeControl(id, query, onChange) {
+export function listRangeControl(id, query, onChange, usual = listRange) {
   const time = typeof Intl === 'object' ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
-  const picker = timePickerController({ id, state: { range: rangeFromQuery(query, Date.now(), listRange).range, ...(time ? { timeZone: time } : {}) }, refreshControls: false, allowed: singleKeyAllowed, onChange: change => onChange(change.range) });
+  const picker = timePickerController({ id, state: { range: rangeFromQuery(query, Date.now(), usual).range, ...(time ? { timeZone: time } : {}) }, refreshControls: false, allowed: singleKeyAllowed, onChange: change => onChange(change.range) });
   return {
     picker,
     markup: picker.markup,
     /** The applied range in milliseconds, resolved now. */
     resolved: () => { const resolved = resolveRange(picker.state().range, Date.now()); return resolved.ok ? { from: resolved.from, to: resolved.to } : null; },
     /** The address parameters for the applied range, empty for the default. */
-    query: () => { const { from, to } = rangeToQuery(picker.state().range, '', listRange); return { from, to }; },
+    query: () => { const { from, to } = rangeToQuery(picker.state().range, '', usual); return { from, to }; },
   };
 }

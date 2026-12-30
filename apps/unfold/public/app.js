@@ -1,16 +1,19 @@
 import { setTrackers } from './core/trackers.js';
+import { setKnownModels } from './core/run-profile.js';
+import { setAdministrators } from './core/administrators.js';
 import { state, disconnect, forgetUserData } from './core/state.js';
 import { api, onUnauthorized } from './core/api.js';
 import { $, notify } from './core/dom.js';
 import { configureFormat } from './core/format.js';
 import { prefs, prefsKey, applyAppearance } from './core/prefs.js';
 import { live } from './core/live.js';
+import { mayTick, tickElapsed, tickWaits } from './core/elapsed.js';
 import { createGlobalKeys } from './core/keys.js';
 import { useNavigation, openPage } from './core/navigation.js';
 import { createRegistry, findRoute } from './core/registry.js';
-import { parseHash, redirect } from './core/route.js';
+import { buildHash, parseHash, redirect } from './core/route.js';
 import { views } from './views/index.js';
-import { renderLogin, takeReturnHash } from './views/login.js';
+import { loginFailure, renderLogin, takeReturnHash } from './views/login.js';
 import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, dismissRailTip } from './shell.js';
 import { refreshCounts, onCountsChange } from './core/counts.js';
 import { refreshStatusSignal, onStatusSignal } from './core/status-signal.js';
@@ -19,10 +22,14 @@ import { linkFailure } from './views/account.js';
 import { insight, startInsight, linkOutTarget, screenFields } from './core/insight.js';
 import { createConfusionRules, startConfusionDetector } from './core/confusion.js';
 import { startCapture } from './core/report-capture.js';
+import { receiveShares } from './core/shared-picture.js';
 import { popOnHover } from './core/motion.js';
-import { followTimeCursor } from './core/time-cursor.js';
 import { flyWhileLoading } from './core/boot-flight.js';
 import { startWhatsNew, onWhatsNew } from './views/whats-new.js';
+import { startGuides } from './views/walk.js';
+import { helpWhenStuck, startHelp } from './views/help.js';
+import { projectToReturnTo } from './core/project-draft.js';
+import { typedDates } from './core/typed-dates.js';
 
 const registry = createRegistry(views);
 const landing = 'now';
@@ -58,7 +65,11 @@ async function route() {
   if (!state.bootstrap) return;
   const moved = redirect(location.hash);
   if (moved !== null) history.replaceState(null, '', `#${moved}`);
-  const { path, query } = parseHash(location.hash);
+  const { path, query: { notice, ...query } } = parseHash(location.hash);
+  if (notice) {
+    history.replaceState(null, '', `#${buildHash(path, query)}`);
+    insight.track('notice.opened', { ...screenFields('', path), props: { trigger: notice } });
+  }
   state.ploegRequest++;
   try {
     const found = findRoute(registry, path);
@@ -83,8 +94,8 @@ function dispatchField(table, event) {
 async function boot() {
   const params = new URLSearchParams(location.search);
   const linkNotice = params.get('linked') ? `${({ gitlab: 'GitLab', clickup: 'ClickUp' })[params.get('linked')] || params.get('linked')} is linked to your account.` : params.get('link_error') ? linkFailure(params.get('link_error')) : '';
-  if (linkNotice) history.replaceState(null, '', `${location.pathname}#settings/accounts`);
-  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); }
+  if (linkNotice) history.replaceState(null, '', `${location.pathname}#${(params.get('linked') && projectToReturnTo()) || 'settings/connections'}`);
+  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); setKnownModels(state.bootstrap.knownModels); setAdministrators(state.bootstrap.administrators); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
   catch (error) { if (!state.bootstrap) renderLogin(error.message.includes('Sign in') ? '' : error.message); else notify(error.message, true); }
 }
 
@@ -102,6 +113,10 @@ live.subscribe(updateLiveState);
 useNavigation({ render, boot });
 applyPreferences();
 live.start();
+setInterval(() => {
+  tickWaits($('#app'));
+  if (mayTick({ visible: document.visibilityState !== 'hidden', paused: live.paused, lastUpdated: live.lastUpdated })) tickElapsed($('#app'));
+}, 1000);
 startInsight();
 startCapture();
 
@@ -109,7 +124,7 @@ function currentPlace() {
   return screenFields(state.view, parseHash(location.hash).path);
 }
 
-const confusion = createConfusionRules({ track: insight.track, where: currentPlace });
+const confusion = createConfusionRules({ track: (name, fields) => { insight.track(name, fields); helpWhenStuck(name); }, where: currentPlace });
 startConfusionDetector({ document, rules: confusion });
 
 function trackLinkOut(event) {
@@ -132,7 +147,10 @@ document.addEventListener('click', async event => {
 document.addEventListener('focusout', handleChromeFocusOut);
 document.addEventListener('keydown', dismissRailTip, true);
 document.addEventListener('input', event => dispatchField(registry.inputs, event));
-document.addEventListener('change', event => dispatchField(registry.changes, event));
+const dates = typedDates(event => dispatchField(registry.changes, event));
+document.addEventListener('keydown', dates.key);
+document.addEventListener('change', dates.change);
+document.addEventListener('focusout', dates.leave);
 document.addEventListener('submit', async event => {
   const form = event.target.closest('[data-form]');
   if (!form) return;
@@ -151,6 +169,6 @@ window.addEventListener('storage', preferencesChanged);
 window.addEventListener('hashchange', () => { closeTransientChrome(); state.focusHeading = true; void route(); });
 window.addEventListener('beforeunload', disconnect);
 popOnHover(document, '.app-brand, .signin-brand', { ink: 'brand-ink', fold: 'brand-fold' });
-followTimeCursor(document);
 flyWhileLoading(document.querySelector('#app > .boot'));
+receiveShares();
 void boot();

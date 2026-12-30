@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
+import { demoStep } from './demo-agents.ts';
 import { addDemoKpis } from './ploeg-demo-kpis.ts';
 import type { DemoKpiSpec } from './ploeg-demo-kpis.ts';
-import { fixedRarityTier, percentileRarityTier, rarityCohortMinimum, rarityFormula, rarityPercentile, rarityQuarter, rarityScore } from './rarity.ts';
-import type { PloegActivityEvent, RunCard, RunCardCondition, RunCardGates, PloegCrack, PloegCrackCandidates, PloegConnections, PloegGate, RunCardDeployment, RunCardGrade, RunCardPlay, RunCardRarityInputs, PloegBlackboard, PloegCheckpoint, PloegDetail, PloegEvent, PloegItem, PloegRefusal, PloegRun, PloegRunRow, PloegShift, PloegTeam, PloegTeamSummary, PloegWindow } from './ploeg.ts';
+import type { PloegActivityEvent, RunCard, RunCardCondition, RunCardGates, PloegCrack, PloegCrackCandidates, PloegConnections, PloegGate, RunCardDeployment, RunCardGrade, RunCardPlay, PloegBlackboard, PloegCheckpoint, PloegDetail, PloegEvent, PloegItem, PloegRefusal, PloegRun, PloegRunRow, PloegShift, PloegTeam, PloegTeamSummary, PloegWindow } from './ploeg.ts';
 
 const anchor = Math.floor(Date.now() / 60_000) * 60_000;
 /** The minute, in epoch milliseconds, that every illustrative Ploeg timestamp is relative to: the clock when this module loaded. */
@@ -11,7 +11,7 @@ const ago = (minutes: number) => new Date(anchor - minutes * 60_000).toISOString
 const at = ago(0);
 
 const teams: PloegTeam[] = [
-  { id: 'delivery', paused: null, queueDepth: 0, roles: [{ id: 'implementer', queueDepth: 0 }, { id: 'reviewer', queueDepth: 0 }], assignees: [], pinnedScopes: [] },
+  { id: 'delivery', paused: null, queueDepth: 0, roleChoices: true, handOver: true, rolesByLabel: true, trials: true, roles: [{ id: 'implementer', queueDepth: 0, agents: [{ key: 'acp/opencode', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }, { key: 'openhands', standard: false, qualified: true }], ...demoStep(1, true) }, { id: 'reviewer', queueDepth: 0, agents: [{ key: 'acp/opencode', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }], ...demoStep(2, false) }], assignees: [], pinnedScopes: [] },
   { id: 'research', paused: null, queueDepth: 1, roles: [{ id: 'analyst', queueDepth: 1 }, { id: 'builder', queueDepth: 0 }], assignees: [], pinnedScopes: [] },
 ];
 const orders = { forge: 'demo', owner: 'example', repo: 'order-service', baseBranch: 'main' };
@@ -174,30 +174,6 @@ const demoEpics: Record<string, string[]> = {
 };
 const inDemoSet = (id: string) => Object.hasOwn(demoEpics, id) || Object.values(demoEpics).some(children => children.includes(id));
 
-type RaritySpec = { modules: number; repos?: number; sensitive: string[]; novel: number; predicted?: { modules?: number; sensitive?: string[]; novel?: number } };
-const sensitiveGround = ['src/payments/webhook.ts', 'src/payments/refunds.ts', 'migrations/2026_orders_audit.sql', 'src/auth/session.ts', 'src/payments/provider.ts', 'ops/secrets.sops.yaml', 'migrations/2026_stock_reservations.sql', 'src/auth/merchant-keys.ts'];
-const sensitiveFiles = (count: number) => sensitiveGround.slice(0, count);
-const demoRaritySpecs: Record<string, RaritySpec> = {
-  '105': { modules: 4, sensitive: sensitiveFiles(2), novel: 2 },
-  '109': { modules: 3, sensitive: [], novel: 1 },
-  '114': { modules: 3, sensitive: sensitiveFiles(1), novel: 2 },
-  '117': { modules: 1, sensitive: [], novel: 1 },
-  '118': { modules: 2, sensitive: [], novel: 1 },
-  '119': { modules: 2, sensitive: sensitiveFiles(1), novel: 2 },
-  '120': { modules: 4, sensitive: sensitiveFiles(2), novel: 3, predicted: { modules: 6, sensitive: sensitiveFiles(3) } },
-  '121': { modules: 5, sensitive: sensitiveFiles(2), novel: 3 },
-  '122': { modules: 9, repos: 2, sensitive: sensitiveFiles(8), novel: 5 },
-  '123': { modules: 8, sensitive: sensitiveFiles(3), novel: 5 },
-  '124': { modules: 1, sensitive: sensitiveFiles(1), novel: 0 },
-  '134': { modules: 6, sensitive: sensitiveFiles(5), novel: 5, predicted: { modules: 3, sensitive: sensitiveFiles(2) } },
-  '136': { modules: 4, sensitive: sensitiveFiles(2), novel: 4 },
-  '137': { modules: 10, sensitive: sensitiveFiles(6), novel: 9 },
-  '138': { modules: 2, sensitive: [], novel: 6 },
-  '140': { modules: 1, sensitive: [], novel: 1 },
-  '141': { modules: 6, sensitive: sensitiveFiles(5), novel: 8 },
-  '142': { modules: 3, sensitive: sensitiveFiles(3), novel: 5 },
-};
-
 const demoCopies: Record<string, string[]> = { '105': ['developer'], '117': ['developer'], '119': ['developer'], '120': ['qa'], '121': ['developer'], '122': ['po'], '123': ['developer'] };
 
 const shifts = new Map(shiftSpecs.map(spec => {
@@ -238,10 +214,10 @@ const runSpecs: RunSpec[] = [
   { id: '47', item: '108', role: 'reviewer', round: 2, writes: false, started: 295, finished: 285, outcome: 'no_change_needed', summary: 'Illustrative review: nothing to review.', findings: 'Sample finding: there is no pull request to review. The task names no repository, so the writer worked in its default checkout. Route the task to the order service and assign it again.\n\nThis is illustrative content, not a result of an executed review.' },
   { id: '48', item: '110', role: 'analyst', round: 1, writes: false, started: null, finished: 197, summary: 'cancelled: shift closed (budget exhausted: pool 0.04, spent 0.00, reserved 0.00)' },
   { id: '49', item: '103', ...legacy, started: 175, finished: 150, outcome: 'failed', failure: 'lease_lost', summary: 'lease expired' },
-  { id: '50', item: '105', role: 'implementer', round: 1, writes: true, started: 90, finished: 55, outcome: 'pr_opened', summary: 'Illustrative writer handoff for the rounding change.', problem: 'Order totals with a half cent round differently on the invoice and in the cart, so a customer can be charged one cent more than shown.', solution: '- One rounding rule, half away from zero, now serves the cart and the invoice.\n- AGENTS.md documents the rule, as the Work Item asks.\n- A test covers half-cent totals.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(5)] },
+  { id: '50', item: '105', role: 'implementer', round: 1, writes: true, started: 90, finished: 55, outcome: 'pr_opened', summary: 'Illustrative writer handoff for the rounding change.', problem: 'Order totals with a half cent round differently on the invoice and in the cart, so a customer can be charged one cent more than shown.', solution: '- One rounding rule, half away from zero, now serves the cart and the invoice.\n- AGENTS.md documents the rule.\n- A test covers half-cent totals.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(5)] },
   { id: '51', item: '102', role: 'implementer', round: 1, writes: true, started: 18, finished: null, limits: [5400, 600] },
   { id: '52', item: '103', ...legacy, started: 58, finished: 2, outcome: 'failed', failure: 'lease_lost', summary: 'lease expired' },
-  { id: '53', item: '105', role: 'reviewer', round: 2, writes: false, started: 40, finished: 26, outcome: 'no_change_needed', summary: 'Illustrative review of the rounding change.', findings: 'Sample finding: the change edits AGENTS.md to document the rounding rule, as the Work Item asks. An instruction-file change needs a human decision, so this review gives no verdict. This is illustrative content, not a result of an executed review.' },
+  { id: '53', item: '105', role: 'reviewer', round: 2, writes: false, started: 40, finished: 26, outcome: 'no_change_needed', summary: 'Illustrative review of the rounding change.', findings: 'Sample finding: the change edits AGENTS.md to document the rounding rule. An instruction-file change needs a human decision, so this review gives no verdict. This is illustrative content, not a result of an executed review.' },
   { id: '54', item: '104', role: 'analyst', round: 1, writes: false, started: null, finished: null },
 ];
 
@@ -408,7 +384,7 @@ function demoCard(item: PloegItem): RunCard {
   return {
     workItemId: item.id, title: item.title, externalRef: item.externalId, url: item.url, team: item.team,
     target: item.target ? { forge: item.target.forge, owner: item.target.owner, repo: item.target.repo } : null,
-    style: { skin: demoSkins[item.id] ?? 'unfold-native', theme: null }, state, rarity: null, finish: 'matte', grade: demoGrades[item.id] ?? null, condition: demoConditions[item.id] ?? null,
+    style: { skin: demoSkins[item.id] ?? 'unfold-native', theme: null }, state, finish: 'matte', grade: demoGrades[item.id] ?? null, condition: demoConditions[item.id] ?? null,
     steward: merged ? { name: merged.mergedBy, source: 'merged_by' } : null,
     roster: demoRoster(item.id, merged ?? null, plays),
     roles: roleRows,
@@ -455,55 +431,8 @@ function demoSet(cards: Record<string, RunCard>, epicId: string, childIds: strin
   epic.set = { role: 'epic', epic: epicRef, position: null, size: children.length, children: children.map(card => ({ workItemId: card.workItemId, title: card.title, state: card.state, settled: settled(card), cracked: cracked(card) })), complete };
   children.forEach((card, index) => { card.set = { role: 'child', epic: epicRef, position: index + 1, size: children.length, children: [], complete }; });
 }
-function rarityInputs(card: RunCard, spec: RaritySpec, predicted: boolean): RunCardRarityInputs {
-  const plays = predicted ? card.plays : card.plays.filter(play => play.state === 'merged');
-  const files = plays.reduce((total, play) => total + (play.changedFiles ?? 0), 0);
-  const novel = Math.min(files, predicted ? spec.predicted?.novel ?? spec.novel : spec.novel);
-  const sensitive = predicted ? spec.predicted?.sensitive ?? spec.sensitive : spec.sensitive;
-  return {
-    reach: { modules: predicted ? spec.predicted?.modules ?? spec.modules : spec.modules, repos: spec.repos ?? 1 },
-    sensitive: { files: sensitive.length, paths: sensitive },
-    novelty: { share: files ? Math.round((novel / files) * 1000) / 1000 : null, files, novel },
-    size: { countedLines: plays.reduce((total, play) => total + (play.additions ?? 0) + (play.deletions ?? 0), 0) },
-    set: predicted ? card.set?.role === 'child' : null,
-    truncated: false,
-    notCollected: ['complexity', 'estimate'],
-  };
-}
-function demoRarities(cards: Record<string, RunCard>): void {
-  const scored = Object.entries(demoRaritySpecs).map(([id, spec]) => {
-    const card = cards[id];
-    const released = card.state === 'merged' && card.release ? card.release.at : null;
-    const before = rarityInputs(card, spec, true);
-    const after = released ? rarityInputs(card, spec, false) : null;
-    return { card, released, before, after, predictedScore: rarityScore(before, true), revealedScore: after ? rarityScore(after, false) : null };
-  });
-  const cohortKey = (card: RunCard, at: string | number) => `${card.target?.owner}/${card.target?.repo}|${rarityQuarter(at)}`.toLowerCase();
-  const revealedScores = new Map<string, number[]>();
-  for (const entry of scored) if (entry.released && entry.revealedScore !== null) revealedScores.set(cohortKey(entry.card, entry.released), [...(revealedScores.get(cohortKey(entry.card, entry.released)) ?? []), entry.revealedScore]);
-  const rank = (card: RunCard, at: string | number, score: number, own: boolean) => {
-    const cohort = [...(revealedScores.get(cohortKey(card, at)) ?? []), ...(own ? [] : [score])];
-    const percentile = cohort.length >= rarityCohortMinimum ? rarityPercentile(score, cohort) : null;
-    return { tier: percentile === null ? fixedRarityTier(score) : percentileRarityTier(percentile), percentile, cohort: { target: `${card.target?.owner}/${card.target?.repo}`.toLowerCase(), quarter: rarityQuarter(at), size: cohort.length } };
-  };
-  for (const entry of scored) {
-    const predicted = rank(entry.card, entry.released ?? anchor, entry.predictedScore, false);
-    const revealed = entry.released && entry.revealedScore !== null ? rank(entry.card, entry.released, entry.revealedScore, true) : null;
-    const shown = revealed ?? predicted;
-    entry.card.rarity = {
-      formula: rarityFormula, predicted: predicted.tier, revealed: revealed?.tier ?? null, tier: shown.tier,
-      score: revealed ? entry.revealedScore : entry.predictedScore, percentile: shown.percentile, cohort: shown.cohort,
-      inputs: revealed ? entry.after : entry.before, revealedAt: revealed ? entry.released : null,
-    };
-  }
-  for (const card of Object.values(cards)) {
-    if (card.set?.role !== 'epic' || !card.set.complete) continue;
-    card.rarity = { formula: rarityFormula, predicted: null, revealed: null, tier: 'legendary', score: null, percentile: null, cohort: null, inputs: { reach: { modules: null, repos: null }, sensitive: { files: null, paths: [] }, novelty: { share: null, files: null, novel: null }, size: { countedLines: null }, set: null, truncated: false, notCollected: ['complexity', 'estimate'] }, revealedAt: null };
-  }
-}
 const cards: Record<string, RunCard> = Object.fromEntries(items.map(item => [item.id, demoCard(item)]));
 demoSets(cards);
-demoRarities(cards);
 
 type Shape = NonNullable<NonNullable<DemoKpiSpec['play']>['shape']>;
 type CI = NonNullable<DemoKpiSpec['play']>['ci'];

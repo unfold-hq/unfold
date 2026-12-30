@@ -9,7 +9,6 @@ import { linkedInboxCard } from '../core/linked-inbox.js';
 import { conversationCard, conversationList, mergedConversation } from '../core/linked-conversation.js';
 import { permissionsCard, permissionsChangedEvent } from '../core/linked-permissions.js';
 import { shell } from '../shell.js';
-import { enabled, exposed } from '../core/flags.js';
 import { briefCheck, digestMarkup, handOffMarkup, startWorkItemForm } from '../core/linked-handoff.js';
 
 const sessionPath = /^linked-session\/([A-Za-z0-9_-]{8,128})$/;
@@ -21,51 +20,32 @@ const conversationEveryMs = 3000;
 /** The event other views listen for after a Linked Session gained or lost a Work Item here. */
 export const linkedChangedEvent = 'unfold:linked-sessions-changed';
 
-/** The steps that connect a person's Claude Code to this workbench, with the workbench address filled in. */
-export function setupSteps(origin) {
-  const settings = JSON.stringify({ env: { UNFOLD_URL: origin, UNFOLD_TOKEN: 'vle_…' } }, null, 2);
-  return `<ol class="linked-setup-steps">
-    <li><p>Sign in a client for Claude Code and copy the token it prints:</p><pre class="mono" data-private><code>UNFOLD_URL=${escape(origin)} npm --prefix apps/unfold run mcp -- login</code></pre></li>
-    <li><p>Put the address and token in <code>~/.claude/settings.json</code>, beside the telemetry settings you already have:</p><pre class="mono" data-private><code>${escape(settings)}</code></pre></li>
-    <li><p>In Claude Code, add the Unfold marketplace and install the plugin:</p><pre class="mono" data-private><code>/plugin marketplace add https://github.com/unfold-hq/unfold.git
-/plugin install unfold@unfold</code></pre></li>
-    <li><p>Start a session. It appears below and links itself to the Work Item its branch names, such as <code>feat/vik-123-login</code>. Ask it to link to another Work Item at any time.</p></li>
-  </ol>`;
-}
-
 function listRows(sessions, now) {
   return sessions.map(session => `<li class="linked-session-row"><div class="linked-session-text"><p class="linked-session-title"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a> ${stateBadge(linkedStates[session.state] ?? linkedStates.idle)}</p><p class="meta">${escape(linkedStatusLine(session, now))}</p><ul class="linked-session-facts"><li>${escape(session.workItems.length ? `Work Items ${session.workItems.map(entry => entry.id).join(', ')}` : 'Not linked to a Work Item')}</li><li>${escape(attributionLine(session))}</li></ul></div></li>`).join('');
 }
 
 function settingsContent() {
   const now = Date.now();
-  const setup = card({ id: 'linked-setup', title: 'Connect Claude Code', subtitle: 'Your own Claude Code sessions report here and link to Work Items. Unfold never holds your Claude sign-in.', icon: 'terminal', body: setupSteps(location.origin) });
   let list;
   if (view.error && !view.sessions) list = callout({ tone: 'danger', title: 'Could not read your agent sessions', body: `<p>${escape(view.error)}</p>` });
   else if (!view.sessions) list = skeleton({ rows: 3 });
-  else if (!view.sessions.length) list = emptyState({ icon: 'bot', title: 'No sessions have reported yet', body: 'Once the plugin is installed, each Claude Code session you start shows up here within a second.', compact: true });
+  else if (!view.sessions.length) list = emptyState({ icon: 'bot', title: 'No sessions have reported yet', body: 'Connect Claude Code once. Each session you start then shows up here within a second.', actions: button({ label: 'Connect Claude Code', variant: 'primary', size: 'sm', href: '#settings/claude-code' }), compact: true });
   else list = `<ul class="linked-session-list">${listRows(view.sessions, now)}</ul>`;
   const note = `<p class="settings-footnote">${icon('lock')}<span>The plugin sends the session id, title, repository, branch, model, state and commit ids. While you read a session’s conversation here, it passes the prompts, replies and redacted tool lines to you; Unfold stores none of it. Files, tool output and your Claude credentials never leave your machine through it.</span></p>`;
   const windows = ['7d', '30d'].map(window => button({ label: window === '7d' ? '7 days' : '30 days', size: 'sm', variant: view.window === window ? 'primary' : 'ghost', action: 'linked-digest-window', data: { window } })).join(' ');
   const digest = card({ id: 'linked-digest', title: 'Your sessions at a glance', subtitle: 'Counted from what your sessions reported; the cost is Claude Code’s own estimate.', actions: windows, body: view.digest?.error ? `<p class="meta">${escape(view.digest.error)}</p>` : view.digest ? digestMarkup(view.digest) : skeleton({ rows: 1 }) });
-  return `<div class="settings-page">${digest}${setup}${card({ id: 'linked-mine', title: 'Your agent sessions', subtitle: 'Newest report first.', body: list })}${note}</div>`;
+  return `<div class="settings-page">${digest}${card({ id: 'linked-mine', title: 'Your agent sessions', subtitle: 'Newest report first.', body: list })}${note}</div>`;
 }
 
 function sessionContent() {
   if (view.error && !view.session) return callout({ tone: 'danger', title: 'Could not read this agent session', body: `<p>${escape(view.error)}</p>` });
   if (!view.session) return `<div class="card">${skeleton({ rows: 6, variant: 'text' })}</div>`;
-  const split = enabled('linked.split-page');
-  if (split) exposed('linked.split-page', { screen: 'linked-session' });
-  const options = { workItems: view.titles, suggestions: view.suggestions, clashes: view.clashes, split };
+  const options = { workItems: view.titles, suggestions: view.suggestions, clashes: view.clashes };
   const inboxCard = linkedInboxCard(view.session, view.messages, { error: view.messagesError, draft: view.draft.message });
   if (!view.session.mine) return linkedSessionPage(view.session, { ...options, act: inboxCard });
   const talk = conversationCard(view.session, view.conversation);
   const waiting = permissionsCard(view.session, view.permissions);
-  const handOff = handOffMarkup(view.session, view.readiness, split ? { label: 'Let Ploeg finish' } : {});
-  if (!split) {
-    const start = card({ id: 'linked-session-start', title: 'Start a Work Item from this session', subtitle: 'Hand the next piece of work to Ploeg and keep this session linked to it.', icon: 'work', body: startWorkItemForm(view.session, view.options, view.draft) });
-    return `${waiting}${linkedSessionPage(view.session, { ...options, act: `${talk}${inboxCard}${handOff ? card({ id: 'linked-session-hand-off', title: 'Let Ploeg finish this', body: handOff }) : ''}${start}` })}`;
-  }
+  const handOff = handOffMarkup(view.session, view.readiness, { label: 'Let Ploeg finish' });
   const start = `<div class="linked-hand-start"><p class="field-label">${handOff ? 'Or start a new Work Item' : 'Start a new Work Item'}</p>${startWorkItemForm(view.session, view.options, view.draft)}</div>`;
   const handCard = card({ id: 'linked-session-start', title: 'Hand to Ploeg', subtitle: 'Ploeg runs it with the Team’s budget, and this session stays linked to it.', icon: 'work', body: `${handOff}${start}` });
   return linkedSessionPage(view.session, { ...options, act: `${talk}${waiting}${inboxCard}${handCard}` });
@@ -87,7 +67,7 @@ function renderLinked() {
 }
 
 function renderPage() {
-  if (view.mode === 'settings') return renderHtml(shell(settingsContent(), { title: 'Agent sessions', subtitle: 'Connect Claude Code, and see the sessions of yours that report to Unfold.' }));
+  if (view.mode === 'settings') return renderHtml(shell(settingsContent(), { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' }));
   const title = view.session ? sessionTitle(view.session) : 'Agent session';
   renderHtml(shell(sessionContent(), { title, subtitle: 'An agent session that runs outside Unfold and reports to it.' }));
 }
@@ -274,7 +254,7 @@ async function copy(element) {
 }
 
 /**
- * Agent sessions: `#settings/agent-sessions` connects Claude Code and lists the person's Linked Sessions, and
+ * Agent sessions: `#settings/agent-sessions` lists the person's Linked Sessions with what they add up to, and
  * `#linked-session/<id>` shows one with its Work Items, telemetry, commits and the command that resumes it.
  */
 export default {

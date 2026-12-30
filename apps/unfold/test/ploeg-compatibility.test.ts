@@ -146,6 +146,10 @@ test('while Ploeg is incompatible Unfold stays ready, shows the mismatch, keeps 
   assert.equal(status.body.checks.find((check: { id: string }) => check.id === 'ploeg').state, 'down');
   assert.equal((await request(server.url, '/api/sessions', { cookie })).status, 200, 'Unfold\'s own data stays readable');
 
+  const versions = (await request(server.url, '/api/health', { cookie })).body.ploeg;
+  assert.equal(versions.version, '0.3.0', 'Environment can name the Ploeg that runs');
+  assert.match(versions.testedWith, /^\d+\.\d+\.\d+/);
+
   const before = callsBesideTheProbe(ploeg.paths).length;
   const refused = await request(server.url, '/api/ploeg/teams?fresh=1', { cookie });
   assert.equal(refused.status, 503, refused.text);

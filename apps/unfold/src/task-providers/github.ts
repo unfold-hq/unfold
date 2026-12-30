@@ -1,6 +1,6 @@
 import type { FiledIssue, IssueFix } from '../tasks.ts';
 import type { IssueFiling, TaskProviderAdapter } from './registry.ts';
-import { authorize, isPullRequest, ownerRepository, parseRepositoryIssue, releaseAfter, repositoryIssueDetails, repositoryIssuePath, repositoryIssueReference, repositoryIssueUrl } from './repository-issues.ts';
+import { authorize, holdsRepositoryIssue, isPullRequest, ownerRepository, parseRepositoryIssue, releaseAfter, repositoryIssueDetails, repositoryIssuePath, repositoryIssueReference, repositoryIssueUrl } from './repository-issues.ts';
 import { githubApp } from './github-app.ts';
 import { apiWebRoot, entries, listPage, numericId, plainComment, readOne, record, TaskError, when } from './shared.ts';
 
@@ -46,15 +46,16 @@ export const githubIssues: IssueFiling = {
     if (label && !labelled) await call('POST', `/repos/${target}/issues/${number}/labels`, { labels: ['reported-in-app'] }).catch(() => undefined);
     return { id: String(issue.id ?? number), number, url: issue.html_url };
   },
+  holds: holdsRepositoryIssue,
   async state(_source, target, issue, version, login, call) {
     const value = record(await call('GET', `/repos/${target}/issues/${issue.number}`));
     const timeline = await call('GET', `/repos/${target}/issues/${issue.number}/timeline?per_page=100`).catch(() => []);
     const events = (Array.isArray(timeline) ? timeline : []).map(entry => record(entry));
     const comments = events.filter(entry => entry.event === 'commented' && when(entry.created_at)).map(entry => {
       const author = String(record(entry.user ?? entry.actor ?? {}).login ?? '');
-      return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, false), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, 'markdown'), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
     }).filter(comment => comment.text);
-    const fix = events.filter(entry => entry.event === 'cross-referenced').map(entry => pullRequestIn(target, entry)).filter((entry): entry is IssueFix => Boolean(entry)).at(-1);
+    const fix = events.slice(events.findLastIndex(entry => entry.event === 'reopened') + 1).filter(entry => entry.event === 'cross-referenced').map(entry => pullRequestIn(target, entry)).filter((entry): entry is IssueFix => Boolean(entry)).at(-1);
     const release = fix?.mergedAt ? await releaseAfter(call, `/repos/${target}/releases?per_page=50`, fix.mergedAt, version).catch(() => undefined) : undefined;
     const labels = (Array.isArray(value.labels) ? value.labels : []).map(label => String(record(label).name ?? '')).filter(Boolean);
     const assignees = Array.isArray(value.assignees) ? value.assignees : [];
@@ -62,6 +63,9 @@ export const githubIssues: IssueFiling = {
   },
   async comment(_source, target, issue, body, call) {
     await call('POST', `/repos/${target}/issues/${issue.number}/comments`, { body });
+  },
+  async reopen(_source, target, issue, call) {
+    await call('PATCH', `/repos/${target}/issues/${issue.number}`, { state: 'open' });
   },
 };
 
@@ -93,4 +97,5 @@ export const github: TaskProviderAdapter = {
   list: (source, page, reading) => listPage(page, reading, { path: repositoryIssuePath(source), query: { page: String(page), per_page: '50', state: 'open', sort: 'updated', direction: 'desc' }, pageSize: 50, skip: isPullRequest }),
   read: (source, id, truncate, reading) => readOne(id, truncate, reading, `${repositoryIssuePath(source)}/${id}`),
   resolveReference: repositoryIssueReference,
+  ploegTaskId: candidate => candidate.kind === 'issue' && candidate.path.split('/').length === 2 ? `${candidate.path.replace('/', ':')}:${candidate.number}` : undefined,
 };

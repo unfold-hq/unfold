@@ -32,7 +32,7 @@
           "verify": { "type": "array", "items": { "type": "string" }, "description": "Verification command as argv, run in the workspace, such as [\"npm\", \"test\"]." },
           "trackerUrl": { "$ref": "#/$defs/httpUrl", "description": "Link to the repository's issue tracker." },
           "executionOwner": { "type": "string", "enum": ["interactive", "ploeg"], "description": "Who runs work on this repository: people from the workbench (interactive) or Ploeg." },
-          "sessionLinks": { "type": "boolean", "default": false, "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository." },
+          "sessionLinks": { "type": "boolean", "default": false, "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same." },
           "access": {
             "type": "object",
             "additionalProperties": false,
@@ -305,16 +305,34 @@
         "userTeams": {
           "type": "object",
           "maxProperties": 1000,
-          "description": "Ploeg Teams each Unfold user may use, by user id.",
+          "description": "Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams.",
           "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
           "additionalProperties": { "$ref": "#/$defs/ploegTeams" }
         },
+        "sharedTeams": { "$ref": "#/$defs/ploegTeams", "description": "Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead." },
+        "connects": { "type": "array", "uniqueItems": true, "items": { "enum": ["github", "gitlab", "clickup"] }, "description": "Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out." },
         "forgeLogins": {
           "type": "object",
           "maxProperties": 1000,
           "description": "Forge login of each Unfold user, by user id.",
           "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
           "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["names", "label", "runsOn", "ownHardware"],
+            "properties": {
+              "names": { "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,255}$" }, "description": "Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers." },
+              "label": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people know the model by, such as Qwen4 35B." },
+              "runsOn": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Machine or company that runs it, such as DGX Spark or Anthropic." },
+              "ownHardware": { "type": "boolean", "description": "Whether that machine is yours, so the work does not leave your organisation." }
+            }
+          }
         },
         "trackerUrl": { "$ref": "#/$defs/httpUrl", "description": "Link to the tracker Ploeg dispatches from." },
         "demo": { "const": true, "description": "Shows Ploeg's illustrative demo records; demo mode only." },
@@ -352,8 +370,8 @@
           "additionalProperties": false,
           "description": "Linking a GitLab account through OAuth.",
           "properties": {
-            "baseUrl": { "$ref": "#/$defs/httpUrl", "default": "https://gitlab.com", "description": "GitLab instance URL." },
-            "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,200}$", "description": "OAuth application id. UNFOLD_GITLAB_CLIENT_ID overrides it." },
+            "baseUrl": { "$ref": "#/$defs/httpUrl", "default": "https://gitlab.com", "description": "Your GitLab. Connect GitLab sends people there, and people link their account of it." },
+            "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,200}$", "description": "Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it." },
             "scopes": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z_]{1,40}$" }, "default": ["read_api", "read_repository", "write_repository"], "description": "OAuth scopes requested." }
           }
         },
@@ -445,6 +463,21 @@
         }
       }
     },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The S3-compatible bucket Unfold backs its own database up to. Off without a URL. Needs UNFOLD_STORE_KEY, which encrypts each backup. The access key pair is read from the environment only.",
+      "properties": {
+        "url": { "$ref": "#/$defs/httpUrl", "description": "The bucket's URL, path style or virtual-hosted. UNFOLD_BACKUP_URL overrides it." },
+        "region": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$", "default": "us-east-1", "description": "The region in the request signature; auto for Cloudflare R2. UNFOLD_BACKUP_REGION overrides it." },
+        "prefix": { "type": "string", "minLength": 1, "default": "unfold-backup", "description": "The object key prefix. Give each installation its own. UNFOLD_BACKUP_PREFIX overrides it." },
+        "everyHours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 6, "description": "Hours between two backups. UNFOLD_BACKUP_EVERY_HOURS overrides it." },
+        "keepDays": { "type": "integer", "minimum": 1, "maximum": 3650, "default": 30, "description": "Days a backup is kept: all of the last two days, then one a day. UNFOLD_BACKUP_KEEP_DAYS overrides it." },
+        "restore": { "type": "string", "minLength": 1, "description": "The name of the backup to go back to at the next start, once. Administration lists the names. Take it out again after. UNFOLD_BACKUP_RESTORE overrides it." },
+        "accessKeyId": { "not": {}, "description": "Not read from the configuration file; set UNFOLD_BACKUP_ACCESS_KEY_ID from a secret." },
+        "secretAccessKey": { "not": {}, "description": "Not read from the configuration file; set UNFOLD_BACKUP_SECRET_ACCESS_KEY from a secret." }
+      }
+    },
     "cards": {
       "type": "object",
       "additionalProperties": false,
@@ -474,7 +507,7 @@
           "properties": {
             "bots": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/login" }, "description": "Forge logins counted as bots." },
             "flow": { "type": "boolean", "default": true, "description": "Whether cards show flow (status time and gates)." },
-            "rarity": { "type": "boolean", "description": "true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person." },
+            "rarity": { "not": {}, "description": "Removed in 0.5. A Run card has no rarity any more." },
             "repositories": {
               "type": "object",
               "maxProperties": 500,
@@ -498,7 +531,7 @@
                   "rarity": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Path patterns rarity weighs.",
+                    "description": "Sensitive and uncounted paths: Look first and a play's size read them.",
                     "properties": {
                       "sensitivePaths": { "$ref": "#/$defs/pathList", "description": "Paths that make a change sensitive." },
                       "attentionPaths": { "$ref": "#/$defs/pathList", "description": "Paths that need attention." },
@@ -585,6 +618,116 @@
         "requestsPerMinute": { "type": "number", "minimum": 1, "maximum": 60, "default": 8, "description": "Screens allowed per minute." }
       }
     },
+    "dictation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseUrl", "model"],
+      "description": "The model that writes down what a person says (ADR 0096). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.",
+      "properties": {
+        "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL that serves /audio/transcriptions, such as https://litellm.example/v1." },
+        "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves, such as a Whisper of your own." },
+        "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set. Leave it out for an address that asks for no key." },
+        "goesTo": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Where the voice goes, in words for the people who speak, such as: Our own server, nothing leaves the building." },
+        "language": { "type": "string", "pattern": "^[a-z]{2,3}$", "x-expected": "a language code such as nl or en", "description": "Language people speak, for a model that takes it as language. Leave it out to let the model hear it, or when people speak more than one." },
+        "timeoutSeconds": { "type": "number", "minimum": 5, "maximum": 600, "default": 60, "description": "How long writing down one recording may take." }
+      }
+    },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url", "personTokens", "readers"],
+      "description": "A knowledge source people look in as themselves while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. Unfold exchanges the sign-in of each person for a short token there, so everyone sees only what they may see. Needs auth.oidc. Absent, nothing is looked up.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^/\\\\]*$", "description": "What people call the source." },
+        "url": { "$ref": "#/$defs/httpUrl", "description": "Address of the MCP server, such as https://knowledge.example/mcp." },
+        "personTokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tokenUrl", "clientId", "clientSecretEnv", "audience"],
+          "description": "Exchanges each person's sign-in token for one the knowledge source accepts (RFC 8693). The client may be the one of ploeg.personTokens.",
+          "properties": {
+            "tokenUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://[^\\s#]+$", "description": "Identity provider token endpoint." },
+            "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,200}$", "description": "Exchange client id." },
+            "clientSecretEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the exchange client secret." },
+            "audience": { "type": "string", "pattern": "^[A-Za-z0-9_.:/-]{1,200}$", "description": "Audience the knowledge source accepts, often its address." }
+          }
+        },
+        "readers": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string" }, "description": "Names of the refiner models that may read what comes from this source. Other models refuse material that holds it." },
+        "keepDays": { "type": "integer", "minimum": 1, "maximum": 365, "default": 30, "description": "Days after which Unfold removes the text somebody took along, with its quotes." }
+      }
+    },
+    "refiner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseUrl", "model"],
+      "description": "The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people choose the model by. Without it they see the model." },
+        "goesTo": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building." },
+        "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL, such as https://litellm.example/v1." },
+        "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "default": "UNFOLD_REFINER_KEY", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend." },
+        "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves. A strong one: it reads a whole prototype at once." },
+        "effort": { "enum": ["low", "medium", "high"], "description": "How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it." },
+        "temperature": { "type": "number", "minimum": 0, "maximum": 2, "description": "How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude." },
+        "topP": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Sent as top_p next to temperature, for the same questions." },
+        "readChars": { "type": "number", "minimum": 10000, "maximum": 3000000, "default": 400000, "description": "Characters of the prototype one question may hold; four are about one token." },
+        "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
+        "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
+        "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." },
+        "checker": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model"],
+          "description": "Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both.",
+          "properties": {
+            "model": { "$ref": "#/$defs/modelName", "description": "Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more." },
+            "effort": { "enum": ["low", "medium", "high"], "description": "How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it." },
+            "temperature": { "type": "number", "minimum": 0, "maximum": 2, "description": "How freely the checker words its answers. Not taken over from the model that writes." },
+            "topP": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Sent as top_p next to temperature. Not taken over from the model that writes." },
+            "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "description": "Tokens one answer may use, thinking included. Without it as for the model that writes." },
+            "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "description": "How long one answer may take. Without it as for the model that writes." }
+          }
+        },
+        "others": {
+          "type": "array",
+          "maxItems": 7,
+          "description": "More models people can choose from, each with a name and usually a key of its own.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["baseUrl", "model"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people choose the model by. Without it they see the model." },
+              "goesTo": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building." },
+              "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL, such as https://litellm.example/v1." },
+              "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "default": "UNFOLD_REFINER_KEY", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend." },
+              "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves. A strong one: it reads a whole prototype at once." },
+              "effort": { "enum": ["low", "medium", "high"], "description": "How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it." },
+              "temperature": { "type": "number", "minimum": 0, "maximum": 2, "description": "How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude." },
+              "topP": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Sent as top_p next to temperature, for the same questions." },
+              "readChars": { "type": "number", "minimum": 10000, "maximum": 3000000, "default": 400000, "description": "Characters of the prototype one question may hold; four are about one token." },
+              "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
+              "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
+              "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." },
+              "checker": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["model"],
+                "description": "Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both.",
+                "properties": {
+                  "model": { "$ref": "#/$defs/modelName", "description": "Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more." },
+                  "effort": { "enum": ["low", "medium", "high"], "description": "How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it." },
+                  "temperature": { "type": "number", "minimum": 0, "maximum": 2, "description": "How freely the checker words its answers. Not taken over from the model that writes." },
+                  "topP": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Sent as top_p next to temperature. Not taken over from the model that writes." },
+                  "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "description": "Tokens one answer may use, thinking included. Without it as for the model that writes." },
+                  "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "description": "How long one answer may take. Without it as for the model that writes." }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "runHealth": {
       "type": "object",
       "additionalProperties": false,
@@ -629,10 +772,10 @@
     "flags": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.",
+      "description": "Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, here or in a watched file.",
       "properties": {
-        "$schema": { "type": "string", "description": "The flagd schema an editor checks the document against." },
-        "metadata": { "type": "object", "description": "flagd document metadata; Unfold ignores it." },
+        "$schema": { "type": "string", "description": "A schema an editor checks the document against; Unfold ignores it." },
+        "metadata": { "type": "object", "description": "Document metadata; Unfold ignores it." },
         "flags": {
           "type": "object",
           "description": "Rules per flag key; a key the registry does not know is reported and left out.",
@@ -642,7 +785,7 @@
             "additionalProperties": false,
             "properties": {
               "state": { "type": "string", "enum": ["ENABLED", "DISABLED"], "description": "Whether the rule applies." },
-              "variants": { "type": "object", "description": "Variant values by name." },
+              "variants": { "type": "object", "additionalProperties": { "type": "boolean" }, "description": "Variant values by name; each is true or false." },
               "defaultVariant": { "type": "string", "description": "Variant served when targeting matches none." },
               "targeting": { "type": "object", "description": "JsonLogic targeting rule." },
               "metadata": { "not": {}, "description": "Never set here: flag metadata belongs to the code's registry." }
@@ -650,29 +793,10 @@
           }
         },
         "$evaluators": { "type": "object", "description": "Shared JsonLogic fragments the rules refer to." },
-        "file": { "type": "string", "minLength": 1, "description": "flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it." },
-        "providers": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 5,
-          "description": "Flag providers asked in order; the in-process flagd evaluator is always one of them.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["kind"],
-            "properties": {
-              "kind": { "type": "string", "enum": ["flagd", "ofrep"], "description": "flagd is the in-process evaluator; ofrep asks an OFREP service." },
-              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$", "description": "Name of an OFREP provider; ofrep-<position> when absent." },
-              "url": { "$ref": "#/$defs/httpUrl", "description": "OFREP base URL." },
-              "apiKeyEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the OFREP API key." },
-              "tokenEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the OFREP bearer token." },
-              "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000, "description": "How long one OFREP request may take, in milliseconds." },
-              "cacheMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "default": 30000, "description": "How long an OFREP answer is reused, in milliseconds." }
-            }
-          }
-        },
-        "strategy": { "type": "string", "enum": ["first-match", "first-successful"], "default": "first-match", "description": "How providers combine: the first that knows the flag, or the first that answers without an error." },
-        "console": { "type": "boolean", "default": true, "description": "Whether administrators may author rollouts in Unfold." }
+        "file": { "type": "string", "minLength": 1, "description": "Flag file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it." },
+        "providers": { "not": {}, "description": "Removed in 0.5. Unfold no longer asks another flag service." },
+        "strategy": { "not": {}, "description": "Removed in 0.5. Unfold no longer asks another flag service." },
+        "console": { "not": {}, "description": "Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams." }
       }
     },
     "delivery": {
@@ -797,7 +921,7 @@
           "additionalProperties": false,
           "required": ["provider", "baseUrl", "project", "tokenEnv"],
           "properties": {
-            "provider": { "type": "string", "enum": ["forgejo", "github", "vikunja", "jira"], "description": "Tracker reports are filed on." },
+            "provider": { "type": "string", "enum": ["forgejo", "github", "vikunja", "clickup", "jira"], "description": "Tracker reports are filed on." },
             "baseUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Tracker API root." },
             "project": { "type": "string", "minLength": 1, "description": "Repository or project reports are filed in." },
             "tokenEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the tracker token; unset keeps reports without filing them." },
@@ -835,14 +959,14 @@
           }
         },
         "webPush": {
-          "type": "object",
+          "type": ["object", "boolean"],
           "additionalProperties": false,
-          "required": ["subject", "publicKeyEnv", "privateKeyEnv"],
-          "description": "Browser notifications through Web Push.",
+          "required": ["subject"],
+          "description": "Browser notifications through Web Push. Left out, Unfold offers them once baseUrl is an https address, with a key pair it makes itself and keeps in its store; false turns them off.",
           "properties": {
             "subject": { "type": "string", "pattern": "^(mailto:[^\\s@]+@[^\\s@]+|https://\\S+)$", "description": "VAPID contact, mailto: or https: (RFC 8292)." },
-            "publicKeyEnv": { "$ref": "#/$defs/envNameOrUnderscore", "description": "Environment variable holding the VAPID public key." },
-            "privateKeyEnv": { "$ref": "#/$defs/envNameOrUnderscore", "description": "Environment variable holding the VAPID private key." }
+            "publicKeyEnv": { "$ref": "#/$defs/envNameOrUnderscore", "description": "Environment variable holding your own VAPID public key, with privateKeyEnv. Left out, Unfold makes a pair." },
+            "privateKeyEnv": { "$ref": "#/$defs/envNameOrUnderscore", "description": "Environment variable holding your own VAPID private key." }
           }
         },
         "slack": {
@@ -858,14 +982,7 @@
             "permissionAnswers": { "type": "boolean", "default": false, "description": "Whether a person may answer their own tool-permission prompts from Slack." }
           }
         },
-        "teams": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Microsoft Teams through Power Automate Workflows webhooks.",
-          "properties": {
-            "allowedHosts": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }, "default": ["logic.azure.com", "api.powerplatform.com"], "description": "Host suffixes a person's workflow URL may use." }
-          }
-        },
+        "teams": { "not": {}, "description": "Removed in 0.5. Unfold sends no notices to Microsoft Teams." },
         "budgetThresholds": { "type": "array", "maxItems": 5, "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "default": [0.8, 1], "description": "Shares of a budget whose crossing notifies." }
       }
     },
@@ -913,34 +1030,18 @@
         "mutation": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 120 }, "description": "Every change a person makes." },
         "ask": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 20, "burst": 10 }, "description": "Asks and card art generations, which spend model money." },
         "export": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 20, "burst": 10 }, "description": "Exports and downloads that read a lot at once." },
-        "scim": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 600, "burst": 300 }, "description": "SCIM provisioning and Shared Signals, per address." },
+        "scim": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 600, "burst": 300 }, "description": "SCIM provisioning, per address." },
         "mcp": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 120 }, "description": "unfold-mcp over HTTP, per address." },
         "webhook": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 120, "burst": 60 }, "description": "Public notification channel routes, per address." },
         "signIn": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 30, "burst": 60 }, "description": "Sign-in routes, per address." }
       }
     },
-    "intake": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The public Request intake.",
-      "properties": {
-        "rateLimit": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Token buckets of the intake.",
-          "properties": {
-            "client": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 60, "burst": 30 }, "description": "Rate per sending address." },
-            "source": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 60 }, "description": "Rate per source." },
-            "failureCost": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 5, "description": "Tokens a refused delivery costs." }
-          }
-        }
-      }
-    },
+    "intake": { "not": {}, "description": "Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email." },
     "billing": {
       "type": "object",
       "additionalProperties": false,
       "required": ["exporter"],
-      "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.",
+      "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.",
       "properties": {
         "exporter": { "type": "string", "enum": ["simplicate", "file"], "description": "Billing adapter; only its own block below is read." },
         "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR", "description": "ISO 4217 currency of the lines." },
@@ -970,7 +1071,7 @@
     "identity": {
       "type": "object",
       "additionalProperties": false,
-      "description": "SCIM provisioning and the Shared Signals receiver; both need auth.oidc.",
+      "description": "SCIM provisioning; needs auth.oidc.",
       "properties": {
         "scim": {
           "type": "object",
@@ -982,34 +1083,7 @@
             "userIdClaim": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,99}$", "description": "Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise." }
           }
         },
-        "sharedSignals": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["transmitters"],
-          "description": "The Shared Signals push receiver.",
-          "properties": {
-            "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience a Security Event Token must name; baseUrl when absent." },
-            "maxAgeHours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 24, "description": "Oldest Security Event Token accepted, in hours." },
-            "transmitters": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 20,
-              "description": "Transmitters whose Security Event Tokens Unfold accepts.",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["name", "issuer", "jwksUri"],
-                "properties": {
-                  "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "Unique transmitter name." },
-                  "issuer": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Issuer its tokens name." },
-                  "jwksUri": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Its signing keys; https except on loopback." },
-                  "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience its tokens name, when not the receiver's." },
-                  "authorizationEnv": { "$ref": "#/$defs/unfoldEnvName", "description": "UNFOLD_ environment variable holding the Authorization value it pushes with." }
-                }
-              }
-            }
-          }
-        }
+        "sharedSignals": { "not": {}, "description": "Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off." }
       }
     },
     "costExportReaders": {

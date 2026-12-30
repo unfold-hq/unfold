@@ -72,10 +72,10 @@ export class FirstTask {
     const lead = active[0];
     if (lead) {
       const same = active.filter(entry => entry.member === lead.member && entry.tracker === lead.tracker);
-      return { ...stages.task, status: 'pending', text: `In ${lead.tracker}, assign a small task in ${join(same.map(entry => entry.list))} to ${lead.member || 'the member Unfold works as'}. Ploeg starts it for Team ${lead.team} on ${lead.repository}${same.length > 1 ? ' or the repository its List is bound to' : ''}, within the Team’s spend cap.`, ...(manage ? { action: { label: 'Check again', kind: 'refresh' } } : {}) };
+      return { ...stages.task, status: 'pending', text: `In ${lead.tracker}, assign a small task in ${join(same.map(entry => entry.list))} to ${lead.member || 'the member Unfold works as'}. Team ${lead.team} then works on it in ${lead.repository}${same.length > 1 ? ' or the repository of its List' : ''}, within its spend cap, and opens a pull request.`, ...(manage ? { action: { label: 'Check again', kind: 'refresh' } } : {}) };
     }
-    if (lists.length) return { ...stages.task, status: 'pending', text: `Waits for Bind Lists: Ploeg hears nothing from ${join(lists.map(entry => entry.list))} yet, so assigning a task there starts nothing.`, ...(manage ? { action: { label: 'Check again', kind: 'refresh' } } : {}) };
-    return { ...stages.task, status: 'pending', text: 'Assign a task in a routed board to the Team’s tracker user, or hand one off from Tasks.', action: { label: 'Open Tasks', href: '#tasks', kind: 'link' } };
+    if (lists.length) return { ...stages.task, status: 'pending', reason: 'lists_not_active', text: `Unfold does not hear about tasks in ${join(lists.map(entry => entry.list))} yet, so assigning one there starts nothing.`, ...(manage ? { action: { label: 'Check again', kind: 'refresh' } } : {}) };
+    return { ...stages.task, status: 'pending', text: 'Assign a small task to the Team’s user in your tracker, or hand one over from Tasks.', action: { label: 'Open Tasks', href: '#tasks', kind: 'link' } };
   }
 }
 
@@ -91,7 +91,7 @@ function opened(first: { workItemId: string; url: string } | null): FirstTaskLin
 function moving(tasks: PloegItem[]): ChecklistLine {
   const live = tasks.filter(task => !ended.has(task.state));
   const current = live.find(task => task.state !== 'needs_human');
-  if (current) return { ...waiting, text: `Nothing to do: Work Item #${current.id} is with Ploeg until its Run opens a pull request.`, action: workItem(current.id, 'Follow the Work Item') };
+  if (current) return { ...waiting, text: `Nothing to do: an agent is working on Work Item #${current.id} and opens a pull request when it is done.`, action: workItem(current.id, 'Follow the Work Item') };
   if (live[0]) return { ...stages.pullRequest, status: 'problem', reason: 'needs_human', text: `Work Item #${live[0].id} stopped before it opened a pull request and needs a person.`, fix: 'Read why it stopped on the Work Item.', action: workItem(live[0].id, 'Open the Work Item') };
   const last = tasks.at(-1)!;
   return { ...waiting, text: `Work Item #${last.id} ended without a pull request. Assign another task to try again.`, action: workItem(last.id, 'Open the Work Item') };

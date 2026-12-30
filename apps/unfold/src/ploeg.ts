@@ -1,34 +1,59 @@
 import { ploegAttribution } from './action-records.ts';
-import type { PersonProof, PersonTokenSettings } from './person-proof.ts';
+import type { PersonProof } from './person-proof.ts';
+import { personTokenSettings } from './person-tokens.ts';
 import { logPloegWarning, personUnprovenCode, unprovenAnswer, unprovenMessage, type PloegAttribution } from './ploeg-attribution.ts';
 import { legacyServed, type PloegCompatibility, type PloegContractGate, type PloegContractRequirement, type PloegServed, type PloegServedContract } from './ploeg-compatibility.ts';
 import type { AppConfig, User } from './types.ts';
 import { ploegDemo } from './ploeg-demo.ts';
 import { DemoPloegPort } from './ploeg-demo-port.ts';
-import type { PloegContextUpload, PloegPort } from './ploeg-port.ts';
+import type { PloegContextUpload, PloegPort, PloegProofFile } from './ploeg-port.ts';
+import { readPloegFile } from './ploeg-file.ts';
+import { connectKinds } from './connect-kinds.ts';
+import { knownModels } from './known-models.ts';
+import { teamsGiven } from './ploeg-teams.ts';
+import { chosenRoles, roleFacts, runMadeAgent, type ChosenRole, type MadeAgent, type RoleChoice, type RoleFacts } from './ploeg-role-choices.ts';
 import { takeOverRefusal } from '../public/core/take-over.js';
 import { descriptionMarkdown } from './rich-text.ts';
 import { cardKpis, playKpis } from './card-kpis.ts';
 import { sourceTaskUrl, type TaskSourceConfig } from './tasks.ts';
 import { TenantScope } from './tenant-scope.ts';
-import { FactsError, parseFactsPage, parseFactsResponse, type FactsPage, type WorkItemFacts } from './cards/facts.ts';
+import { FactsError, parseFactsPage, parseFactsResponse, type FactsPage, type FactsPullRequest, type WorkItemFacts } from './cards/facts.ts';
 import { CrackError } from './cards/cracks.ts';
 import { valueStream, type ValueStream } from './value-stream.ts';
 import type { CardService, CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
+import { askedSince, PersonNotesReader, type PersonNote } from './person-notes.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
+import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
+import { queuePlaces, type QueuePlace } from './queue-place.ts';
+import { failuresInARow, teamStarts, ticketStarts, type CappedTickets, type TicketStarts, type WaitingTicket } from './ticket-starts.ts';
+import { slowStartSeconds, workerWait } from '../public/core/slow-start.js';
+import { changeLines } from '../public/core/writer-account.js';
+import { budgetAdvice, budgetSentence, needsHigherCap } from '../public/core/budget-wait.js';
+import { onePerPullRequest } from '../public/core/pull-request-rows.js';
+import { pathRulesOf } from './review/path-rules.ts';
+import { changesBeside, type WaitingChange } from './review/same-files.ts';
+import type { NamedChange } from './review/look-first.ts';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
 import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, PloegPlayShape, PloegPlayTimeline } from './card-kpis.ts';
 
 export type PloegState = 'ingested' | 'queued' | 'leased' | 'done' | 'needs_human' | 'awaiting_review' | 'stale' | 'withdrawn' | 'proposed';
-export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: { id: string; queueDepth: number; harness?: string | null }[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null };
+/** An agent a Role may work with (Ploeg ADR-0098): the `key` an admission names it by, and whether the Role uses it when nobody chooses. */
+export type PloegRoleAgent = { key: string; standard: boolean; qualified: boolean };
+export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: ({ id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] } & RoleFacts)[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number; /** How many versions of one task Ploeg takes, the first included; absent from a Ploeg that knows no versions. */ maxVersions?: number; /** That Ploeg takes a choice per Role for work of this Team (Ploeg ADR-0216). */ roleChoices?: true; /** That a choice can name who goes on with a stuck Role (Ploeg ADR-0222). */ handOver?: true; /** That a List can name other agents for tasks with a label (Ploeg ADR-0223). */ rolesByLabel?: true; /** That a choice can name an agent to try next to the one it is for (Ploeg ADR-0224). */ trials?: true };
 export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; message?: string };
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
-export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null };
+/** The Runs of one Team and Role that work while another Work Item's Run of that Role waits, the longest working first. */
+export type PloegRoleWait = { role: string; runs: { workItemId: string; title: string; startedAt: string | null }[] };
+export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; /** The agent somebody chose for it; absent when each Role uses its own. */ harness?: string; /** What somebody chose for single steps; absent when nobody did. */ roles?: ChosenRole[]; /** The first version of the task it is another version of (Ploeg ADR-0215). */ versionOf?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait; /** Its place in its Team's line while it is queued; absent when it waits for something else or Unfold could not read the whole line. */ queuePlace?: QueuePlace; /** The Runs of its Team that keep the Role its next Run needs busy; absent when none do. */ roleWait?: PloegRoleWait };
+/** What Ploeg's check before the first Run said (Ploeg ADR-0123): the question for a person (`ask`) or a suggested split (`too_big`). `verdict` is null while no attempt answered. `question` and `reason` are model output about tracker text. */
+export type PloegPremiseCheck = { verdict: string | null; question: string; reason: string; checkedAt: string | null };
+/** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
+export type PloegBlocker = { provider: string; externalId: string; title: string; workItemId: string | null };
 /** A client-carried Run that waits for the person it acts for to start it from their own Claude Code (Ploeg ADR-0112). */
 export type PloegClientWait = { reason: 'start_from_claude_code'; message: string; actsFor: string | null; handedBy: string | null; runId: string; role: string; round: number; writes: boolean };
-/** A manual-origin Work Item to admit (Ploeg ADR-0102): the Team, the registered target key, and what it asks for. `budgetUsd` caps one attempt; it only ever lowers what Ploeg allows. */
-export type PloegAdmission = { requestId: string; team: string; target: string; title: string; description: string; budgetUsd?: number };
+/** A manual-origin Work Item to admit (Ploeg ADR-0102): the Team, the registered target key, and what it asks for. `budgetUsd` caps one attempt; it only ever lowers what Ploeg allows. `harness` names the agent the Roles that may use it work with (Ploeg ADR-0098); the others keep their own. `versionOf` makes it another version of that Work Item's task (Ploeg ADR-0215). `roles` holds what a person chose for single Roles, which wins from `harness` (Ploeg ADR-0216). */
+export type PloegAdmission = { requestId: string; team: string; target: string; title: string; description: string; budgetUsd?: number; harness?: string; roles?: RoleChoice[]; versionOf?: string };
 /** A `prepare_repository` Work Item to admit (Ploeg ADR-0194): no title or brief, which Ploeg owns, and the cap a person confirmed as `budgetUsd`. */
 export type PloegPrepareAdmission = { requestId: string; team: string; target: string; budgetUsd: number };
 export type PloegAdmitted = { id: string; team: string; state: string; shiftId: string | null; budgetUsd: number; poolUsd: number | null; created: boolean; replayed: boolean };
@@ -36,21 +61,30 @@ export type PloegAdmitted = { id: string; team: string; state: string; shiftId: 
 export type PloegClientClaim = { run: { id: string; workItemId: string; shiftId: string; team: string; role: string; round: number; writes: boolean; actsFor: string }; dispatch: { environmentId: string; ref: string; branch: string; baseBranch: string; repository: { forge: string; owner: string; repo: string }; title: string; reference: string; prompt: string }; credential: { runToken: string; controlToken: string | null; workerId: string | null; deadline: string } };
 /** Whether a Work Item's pull request merges into its base branch, as Ploeg's review poll last confirmed it (Ploeg ADR-0040). */
 export type PloegMergeState = 'clean' | 'conflicted' | 'unknown';
-/** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. */
-export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null };
-export type PloegRun = { id: string; workItemId: string; shiftId: string | null; team: string; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; expiresAt: string | null; outcome: string | null; summary: string; stuckReason: string; links: string[]; findings: string; verdict: string; problem: string; solution: string; failureReason: string | null; authorizedUsd: number; usage: { inputTokens?: number; outputTokens?: number; costUsd?: number; cacheReadInputTokens?: number; models?: string[] } | null; costStatus: PloegCostStatus; keyAlias: string | null; limits?: PloegRunLimits; harness?: string | null } & PloegBlackboardRun;
+/** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. `mergedAt` is there once it merged, and `draft` while the forge lets nobody merge it. */
+/** The pull request Ploeg opened for a Work Item. `agentVerdict` is the verdict of the latest reading Run of its latest Shift, absent when that Run gave none. */
+export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; draft?: true; mergedAt?: string; agentVerdict?: 'approve' | 'request_changes' | 'inconclusive' };
+/** `askedPerson` marks a Run that ended with a question to a person; Ploeg records its outcome as `no_change_needed`. */
+export type PloegAskingRun = { askedPerson?: true };
+export type PloegRun = { id: string; workItemId: string; shiftId: string | null; team: string; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; expiresAt: string | null; outcome: string | null; summary: string; stuckReason: string; links: string[]; findings: string; verdict: string; problem: string; solution: string; failureReason: string | null; authorizedUsd: number; usage: { inputTokens?: number; outputTokens?: number; costUsd?: number; cacheReadInputTokens?: number; models?: string[] } | null; costStatus: PloegCostStatus; keyAlias: string | null; limits?: PloegRunLimits; harness?: string | null; harnessProfile?: string | null; harnessVersion?: string | null; configuredModel?: string; insteadOf?: string; agent?: MadeAgent } & PloegAskingRun & PloegBlackboardRun;
 /** A shadow reviewer's Run (Ploeg ADR-0096) carries `shadow: true`; any other Run leaves it out. */
 export type PloegBlackboardRun = { shadow?: true };
 /** A finding raised by id on a Work Item, with the writer's answer (Ploeg ADR-0121, ploeg-hq/ploeg#180). */
 export type PloegFinding = { id: string; shiftId: string | null; runId: string; role: string; round: number; lastRaisedRound: number; shadow: boolean; severity?: 'blocking' | 'should_fix' | 'nit'; title: string; body?: string; path?: string; line?: number; answer: { status: PloegFindingAnswerStatus; reason?: string; runId: string; role: string; round: number } | null; unanswered: boolean };
 export type PloegFindingAnswerStatus = typeof findingAnswerStatuses[number];
 /** A question a Run of the Work Item asked (Ploeg ADR-0121). `waitingForPerson` marks one to a person nobody answered. */
-export type PloegQuestion = { id: string; shiftId: string | null; runId: string; role: string; round: number; to: 'person' | 'reviewer' | 'next_run'; text: string; answer: string | null; answeredBy: string | null; waitingForPerson: boolean };
+export type PloegQuestion = { id: string; shiftId: string | null; runId: string; role: string; round: number; to: 'person' | 'reviewer' | 'next_run'; text: string; answer: string | null; answeredBy: string | null; waitingForPerson: boolean; options?: PloegQuestionOption[]; background?: string };
+/** An answer a Run offers a person: the answer, what follows from it and whether the Run advises it. */
+export type PloegQuestionOption = { answer: string; consequence: string; advised: boolean };
+/** What a person answered on another Work Item of the same pull request, such as the one a rebase works for. */
+export type PloegEarlierAnswer = { workItemId: string; questionId: string; text: string; answer: string; answeredAt: string | null };
 /** A review Round whose shadow reviewer gave another verdict than the acting readers (Ploeg ADR-0121). */
 export type PloegReviewDisagreement = { shiftId: string; round: number; shadowRunId: string; shadowRole: string; primaryVerdict: PloegDisagreementVerdict; shadowVerdict: PloegDisagreementVerdict };
 export type PloegDisagreementVerdict = 'approve' | 'request_changes' | 'none';
-/** What a Work Item detail adds on the blackboard (Ploeg ADR-0121). Each list is absent from an older ploegd. */
-export type PloegBlackboard = { findings?: PloegFinding[]; questions?: PloegQuestion[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
+/** What a Run's agent said to the agents of other Work Items while it worked (Ploeg ADR-0220). `to` is the Work Item in the agent's own words, such as #41, or empty for whoever it concerns. */
+export type PloegSaid = { id: string; runId: string; role: string; round: number; to: string; text: string; saidAt: string };
+/** What a Work Item detail adds on the blackboard (Ploeg ADR-0121). Each list is absent from an older ploegd. `liveMessages` says whether agents talk while they work there. */
+export type PloegBlackboard = { liveMessages?: boolean; messages?: PloegSaid[]; findings?: PloegFinding[]; questions?: PloegQuestion[]; earlierAnswers?: PloegEarlierAnswer[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
 /** What resuming a Work Item parked on a question would do (Ploeg ADR-0121): the Round it reopens and what it may spend. */
 export type PloegResumeOffer = { shiftId: string; askedRound: number; fromRound: number; roundCapUsd: number; poolUsd: number; ready: boolean; waitingQuestionIds: string[]; reason?: 'question_for_person' | 'taken_over' };
 /** A person's take-over of a Work Item's running Runs (Ploeg ADR-0142): `yielding` until they stop at a safe point, `taken_over` while the person holds it, `handed_back` after their resume, `ended` when the Shift closed another way first. */
@@ -64,9 +98,14 @@ export type PloegQuestionAnswered = { workItemId: string; questionId: string; co
 /** The limits that stop a Run, as Ploeg records them when its prompt starts (RFC-0007, ploeg-hq/ploeg#160): the prompt and idle limits in seconds and when the prompt started. Absent for an older Ploeg; a limit Ploeg did not set is absent. */
 export type PloegRunLimits = { promptSeconds?: number; idleSeconds?: number; promptStartedAt: string };
 export type PloegCheckpoint = { id: string; workItemId: string; phase: string; branch: string; prUrl: string; createdAt: string; nodeName: string; podUid: string };
-export type PloegEvent = { id: string; at: string; actor: string; action: string; workItemId: string; team: string; detail: Record<string, unknown> };
+/** `actorName` is the name of the Unfold account behind an `operator:` actor, added by the route that hands the event to a page. */
+export type PloegEvent = { id: string; at: string; actor: string; actorName?: string; action: string; workItemId: string; team: string; detail: Record<string, unknown> };
 export type PloegPresentedItem = PloegItem & { descriptionMarkdown: string };
-export type PloegDetail = { item: PloegItem; shifts: PloegShift[]; runs: PloegRun[]; checkpoints: PloegCheckpoint[]; events: PloegEvent[]; truncated: { shifts: boolean; runs: boolean; checkpoints: boolean; events: boolean }; demo?: boolean; fetchedAt?: string } & PloegBlackboard;
+/** One version of a task that several agents build, each in a Work Item of its own (Ploeg ADR-0215). `harness` is the agent somebody chose for it, or null for the Team's own. */
+export type PloegVersion = { workItemId: string; harness: string | null; state: PloegState; /** That a trial made it, not a person who asked for it (Ploeg ADR-0224). */ trial: boolean };
+export type PloegDetail = { item: PloegItem; shifts: PloegShift[]; runs: PloegRun[]; checkpoints: PloegCheckpoint[]; events: PloegEvent[]; truncated: { shifts: boolean; runs: boolean; checkpoints: boolean; events: boolean }; revertedBy?: PloegRevert; versions?: PloegVersion[]; demo?: boolean; fetchedAt?: string } & PloegBlackboard;
+/** The merged pull request that took a Work Item's own merged change out again. */
+export type PloegRevert = { number: number; mergedAt: string | null };
 export type PloegLane = 'awaiting_review' | 'needs_human' | 'stale' | 'leased' | 'queued' | 'open' | 'closed';
 /** What a Work Item list asks Ploeg for: one state, a lane that spans several (`open`, `closed`, newest first) or every Work Item. */
 export type PloegItemFilter = PloegState | 'open' | 'closed' | 'all';
@@ -82,7 +121,9 @@ export type PloegUnsettledAccount = { runId: string; workItemId: string | null; 
 /** Finished Runs whose budget hold Ploeg cannot release, oldest first, with their count and held total summed from exactly these rows. */
 export type PloegUnsettled = { count: number; heldUsd: number; accounts: PloegUnsettledAccount[] };
 export type PloegSummary = { demo: boolean; window: PloegWindow; generatedAt: string; teams: PloegTeamSummary[]; totals: { workItems: PloegWorkCounts; runs: PloegRunCounts; spend: PloegSpend }; unsettled: PloegUnsettled | null; unsettledError: { code: string; message: string } | null; fetchedAt: string };
-export type PloegRunRow = { id: string; workItemId: string; workItemTitle: string; externalRef: string; team: string; role: string; round: number; writes: boolean; state: string; outcome: string; verdict: string; failureReason: string; startedAt: string | null; finishedAt: string | null; durationSeconds: number | null; authorizedUsd: number | null; settledUsd: number | null; observedUsd: number | null; reservedModels: string[]; usage: { inputTokens: number | null; outputTokens: number | null; models: string[] } | null; shadow?: true };
+export type PloegRunRow = { id: string; workItemId: string; workItemTitle: string; externalRef: string; team: string; role: string; round: number; writes: boolean; state: string; outcome: string; verdict: string; failureReason: string; startedAt: string | null; finishedAt: string | null; durationSeconds: number | null; authorizedUsd: number | null; settledUsd: number | null; observedUsd: number | null; reservedModels: string[]; usage: { inputTokens: number | null; outputTokens: number | null; models: string[] } | null; insteadOf?: string; shadow?: true } & Pick<PloegRun, 'harness' | 'harnessProfile' | 'harnessVersion' | 'configuredModel' | 'agent'> & PloegAskingRun;
+/** The finished Runs of a period, newest first, as far as `truncated` says all of them were read. */
+export type PloegRunsBetween = { runs: PloegRunRow[]; truncated: boolean };
 export type PloegRunsPage = { demo: boolean; runs: PloegRunRow[]; nextBefore: string | null; fetchedAt: string };
 export type PloegActivityEvent = PloegEvent & { workItemTitle: string };
 export type PloegEventsPage = { demo: boolean; events: PloegActivityEvent[]; nextCursor: string | null; fetchedAt: string };
@@ -92,9 +133,9 @@ export type PloegNowShift = Pick<PloegShift, 'round' | 'branch' | 'closeReason' 
 /** The combined CI status Ploeg last captured on a pull request's head commit, and each check's state. */
 export type PloegNowCI = { state: string; checks: { context: string; state: string }[] };
 /** A waiting or active Work Item on Now. `ci` is the CI on its pull request's head, read for the first awaiting_review rows only; absent when not read, null when the forge reported none. */
-export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
+export type PloegNowItem = Pick<PloegItem, 'harness' | 'versionOf' | 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck' | 'waitingForClient'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait; queuePlace?: QueuePlace; /** The writer's own account of the change on one line, on the rows whose review Now reads, and its answer on a row it changed nothing for; agent text. */ change?: string; /** What the writer says is missing, on the same rows; agent text. */ notDone?: string; /** The other rows whose open pull request changes one of the same code files. */ sameFiles?: NamedChange[]; /** Why the agents stopped, in one sentence, where the detail says more than the close reason of the row does. */ stopped?: string } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
 /** The question a needs_human row on Now waits on: a typed question to a person, or the stuck reason standing in for one. Read from the detail of the first needs_human rows only. */
-export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string };
+export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 /** The latest Round of a waiting row where a shadow reviewer's verdict differs from the acting reviewers', from the Runs Now already lists (no detail read), so an older disagreement is not shown. Run rows carry no Shift, so Rounds of different Shifts count as one. */
 export type PloegNowDisagreement = { round: number; acting: string; shadow: string };
 /** Why Ploeg's routing refused a tracker task (Ploeg ADR-0038), or why its intake gate did not start it (Ploeg ADR-0187: `team_unknown`, `team_missing`, `team_cannot_write`, `budget_exhausted`, `harness_refuses_repository`). `unclassified` is a refusal Ploeg recorded before it named codes, or a code this Unfold does not know; its `reason` explains it. */
@@ -106,7 +147,7 @@ export type PloegConnectionRepository = { key: string; label: string | null; for
 /** An Unfold task source that shows a board's tasks, and whether its Ploeg target is one the board routes to. */
 export type PloegConnectionSource = { id: string; name: string; target: string; routed: boolean };
 /** A tracker board Ploeg routes (Ploeg ADR-0129), with its tracker webhook, whether each Team's tracker user can see it, and the Unfold task sources that show it. */
-export type PloegConnectionBoard = { tracker: string; name: string; projectId: string | null; team: string | null; repository: string | null; default: string | null; allow: string[]; webhook: 'present' | 'missing' | 'unreadable' | 'unresolved' | 'unchecked'; teams: { team: string; assignees: { username: string; shared: boolean | null }[] }[]; sources: PloegConnectionSource[] };
+export type PloegConnectionBoard = { tracker: string; name: string; projectId: string | null; team: string | null; repository: string | null; default: string | null; allow: string[]; webhook: 'present' | 'undelivered' | 'missing' | 'unreadable' | 'unresolved' | 'unchecked'; teams: { team: string; assignees: { username: string; shared: boolean | null }[] }[]; sources: PloegConnectionSource[] };
 /** How every board and repository is wired. `supported` is false for a Ploeg that predates the connections read; `unrouted` lists the Unfold task sources that hand work to Ploeg on a board Ploeg does not route. */
 export type PloegConnections = { demo: boolean; supported: boolean; checkedAt: string | null; eventWindowDays: number; repositories: PloegConnectionRepository[]; boards: PloegConnectionBoard[]; unrouted: { id: string; name: string; provider: string; project: string }[]; fetchedAt: string };
 /** A board Ploeg routes from its static file, with the repositories it routes to: the pinned or default one first, then the allowed ones. */
@@ -116,16 +157,18 @@ export type PloegNow = { demo: boolean; teams: string[]; waiting: PloegNowItem[]
 export type PloegNowTruncatedState = 'awaiting_review' | 'needs_human' | 'proposed' | 'leased' | 'queued';
 /** How many Work Items Now reads per team and state before it marks that state truncated. */
 export const nowStateCap = 200;
-/** How many waiting Work Items of each kind Now reads pull request facts for, per read: ready for review, and approved by the agent reviewers. */
+/** How many waiting Work Items of each kind Now reads pull request facts for, per read, the latest changed first as the page lists them: ready for review, and approved by the agent reviewers. */
 export const reviewRowsRead = 10;
 const questionRowsRead = 10;
+const budgetEventsRead = 100;
+const waitingRowsRead = 5;
 const questionTextLimit = 1000;
 type Blackboard = {
-  waitingQuestion(detail: unknown, reason: unknown): { id: string; text: string; typed: boolean; runId: string; role: string; round: number | null } | null;
+  waitingQuestion(detail: unknown, reason: unknown): PloegNowQuestion | null;
   disagreementSummary(runs: unknown, reported?: unknown): PloegNowDisagreement | null;
 };
 const blackboard = await import(new URL('../public/core/blackboard.js', import.meta.url).href) as Blackboard;
-const reasonsModule = await import(new URL('../public/core/reasons.js', import.meta.url).href) as { detailReason(detail: unknown): unknown };
+const reasonsModule = await import(new URL('../public/core/reasons.js', import.meta.url).href) as { detailReason(detail: unknown): { sentence: string; variant: string | null } | null };
 export type PloegDecision = 'approve' | 'reject' | 'cancel';
 export type PloegDecisionResult = { workItemId: string; team: string; state: string; demo: boolean };
 /** When a person attached a context file: before the Work Item's first Shift, or while a Shift was open (steering). */
@@ -155,7 +198,10 @@ export type PloegCancelGuard = { commandId: string; expectedShiftId?: string };
 export type PloegCancellation = PloegDecisionResult & { withdrawn: boolean | null; shiftId: string | null; cancelledRuns: number | null; stoppedRuns: number | null; keysBlocked: boolean | null; message: string; pullRequest?: PloegCancelledPullRequest | null };
 /** The pull request a cancelled `prepare_repository` Work Item had opened, and whether Ploeg closed it (Ploeg ADR-0194 section 7). */
 export type PloegCancelledPullRequest = { url: string; state: 'open' | 'closed' };
-export type PloegRunFilter = { team?: string; state?: string; outcome?: string; before?: string };
+/** Which Runs to list. `before` is the cursor of an earlier page; `until`, an ISO time, starts the list there instead of at the newest Run. */
+export type PloegRunFilter = { team?: string; state?: string; outcome?: string; before?: string; until?: string };
+/** Which audit events to list, newest first with `before` or `until` as in `PloegRunFilter`, or oldest first after `after`. */
+export type PloegEventFilter = { team?: string; before?: string; after?: string; until?: string };
 export type RunCardStyle = { skin: string; theme: string | null };
 export type RunCardCheck = { context: string; state: string };
 export type RunCardReview = { reviewer: string; state: string; receivedAt: string | null; headSha: string };
@@ -183,14 +229,8 @@ export type PloegGate = 'development' | 'test' | 'acceptance' | 'done';
 export type RunCardGates = { current: PloegGate; history: { gate: PloegGate; enteredAt: string; leftAt: string | null }[]; bounces: { from: PloegGate; to: PloegGate; at: string; reason: string; actor: string }[]; rightFirstTime: Partial<Record<'test' | 'acceptance' | 'done', number>> };
 /** The card's place in its epic's set (Ploeg ADR-0053). `children` is listed on the epic's own card only; `position` is null there. */
 export type RunCardSet = { role: 'epic' | 'child'; epic: { workItemId: string | null; ref: string; title: string }; position: number | null; size: number; children: { workItemId: string; title: string; state: string; settled: boolean; cracked: boolean }[]; complete: boolean };
-/** A rarity tier (Ploeg ADR-0056, proposed), lowest first. */
-export type PloegRarityTier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
-/** The facts a rarity score used (Ploeg ADR-0056, proposed). null is a fact Ploeg does not know. */
-export type RunCardRarityInputs = { reach: { modules: number | null; repos: number | null }; sensitive: { files: number | null; paths: string[] }; novelty: { share: number | null; files: number | null; novel: number | null }; size: { countedLines: number | null }; set: boolean | null; truncated: boolean; notCollected: string[] };
-/** A card's rarity (Ploeg ADR-0056, proposed): how exceptional its change was, as a challenge score from 0 to 100, predicted before the merge and revealed at release, tiered by percentile in its repository and quarter. */
-export type RunCardRarity = { formula: string; predicted: PloegRarityTier | null; revealed: PloegRarityTier | null; tier: PloegRarityTier; score: number | null; percentile: number | null; cohort: { target: string; quarter: string; size: number } | null; inputs: RunCardRarityInputs | null; revealedAt: string | null };
-/** A Run card: one per Work Item, its pull requests as plays, as Unfold assembles it from Ploeg's delivery facts (root ADR-0030). Facts only; an unknown value is absent or null, never zero. `finish` is always `matte`; the browser derives the finish from `release`. `rarity`, `grade`, `condition`, `gates` and `set` are validated, and a shape the browser cannot read becomes null. `deployments`, `release`, `live`, `gates`, `evolved`, `set`, `flow`, `pipeline` and `shape`, and a play's `timeline`, `ciTiming` and `shape`, are absent when the card has none, and an unreadable one is null. */
-export type RunCard = { workItemId: string; title: string; externalRef: string; url: string; team: string; target: { forge: string; owner: string; repo: string } | null; style: RunCardStyle; state: string; rarity: RunCardRarity | null; finish: 'matte'; grade: RunCardGrade | null; condition: RunCardCondition | null; steward: { name: string; source: string } | null; roster: { name: string; roles: string[] }[]; roles: RunCardRole[]; /** @deprecated The same list as `roles`, sent for one release (system ADR-0036). */ crew: RunCardRole[]; plays: RunCardPlay[]; totals: RunCardTotals; events: RunCardEvent[]; deployments?: RunCardDeployment[]; release?: RunCardRelease | null; live?: RunCardLive | null; gates?: RunCardGates | null; evolved?: true; set?: RunCardSet | null; flow?: RunCardFlow | null; pipeline?: RunCardPipeline | null; shape?: RunCardShape | null; demo: boolean };
+/** A Run card: one per Work Item, its pull requests as plays, as Unfold assembles it from Ploeg's delivery facts (root ADR-0030). Facts only; an unknown value is absent or null, never zero. `finish` is always `matte`; the browser derives the finish from `release`. `grade`, `condition`, `gates` and `set` are validated, and a shape the browser cannot read becomes null. `deployments`, `release`, `live`, `gates`, `evolved`, `set`, `flow`, `pipeline` and `shape`, and a play's `timeline`, `ciTiming` and `shape`, are absent when the card has none, and an unreadable one is null. */
+export type RunCard = { workItemId: string; title: string; externalRef: string; url: string; team: string; target: { forge: string; owner: string; repo: string } | null; style: RunCardStyle; state: string; finish: 'matte'; grade: RunCardGrade | null; condition: RunCardCondition | null; steward: { name: string; source: string } | null; roster: { name: string; roles: string[] }[]; roles: RunCardRole[]; /** @deprecated The same list as `roles`, sent for one release (system ADR-0036). */ crew: RunCardRole[]; plays: RunCardPlay[]; totals: RunCardTotals; events: RunCardEvent[]; deployments?: RunCardDeployment[]; release?: RunCardRelease | null; live?: RunCardLive | null; gates?: RunCardGates | null; evolved?: true; set?: RunCardSet | null; flow?: RunCardFlow | null; pipeline?: RunCardPipeline | null; shape?: RunCardShape | null; demo: boolean };
 export type RunCardView = { card: RunCard; demo: boolean; fetchedAt: string };
 /** A Work Item named in an attribution. */
 export type PloegCrackItem = { workItemId: string; title: string; externalRef: string };
@@ -278,6 +318,7 @@ export type PloegCostStatus = 'observed' | 'provisional' | 'settled' | 'unknown'
 export type PloegAskSpend = { state: 'open' | 'finished' | 'expired'; costStatus: PloegCostStatus; usd: number | null };
 
 const askRole = 'ask';
+const sessionRole = 'operator';
 const states: PloegState[] = ['ingested', 'queued', 'leased', 'done', 'needs_human', 'awaiting_review', 'stale', 'withdrawn', 'proposed'];
 /** The Hold a Ploeg record reports: `heldUsd` since system ADR-0036, `reservedUsd` from an older Ploeg. */
 export function heldUsd(data: Record<string, unknown>): unknown { return data.heldUsd ?? data.reservedUsd; }
@@ -308,6 +349,9 @@ function logUnreachable(path: string, method: string, error: unknown, elapsedMs:
   const cause = errorCode(error instanceof Error ? error.cause : undefined) ?? errorCode(error);
   console.error(JSON.stringify({ level: 'warn', event: 'ploeg.unreachable', method, route: path.split('?')[0].slice(0, 200), error: name, ...(cause ? { cause } : {}), elapsedMs }));
 }
+function logCredentialRefused(path: string, method: string): void {
+  console.error(JSON.stringify({ level: 'warn', event: 'ploeg.credential_refused', method, route: path.split('?')[0].slice(0, 200) }));
+}
 const forgeLogin = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const identifier = (value: unknown): string => { if (typeof value !== 'string' || !/^[1-9][0-9]{0,19}$/.test(value)) throw invalid(); return value; };
 function record(value: unknown): Record<string, unknown> { if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid(); return value as Record<string, unknown>; }
@@ -336,7 +380,7 @@ function routeRefusal(value: unknown): Omit<PloegRefusal, 'board' | 'url' | 'lin
   return { provider: field(data.provider, 128), externalId: field(data.externalId, 256), externalScope: field(data.externalScope, 512), team: field(data.team, 128), title: field(data.title, 4096), labels: array(data.labels, entry => field(entry, 512), 200), code: (refusalCodes as string[]).includes(code) || (refusalCodesAhead as string[]).includes(code) ? code as PloegRefusalCode : 'unclassified', reason: field(data.reason, 4096), allowedLabels: array(data.allowedLabels, entry => field(entry, 512), 200), refusedAt: timestamp(data.refusedAt) };
 }
 const readinessValues: PloegConnectionRepository['readiness'][] = ['ready', 'not_ready', 'unknown'];
-const webhookValues: PloegConnectionBoard['webhook'][] = ['present', 'missing', 'unreadable', 'unresolved', 'unchecked'];
+const webhookValues: PloegConnectionBoard['webhook'][] = ['present', 'undelivered', 'missing', 'unreadable', 'unresolved', 'unchecked'];
 function known<T extends string>(value: unknown, values: T[], fallback: T): T { const text = field(value, 64); return (values as string[]).includes(text) ? text as T : fallback; }
 function connectionRepository(value: unknown): PloegConnectionRepository {
   const data = record(value);
@@ -350,18 +394,32 @@ function connectionBoard(value: unknown): Omit<PloegConnectionBoard, 'sources'> 
 const targetText = (target: { owner: string; repo: string; baseBranch: string }) => `${target.owner}/${target.repo}${target.baseBranch ? `@${target.baseBranch}` : ''}`;
 function team(value: unknown): PloegTeam {
   const data = record(value);
-  return { id: field(data.id, 100), paused: nullable(data.paused, boolean), queueDepth: numeric(data.queueDepth, true), roles: array(data.roles, value => { const role = record(value); return { id: field(role.id, 100), queueDepth: numeric(role.queueDepth, true), ...roleHarness(role.harness) }; }, 100), assignees: data.assignees === undefined || data.assignees === null ? [] : array(data.assignees, value => field(value, 256), 100).filter(Boolean), pinnedScopes: data.pinnedScopes === undefined || data.pinnedScopes === null ? [] : array(data.pinnedScopes, value => field(value, 256), 500).filter(Boolean), ...spendCapOf(data.spendCap) };
+  return { id: field(data.id, 100), paused: nullable(data.paused, boolean), queueDepth: numeric(data.queueDepth, true), roles: array(data.roles, value => { const role = record(value); return { id: field(role.id, 100), queueDepth: numeric(role.queueDepth, true), ...roleHarness(role.harness), ...roleAgents(role.harnesses), ...roleFacts(role) }; }, 100), assignees: data.assignees === undefined || data.assignees === null ? [] : array(data.assignees, value => field(value, 256), 100).filter(Boolean), pinnedScopes: data.pinnedScopes === undefined || data.pinnedScopes === null ? [] : array(data.pinnedScopes, value => field(value, 256), 500).filter(Boolean), ...spendCapOf(data.spendCap), ...prepareCapOf(data.prepareRepository), ...maxVersionsOf(data.maxVersions), ...(data.roleChoices === true ? { roleChoices: true as const } : {}), ...(data.handOver === true ? { handOver: true as const } : {}), ...(data.rolesByLabel === true ? { rolesByLabel: true as const } : {}), ...(data.trials === true ? { trials: true as const } : {}) };
 }
+const harnessKey = /^[a-z0-9][a-z0-9._-]{0,63}(\/[a-z0-9][a-z0-9._-]{0,63})?$/;
 function roleHarness(value: unknown): { harness?: string | null } {
   if (value === undefined) return {};
   if (value === null || typeof value !== 'object') return { harness: null };
   const { name } = record(value);
   return { harness: typeof name === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(name) ? name : null };
 }
+function roleAgents(value: unknown): { agents?: PloegRoleAgent[] } {
+  if (!Array.isArray(value)) return {};
+  return { agents: value.slice(0, 50).flatMap(entry => {
+    const { key, qualification, default: standard } = record(entry);
+    return typeof key === 'string' && harnessKey.test(key) ? [{ key, standard: standard === true, qualified: qualification === 'qualified' }] : [];
+  }) };
+}
+function maxVersionsOf(value: unknown): { maxVersions?: number } { return Number.isSafeInteger(value) && (value as number) > 1 ? { maxVersions: value as number } : {}; }
 function spendCapOf(value: unknown): { spendCap?: TeamSpendCap | null } { const cap = teamSpendCap(value); return cap === undefined ? {} : { spendCap: cap }; }
+function prepareCapOf(value: unknown): { prepareCapUsd?: number } { const cap = record(value ?? {}).maxBudgetUsd; return typeof cap === 'number' && Number.isFinite(cap) && cap > 0 ? { prepareCapUsd: cap } : {}; }
 function shift(value: unknown): PloegShift {
   const data = record(value);
   return { id: identifier(data.id), workItemId: identifier(data.workItemId), team: field(data.team, 100), branch: field(data.branch), round: numeric(data.round, true), budgetUsd: numeric(data.budgetUsd), spentUsd: numeric(data.spentUsd), reservedUsd: numeric(heldUsd(data)), openedAt: timestamp(data.openedAt), closedAt: nullable(data.closedAt, timestamp), closeReason: field(data.closeReason, 16000) };
+}
+function blocker(value: unknown): PloegBlocker {
+  const data = record(value);
+  return { provider: field(data.provider, 100), externalId: field(data.externalId, 512), title: field(data.title, 4096), workItemId: nullable(data.workItemId, identifier) };
 }
 function item(value: unknown): PloegItem {
   const data = record(value);
@@ -369,7 +427,11 @@ function item(value: unknown): PloegItem {
   if (!state || typeof data.priority !== 'number' || !Number.isSafeInteger(data.priority)) throw invalid();
   const result = { id: identifier(data.id), provider: field(data.provider, 100), externalId: field(data.externalId, 512), revision: field(data.revision, 512), team: field(data.team, 100), state, title: field(data.title, 4096), description: field(data.description, 16384), url: link(data.url), priority: data.priority, attempts: numeric(data.attempts, true), infraFailures: numeric(data.infraFailures, true), nextEligibleAt: nullable(data.nextEligibleAt, timestamp), createdAt: timestamp(data.createdAt), updatedAt: timestamp(data.updatedAt), target: nullable(data.target, value => { const target = record(value); return { forge: field(target.forge, 100), owner: field(target.owner), repo: field(target.repo), baseBranch: field(target.baseBranch) }; }), latestShift: nullable(data.latestShift, shift), lease: nullable(data.lease, value => { const lease = record(value); return { expiresAt: timestamp(lease.expiresAt), renewedAt: timestamp(lease.renewedAt) }; }), ...(data.pullRequest === undefined ? {} : { pullRequest: nullable(data.pullRequest, pullRequest) }) };
   if (result.latestShift && (result.latestShift.workItemId !== result.id || result.latestShift.team !== result.team)) throw invalid();
-  return { ...result, ...provenance(data), ...(data.waitingForClient === undefined ? {} : { waitingForClient: nullable(data.waitingForClient, clientWait) }) };
+  return { ...result, ...provenance(data), ...versionFacts(data), ...chosenRoles(data.roles), ...(data.waitingForClient === undefined ? {} : { waitingForClient: nullable(data.waitingForClient, clientWait) }), ...(data.waitingFor === undefined ? {} : { waitingFor: array(data.waitingFor, blocker, 50) }), ...(data.premiseCheck === undefined ? {} : { premiseCheck: nullable(data.premiseCheck, premiseCheck) }) };
+}
+function premiseCheck(value: unknown): PloegPremiseCheck {
+  const data = record(value);
+  return { verdict: nullable(data.verdict, entry => field(entry, 32)), question: field(data.question, 4096), reason: field(data.reason, 4096), checkedAt: nullable(data.checkedAt, timestamp) };
 }
 function clientWait(value: unknown): PloegClientWait {
   const data = record(value);
@@ -377,6 +439,7 @@ function clientWait(value: unknown): PloegClientWait {
   return { reason: 'start_from_claude_code', message: field(data.message, 4096), actsFor: nullable(data.actsFor, entry => field(entry, 256)), handedBy: nullable(data.handedBy, entry => field(entry, 256)), runId: identifier(typeof data.runId === 'number' ? String(data.runId) : data.runId), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes) };
 }
 const mergeStates: PloegMergeState[] = ['clean', 'conflicted', 'unknown'];
+const agentVerdicts = ['approve', 'request_changes', 'inconclusive'] as const;
 /** The values of each enum in Ploeg's operator contract that this client accepts; `test/ploeg-contract.test.ts` checks them against Ploeg's published schema. */
 const findingAnswerStatuses = ['fixed', 'disagree', 'out_of_scope', 'deferred'] as const;
 export const ploegAccepted = Object.freeze({ findingAnswerStatuses, workItemStates: [...states, ...Object.keys(ploegStateAliases)], runStates, runCostStatuses, askStates, askCostStatuses, mergeStates, refusalCodes, refusalCodesAhead });
@@ -385,7 +448,22 @@ function pullRequest(value: unknown): PloegPullRequest {
   const number = data.number === undefined || data.number === null ? null : numeric(data.number, true);
   if (number === 0) throw invalid();
   const mergeState = data.mergeState === undefined ? null : field(data.mergeState, 32);
-  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt) };
+  const agentVerdict = agentVerdicts.find(entry => entry === data.agentVerdict);
+  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.draft === true ? { draft: true as const } : {}), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }), ...(agentVerdict ? { agentVerdict } : {}) };
+}
+/** The first version of the task a Work Item works on: itself, unless it is another version. */
+export const taskOf = ({ id, versionOf }: Pick<PloegItem, 'id' | 'versionOf'>): string => versionOf ?? id;
+const chosenHarness = (value: unknown) => typeof value === 'string' && harnessKey.test(value) ? value : null;
+function versionFacts({ harness, versionOf }: Record<string, unknown>): Pick<PloegItem, 'harness' | 'versionOf'> {
+  const chosen = chosenHarness(harness), first = ref(versionOf);
+  return { ...(chosen ? { harness: chosen } : {}), ...(first ? { versionOf: first } : {}) };
+}
+function versionsOf(value: unknown): { versions?: PloegVersion[] } {
+  const versions = entries(value, 50).flatMap(entry => {
+    const workItemId = ref(entry.workItemId), state = ploegState(entry.state);
+    return workItemId && state ? [{ workItemId, harness: chosenHarness(entry.harness), state, trial: Boolean(shortText(entry.trial, 64)) }] : [];
+  });
+  return versions.length > 1 ? { versions } : {};
 }
 function provenance(data: Record<string, unknown>): Pick<PloegItem, 'sourceWorkItemId' | 'createdKind' | 'ready'> {
   const source = data.sourceWorkItemId ?? data.source_work_item_id;
@@ -403,8 +481,9 @@ function run(value: unknown): PloegRun {
   if (!(runStates as string[]).includes(data.state as string) || !(runCostStatuses as string[]).includes(data.costStatus as string)) throw invalid();
   const usage = nullable(data.usage, (value): NonNullable<PloegRun['usage']> => { const usage = record(value); return { ...Object.fromEntries(['inputTokens', 'outputTokens', 'costUsd'].filter(key => usage[key] !== undefined).map(key => [key, numeric(usage[key], key !== 'costUsd')])), ...reportedCacheReads(usage.cacheReadInputTokens), ...reportedModels(usage.modelUsage) }; });
   if (data.costStatus !== 'unknown' && usage?.costUsd === undefined) throw invalid();
-  return { id: identifier(data.id), workItemId: identifier(data.workItemId), shiftId: nullable(data.shiftId, identifier), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state: data.state as PloegRun['state'], startedAt: nullable(data.startedAt, timestamp), finishedAt: nullable(data.finishedAt, timestamp), expiresAt: nullable(data.expiresAt, timestamp), outcome: nullable(data.outcome, value => field(value, 100)), summary: field(data.summary, 64000), stuckReason: field(data.stuckReason, 16000), links: array(data.links, link, 100).filter(Boolean), findings: field(data.findings, 64000), verdict: field(data.verdict, 100), problem: optionalText(data.problem, 16000), solution: optionalText(data.solution, 16000), failureReason: nullable(data.failureReason, value => field(value, 16000)), authorizedUsd: numeric(data.authorizedUsd), usage, costStatus: data.costStatus as PloegRun['costStatus'], keyAlias: nullable(data.keyAlias, value => field(value, 512)), ...limitsOf(data.limits), ...harnessOf(data.harness), ...blackboardOf(data) };
+  return { id: identifier(data.id), workItemId: identifier(data.workItemId), shiftId: nullable(data.shiftId, identifier), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state: data.state as PloegRun['state'], startedAt: nullable(data.startedAt, timestamp), finishedAt: nullable(data.finishedAt, timestamp), expiresAt: nullable(data.expiresAt, timestamp), outcome: nullable(data.outcome, value => field(value, 100)), summary: field(data.summary, 64000), stuckReason: field(data.stuckReason, 16000), links: array(data.links, link, 100).filter(Boolean), findings: field(data.findings, 64000), verdict: field(data.verdict, 100), problem: optionalText(data.problem, 16000), solution: optionalText(data.solution, 16000), failureReason: nullable(data.failureReason, value => field(value, 16000)), authorizedUsd: numeric(data.authorizedUsd), usage, costStatus: data.costStatus as PloegRun['costStatus'], keyAlias: nullable(data.keyAlias, value => field(value, 512)), ...limitsOf(data.limits), ...harnessOf(data.harness), ...harnessDetailOf(data), ...configuredModelOf(data), ...insteadOfModel(data), ...runMadeAgent(data.agent), ...blackboardOf(data) };
 }
+function markAsking<T extends { id: string }>(entry: T, askingRuns: ReadonlySet<string>): T & PloegAskingRun { return askingRuns.has(entry.id) ? { ...entry, askedPerson: true } : entry; }
 const questionRecipients = ['person', 'reviewer', 'next_run'] as const;
 const findingSeverities = ['blocking', 'should_fix', 'nit'] as const;
 const disagreementVerdicts = ['approve', 'request_changes', 'none'] as const;
@@ -427,10 +506,23 @@ function finding(data: Record<string, unknown>): PloegFinding | null {
   const line = wholeNumber(data.line);
   return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round, lastRaisedRound: wholeNumber(data.lastRaisedRound) ?? round, shadow: data.shadow === true, ...(severity ? { severity } : {}), title, ...(shortText(data.body, 16000) ? { body: shortText(data.body, 16000) } : {}), ...(shortText(data.path, 1024) ? { path: shortText(data.path, 1024) } : {}), ...(line ? { line } : {}), answer, unanswered: !answer && data.unanswered === true };
 }
+function saidMessage(data: Record<string, unknown>): PloegSaid | null {
+  const id = ref(data.id), runId = ref(data.runId), text = shortText(data.text, 2000), saidAt = moment(data.saidAt);
+  return id && runId && text && saidAt ? { id, runId, role: shortText(data.role, 100), round: wholeNumber(data.round) ?? 0, to: shortText(data.to, 64), text, saidAt } : null;
+}
+function questionOptions(value: unknown): PloegQuestionOption[] {
+  const options = entries(value, 4).map(entry => ({ answer: shortText(entry.answer, 1000), consequence: shortText(entry.consequence, 2000), advised: entry.advised === true })).filter(option => option.answer);
+  return options.length > 1 ? options : [];
+}
+function earlierAnswer(data: Record<string, unknown>): PloegEarlierAnswer | null {
+  const workItemId = ref(data.workItemId), questionId = shortText(data.questionId, 128), text = shortText(data.text, 4096), answer = shortText(data.answer, 4096);
+  return workItemId && questionId && text && answer ? { workItemId, questionId, text, answer, answeredAt: moment(data.answeredAt) } : null;
+}
 function question(data: Record<string, unknown>): PloegQuestion | null {
   const id = shortText(data.id, 128), text = shortText(data.text, 4096), run = ref(data.runId), to = pick(data.to, questionRecipients);
   if (!id || !text || !run || !to) return null;
-  return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round: wholeNumber(data.round) ?? 0, to, text, answer: shortText(data.answer, 4096) || null, answeredBy: shortText(data.answeredBy, 256) || null, waitingForPerson: data.waitingForPerson === true };
+  const options = questionOptions(data.options), background = shortText(data.background, 8000);
+  return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round: wholeNumber(data.round) ?? 0, to, text, answer: shortText(data.answer, 4096) || null, answeredBy: shortText(data.answeredBy, 256) || null, waitingForPerson: data.waitingForPerson === true, ...(options.length ? { options } : {}), ...(background ? { background } : {}) };
 }
 function disagreement(data: Record<string, unknown>): PloegReviewDisagreement | null {
   const shiftId = ref(data.shiftId), shadowRunId = ref(data.shadowRunId), round = wholeNumber(data.round);
@@ -469,11 +561,20 @@ function harnessOf(value: unknown): { harness?: string | null } {
   if (value === undefined) return {};
   return { harness: typeof value === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(value) ? value : null };
 }
+function harnessDetailOf({ harnessProfile, harnessVersion }: Record<string, unknown>): Pick<PloegRun, 'harnessProfile' | 'harnessVersion'> {
+  return {
+    ...(typeof harnessProfile === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(harnessProfile) ? { harnessProfile } : {}),
+    ...(typeof harnessVersion === 'string' && harnessVersion.trim() ? { harnessVersion: harnessVersion.trim().slice(0, 128) } : {}),
+  };
+}
 /** Reads the blackboard lists of a Work Item detail (Ploeg ADR-0121), each only when Ploeg sent it, dropping entries Unfold cannot read. */
 function blackboardDetail(data: Record<string, unknown>): PloegBlackboard {
   const out: PloegBlackboard = {};
   if (Array.isArray(data.findings)) out.findings = entries(data.findings, 500).map(finding).filter((entry): entry is PloegFinding => entry !== null);
   if (Array.isArray(data.questions)) out.questions = entries(data.questions, 200).map(question).filter((entry): entry is PloegQuestion => entry !== null);
+  if (Array.isArray(data.earlierAnswers)) out.earlierAnswers = entries(data.earlierAnswers, 10).map(earlierAnswer).filter((entry): entry is PloegEarlierAnswer => entry !== null);
+  if (typeof data.liveMessages === 'boolean') out.liveMessages = data.liveMessages;
+  if (Array.isArray(data.messages)) out.messages = entries(data.messages, 500).map(saidMessage).filter((entry): entry is PloegSaid => entry !== null);
   if (data.resume !== undefined) out.resume = resumeOffer(data.resume);
   if (data.takeOver !== undefined) out.takeOver = takeOverOf(data.takeOver);
   if (Array.isArray(data.reviewDisagreements)) out.reviewDisagreements = entries(data.reviewDisagreements, 200).map(disagreement).filter((entry): entry is PloegReviewDisagreement => entry !== null);
@@ -488,9 +589,13 @@ function limitsOf(value: unknown): { limits?: PloegRunLimits } {
   return { limits: { ...(promptSeconds ? { promptSeconds } : {}), ...(idleSeconds ? { idleSeconds } : {}), promptStartedAt: data.promptStartedAt } };
 }
 function checkpoint(value: unknown): PloegCheckpoint { const data = record(value); return { id: identifier(data.id), workItemId: identifier(data.workItemId), phase: field(data.phase, 100), branch: field(data.branch), prUrl: link(data.prUrl), createdAt: timestamp(data.createdAt), nodeName: field(data.nodeName), podUid: field(data.podUid) }; }
+function attributionOf(value: unknown): Record<string, string> {
+  const data = record(value);
+  return Object.fromEntries(['consumer', 'actor', 'actingUser', 'via', 'confirmation'].filter(key => data[key] !== undefined).map(key => [key, field(data[key], 256)]));
+}
 function auditDetail(value: unknown): Record<string, unknown> {
   const data = record(value);
-  const parsers: Record<string, (value: unknown) => unknown> = { shiftId: identifier, round: value => numeric(value, true), role: value => field(value, 100), writes: boolean, authorizedUsd: numeric, phase: value => field(value, 100), reason: value => field(value, 4096), infraFailures: value => numeric(value, true) };
+  const parsers: Record<string, (value: unknown) => unknown> = { shiftId: identifier, round: value => numeric(value, true), role: value => field(value, 100), writes: boolean, authorizedUsd: numeric, phase: value => field(value, 100), reason: value => field(value, 4096), closed: value => value === true, infraFailures: value => numeric(value, true), attribution: attributionOf };
   return Object.fromEntries(Object.entries(parsers).filter(([key]) => data[key] !== undefined).map(([key, parse]) => [key, parse(data[key])]));
 }
 function event(value: unknown): PloegEvent { const data = record(value); return { id: identifier(data.id), at: timestamp(data.at), actor: field(data.actor, 256), action: field(data.action, 256), workItemId: identifier(data.workItemId), team: field(data.team, 100), detail: record(auditDetail(data.detail)) }; }
@@ -499,6 +604,41 @@ const workKeys = ['queued', 'leased', 'awaitingReview', 'needsHuman', 'proposed'
 const runKeys = ['pending', 'running', 'finished', 'failed', 'stuck'] as const;
 const decisionKinds: PloegDecision[] = ['approve', 'reject', 'cancel'];
 const pageSize = 25;
+/** The rows of an earlier page, larger than the first so that a list reaches the start of a time range in few reads. */
+const olderPageSize = 100;
+/** The rows of one read when a whole period of Runs is added up, the most Ploeg returns at once. */
+const runsPerRead = 200;
+/** The rows read at each step of the search for a time, enough to find one that has a time. */
+const probeSize = 5;
+/** The waiting Runs of one Team read to put its queue in order. With more, no Work Item gets a place. */
+const waitingRunsRead = 100;
+type Dated = { id: string; at: string | null };
+/** The time a list starts at, from its `until`, which excludes the cursor of an earlier page. */
+function startOfList({ until, before }: { until?: string; before?: string }): number {
+  const start = until && until.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(until) ? Date.parse(until) : NaN;
+  if (before || !Number.isFinite(start)) throw new PloegError(400, 'ploeg_filter', 'Choose a page cursor, or a time to start at as an ISO time.');
+  return start;
+}
+/**
+ * The `before` cursor with which a newest-first list of Ploeg starts at `until`, or undefined when nothing in it is
+ * newer. Ploeg pages by id and not by time; ids grow with time, so this halves the ids until it holds the oldest entry
+ * after `until`. `newestBefore` reads the newest entries before a cursor. An entry without a time, such as a Run that
+ * never started, says nothing about the ids around it and is passed over.
+ */
+export async function cursorAt(until: number, newestBefore: (cursor?: string) => Promise<Dated[]>): Promise<string | undefined> {
+  const newestAfter = async (cursor?: string) => {
+    const dated = (await newestBefore(cursor)).find(entry => entry.at !== null);
+    return dated && Date.parse(dated.at!) > until ? BigInt(dated.id) : undefined;
+  };
+  let after = await newestAfter();
+  if (after === undefined) return undefined;
+  for (let older = 0n; after - older > 1n;) {
+    const middle: bigint = (older + after) / 2n;
+    const found = await newestAfter(String(middle + 1n));
+    if (found === undefined) older = middle; else after = found;
+  }
+  return String(after);
+}
 function token(value: unknown): string { if (value === null || value === undefined || value === '') return ''; const text = field(value, 64); if (!/^[a-z][a-z0-9_]*$/.test(text)) throw invalid(); return text; }
 function counts<K extends string>(value: unknown, keys: readonly K[]): Record<K, number> { const data = record(value); return Object.fromEntries(keys.map(key => [key, numeric(data[key], true)])) as Record<K, number>; }
 function spend(value: unknown): PloegSpend { const data = record(value); return { settledUsd: numeric(data.settledUsd), reservedUsd: numeric(heldUsd(data)) }; }
@@ -520,6 +660,14 @@ function unsettledAccount(value: unknown): PloegUnsettledAccount {
 export function unsettledTotals(accounts: PloegUnsettledAccount[]): PloegUnsettled {
   return { count: accounts.length, heldUsd: Math.round(accounts.reduce((sum, entry) => sum + entry.heldUsd, 0) * 10000) / 10000, accounts };
 }
+/** The model a Run's Role is set to use, known from the moment the Run starts. */
+function configuredModelOf({ configuredModel }: Record<string, unknown>): { configuredModel?: string } {
+  return typeof configuredModel === 'string' && configuredModel.trim() && configuredModel.length <= 256 ? { configuredModel: configuredModel.trim() } : {};
+}
+/** The model a Run is set to use, only when Ploeg says the gateway answered it with another one. */
+function insteadOfModel(data: Record<string, unknown>): { insteadOf?: string } {
+  return data.modelMismatch === true && typeof data.configuredModel === 'string' && data.configuredModel.trim() ? { insteadOf: field(data.configuredModel, 256) } : {};
+}
 function runRow(value: unknown): PloegRunRow {
   const data = record(value);
   const text = (entry: unknown, max: number) => entry === null || entry === undefined ? '' : field(entry, max);
@@ -527,7 +675,7 @@ function runRow(value: unknown): PloegRunRow {
   const usage = nullable(data.usage ?? null, entry => { const usage = record(entry); return { inputTokens: count(usage.inputTokens), outputTokens: count(usage.outputTokens), models: usage.models === undefined || usage.models === null ? [] : array(usage.models, model => field(model, 200), 20) }; });
   const state = token(data.state);
   if (!state) throw invalid();
-  return { id: identifier(data.id), workItemId: identifier(data.workItemId), workItemTitle: text(data.workItemTitle, 4096), externalRef: text(data.externalRef, 512), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state, outcome: token(data.outcome), verdict: token(data.verdict), failureReason: text(data.failureReason, 16000), startedAt: nullable(data.startedAt ?? null, timestamp), finishedAt: nullable(data.finishedAt ?? null, timestamp), durationSeconds: nullable(data.durationSeconds ?? null, value => numeric(value)), authorizedUsd: nullable(data.authorizedUsd ?? null, value => numeric(value)), settledUsd: nullable(data.settledUsd ?? null, value => numeric(value)), observedUsd: nullable(data.observedUsd ?? null, value => numeric(value)), reservedModels: data.reservedModels === undefined || data.reservedModels === null ? [] : array(data.reservedModels, model => field(model, 200), 32), usage, ...(data.shadow === true ? { shadow: true as const } : {}) };
+  return { id: identifier(data.id), workItemId: identifier(data.workItemId), workItemTitle: text(data.workItemTitle, 4096), externalRef: text(data.externalRef, 512), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state, outcome: token(data.outcome), verdict: token(data.verdict), failureReason: text(data.failureReason, 16000), startedAt: nullable(data.startedAt ?? null, timestamp), finishedAt: nullable(data.finishedAt ?? null, timestamp), durationSeconds: nullable(data.durationSeconds ?? null, value => numeric(value)), authorizedUsd: nullable(data.authorizedUsd ?? null, value => numeric(value)), settledUsd: nullable(data.settledUsd ?? null, value => numeric(value)), observedUsd: nullable(data.observedUsd ?? null, value => numeric(value)), reservedModels: data.reservedModels === undefined || data.reservedModels === null ? [] : array(data.reservedModels, model => field(model, 200), 32), usage, ...harnessOf(data.harness), ...harnessDetailOf(data), ...(data.shadow === true ? { shadow: true as const } : {}), ...configuredModelOf(data), ...insteadOfModel(data), ...runMadeAgent(data.agent) };
 }
 const pullRequestPath = /\/(?:pulls?|merge_requests)\/\d+\/?$/;
 /** Extracts the pull request link Ploeg recorded for a Work Item, preferring a checkpoint. */
@@ -544,7 +692,7 @@ function demoReviewPlay(row: PloegNowItem): { url: string; ci: PloegNowCI | null
   const state = play?.state === 'open' || play?.state === 'merged' || play?.state === 'closed' ? play.state : null;
   return { url: play?.url ?? '', state, ci: play?.ci ? { state: play.ci.state, checks: play.ci.checks.map(check => ({ ...check })) } : null };
 }
-type ReviewPlay = { url: string; ci: PloegNowCI | null; state?: 'open' | 'merged' | 'closed' | null };
+type ReviewPlay = { url: string; ci: PloegNowCI | null; state?: 'open' | 'merged' | 'closed' | null; pull?: FactsPullRequest };
 /**
  * Which facts Now reads about a waiting Work Item's pull request: `ci` for one ready for review, `approved` (its state and
  * CI) for one Ploeg handed back because the agent reviewers approved it, and null for every other Work Item.
@@ -561,9 +709,12 @@ function applyReview(row: PloegNowItem, play: ReviewPlay): void {
 /** A Work Item as a Now row: its latest Shift's close reason and spend, with no pull request link, CI or question read yet. */
 export function nowItem(entry: PloegItem & Partial<Pick<PloegProposedItem, 'sourceTitle'>>): PloegNowItem {
   const shift = entry.latestShift;
-  const provenance = { ...(entry.sourceWorkItemId ? { sourceWorkItemId: entry.sourceWorkItemId } : {}), ...(entry.sourceTitle ? { sourceTitle: entry.sourceTitle } : {}), ...(entry.createdKind ? { createdKind: entry.createdKind } : {}), ...(entry.ready !== undefined ? { ready: entry.ready } : {}) };
-  return { id: entry.id, team: entry.team, state: entry.state, title: entry.title, url: entry.url, createdAt: entry.createdAt, updatedAt: entry.updatedAt, provider: entry.provider, externalId: entry.externalId, priority: entry.priority, attempts: entry.attempts, infraFailures: entry.infraFailures, target: entry.target ? { ...entry.target } : null, closeReason: shift?.closeReason || null, latestShift: shift ? { round: shift.round, branch: shift.branch, closeReason: shift.closeReason, budgetUsd: shift.budgetUsd, spentUsd: shift.spentUsd, reservedUsd: shift.reservedUsd, closedAt: shift.closedAt } : null, spentUsd: shift?.spentUsd ?? null, pullRequestUrl: '', ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest ? { ...entry.pullRequest } : null }), ...provenance };
+  const provenance = { ...(entry.sourceWorkItemId ? { sourceWorkItemId: entry.sourceWorkItemId } : {}), ...(entry.sourceTitle ? { sourceTitle: entry.sourceTitle } : {}), ...(entry.createdKind ? { createdKind: entry.createdKind } : {}), ...(entry.ready !== undefined ? { ready: entry.ready } : {}), ...(entry.harness ? { harness: entry.harness } : {}), ...(entry.versionOf ? { versionOf: entry.versionOf } : {}) };
+  return { id: entry.id, team: entry.team, state: entry.state, title: entry.title, url: entry.url, createdAt: entry.createdAt, updatedAt: entry.updatedAt, provider: entry.provider, externalId: entry.externalId, priority: entry.priority, attempts: entry.attempts, infraFailures: entry.infraFailures, target: entry.target ? { ...entry.target } : null, closeReason: shift?.closeReason || null, latestShift: shift ? { round: shift.round, branch: shift.branch, closeReason: shift.closeReason, budgetUsd: shift.budgetUsd, spentUsd: shift.spentUsd, reservedUsd: shift.reservedUsd, closedAt: shift.closedAt } : null, spentUsd: shift?.spentUsd ?? null, pullRequestUrl: '', ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest ? { ...entry.pullRequest } : null }), ...(entry.waitingForClient ? { waitingForClient: { ...entry.waitingForClient } } : {}), ...(entry.waitingFor?.length ? { waitingFor: entry.waitingFor } : {}), ...(entry.premiseCheck ? { premiseCheck: { ...entry.premiseCheck } } : {}), ...provenance };
 }
+const waitingChange = ({ id, title }: Pick<PloegNowItem, 'id' | 'title'>, pullRequest: FactsPullRequest): WaitingChange => ({ workItemId: id, title, number: pullRequest.number, pullRequest });
+const placeOf = (row: { queuePlace?: QueuePlace }) => row.queuePlace?.place ?? Number.MAX_SAFE_INTEGER;
+const lineOrder = (a: { queuePlace?: QueuePlace }, b: { queuePlace?: QueuePlace }) => placeOf(a) - placeOf(b);
 function presented<T extends PloegItem>(entry: T): T & { descriptionMarkdown: string } { return { ...entry, descriptionMarkdown: descriptionMarkdown(entry.provider, entry.description, entry.url || undefined) }; }
 function activityEvent(value: unknown): PloegActivityEvent { const data = record(value); return { ...event(data), workItemTitle: typeof data.workItemTitle === 'string' && data.workItemTitle.length <= 4096 ? data.workItemTitle : '' }; }
 function cancellation(data: Record<string, unknown>): Omit<PloegCancellation, keyof PloegDecisionResult> {
@@ -581,7 +732,7 @@ function cancelledPullRequest(value: unknown): { pullRequest?: PloegCancelledPul
 }
 const requeueFailures: Record<string, string> = {
   pool_above_limit: 'This restart may cost more than Unfold may ask of Ploeg. An administrator raises maxBudgetUsd of Unfold\'s consumer in Ploeg; a person can also assign the task to the Team again in the tracker.',
-  not_requeueable: 'Ploeg restarts only a Work Item that needs you or went stale and has no open Shift. Refresh to see where it stands.',
+  not_requeueable: 'Ploeg restarts only a Work Item that needs you, went stale or waits for review, and has no open Shift. Refresh to see where it stands.',
   state_changed: 'The Work Item changed since you looked. Refresh to see where it stands.',
   operator_owned: 'A workbench session drives this Work Item. Restart that session instead.',
   command_conflict: 'Ploeg already took a different restart under this command. Refresh to see where it stands.',
@@ -637,6 +788,11 @@ export const admissionFailures: Readonly<Record<string, string>> = {
   unknown_target: 'Ploeg has no registered repository with that key.',
   target_not_ready: 'That repository is registered but not ready. See Connections for why.',
   team_not_dispatched: 'That Team has no plan, so Ploeg cannot run work for it.',
+  harness_not_allowed: 'That Team does not offer this agent any more. Choose another one, or leave the choice to the Team.',
+  harness_unqualified: 'That Team does not allow this agent yet: Ploeg has not qualified it. Choose another one, or leave the choice to the Team.',
+  version_source_not_found: 'Ploeg does not know the task this agent should build too. Start the work again.',
+  version_mismatch: 'Another agent can only build the same task, for the same Team and repository.',
+  version_limit: 'This task already has the most versions Ploeg allows.',
   request_conflict: 'Ploeg already admitted a different Work Item under this request. Send the form again.',
   dispatch_unavailable: 'Ploeg cannot admit work right now: its dispatch is off.',
   prepare_in_progress: 'Ploeg already has an open readiness Work Item or pull request for this repository. Review, merge or close that pull request before preparing it again.',
@@ -787,7 +943,9 @@ function page(value: unknown): PloegPage { const data = envelope(value); return 
 export function detail(value: unknown): PloegDetail {
   const data = envelope(value);
   const truncated = record(data.truncated);
-  const result = { item: item(data.item), shifts: array(data.shifts, shift), runs: array(data.runs, run).filter(entry => entry.role !== askRole), checkpoints: array(data.checkpoints, checkpoint), events: array(data.events, event), truncated: { shifts: boolean(truncated.shifts), runs: boolean(truncated.runs), checkpoints: boolean(truncated.checkpoints), events: boolean(truncated.events) }, ...blackboardDetail(data) };
+  const asked = blackboardDetail(data);
+  const askingRuns = new Set((asked.questions ?? []).filter(entry => entry.to === 'person').map(entry => entry.runId));
+  const result = { item: item(data.item), shifts: array(data.shifts, shift), runs: array(data.runs, run).filter(entry => entry.role !== askRole).map(entry => markAsking(entry, askingRuns)), checkpoints: array(data.checkpoints, checkpoint), events: array(data.events, event), truncated: { shifts: boolean(truncated.shifts), runs: boolean(truncated.runs), checkpoints: boolean(truncated.checkpoints), events: boolean(truncated.events) }, ...versionsOf(data.versions), ...asked };
   const latestShift = result.item.latestShift?.id ?? result.shifts[0]?.id;
   const earlierShifts = new Set(result.shifts.filter(entry => entry.id !== latestShift && entry.closedAt).map(entry => entry.id));
   const fromEarlierTeam = (entry: { team?: string; id?: string; shiftId?: string | null; state?: string }) => 'shiftId' in entry ? entry.state === 'finished' && (entry.shiftId === null || earlierShifts.has(entry.shiftId!)) : 'closedAt' in entry && earlierShifts.has(entry.id!);
@@ -971,49 +1129,7 @@ function cardSet(value: unknown): RunCardSet | null {
     };
   });
 }
-const rarityTiers: PloegRarityTier[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
-function rarityTier(value: unknown): PloegRarityTier { if (!rarityTiers.includes(value as PloegRarityTier)) throw invalid(); return value as PloegRarityTier; }
-function share(value: unknown): number { const number = numeric(value); if (number > 1) throw invalid(); return number; }
-function rarityInputs(value: unknown): RunCardRarityInputs | null {
-  if (absent(value)) return null;
-  const data = record(value);
-  const part = (key: string) => absent(data[key]) ? {} : record(data[key]);
-  const whole = (entry: unknown) => maybe(entry, item => numeric(item, true));
-  const reach = part('reach');
-  const sensitive = part('sensitive');
-  const novelty = part('novelty');
-  const size = part('size');
-  return {
-    reach: { modules: whole(reach.modules), repos: whole(reach.repos) },
-    sensitive: { files: whole(sensitive.files), paths: cardList(sensitive.paths, entry => field(entry, 1024), 20) },
-    novelty: { share: maybe(novelty.share, share), files: whole(novelty.files), novel: whole(novelty.novel) },
-    size: { countedLines: whole(size.countedLines) },
-    set: maybe(data.set, boolean),
-    truncated: absent(data.truncated) ? false : boolean(data.truncated),
-    notCollected: cardList(data.notCollected, entry => field(entry, 64), 20).filter(entry => /^[a-z][A-Za-z.]{0,63}$/.test(entry)),
-  };
-}
-/** Reads a card's rarity (Ploeg ADR-0056, proposed): strict on every field it knows, blind to fields it does not, and null when absent, null or unreadable. */
-export function cardRarity(value: unknown): RunCardRarity | null {
-  if (absent(value)) return null;
-  return readable(() => {
-    const data = record(value);
-    const formula = field(data.formula, 32);
-    if (!/^[0-9A-Za-z][0-9A-Za-z.-]{0,31}$/.test(formula)) throw invalid();
-    const score = maybe(data.score, numeric);
-    if (score !== null && score > 100) throw invalid();
-    const percentile = maybe(data.percentile, numeric);
-    if (percentile !== null && (percentile === 0 || percentile > 100)) throw invalid();
-    const cohortData = absent(data.cohort) ? null : record(data.cohort);
-    const cohort = cohortData ? { target: field(cohortData.target, 512), quarter: field(cohortData.quarter, 8), size: numeric(cohortData.size, true) } : null;
-    if (cohort && (cohort.target.length < 3 || !/^[0-9]{4}Q[1-4]$/.test(cohort.quarter) || cohort.size < 1)) throw invalid();
-    return {
-      formula, predicted: maybe(data.predicted, rarityTier), revealed: maybe(data.revealed, rarityTier), tier: rarityTier(data.tier),
-      score, percentile, cohort, inputs: rarityInputs(data.inputs), revealedAt: cardTime(data.revealedAt),
-    };
-  });
-}
-/** Validates a Run card Unfold assembled from Ploeg's delivery facts: known fields only, safe links, bounded lists, absent values kept absent. It drops Ploeg's finish, and keeps a rarity, grade, condition, gates or set only in the shape the card contract defines; KPI figures pass through figure by figure (`card-kpis.ts`). */
+/** Validates a Run card Unfold assembled from Ploeg's delivery facts: known fields only, safe links, bounded lists, absent values kept absent. It drops Ploeg's finish, and keeps a grade, condition, gates or set only in the shape the card contract defines; KPI figures pass through figure by figure (`card-kpis.ts`). */
 export function parseCard(value: unknown): RunCard {
   const data = record(value);
   const style = absent(data.style) ? {} : record(data.style);
@@ -1032,7 +1148,7 @@ export function parseCard(value: unknown): RunCard {
     target: targetData ? { forge: field(targetData.forge, 100), owner: field(targetData.owner), repo: field(targetData.repo) } : null,
     style: { skin: currentSkin(styleName(style.skin) ?? defaultSkin), theme: styleName(style.theme) },
     state: cardToken(data.state, 'drafting'),
-    rarity: cardRarity(data.rarity), finish: 'matte', grade: cardGrade(data.grade), condition: cardCondition(data.condition),
+    finish: 'matte', grade: cardGrade(data.grade), condition: cardCondition(data.condition),
     steward,
     roster: cardList(data.roster, entry => { const person = record(entry); return { name: field(person.name, 256), roles: cardList(person.roles, role => cardToken(role), 10) }; }, 50),
     roles,
@@ -1172,27 +1288,19 @@ const attributionId = (value: unknown, label: string): string => {
   return text;
 };
 
-function personTokenSettings(raw: unknown, demo: boolean): PersonTokenSettings {
-  if (demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('ploeg.personTokens must be an object');
-  const data = raw as Record<string, unknown>;
-  if (Object.keys(data).some(key => !['tokenUrl', 'clientId', 'clientSecretEnv', 'audience'].includes(key))) throw new Error('Unknown ploeg.personTokens field; it takes tokenUrl, clientId, clientSecretEnv and audience');
-  let tokenUrl: URL;
-  try { tokenUrl = new URL(typeof data.tokenUrl === 'string' && data.tokenUrl.length <= 2048 ? data.tokenUrl : ''); } catch { throw new Error('ploeg.personTokens.tokenUrl must be the identity provider token endpoint URL'); }
-  if (!['http:', 'https:'].includes(tokenUrl.protocol) || tokenUrl.username || tokenUrl.password || tokenUrl.hash) throw new Error('ploeg.personTokens.tokenUrl must use HTTP(S) without credentials or fragment');
-  if (typeof data.clientId !== 'string' || !/^[A-Za-z0-9_.:-]{1,200}$/.test(data.clientId)) throw new Error('ploeg.personTokens.clientId must be the exchange client id');
-  if (typeof data.clientSecretEnv !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(data.clientSecretEnv)) throw new Error('ploeg.personTokens.clientSecretEnv must name an environment variable');
-  if (typeof data.audience !== 'string' || !/^[A-Za-z0-9_.:/-]{1,200}$/.test(data.audience)) throw new Error('ploeg.personTokens.audience must be the target provider audience, without spaces');
-  return { tokenUrl: tokenUrl.href, clientId: data.clientId, clientSecretEnv: data.clientSecretEnv, audience: data.audience };
-}
-
 /** Why a demo-mode Unfold refuses a `ploeg` block that is not `ploeg.demo`: demo mode signs every visitor in as an administrator. */
 export const demoRefusesRealPloeg = 'Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo';
+
+function parseConnects(value: unknown): string[] {
+  const known = connectKinds();
+  if (!Array.isArray(value) || value.some(kind => !known.includes(kind))) throw new Error(`ploeg.connects must list forges and trackers from ${known.join(', ')}`);
+  return known.filter(kind => value.includes(kind));
+}
 
 export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig['ploeg'] {
   if (raw === undefined) return undefined;
   const data = record(raw);
-  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
+  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens', 'models'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
   if (data.demo !== undefined && (data.demo !== true || mode !== 'demo')) throw new Error('ploeg.demo requires explicit application demo mode');
   if (mode === 'demo' && data.demo !== true) throw new Error(demoRefusesRealPloeg);
   if (mode === 'demo' && data.tokenEnv !== undefined) throw new Error('Demo mode gives every visitor admin; it cannot hold ploeg.tokenEnv, and the demo Ploeg needs no credential. Remove ploeg.tokenEnv, or set mode: live');
@@ -1201,28 +1309,38 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || /[%\\]/.test(url.pathname)) throw new Error('ploeg.url must use HTTP(S) without credentials, query or fragment');
   if (data.tokenEnv !== undefined && (typeof data.tokenEnv !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(data.tokenEnv))) throw new Error('ploeg.tokenEnv must name an environment variable');
   if (!data.demo && !data.tokenEnv) throw new Error('ploeg.tokenEnv is required for the authenticated operator API');
-  const parseTeams = (value: unknown) => { if (!Array.isArray(value) || value.length > 50 || value.some(team => typeof team !== 'string' || !team.trim() || team.length > 100 || /[\u0000-\u001f\u007f]/.test(team))) throw new Error('ploeg.teams and userTeams must list at most 50 team names'); return [...new Set(value as string[])]; };
+  const parseTeams = (value: unknown) => { if (!Array.isArray(value) || value.length > 50 || value.some(team => typeof team !== 'string' || !team.trim() || team.length > 100 || /[\u0000-\u001f\u007f]/.test(team))) throw new Error('ploeg.teams, userTeams and sharedTeams must list at most 50 team names'); return [...new Set(value as string[])]; };
   const userTeams = data.userTeams === undefined ? undefined : record(data.userTeams);
   if (userTeams && (Object.keys(userTeams).length > 1000 || Object.keys(userTeams).some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id)))) throw new Error('ploeg.userTeams must map user IDs to team names');
+  const teams = data.teams === undefined ? undefined : parseTeams(data.teams);
+  const sharedTeams = data.sharedTeams === undefined ? undefined : parseTeams(data.sharedTeams);
+  const outside = teams && sharedTeams?.find(team => !teams.includes(team));
+  if (outside !== undefined) throw new Error(`ploeg.sharedTeams names ${outside}, which is outside ploeg.teams`);
+  const connects = data.connects === undefined ? undefined : parseConnects(data.connects);
   if (data.forgeLogins !== undefined && (!data.forgeLogins || typeof data.forgeLogins !== 'object' || Array.isArray(data.forgeLogins))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const forgeLogins = data.forgeLogins === undefined ? undefined : data.forgeLogins as Record<string, unknown>;
   if (forgeLogins && (Object.keys(forgeLogins).length > 1000 || Object.entries(forgeLogins).some(([id, login]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) || typeof login !== 'string' || !forgeLogin.test(login)))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const trackerUrl = data.trackerUrl === undefined ? undefined : link(data.trackerUrl);
   if (data.trackerUrl !== undefined && !trackerUrl) throw new Error('ploeg.trackerUrl must be an HTTP(S) URL without credentials');
-  const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, Boolean(data.demo));
-  return { url: url.href.replace(/\/+$/, ''), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(data.teams !== undefined ? { teams: parseTeams(data.teams) } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+  if (data.personTokens !== undefined && data.demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
+  const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, 'ploeg.personTokens');
+  const models = data.models === undefined ? undefined : knownModels(data.models);
+  return { url: url.href.replace(/\/+$/, ''), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
-type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean };
+type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
 type PloegRequest = (path: string, fresh: boolean, options?: PloegRequestOptions) => Promise<unknown>;
+type PloegFileRequest = (path: string) => Promise<PloegProofFile>;
 
 /** Ploeg's operator API as a Ploeg adapter (Unfold ADR 0063): each operation is one request, read against the contract. */
 class HttpPloegPort implements PloegPort {
   readonly kind = 'live';
   private readonly request: PloegRequest;
+  private readonly requestFile: PloegFileRequest;
   private readonly configured: boolean;
   private factsProbe: { until: number; supported: boolean } | null = null;
-  constructor(request: PloegRequest, configured: boolean) { this.request = request; this.configured = configured; }
+  constructor(request: PloegRequest, requestFile: PloegFileRequest, configured: boolean) { this.request = request; this.requestFile = requestFile; this.configured = configured; }
+  changeProofFile(id: string, commit: string, name: string): Promise<PloegProofFile> { return this.requestFile(`work-items/${id}/change-proof/${commit}/${name}`); }
   async factsSupported(fresh = false): Promise<boolean> {
     if (!this.configured) return false;
     if (!fresh && this.factsProbe && this.factsProbe.until > Date.now()) return this.factsProbe.supported;
@@ -1268,6 +1386,14 @@ class HttpPloegPort implements PloegPort {
   }
 }
 
+const cacheMs = 5000;
+const workItemCacheMs = 2000;
+
+function roleWait(role: string, item: { id: string; team: string }, running: PloegRunRow[]): PloegRoleWait | null {
+  const busy = running.filter(run => run.team === item.team && run.role === role && run.workItemId !== item.id).sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
+  return busy.length ? { role, runs: busy.map(run => ({ workItemId: run.workItemId, title: run.workItemTitle, startedAt: run.startedAt })) } : null;
+}
+
 export class PloegClient {
   private readonly config?: AppConfig['ploeg'];
   private readonly taskSources: TaskSourceConfig[];
@@ -1276,8 +1402,10 @@ export class PloegClient {
   private cachedToken: string | undefined;
   private readonly cache = new Map<string, { until: number; value: unknown }>();
   private readonly titles = new Map<string, string>();
+  private readonly changes = new Map<string, { updatedAt: string; lines: { change: string; notDone: string } }>();
   private readonly tenancy: TenantScope;
   private readonly targets = new Map<string, PloegItem['target']>();
+  private readonly pathSettings: Parameters<typeof pathRulesOf>[1];
   private readonly demoDecisions = new Map<string, PloegDecision>();
   private cardService: CardService | undefined;
   private proof: PersonProof | undefined;
@@ -1285,16 +1413,10 @@ export class PloegClient {
   private readonly port: PloegPort;
   private notesRoute: boolean | undefined;
   private cancelGuard: boolean | undefined;
-  private rarityShown: (user: User) => Promise<boolean>;
+  private readonly notes = new PersonNotesReader(runId => this.briefing(runId));
   private readonly contract: PloegContractGate | undefined;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
   refuseWhenIncompatible(): void { const refusal = contractRefusal(this.contract); if (refusal) throw refusal; }
-  /** Decides per person whether the cards they read keep their rarity; a card read without it carries `rarity: null` (Unfold ADR 0045). */
-  useRarity(shown: (user: User) => Promise<boolean>): void { this.rarityShown = shown; }
-  private async withRarity(user: User, cards: RunCard[]): Promise<RunCard[]> {
-    if (cards.length && !(await this.rarityShown(user))) for (const card of cards) card.rarity = null;
-    return cards;
-  }
   /** Lets Unfold's own card domain (root ADR-0030) serve every card and crack route outside the demo. */
   useCards(service: CardService): void { this.cardService = service; }
   private async cards(fresh = false): Promise<CardService> {
@@ -1320,6 +1442,11 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
     return this.port.workItemFacts(id, fresh);
   }
+  /** Reads one film or picture of a change, by the name the delivery facts give it (Ploeg ADR-0217). */
+  changeProofFile(id: string, commit: string, name: string): Promise<PloegProofFile> {
+    if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
+    return this.port.changeProofFile(id, commit, name);
+  }
   /** Reads one page of Ploeg's facts list, newest activity first. */
   factsPage(query: FactsQuery, fresh = false): Promise<FactsPage> { return this.port.factsPage(query, fresh); }
   /** Writes Unfold's keyed comment on one of the Work Item's pull requests through Ploeg (Ploeg ADR-0079), as the `unfold-cards` actor. */
@@ -1327,8 +1454,8 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(id) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(key)) throw new PloegError(400, 'comment_invalid', 'Name a Work Item and a comment key.');
     return this.port.putPullRequestComment(id, key, body);
   }
-  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), Boolean(this.config)); const setting = config.cards?.rules?.rarity; this.rarityShown = async () => setting === true; }
-  private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || this.config?.userTeams?.[user.id]?.includes(team) === true); }
+  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), path => this.requestFile(path), Boolean(this.config)); }
+  private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
   /**
    * Sends each operator change made for a person with that person's token when one can be had (RFC-0011, Unfold ADR
    * 0055), and notes in `attribution` each change Ploeg refuses for want of that proof (Ploeg ADR-0171).
@@ -1337,24 +1464,38 @@ export class PloegClient {
   /** Whether this client answers from the deterministic demo instead of a Ploeg. */
   get isDemo(): boolean { return this.demo; }
   private connected(user: User): void { if (!this.config && !this.demo) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.'); this.authorize(user); }
-  private authorize(user: User): void { if (user.role !== 'admin' && !this.config?.userTeams?.[user.id]?.length) throw new PloegError(403, 'ploeg_scope', 'Your account has access to no Team in Ploeg. Ask an administrator to give you access to one.'); }
-  private async request(path: string, fresh = false, options: PloegRequestOptions = {}): Promise<unknown> {
-    if (!options.contractProbe) this.refuseWhenIncompatible();
+  private authorize(user: User): void { if (this.readsNoTeam(user)) throw new PloegError(403, 'ploeg_scope', 'Your account has access to no Team in Ploeg. Ask an administrator to give you access to one.'); }
+  private operatorToken(): string {
     const token = this.config?.tokenEnv ? process.env[this.config.tokenEnv] : undefined;
     if (!token || token.length > 4096 || /[^\x21-\x7e]/.test(token)) throw new PloegError(503, 'ploeg_credential', 'The Ploeg operator credential is unavailable. An administrator must check the connection.');
+    return token;
+  }
+  private async requestFile(path: string): Promise<PloegProofFile> {
+    this.refuseWhenIncompatible();
+    return readPloegFile(`${this.config!.url}/api/v1/operator/${path}`, this.operatorToken());
+  }
+  private async request(path: string, fresh = false, options: PloegRequestOptions = {}): Promise<unknown> {
+    if (!options.contractProbe) this.refuseWhenIncompatible();
+    const token = this.operatorToken();
     if (token !== this.cachedToken) { this.cache.clear(); this.cachedToken = token; }
     const post = options.actor !== undefined;
     const cached = this.cache.get(path);
     if (!post && !fresh && cached && cached.until > Date.now()) return structuredClone(cached.value);
     const started = Date.now();
     try {
-      const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}`, ...(post ? { 'X-Ploeg-Actor': options.actor!, 'X-Ploeg-Acting-User': options.actingUser ?? options.actor!, ...ploegAttribution() } : {}), ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(options.raw !== undefined ? { 'content-type': 'application/octet-stream' } : {}) };
+      const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}`, ...(post ? { 'X-Ploeg-Actor': options.actor!, 'X-Ploeg-Acting-User': options.actingUser ?? options.actor!, ...ploegAttribution() } : {}), ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(options.raw !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...(options.ifMatch !== undefined ? { 'if-match': options.ifMatch } : {}) };
       const send = (extra: Record<string, string>) => fetch(`${this.config!.url}/api/v1/operator/${path}`, { method: options.method ?? (post ? 'POST' : 'GET'), headers: { ...headers, ...extra }, ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}), ...(options.raw !== undefined ? { body: new Uint8Array(options.raw) } : {}), signal: AbortSignal.timeout(options.raw !== undefined ? 60_000 : options.comment || options.slow ? 45_000 : 5000), redirect: 'manual' });
       const response = options.proven ? await this.provenSend(options.actor!, send) : post && this.proof ? await this.proof.send(options.actor!, options.actingUser, send) : await send({});
       if (post) this.cache.clear();
       logPloegWarning(response, path.split('?')[0]);
       const unproven = post ? await unprovenAnswer(response, options.actingUser ?? options.actor!, this.attribution, this.proof?.rejection?.(response)) : undefined;
       if (unproven) { await response.body?.cancel().catch(() => undefined); throw new PloegError(403, personUnprovenCode, unprovenMessage(unproven)); }
+      if (response.status === 401) {
+        if (options.answer) options.answer.status = response.status;
+        await response.body?.cancel().catch(() => undefined);
+        logCredentialRefused(path, options.method ?? (post ? 'POST' : 'GET'));
+        throw new PloegError(503, 'ploeg_credential_refused', 'Ploeg answered, but refuses Unfold’s operator credential. An administrator must give Unfold and Ploeg the same token.');
+      }
       if (options.operator) return await operatorAnswer(response, token);
       if (!response.ok) {
         const refusal = options.context ? await contextRefusal(response, token) : options.comment ? await commentRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
@@ -1375,7 +1516,7 @@ export class PloegClient {
       envelope(data, options.versions);
       if (process.env[this.config!.tokenEnv!] !== token) throw new PloegError(503, 'ploeg_credential_changed', 'The Ploeg operator credential changed while reading this snapshot. Refresh to use the current access.');
       if (this.cache.size >= 200) this.cache.delete(this.cache.keys().next().value!);
-      if (!post && token === this.cachedToken) this.cache.set(path, { until: Date.now() + 5000, value: data });
+      if (!post && token === this.cachedToken) this.cache.set(path, { until: Date.now() + (/^(?:work-items|runs)\//.test(path) ? workItemCacheMs : cacheMs), value: data });
       return structuredClone(data);
     } catch (error) {
       if (error instanceof PloegError) throw error;
@@ -1400,11 +1541,13 @@ export class PloegClient {
     return { teams: all.filter(team => this.allowed(user, team.id)), all, reported: (data.teams as unknown[]).some(entry => Array.isArray(record(entry).assignees)) };
   }
   allows(user: User, team: string): boolean { return this.allowed(user, team); }
+  /** Whether a person reads no Team, so they see no Work Item. */
+  readsNoTeam(user: User): boolean { return user.role !== 'admin' && !teamsGiven(this.config, user).length; }
   /** Lists Work Items for one tracker task across the caller's teams; a Ploeg without that filter yields none and says why. */
   async trackerItems(user: User, provider: string, externalId: string, fresh = false, scoped = true): Promise<PloegTrackerItems> {
     this.authorize(user);
     if (this.demo) return { items: [], supported: false, message: 'Illustrative Ploeg records are not linked to tracker tasks.' };
-    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(provider) || !/^[A-Za-z0-9_-]{1,128}$/.test(externalId)) throw new PloegError(400, 'ploeg_filter', 'Use a valid tracker provider and task identifier.');
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(provider) || !/^[A-Za-z0-9_.:-]{1,256}$/.test(externalId)) throw new PloegError(400, 'ploeg_filter', 'Use a valid tracker provider and task identifier.');
     let result: PloegPage;
     try { result = page(await this.request(`work-items?${new URLSearchParams({ provider, externalId, limit: '25' })}`, fresh, { added: true })); }
     catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return { items: [], supported: false, message: olderTracker }; throw error; }
@@ -1416,8 +1559,8 @@ export class PloegClient {
   }
   /**
    * The Work Items Ploeg took in from a tracker task in the caller's Teams since `since`, oldest first: not an agent's
-   * follow-up, a dependency reading or work admitted from Unfold, which Ploeg records under its own providers. Without
-   * `since` it reads only each Team's newest page. The demo holds none.
+   * follow-up, a dependency reading or work admitted from Unfold, which Ploeg records under its own providers. The
+   * other versions of such a task count too. Without `since` it reads only each Team's newest page. The demo holds none.
    */
   async trackerTasks(user: User, since: string | undefined, fresh = false): Promise<PloegItem[]> {
     if (this.demo) return [];
@@ -1436,26 +1579,41 @@ export class PloegClient {
       }
       return items;
     }));
-    return found.flat().filter(entry => !untrackedProviders.has(entry.provider) && this.reaches(user, entry)).sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
+    const items = found.flat();
+    const tasks = new Set(items.filter(entry => !untrackedProviders.has(entry.provider)).map(entry => entry.id));
+    return items.filter(entry => tasks.has(taskOf(entry)) && this.reaches(user, entry)).sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
   }
   /**
    * One page of `selectedTeam`'s Work Items matching `requested`: a Ploeg state, `open`, `closed` or `all`. `open` and
    * `closed` list newest first, every other filter oldest first; `cursor` is the previous page's `nextCursor`, or `'0'`.
    */
+  /** One page of a lane as the Work list shows it: `items`, with queued work in the order it starts and its place in the line. */
+  async lane(user: User, selectedTeam: string, requested: string, cursor = '0', fresh = false): Promise<PloegPresentedPage> {
+    const found = await this.items(user, selectedTeam, requested, cursor, fresh);
+    return requested === 'queued' ? this.inLine(user, found) : found;
+  }
+  private async inLine(user: User, found: PloegPresentedPage): Promise<PloegPresentedPage> {
+    await this.addQueuePlaces(user, found.items);
+    return { ...found, items: found.items.toSorted(lineOrder) };
+  }
   async items(user: User, selectedTeam: string, requested: string = 'all', cursor = '0', fresh = false): Promise<PloegPresentedPage> {
     this.authorize(user);
     if (!this.allowed(user, selectedTeam)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     const filter: PloegItemFilter | undefined = Object.hasOwn(spanningFilters, requested) ? requested as keyof typeof spanningFilters : ploegState(requested);
     if (!/^(0|[1-9][0-9]{0,19})$/.test(cursor) || !filter) throw new PloegError(400, 'ploeg_filter', 'Choose a valid Ploeg state and page cursor.');
     const wanted = Object.hasOwn(spanningFilters, filter) ? spanningFilters[filter as keyof typeof spanningFilters] : [filter as PloegState];
-    const newestFirst = newestFirstFilters.has(filter);
-    const query = new URLSearchParams({ team: selectedTeam, limit: '25' });
-    if (newestFirst) { query.set('order', 'desc'); if (cursor !== '0') query.set('before', cursor); } else query.set('after', cursor);
-    if (filter !== 'all') query.set('state', wanted.join(','));
-    const result = this.demo ? { items: this.demoItems().filter(item => item.team === selectedTeam && wanted.includes(item.state) && (cursor === '0' || (newestFirst ? BigInt(item.id) < BigInt(cursor) : BigInt(item.id) > BigInt(cursor)))).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1) * (newestFirst ? -1 : 1)), nextCursor: null } : page(await this.request(`work-items?${query}`, fresh));
-    if (result.items.some(item => item.team !== selectedTeam || !wanted.includes(item.state))) throw invalid();
+    const result = await this.itemPage(selectedTeam, filter, wanted, cursor, fresh);
     for (const entry of result.items) this.remember(entry.id, entry.title);
     return { items: result.items.filter(entry => this.reaches(user, entry)).map(entry => presented(entry)), nextCursor: result.nextCursor };
+  }
+  private async itemPage(team: string, filter: PloegItemFilter, wanted: readonly PloegState[], cursor: string, fresh: boolean) {
+    const newestFirst = newestFirstFilters.has(filter);
+    const query = new URLSearchParams({ team, limit: '25' });
+    if (newestFirst) { query.set('order', 'desc'); if (cursor !== '0') query.set('before', cursor); } else query.set('after', cursor);
+    if (filter !== 'all') query.set('state', wanted.join(','));
+    const result = this.demo ? { items: this.demoItems().filter(item => item.team === team && wanted.includes(item.state) && (cursor === '0' || (newestFirst ? BigInt(item.id) < BigInt(cursor) : BigInt(item.id) > BigInt(cursor)))).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1) * (newestFirst ? -1 : 1)), nextCursor: null } : page(await this.request(`work-items?${query}`, fresh));
+    if (result.items.some(item => item.team !== team || !wanted.includes(item.state))) throw invalid();
+    return result;
   }
   async overview(user: User, selectedTeam?: string, fresh = false): Promise<PloegOverview> {
     this.authorize(user);
@@ -1466,6 +1624,7 @@ export class PloegClient {
       const selected = selectedTeam ?? teams[0]?.id;
       if (selected && !teams.some(team => team.id === selected)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
       const lanes = selected ? Object.fromEntries(await Promise.all((['awaiting_review', 'needs_human', 'stale', 'leased', 'queued', 'open', 'closed'] as const).map(async state => [state, await this.items(user, selected, state, '0', fresh)]))) as PloegOverview['lanes'] : undefined;
+      if (lanes) lanes.queued = await this.inLine(user, lanes.queued);
       return { ...base, available: true, teams, selectedTeam: selected, lanes, fetchedAt: new Date().toISOString(), message: this.demo ? 'Illustrative Ploeg records. These runs were not executed; no model calls or charges.' : 'Read-only operator snapshot. Ploeg owns execution; open a linked workbench session to supervise interactive work.' };
     } catch (error) { if (error instanceof PloegError && [403, 404].includes(error.status)) throw error; return { ...base, message: error instanceof PloegError ? error.message : 'Ploeg operator data is unavailable.' }; }
   }
@@ -1477,7 +1636,18 @@ export class PloegClient {
     if (!result || result.item.id !== id || !this.allowed(user, result.item.team) || !this.reaches(user, result.item)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
     this.remember(result.item.id, result.item.title);
     const copy = structuredClone(result);
+    const waits = result.item.state === 'queued' || (result.item.state === 'leased' && !result.runs.some(entry => entry.state === 'running'));
+    if (waits) await Promise.all([this.addBudgetWaits(user, [copy.item], fresh), this.addRoleWait(user, copy, fresh), this.addQueuePlaces(user, [copy.item])]);
+    if (!this.demo && copy.events.some(entry => entry.action === 'pull_request.reverted')) await this.addRevert(copy, fresh);
     return { ...copy, item: presented(copy.item), demo: this.demo, fetchedAt: new Date().toISOString() };
+  }
+  /** Names the pull request that reverted this Work Item's change. Ploeg's event says that it happened and its delivery facts say by which one; without those facts the event stands alone. */
+  private async addRevert(view: PloegDetail, fresh: boolean): Promise<void> {
+    try {
+      const { pullRequests } = await this.workItemFacts(view.item.id, fresh);
+      const last = pullRequests.filter(entry => entry.number === view.item.pullRequest?.number).flatMap(entry => entry.reverts).sort((left, right) => left.number - right.number).at(-1);
+      if (last) view.revertedBy = { number: last.number, mergedAt: last.mergedAt };
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
   }
   /** Reads a Work Item's value stream: its tracker, pull request, CI and deploy timeline from Ploeg's delivery facts. The demo has no such facts and says so. */
   async valueStream(user: User, id: string, fresh = false): Promise<ValueStream> {
@@ -1527,11 +1697,11 @@ export class PloegClient {
     if (this.demo) {
       const card = ploegDemo.cards[id];
       if (!card || card.workItemId !== id || !this.allowed(user, card.team) || !this.reachesCard(user, card)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-      return { card: (await this.withRarity(user, [structuredClone(card)]))[0], demo: true, fetchedAt: new Date().toISOString() };
+      return { card: structuredClone(card), demo: true, fetchedAt: new Date().toISOString() };
     }
     const owned = parseCard(await (await this.cards(fresh)).card(id, fresh));
     if (owned.workItemId !== id || !this.allowed(user, owned.team) || !this.reachesCard(user, owned)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-    return { card: (await this.withRarity(user, [owned]))[0], demo: false, fetchedAt: new Date().toISOString() };
+    return { card: owned, demo: false, fetchedAt: new Date().toISOString() };
   }
   /** Lists the cards whose roster or steward names any of `logins`, newest activity first, across the caller's teams. The demo lists the demo cards. Without Ploeg's delivery facts it refuses with 503 `cards_facts_unavailable`. */
   async memberCards(user: User, logins: string[], fresh = false): Promise<RunCardList> {
@@ -1539,17 +1709,17 @@ export class PloegClient {
     const wanted = new Set(logins.map(login => login.toLowerCase()));
     const holds = (card: RunCard) => card.roster.some(person => wanted.has(person.name.toLowerCase())) || Boolean(card.steward && wanted.has(card.steward.name.toLowerCase()));
     if (!wanted.size) return { cards: [], source: { kind: this.demo ? 'demo' : 'list', scanned: 0, truncated: false } };
-    if (this.demo) return { cards: await this.withRarity(user, Object.values(ploegDemo.cards).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)).map(card => structuredClone(card))), source: { kind: 'demo', scanned: 0, truncated: false } };
+    if (this.demo) return { cards: Object.values(ploegDemo.cards).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)).map(card => structuredClone(card)), source: { kind: 'demo', scanned: 0, truncated: false } };
     const owned = await (await this.cards(fresh)).memberCards([...wanted], fresh);
-    return { cards: await this.withRarity(user, owned.cards.map(card => parseCard(card)).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card))), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
+    return { cards: owned.cards.map(card => parseCard(card)).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
   }
   /** Lists one Team's cards for its team page; the demo lists the demo cards. Without Ploeg's delivery facts it refuses with 503 `cards_facts_unavailable`. */
   async teamCards(user: User, team: string, since: string | undefined, fresh = false): Promise<RunCardList> {
     this.authorize(user);
     if (!this.allowed(user, team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
-    if (this.demo) return { cards: await this.withRarity(user, Object.values(ploegDemo.cards).filter(card => card.team === team && this.reachesCard(user, card)).map(card => structuredClone(card))), source: { kind: 'demo', scanned: 0, truncated: false } };
+    if (this.demo) return { cards: Object.values(ploegDemo.cards).filter(card => card.team === team && this.reachesCard(user, card)).map(card => structuredClone(card)), source: { kind: 'demo', scanned: 0, truncated: false } };
     const owned = await (await this.cards(fresh)).teamCards(team, since, fresh);
-    return { cards: await this.withRarity(user, owned.cards.map(card => parseCard(card)).filter(card => card.team === team && this.reachesCard(user, card))), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
+    return { cards: owned.cards.map(card => parseCard(card)).filter(card => card.team === team && this.reachesCard(user, card)), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
   }
   /** Reads per-team counts and spend for a window, scoped to the caller's teams. */
   async summary(user: User, window: string, fresh = false): Promise<PloegSummary> {
@@ -1585,39 +1755,58 @@ export class PloegClient {
     this.connected(user);
     if (filter.team && !this.allowed(user, filter.team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     if ((filter.before && !/^[1-9][0-9]{0,19}$/.test(filter.before)) || (filter.state && !['pending', 'running', 'finished'].includes(filter.state)) || (filter.outcome && filter.state && filter.state !== 'finished') || (filter.outcome && !/^[a-z_]{1,32}$/.test(filter.outcome))) throw new PloegError(400, 'ploeg_filter', 'Choose a valid Team, state, outcome and page cursor.');
-    let runs: PloegRunRow[]; let nextBefore: string | null;
-    if (this.demo) {
-      const matching = ploegDemo.runs.filter(run => (!filter.team || run.team === filter.team) && (!filter.state || run.state === filter.state) && (!filter.outcome || run.outcome === filter.outcome) && (!filter.before || BigInt(run.id) < BigInt(filter.before)));
-      runs = matching.slice(0, ploegDemo.pageSize); nextBefore = matching.length > ploegDemo.pageSize ? runs.at(-1)!.id : null;
-    } else {
-      const query = new URLSearchParams({ limit: String(pageSize) });
-      for (const key of ['team', 'state', 'outcome', 'before'] as const) if (filter[key]) query.set(key, filter[key]!);
-      const data = envelope(await this.request(`runs?${query}`, fresh, { added: true }));
-      runs = array(data.runs, runRow, 200).filter(entry => entry.role !== askRole); nextBefore = nullable(data.nextBefore ?? null, identifier);
-      if (runs.some(run => (filter.team && run.team !== filter.team) || (filter.state && run.state !== filter.state) || (filter.outcome && run.outcome !== filter.outcome))) throw invalid();
-    }
+    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.runPage({ ...filter, state: filter.state || 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })));
+    const { runs: listed, nextBefore } = await this.runPage({ ...filter, before }, before ? olderPageSize : pageSize, fresh);
+    const runs = listed.filter(entry => entry.role !== askRole);
     for (const run of runs) if (run.workItemTitle) this.remember(run.workItemId, run.workItemTitle);
     const reached = await this.reachedIds(user, runs.filter(run => this.allowed(user, run.team)).map(run => run.workItemId), fresh);
     return { demo: this.demo, runs: runs.filter(run => this.allowed(user, run.team) && reached.has(run.workItemId)), nextBefore, fetchedAt: new Date().toISOString() };
   }
   /**
-   * Lists audit events across the caller's teams: newest first, where `before` pages to older events, or with `after`
-   * oldest first from that event on, where `nextCursor` is the next `after` while Ploeg holds more.
+   * The Runs in the caller's Teams that finished from `since` up to `until`, newest first, a question a person asked an
+   * agent included. Ploeg lists Runs by id, so this reads on until a Run started a day before `since`.
    */
-  async events(user: User, filter: { team?: string; before?: string; after?: string }, fresh = false): Promise<PloegEventsPage> {
+  async runsBetween(user: User, since: number, until: number, { fresh = false, maxPages = 60 }: { fresh?: boolean; maxPages?: number } = {}): Promise<PloegRunsBetween> {
+    this.connected(user);
+    const startedLongBefore = since - 24 * 3_600_000;
+    const runs: PloegRunRow[] = [];
+    let before = await cursorAt(until, async cursor => (await this.runPage({ state: 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })));
+    let truncated = true;
+    for (let page = 0; page < maxPages; page += 1) {
+      const { runs: listed, nextBefore } = await this.runPage({ state: 'finished', before }, runsPerRead, fresh);
+      const kept = listed.filter(run => this.allowed(user, run.team) && run.finishedAt !== null && Date.parse(run.finishedAt) >= since && Date.parse(run.finishedAt) < until);
+      const reached = await this.reachedIds(user, kept.map(run => run.workItemId), fresh);
+      runs.push(...kept.filter(run => reached.has(run.workItemId)));
+      const oldest = listed.findLast(run => run.startedAt !== null);
+      if (!nextBefore || (oldest && Date.parse(oldest.startedAt!) < startedLongBefore)) { truncated = false; break; }
+      before = nextBefore;
+    }
+    return { runs, truncated };
+  }
+  private async runPage(filter: PloegRunFilter, limit: number, fresh = false): Promise<{ runs: PloegRunRow[]; nextBefore: string | null }> {
+    if (this.demo) {
+      const matching = ploegDemo.runs.filter(run => (!filter.team || run.team === filter.team) && (!filter.state || run.state === filter.state) && (!filter.outcome || run.outcome === filter.outcome) && (!filter.before || BigInt(run.id) < BigInt(filter.before)));
+      const runs = matching.slice(0, ploegDemo.pageSize);
+      return { runs, nextBefore: matching.length > ploegDemo.pageSize ? runs.at(-1)!.id : null };
+    }
+    const query = new URLSearchParams({ limit: String(limit) });
+    for (const key of ['team', 'state', 'outcome', 'before'] as const) if (filter[key]) query.set(key, filter[key]!);
+    const data = envelope(await this.request(`runs?${query}`, fresh, { added: true }));
+    const runs = array(data.runs, runRow, 200);
+    if (runs.some(run => (filter.team && run.team !== filter.team) || (filter.state && run.state !== filter.state) || (filter.outcome && run.outcome !== filter.outcome))) throw invalid();
+    return { runs, nextBefore: nullable(data.nextBefore ?? null, identifier) };
+  }
+  /**
+   * Lists audit events across the caller's teams: newest first, where `before` pages to older events and `until` starts
+   * at a time, or with `after` oldest first from that event on, where `nextCursor` is the next `after` while Ploeg holds more.
+   */
+  async events(user: User, filter: PloegEventFilter, fresh = false): Promise<PloegEventsPage> {
     this.connected(user);
     if (filter.team && !this.allowed(user, filter.team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     if ((filter.before && !/^[1-9][0-9]{0,19}$/.test(filter.before)) || (filter.after && !/^(0|[1-9][0-9]{0,19})$/.test(filter.after)) || (filter.before && filter.after)) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
-    let events: PloegActivityEvent[]; let nextCursor: string | null;
-    if (this.demo) {
-      const ascending = filter.after !== undefined;
-      const matching = ploegDemo.events.filter(entry => (!filter.team || entry.team === filter.team) && (!filter.before || BigInt(entry.id) < BigInt(filter.before)) && (!ascending || BigInt(entry.id) > BigInt(filter.after!)));
-      if (ascending) matching.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
-      events = matching.slice(0, ploegDemo.pageSize); nextCursor = matching.length > ploegDemo.pageSize ? events.at(-1)!.id : null;
-    } else {
-      const page = await this.eventPage({ team: filter.team, before: filter.before, after: filter.after, limit: pageSize }, fresh);
-      events = page.events; nextCursor = page.nextCursor;
-    }
+    if (filter.after && filter.until !== undefined) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
+    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.eventRows({ team: filter.team, before: cursor }, probeSize)).events);
+    const { events, nextCursor } = await this.eventRows({ team: filter.team, before, after: filter.after }, before ? olderPageSize : pageSize, fresh);
     const allowed = events.filter(entry => this.allowed(user, entry.team));
     const reached = await this.reachedIds(user, allowed.map(entry => entry.workItemId), fresh);
     const visible = structuredClone(allowed.filter(entry => reached.has(entry.workItemId)));
@@ -1625,6 +1814,14 @@ export class PloegClient {
     await Promise.all(missing.map(id => this.detail(user, id).catch(() => undefined)));
     for (const entry of visible) entry.workItemTitle ||= this.titles.get(entry.workItemId) ?? '';
     return { demo: this.demo, events: visible, nextCursor, fetchedAt: new Date().toISOString() };
+  }
+  private async eventRows(filter: Omit<PloegEventFilter, 'until'>, limit: number, fresh = false): Promise<{ events: PloegActivityEvent[]; nextCursor: string | null }> {
+    if (!this.demo) return await this.eventPage({ ...filter, limit }, fresh);
+    const ascending = filter.after !== undefined;
+    const matching = ploegDemo.events.filter(entry => (!filter.team || entry.team === filter.team) && (!filter.before || BigInt(entry.id) < BigInt(filter.before)) && (!ascending || BigInt(entry.id) > BigInt(filter.after!)));
+    if (ascending) matching.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    const events = matching.slice(0, ploegDemo.pageSize);
+    return { events, nextCursor: matching.length > ploegDemo.pageSize ? events.at(-1)!.id : null };
   }
   private async eventPage(filter: { team?: string; before?: string; after?: string; limit: number }, fresh: boolean): Promise<{ events: PloegActivityEvent[]; nextCursor: string | null; lastCursor: string }> {
     const ascending = filter.after !== undefined;
@@ -1693,6 +1890,27 @@ export class PloegClient {
     try { return { workItemId, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
     catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
   }
+  /** Reads one Work Item with its Runs for the course watch, in the same scope as {@link PloegClient.followRunning} and for no viewer. */
+  async followWorkItem(workItemId: string): Promise<PloegDetail> {
+    if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
+    if (!/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
+    return { ...structuredClone(detail(await this.request(`work-items/${workItemId}`))), demo: false, fetchedAt: new Date().toISOString() };
+  }
+  /** The title and description of one Work Item for the progress checks, with what people asked for since, read like {@link PloegClient.followWorkItem}. */
+  async followTask(workItemId: string): Promise<{ title: string; description: string; since: string[] }> {
+    const found = await this.followWorkItem(workItemId);
+    return { title: found.item.title, description: found.item.description, since: askedSince(await this.personNotes(found), found.questions) };
+  }
+  /**
+   * What people said about a Work Item the caller has read, newest first: notes, corrections and the words of a restart.
+   * Ploeg keeps them as part of what each Run is told. Empty in the demo and with a Ploeg that does not show that.
+   */
+  async personNotes(detail: Pick<PloegDetail, 'item' | 'runs'>): Promise<PersonNote[]> { return this.demo ? [] : this.notes.of(detail); }
+  private async briefing(runId: string): Promise<unknown> {
+    const answer: { status: number } = { status: 200 };
+    try { return await this.request(`runs/${runId}/briefing`, true, { added: true, answer }); }
+    catch (error) { if ([403, 404].includes(answer.status)) return null; throw error; }
+  }
   /** Lists Work Items waiting in state `proposed` across the caller's teams, with where each came from. */
   async proposed(user: User, fresh = false): Promise<PloegProposedPage> {
     this.connected(user);
@@ -1728,11 +1946,45 @@ export class PloegClient {
     const running = await capture('running', () => page('running'), { runs: [] as PloegRunRow[], more: false });
     const recent = await capture('recent', () => page('finished'), { runs: [] as PloegRunRow[], more: false });
     const refused = await capture('refused', () => this.refusals(user, fresh), [] as PloegRefusal[]);
+    const working = new Set(running.runs.map(entry => entry.workItemId));
+    if (!errors.running) {
+      const idle = active.rows.filter(row => !working.has(row.id));
+      await Promise.all([this.addBudgetWaits(user, idle, fresh), this.addRoleWaits(user, idle, running.runs, fresh)]);
+    }
     for (const row of waiting.rows) {
       const disagreement = blackboard.disagreementSummary([...running.runs, ...recent.runs].filter(entry => entry.workItemId === row.id));
       if (disagreement && !row.disagreement) row.disagreement = disagreement;
     }
-    return { demo: this.demo, teams: teams.map(entry => entry.id), waiting: waiting.rows, active: active.rows, refused, running: running.runs, recent: recent.runs, runningTruncated: running.more, recentTruncated: recent.more, truncatedStates: [...waiting.truncated, ...active.truncated], errors, fetchedAt: new Date().toISOString() };
+    const askingRuns = new Set(waiting.rows.flatMap(row => row.question?.typed ? [row.question.runId] : []));
+    return { demo: this.demo, teams: teams.map(entry => entry.id), waiting: waiting.rows, active: active.rows, refused, running: running.runs, recent: recent.runs.map(entry => markAsking(entry, askingRuns)), runningTruncated: running.more, recentTruncated: recent.more, truncatedStates: [...waiting.truncated, ...active.truncated], errors, fetchedAt: new Date().toISOString() };
+  }
+  /**
+   * Whether agents start on the Work Items of the caller's Teams, for the Status page: what Ploeg's newest Runs ended on
+   * and which Work Items wait without a worker. Runs of Unfold's own sessions prove nothing here, because no worker of
+   * the Team starts them. A paused Team is left out, because its work waits on purpose. Null without a live Ploeg.
+   */
+  async ticketStarts(user: User, now = new Date()): Promise<TicketStarts | null> {
+    if (this.demo || !this.config) return null;
+    const teams = (await this.teams(user)).filter(entry => entry.paused !== true);
+    return ticketStarts(await Promise.all(teams.map(async ({ id }) => {
+      const [running, finished] = await Promise.all((['running', 'finished'] as const).map(async state => (await this.runs(user, { team: id, state })).runs.filter(run => run.role !== sessionRole)));
+      const [newest] = failuresInARow(running, finished, now.getTime());
+      const summary = newest && (await this.detail(user, newest.workItemId)).runs.find(run => run.id === newest.id)?.summary;
+      return teamStarts({ team: id, running, finished, ...await this.ticketsWithoutWorker(user, id, now), summary, now });
+    })));
+  }
+  private async ticketsWithoutWorker(user: User, team: string, now: Date): Promise<{ waiting: WaitingTicket[]; capped: CappedTickets | null }> {
+    const [leased, queued] = (await Promise.all((['leased', 'queued'] as const).map(state => this.stateItems(user, team, state, false)))).map(read => read.items);
+    const waiting = [...leased, ...queued];
+    await this.addBudgetWaits(user, waiting, false);
+    const capped = waiting.filter(item => budgetSentence(item));
+    const told = capped.find(needsHigherCap) ?? capped[0];
+    if (told) return { waiting: [], capped: { reason: budgetSentence(told), next: budgetAdvice(told), items: capped.map(({ id, title }) => ({ id, title })) } };
+    const oldest = [leased, queued].flatMap(items => items.filter(item => now.getTime() - Date.parse(item.updatedAt) > slowStartSeconds * 1000).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).slice(0, waitingRowsRead));
+    return { waiting: await Promise.all(oldest.map(async ({ id, title }) => {
+      const detail = await this.detail(user, id);
+      return { id, title, seconds: workerWait(detail, now.getTime()) ?? 0, role: detail.runs.find(run => run.state === 'pending')?.role };
+    })), capped: null };
   }
   /**
    * How every board and repository Ploeg routes to is wired, read from Ploeg's connections (Ploeg ADR-0129) and
@@ -1742,7 +1994,7 @@ export class PloegClient {
   async connections(user: User, fresh = false): Promise<PloegConnections> {
     this.connected(user);
     const fetchedAt = new Date().toISOString();
-    const handed = this.taskSources.filter(source => source.executionOwner === 'ploeg');
+    const handed = this.taskSources.filter(source => source.executionOwner === 'ploeg' && !source.held?.binding);
     const unrouted = (boards: PloegConnectionBoard[]) => handed.filter(source => !boards.some(board => board.tracker === source.provider && board.projectId === source.project)).map(source => ({ id: source.id, name: source.name, provider: source.provider, project: source.project }));
     if (this.demo) return { ...structuredClone(ploegDemo.connections), fetchedAt };
     let data: Record<string, unknown>;
@@ -1806,13 +2058,13 @@ export class PloegClient {
    * A `slow` call, such as completing a connection flow while Ploeg exchanges a code and probes the vendor, waits 45
    * seconds instead of 5.
    */
-  async operatorCall(user: User, path: string, options: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; slow?: boolean; person?: boolean; proven?: boolean } = {}): Promise<Record<string, unknown> | null> {
+  async operatorCall(user: User, path: string, options: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; slow?: boolean; person?: boolean; proven?: boolean; ifMatch?: string } = {}): Promise<Record<string, unknown> | null> {
     this.connected(user);
     if (this.demo) throw new PloegError(409, 'ploeg_demo', 'The demo connects nothing: it holds no tracker connection and sends Ploeg nothing.');
     const change = options.method !== undefined && options.method !== 'GET';
     const proven = change || options.person === true;
     const method = proven && !change ? 'GET' : options.method === 'PUT' || options.method === 'DELETE' ? options.method : undefined;
-    return await this.request(path, true, { operator: true, ...(options.slow ? { slow: true } : {}), ...(proven ? { actor: user.id } : {}), ...(proven && options.proven ? { proven: true } : {}), ...(method ? { method } : {}), ...(options.body !== undefined ? { body: options.body } : change ? { body: {} } : {}) }) as Record<string, unknown> | null;
+    return await this.request(path, true, { operator: true, ...(options.slow ? { slow: true } : {}), ...(options.ifMatch !== undefined ? { ifMatch: options.ifMatch } : {}), ...(proven ? { actor: user.id } : {}), ...(proven && options.proven ? { proven: true } : {}), ...(method ? { method } : {}), ...(options.body !== undefined ? { body: options.body } : change ? { body: {} } : {}) }) as Record<string, unknown> | null;
   }
 
   /** The tracker tasks Ploeg refused to start in the caller's Teams; one Ploeg names no Team for shows to an administrator only. A Ploeg without the read yields none. */
@@ -1828,11 +2080,71 @@ export class PloegClient {
       return { ...entry, board: source?.name ?? '', url: task || root, link: task ? 'task' : root ? 'tracker' : 'none' };
     });
   }
+  /** Adds the Team spend cap that holds each of these waiting Work Items back. A failed read adds nothing: the work then reads as it did before Unfold knew of caps. */
+  private async addBudgetWaits(user: User, waiting: { id: string; team: string; budgetWait?: BudgetWait }[], fresh: boolean): Promise<void> {
+    if (this.demo || !waiting.length) return;
+    try {
+      const teams = (await this.teams(user, fresh)).filter(entry => hasSpend(entry.spendCap) && waiting.some(row => row.team === entry.id));
+      await Promise.all(teams.map(async entry => {
+        const { events } = await this.eventPage({ team: entry.id, limit: budgetEventsRead }, fresh);
+        for (const row of waiting.filter(candidate => candidate.team === entry.id)) {
+          const wait = budgetWait(entry.spendCap, events, row.id);
+          if (wait) row.budgetWait = wait;
+        }
+      }));
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
+  }
+  /** Adds its place in its Team's line to each queued Work Item, from what Unfold just read. Adds nothing where Ploeg lists more than Unfold reads, because a place would then be a guess. */
+  private async addQueuePlaces(user: User, rows: { id: string; team: string; state: PloegState; queuePlace?: QueuePlace }[]): Promise<void> {
+    const queued = rows.filter(row => row.state === 'queued');
+    await Promise.all([...new Set(queued.map(row => row.team))].map(async team => {
+      try {
+        const [leased, waiting, pending] = await Promise.all([this.wholeState(team, 'leased'), this.wholeState(team, 'queued'), this.runPage({ team, state: 'pending' }, waitingRunsRead)]);
+        if (!leased || !waiting || pending.nextBefore !== null) return;
+        const line = [...leased, ...waiting];
+        const seen = new Set(line.filter(entry => this.reaches(user, entry)).map(entry => entry.id));
+        const places = queuePlaces(line, pending.runs.filter(run => run.role !== askRole), Date.now(), id => seen.has(id));
+        for (const row of queued) { const place = places.get(row.id); if (place) row.queuePlace = place; }
+      } catch (error) { if (!(error instanceof PloegError)) throw error; }
+    }));
+  }
+  private async wholeState(team: string, state: PloegState): Promise<PloegItem[] | null> {
+    const items: PloegItem[] = [];
+    for (let cursor: string | null = '0'; cursor !== null && items.length < nowStateCap;) {
+      const read: { items: PloegItem[]; nextCursor: string | null } = await this.itemPage(team, state, [state], cursor, false);
+      items.push(...read.items);
+      cursor = read.nextCursor;
+      if (cursor === null) return items;
+    }
+    return null;
+  }
+  private async addRoleWait(user: User, view: PloegDetail, fresh: boolean): Promise<void> {
+    const next = view.runs.find(entry => entry.state === 'pending');
+    if (!next || !['leased', 'queued'].includes(view.item.state)) return;
+    try {
+      const { runs } = await this.runs(user, { team: view.item.team, state: 'running' }, fresh);
+      const wait = roleWait(next.role, view.item, runs);
+      if (wait) view.item.roleWait = wait;
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
+  }
+  private async addRoleWaits(user: User, idle: PloegNowItem[], running: PloegRunRow[], fresh: boolean): Promise<void> {
+    if (!idle.some(row => running.some(entry => entry.team === row.team))) return;
+    try {
+      const { runs } = await this.runs(user, { state: 'pending' }, fresh);
+      for (const row of idle) {
+        const next = runs.find(entry => entry.workItemId === row.id);
+        const wait = next && roleWait(next.role, row, running);
+        if (wait) row.roleWait = wait;
+      }
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
+  }
   private async activeItems(user: User, teams: PloegTeam[], fresh: boolean): Promise<{ rows: PloegNowItem[]; truncated: PloegNowTruncatedState[] }> {
     const states = ['leased', 'queued'] as const;
     const reads = await Promise.all(teams.flatMap(entry => states.map(async state => ({ state, ...await this.stateItems(user, entry.id, state, fresh) }))));
     const order: Record<string, number> = { leased: 0, queued: 1 };
-    const rows = reads.flatMap(read => read.items).map(nowItem).sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    const rows = reads.flatMap(read => read.items).map(nowItem);
+    await this.addQueuePlaces(user, rows);
+    rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || lineOrder(a, b) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     return { rows, truncated: states.filter(state => reads.some(read => read.state === state && read.truncated)) };
   }
 
@@ -1842,15 +2154,49 @@ export class PloegClient {
     const proposed = await this.proposed(user, fresh);
     const order: Record<string, number> = { awaiting_review: 0, needs_human: 1, proposed: 2 };
     const rows = [...reads.flatMap(read => read.items), ...proposed.items].map(nowItem);
-    await Promise.all(rows.filter(row => reviewRead(row) === 'ci').slice(0, reviewRowsRead).map(async row => {
+    const newestFirst = rows.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const readyForReview = newestFirst.filter(row => reviewRead(row) === 'ci');
+    for (const row of readyForReview) row.pullRequestUrl = row.pullRequest?.url ?? '';
+    const opened = new Map<string, FactsPullRequest>();
+    await Promise.all(readyForReview.slice(0, reviewRowsRead).map(async row => {
       const play = await this.reviewPlay(row, fresh);
       applyReview(row, play);
+      if (play.pull) opened.set(row.id, play.pull);
       row.pullRequestUrl = row.pullRequest?.url || play.url || await this.reviewUrl(user, row.id, fresh);
     }));
-    await Promise.all(rows.filter(row => row.state === 'needs_human').slice(0, questionRowsRead).map(row => this.waitingQuestion(user, row, fresh)));
-    await Promise.all(rows.filter(row => reviewRead(row) === 'approved').slice(0, reviewRowsRead).map(row => this.reviewFacts(row, fresh)));
+    await Promise.all(newestFirst.filter(row => row.state === 'needs_human').slice(0, questionRowsRead).map(row => this.waitingQuestion(user, row, fresh)));
+    await Promise.all(newestFirst.filter(row => reviewRead(row) === 'approved').slice(0, reviewRowsRead).map(row => this.reviewFacts(row, fresh)));
+    await Promise.all(newestFirst.filter(row => reviewRead(row) !== null).slice(0, reviewRowsRead).map(async row => { Object.assign(row, await this.changeOf(user, row)); }));
+    await Promise.all(newestFirst.filter(row => row.closeReason === 'nothing_changed').slice(0, questionRowsRead).map(async row => { row.change = (await this.changeOf(user, row)).change; }));
+    this.nameSameFiles(readyForReview, opened);
     const truncated: PloegNowTruncatedState[] = [...states.filter(state => reads.some(read => read.state === state && read.truncated)), ...(proposed.truncated ? ['proposed' as const] : [])];
     return { rows: rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), truncated };
+  }
+  private nameSameFiles(rows: PloegNowItem[], opened: ReadonlyMap<string, FactsPullRequest>): void {
+    const others = (row: PloegNowItem) => rows.filter(other => taskOf(other) !== taskOf(row)).flatMap(other => { const pullRequest = opened.get(other.id); return pullRequest ? [waitingChange(other, pullRequest)] : []; });
+    for (const row of rows) {
+      const pullRequest = opened.get(row.id);
+      if (!pullRequest) continue;
+      const beside = changesBeside(pullRequest, others(row), pathRulesOf(pullRequest, this.pathSettings));
+      if (beside.length) row.sameFiles = beside.map(({ change: { workItemId, title, number } }) => ({ workItemId, title, number }));
+    }
+  }
+  /** The Work Items of other tasks in the same Team and repository that wait for a review, with their open pull request and what their writer says it changed; the latest changed first, as many as Now reads. */
+  async waitingBeside(user: User, { item }: Pick<PloegDetail, 'item'>): Promise<WaitingChange[]> {
+    if (this.demo || !item.target || !(await this.factsSupported())) return [];
+    const repository = (target: PloegItem['target']) => target ? `${target.forge}:${target.owner}/${target.repo}`.toLowerCase() : '';
+    const { items } = await this.stateItems(user, item.team, 'awaiting_review', false);
+    const rows = items.map(nowItem).filter(row => taskOf(row) !== taskOf(item) && repository(row.target) === repository(item.target)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, reviewRowsRead);
+    const read = await Promise.all(rows.map(async row => {
+      const [{ pull }, { change }] = await Promise.all([this.reviewPlay(row, false), this.changeOf(user, row)]);
+      return pull ? [{ ...waitingChange(row, pull), ...(change && { says: change }) }] : [];
+    }));
+    return read.flat();
+  }
+  /** Every Work Item of the person's Teams that waits for a person: for a review, for an answer or a decision, or because agents kept failing. A pull request that agents repaired or rebased counts once, as on Now (`onePerPullRequest`). */
+  async waitingOnPeople(user: User): Promise<PloegPresentedItem[]> {
+    const reads = await Promise.all((await this.teams(user)).flatMap(team => (['awaiting_review', 'needs_human', 'stale'] as const).map(state => this.stateItems(user, team.id, state, false))));
+    return onePerPullRequest(reads.flatMap(read => read.items));
   }
   private async stateItems(user: User, team: string, state: PloegState, fresh: boolean): Promise<{ items: PloegPresentedItem[]; truncated: boolean }> {
     const items: PloegPresentedItem[] = [];
@@ -1885,13 +2231,25 @@ export class PloegClient {
     if (!pull) return { url: '', ci: null };
     const status = pull.commitStatus;
     const current = status && (!pull.headSha || !status.headSha || status.headSha === pull.headSha);
-    return { url: pull.url, state: pull.state, ci: current ? { state: status.state, checks: status.checks.map(check => ({ context: check.context, state: check.state })) } : null };
+    return { url: pull.url, state: pull.state, pull, ci: current ? { state: status.state, checks: status.checks.map(check => ({ context: check.context, state: check.state })) } : null };
+  }
+  private async changeOf(user: User, row: PloegNowItem): Promise<{ change: string; notDone: string }> {
+    const known = this.changes.get(row.id);
+    if (known?.updatedAt === row.updatedAt) return known.lines;
+    try {
+      const lines = changeLines(await this.detail(user, row.id, true));
+      if (this.changes.size >= 500) this.changes.delete(this.changes.keys().next().value!);
+      this.changes.set(row.id, { updatedAt: row.updatedAt, lines });
+      return lines;
+    } catch { return { change: '', notDone: '' }; }
   }
   private async waitingQuestion(user: User, row: PloegNowItem, fresh: boolean): Promise<void> {
     let found: PloegDetail;
     try { found = await this.detail(user, row.id, fresh); } catch { return; }
-    const question = blackboard.waitingQuestion(found, reasonsModule.detailReason(found));
-    if (question) row.question = { id: question.id, text: question.text.length > questionTextLimit ? `${question.text.slice(0, questionTextLimit - 1)}…` : question.text, typed: question.typed, role: question.role, round: question.round, runId: question.runId };
+    const reason = reasonsModule.detailReason(found);
+    const question = blackboard.waitingQuestion(found, reason);
+    if (!question && reason?.variant) row.stopped = reason.sentence;
+    if (question) row.question = { id: question.id, text: question.text.length > questionTextLimit ? `${question.text.slice(0, questionTextLimit - 1)}…` : question.text, typed: question.typed, role: question.role, round: question.round, runId: question.runId, ...(question.beforeStart ? { beforeStart: question.beforeStart } : {}) };
     const disagreement = found.reviewDisagreements ? blackboard.disagreementSummary(found.runs, found.reviewDisagreements) : null;
     if (disagreement) row.disagreement = disagreement;
   }
@@ -1961,6 +2319,7 @@ export class PloegClient {
     const note = record(envelope(response).note);
     const workItemId = identifier(typeof note.workItemId === 'number' ? String(note.workItemId) : note.workItemId);
     if (workItemId !== id) throw invalid();
+    this.notes.said(id, user.id, text);
     const shift = typeof note.shiftId === 'number' ? String(note.shiftId) : note.shiftId;
     return { workItemId, noteId: identifier(typeof note.id === 'number' ? String(note.id) : note.id), commandId: typeof note.commandId === 'string' ? note.commandId : command.commandId, shiftId: typeof shift === 'string' && /^[1-9][0-9]{0,19}$/.test(shift) ? shift : null, replayed: note.replayed === true };
   }
@@ -2001,6 +2360,7 @@ export class PloegClient {
     const result = record(envelope(await this.request(`work-items/${id}/requeue`, true, { ...acting, body, requeue: true })).requeue);
     const workItemId = identifier(typeof result.workItemId === 'number' ? String(result.workItemId) : result.workItemId);
     if (workItemId !== id) throw invalid();
+    this.notes.said(id, acting.actor, note);
     return { workItemId, team: typeof result.team === 'string' ? result.team : '', state: token(result.state), fromRound: typeof result.fromRound === 'number' && Number.isSafeInteger(result.fromRound) ? result.fromRound : 1, poolUsd: typeof result.poolUsd === 'number' && Number.isFinite(result.poolUsd) ? result.poolUsd : null, commandId: typeof result.commandId === 'string' ? result.commandId : null, replayed: result.replayed === true, demo: false, ...(result.resume === true ? { resumed: true } : {}) };
   }
   /**
@@ -2053,10 +2413,11 @@ export class PloegClient {
   /**
    * Admits a `prepare_repository` Work Item (Ploeg ADR-0194) as that person: one Run whose only deliverable is a pull
    * request adding `AGENTS.md`, capped at `budgetUsd`. Ploeg owns its title and brief. The same `requestId` replays
-   * Ploeg's first answer, so a retried confirmation never admits a second one.
+   * Ploeg's first answer, so a retried confirmation never admits a second one. Who may prepare a repository is
+   * decided before this, by the readiness service.
    */
   async admitPrepare(user: User, admission: PloegPrepareAdmission): Promise<PloegAdmitted> {
-    if (user.role !== 'admin') throw new PloegError(403, 'forbidden', 'Only an administrator prepares a repository.');
+    if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot prepare a repository.');
     this.connected(user);
     if (this.demo) throw new PloegError(409, 'ploeg_demo', 'The demo opens no readiness pull request: no Run starts and no money is spent.');
     if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(user.id)) throw new PloegError(403, 'ploeg_actor', 'Your account identity cannot be recorded by Ploeg. Ask an administrator.');

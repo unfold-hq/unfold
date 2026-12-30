@@ -4,6 +4,8 @@ import { count as formatCount, money, namedDate, plural } from './core/format.js
 import { badge, button, callout, count, demoNote, emptyState, errorCodeNote, kbd, listRow, skeleton } from './core/ui.js';
 import { openTaskLabel, trackerOf, trackerOr } from './core/trackers.js';
 import { spendCapLine, spendCapShort } from './core/spend-cap.js';
+import { anAdministrator } from './core/administrators.js';
+import { dictationMarkup } from './core/dictation.js';
 
 /** How many agent pull requests may wait for your review before the Start lane says to decide first. */
 export const reviewRoom = 4;
@@ -156,6 +158,28 @@ export function startQueue(lists, standings, handed = [], { sources = [], connec
     .map(({ list, ...entry }) => entry);
 }
 
+const readInAMinute = 200;
+
+/**
+ * The tasks that suit somebody's first hand-over: an agent can take them and their brief says when they are done.
+ * What a person marked ready goes first, then a brief that reads in a minute, then the tracker's order. `judged`
+ * counts the tasks an agent can take whose brief was read, so a caller can say that none of them is clear, and `unread`
+ * those of which only the title is known.
+ * @param {ReturnType<typeof startQueue>} queue
+ * @returns {{ tasks: ReturnType<typeof startQueue>, judged: number, unread: number }}
+ */
+export function firstTasks(queue, limit = 3) {
+  const free = queue.filter(({ blocker }) => !blocker);
+  const judged = free.filter(({ task }) => !task.titleOnly);
+  const marked = ({ readiness: { state } }) => Number(state === 'ready');
+  const long = ({ task }) => Number(words(task.description ?? '') > readInAMinute);
+  const clear = judged.filter(({ task }) => acceptance.test(String(task.description ?? '')));
+  return { tasks: clear.sort((a, b) => marked(b) - marked(a) || long(a) - long(b)).slice(0, limit), judged: judged.length, unread: free.length - judged.length };
+}
+
+/** Why a `firstTasks` entry suits, in words. */
+export const firstTaskWhy = ({ readiness: { state } }) => state === 'ready' ? 'Marked ready, and it says when it is done.' : 'It says when it is done.';
+
 /**
  * How much review room is left: the agent pull requests that wait for you now, out of `reviewRoom`. Null when Now
  * could not list what waits.
@@ -177,15 +201,6 @@ export function roomOf(data, size = reviewRoom) {
  */
 export function pendingHandoffs(handed, standings) {
   return handed.filter(entry => { const standing = standings.get(entry.key); return !standing || moving.includes(standing.state); });
-}
-
-function roomMarkup(room) {
-  if (!room) return '';
-  const free = room.size - room.used;
-  const waits = room.used === 1 ? 'waits' : 'wait';
-  const text = room.full ? `Review room full: ${plural(room.used, 'pull request')} ${waits} for you` : `You can take ${plural(free, 'more review')}${room.used ? ` · ${formatCount(room.used)} ${waits} now` : ''}`;
-  const why = `Unfold suggests at most ${room.size} agent pull requests waiting for your review at once.`;
-  return `<p class="start-room"${room.full ? ' data-full' : ''} title="${escape(why)}">${escape(text)}</p>`;
 }
 
 function readyBadge(state) {
@@ -223,32 +238,11 @@ function startRow(entry, sourceName, badges) {
   return `<li class="now-item start-item"${entry.blocker ? ' data-held' : ''}>${row}</li>`;
 }
 
-function handedRow(entry, standing) {
-  const queued = standing && moving.includes(standing.state);
-  const what = queued ? `Queued for ${entry.team} · starts when a worker is free` : `Handed to ${entry.team} · waiting for Ploeg to queue it`;
-  const take = button({ label: entry.busy ? 'Taking back…' : 'Take back', icon: 'back', size: 'sm', variant: 'ghost', action: 'start-take-back', data: { source: entry.sourceId, task: entry.taskId, team: entry.team }, busy: Boolean(entry.busy), disabled: Boolean(entry.busy), id: `start-take-back-${entry.sourceId}-${entry.taskId}` });
-  const lead = `<span class="start-handed-mark" aria-hidden="true">${icon(queued ? 'circle-dashed' : 'arrow')}</span>`;
-  const href = standing?.id ? `#work/${encodeURIComponent(standing.id)}` : '';
-  const title = href ? `<a href="${escape(href)}">${escape(entry.title)}</a>` : escape(entry.title);
-  return `<li class="start-handed" data-tone="${queued ? 'neutral' : 'live'}">${lead}<span class="start-handed-main"><span class="start-handed-title">${title}</span><span class="start-handed-what">${escape(what)}</span></span>${take}</li>`;
-}
-
-/**
- * The hand-offs made from Now that Ploeg has not started, each with Take back. Empty when there are none.
- * @param {object[]} entries `pendingHandoffs` result.
- * @param {Map<string, object>} standings
- * @returns {string}
- */
-export function handedMarkup(entries, standings) {
-  if (!entries.length) return '';
-  return `<ul class="start-handed-list" aria-label="Handed over from Now">${entries.map(entry => handedRow(entry, standings.get(entry.key))).join('')}</ul>`;
-}
-
 function boardSwitch(sources, queue, board) {
   if (sources.length < 2 || !queue.length) return '';
   const counts = new Map(sources.map(source => [source.id, 0]));
   for (const entry of queue) counts.set(entry.sourceId, (counts.get(entry.sourceId) ?? 0) + 1);
-  const items = [{ id: '', label: `All ${formatCount(queue.length)}` }, ...sources.filter(source => counts.get(source.id)).map(source => ({ id: source.id, label: `${source.name} ${formatCount(counts.get(source.id))}` }))];
+  const items = [{ id: '', label: `All ${formatCount(queue.length)}` }, ...sources.filter(source => counts.get(source.id)).map(source => ({ id: source.id, label: `${listName(source) || 'List without a name'} ${formatCount(counts.get(source.id))}` }))];
   return `<div class="start-boards" role="group" aria-label="Board">${items.map(item => `<button type="button" class="start-board" data-action="start-board" data-board="${escape(item.id)}" aria-pressed="${item.id === board}">${escape(item.label)}</button>`).join('')}</div>`;
 }
 
@@ -256,19 +250,30 @@ function toggle({ action, label, pressed }) {
   return `<button type="button" class="button ghost sm" id="${escape(action)}" data-action="${escape(action)}" aria-pressed="${pressed}">${escape(label)}</button>`;
 }
 
+const unreadable = new Set(['unknown_connection', 'permission_required']);
+
+const onlyANumber = /^List \d{6,}$/;
+
+/** The name of a List for a person: empty when all Unfold knows of it is its number. */
+const listName = source => onlyANumber.test(source.name ?? '') ? '' : source.name;
+
+/** The tasks an agent can take, as the Start lane counts them. */
+export const takeable = queue => (queue ?? []).filter(entry => !entry.blocker);
+
 /**
- * The Start lane of the loop: the first `startLimit` tasks an agent can take, in the tracker's order, each saying why
+ * What the Start lane lists, without its card: the first `startLimit` tasks an agent can take, in the tracker's order, each saying why
  * it is there and opening the hand-off sheet, with the review room above them. Show all lists every task with a board
  * switch when there are several boards; Include adds the tasks agents cannot take, each with its reason. `board` is
  * the chosen connection id, or empty for all; it applies while every task shows. `manage` offers Connections to an
- * Admin while no task source hands work to Ploeg.
- * @param {{ queue: object[]|null, sources: object[], error?: string, errorCode?: string, room: object|null, singleKeys?: boolean, demo?: boolean, board?: string, all?: boolean, include?: boolean, manage?: boolean }} input
+ * Admin while no task source hands work to Ploeg. `titleId` is the element that names the list.
+ * @param {{ queue: object[]|null, sources: object[], error?: string, errorCode?: string, room: object|null, demo?: boolean, board?: string, all?: boolean, include?: boolean, manage?: boolean, titleId?: string }} input
  * @returns {string}
  */
-export function startCard({ queue, sources, error = '', errorCode = '', room, singleKeys = false, demo = false, board = '', all = false, include = false, manage = false }) {
-  const names = new Map(sources.map(source => [source.id, source.name]));
+export function startBody({ queue, sources, error = '', errorCode = '', room, demo = false, board = '', all = false, include = false, manage = false, titleId }) {
+  const names = new Map(sources.map(source => [source.id, listName(source)]));
   let body;
-  if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: 'An administrator connects your tracker’s list or board on Connections, with Ploeg running its work. Its open tasks show up here to hand off.', actions: manage ? button({ label: 'Open Connections', icon: 'arrow', size: 'sm', href: '#settings/connections', id: 'start-connections' }) : '' });
+  if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: `${escape(anAdministrator())} adds a List to a project. Its open tasks show up here to hand off.`, actions: manage ? button({ label: 'Open Projects', icon: 'arrow', size: 'sm', href: '#projects', id: 'start-projects' }) : '' });
+  else if (error && !queue && unreadable.has(errorCode)) body = emptyState({ icon: 'tasks', compact: true, title: 'Your open tasks are not shown here yet', body: `Ploeg starts work from this List, but does not let Unfold read it. Assign a task to its Team in ${escape(trackerNames(sources))} and it starts. ${manage ? 'To show the List here, whoever installed Ploeg adds its connection to readTrackers on Unfold’s consumer.' : `${escape(anAdministrator())} can turn this on.`}` });
   else if (error && !queue) body = emptyState({ icon: 'x-circle', compact: true, tone: 'danger', title: 'Could not list your tasks', body: `${escape(error)}${errorCodeNote(errorCode)}`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-reload', id: 'start-reload' }) });
   else if (!queue) body = skeleton({ rows: 3 });
   else if (!queue.length) body = emptyState({ icon: 'check-circle', compact: true, title: 'Nothing left to start', body: `Every open task is with Ploeg already. Make more work Ready in ${escape(trackerNames(sources))}.`, actions: button({ label: 'Open Tasks', size: 'sm', variant: 'ghost', href: '#tasks', id: 'start-tasks' }) });
@@ -277,7 +282,7 @@ export function startCard({ queue, sources, error = '', errorCode = '', room, si
     const chosen = all && board && visible.some(entry => entry.sourceId === board) ? board : '';
     const listed = chosen ? visible.filter(entry => entry.sourceId === chosen) : visible;
     const shown = all ? listed : listed.slice(0, startLimit);
-    const takers = queue.filter(entry => !entry.blocker);
+    const takers = takeable(queue);
     const held = queue.length - takers.length;
     const marked = takers.length > 0 && takers.every(entry => entry.readiness.state === 'ready');
     const order = `<p class="start-order">In your tracker’s order · ${escape(takers.length ? `${plural(takers.length, 'task')} agents can take${marked ? ', all marked ready' : ''}` : 'no task agents can take')}</p>`;
@@ -286,13 +291,12 @@ export function startCard({ queue, sources, error = '', errorCode = '', room, si
       held ? toggle({ action: 'start-include', label: `Include tasks agents cannot take (${formatCount(held)})`, pressed: include }) : '',
     ].join('');
     const list = shown.length
-      ? `<ul class="list now-list start-list" aria-labelledby="loop-start-title">${shown.map(entry => startRow(entry, sources.length > 1 && !chosen ? names.get(entry.sourceId) : '', !marked)).join('')}</ul>`
+      ? `<ul class="list now-list start-list" aria-labelledby="${titleId}">${shown.map(entry => startRow(entry, sources.length > 1 && !chosen ? names.get(entry.sourceId) : '', !marked)).join('')}</ul>`
       : emptyState({ icon: 'help-circle', compact: true, title: 'No task agents can take right now', body: `${plural(held, 'open task')} ${held === 1 ? 'needs' : 'need'} something first. Include ${held === 1 ? 'it' : 'them'} to see why.` });
     body = `${order}${all ? boardSwitch(sources, visible, chosen) : ''}${list}${controls ? `<div class="start-controls">${controls}</div>` : ''}`;
   }
-  const keys = singleKeys && queue?.length ? `<p class="now-keys" aria-hidden="true">${kbd('h')}<span>hand off</span></p>` : '';
   const warn = room?.full && queue?.length ? `<p class="start-decide-first">${icon('alert')}<span>Decide on what waits first. You can still hand off; the work queues behind your review.</span></p>` : '';
-  return `<section class="card flush now-card loop-start" aria-labelledby="loop-start-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="loop-start-title">Up next</h2>${roomMarkup(room)}</div><div class="card-actions">${keys}</div></header><div class="card-body">${demo && sources.some(source => trackerOf(source.provider)?.fixture) ? demoNote('Fixture tasks · a hand-off needs a connected tracker and a live Ploeg') : ''}${warn}${body}</div></section>`;
+  return `${demo && sources.some(source => trackerOf(source.provider)?.fixture) ? demoNote('Fixture tasks · a hand-off needs a connected tracker and a live Ploeg') : ''}${warn}${body}`;
 }
 
 function trackerNames(sources) {
@@ -356,7 +360,7 @@ export function sheetMarkup({ task, source, repository = '', status, statusError
   if (!status && !statusError) teamBody = skeleton({ rows: 2 });
   else if (statusError) teamBody = callout({ tone: 'danger', title: 'Could not ask Ploeg', body: `<p>${escape(statusError)} Nothing was handed over.</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-sheet-retry', id: 'start-sheet-retry' }) });
   else if (!teams.length) teamBody = `<p class="sheet-none">${escape(status.handoff?.reason || 'No Team of yours can take this task.')}</p>`;
-  else teamBody = `<fieldset class="sheet-teams"><legend class="sr-only">Team</legend>${teams.map((entry, index) => `<label class="sheet-team" for="sheet-team-${escape(entry.id)}"><input type="radio" id="sheet-team-${escape(entry.id)}" name="team" value="${escape(entry.id)}"${entry.id === chosen?.id ? ' checked' : ''}${busy ? ' disabled' : ''}><span class="sheet-team-name">${escape(entry.id)}</span>${entry.id === labelledTeam(task) ? `<span class="sheet-team-why">labelled team/${escape(entry.id)}</span>` : entry.id === remembered ? '<span class="sheet-team-why">last used here</span>' : singleKeys && index < 9 ? `<span class="sheet-team-key" aria-hidden="true">${index + 1}</span>` : ''}<span class="sheet-team-roles">${escape(entry.roles.length ? entry.roles.join(' → ') : 'No Roles reported')}</span><span class="sheet-team-facts">${teamFacts(entry, perTeam.get(entry.id), Boolean(status.demo)).map(fact => `<span>${escape(fact)}</span>`).join('')}</span></label>`).join('')}</fieldset>`;
+  else teamBody = `<fieldset class="sheet-teams"><legend class="sr-only">Team</legend>${teams.map((entry, index) => `<label class="sheet-team" for="sheet-team-${escape(entry.id)}"><input type="radio" id="sheet-team-${escape(entry.id)}" name="team" value="${escape(entry.id)}"${entry.id === chosen?.id ? ' checked' : ''}${busy ? ' disabled' : ''}><span class="sheet-team-name">${escape(entry.id)}</span>${entry.id === labelledTeam(task) ? `<span class="sheet-team-why">labelled team/${escape(entry.id)}</span>` : entry.id === remembered ? '<span class="sheet-team-why">last used here</span>' : singleKeys && index < 9 ? `<span class="sheet-team-key" aria-hidden="true">${index + 1}</span>` : ''}<span class="sheet-team-roles">${escape(entry.roles.length ? entry.roles.join(', ') : 'No Roles reported')}</span><span class="sheet-team-facts">${teamFacts(entry, perTeam.get(entry.id), Boolean(status.demo)).map(fact => `<span>${escape(fact)}</span>`).join('')}</span></label>`).join('')}</fieldset>`;
   const allowed = Boolean(status?.available && status.handoff?.allowed && chosen && !status.assignedTeams?.length);
   const held = status?.assignedTeams?.length ? `Already handed to ${status.assignedTeams.join(', ')}.` : status?.message && !status.handoff?.allowed ? status.message : '';
   const refusal = status && !statusError && !allowed && teams.length ? `<p class="sheet-none">${escape(held || status.handoff?.reason || 'Ploeg does not take this task right now.')}</p>` : '';
@@ -375,7 +379,12 @@ export function sheetMarkup({ task, source, repository = '', status, statusError
   return `<form data-form="start-handoff" class="sheet" novalidate aria-labelledby="sheet-title"><input type="hidden" name="source" value="${escape(source.id)}"><input type="hidden" name="task" value="${escape(task.id)}"><header class="dialog-header sheet-header"><div class="sheet-heading"><p class="sheet-eyebrow">Hand off · ${escape(ref)}${source.name ? ` · ${escape(source.name)}` : ''}</p><h2 id="sheet-title">${escape(task.title || `Task ${task.id}`)}</h2></div><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body sheet-body">${demo}<section class="sheet-section" aria-labelledby="sheet-ready"><h3 class="sheet-label" id="sheet-ready">Ready? ${readyBadge(state)}</h3>${facts}${task.url ? `<p class="sheet-open"><a href="${escape(task.url)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker">${escape(`${openTaskLabel(source.provider)} to edit the brief`)}${icon('external')}<span class="sr-only"> (opens in a new tab)</span></a></p>` : ''}</section><section class="sheet-section" aria-labelledby="sheet-team"><h3 class="sheet-label" id="sheet-team">${source.held ? 'Hand over' : 'Team'}</h3>${teamBody}${refusal}</section><section class="sheet-section" aria-labelledby="sheet-terms"><h3 class="sheet-label" id="sheet-terms">What happens</h3><dl class="sheet-terms">${terms}</dl></section>${roomWarn}${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${submit}</footer></form>`;
 }
 
-const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry': '<form data-form="work-retry"' };
+function attemptCost(entry, demo) {
+  const budget = entry.latestShift?.budgetUsd;
+  return demo ? 'This is the demo: nothing restarts and nothing is spent.' : `A new attempt spends from Team ${entry.team}’s budget${typeof budget === 'number' ? `, up to ${money(budget)} like the last one` : ''}.`;
+}
+
+const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry': '<form data-form="work-retry"', 'work-send-back': '<form data-form="work-send-back"' };
 
 /**
  * The Try again dialog of a stopped Work Item: what it costs, an optional note for the next Runs and one button.
@@ -388,10 +397,38 @@ const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry':
  */
 export function retryMarkup(entry, { demo = false, busy = false, error = '', form = 'loop-retry', caution = '' } = {}) {
   const title = entry.title || `Work Item ${entry.id}`;
-  const budget = entry.latestShift?.budgetUsd;
-  const cost = demo ? 'This is the demo: nothing restarts and nothing is spent.' : `A new attempt spends from Team ${entry.team}’s budget${typeof budget === 'number' ? `, up to ${money(budget)} like the last one` : ''}.`;
+  const cost = attemptCost(entry, demo);
   const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not restart it', body: `<p>${escape(error)}</p>` })}</div>` : '';
   return `${retryForms[form] || retryForms['loop-retry']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Try “${escape(title)}” again?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>Ploeg starts it over from Round 1 with Team ${escape(entry.team)}, as a new attempt of the same Work Item. Its history stays. ${escape(cost)}</p>${caution ? `<p>${escape(caution)}</p>` : ''}<div class="field"><label class="field-label" for="loop-retry-note">What should the next attempt know? <span class="subtle">Optional</span></label><textarea id="loop-retry-note" name="note" maxlength="4096" rows="4" placeholder="For example: the file moved to docs/operate/observability.md"></textarea></div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'refresh', label: busy ? 'Starting…' : 'Try again', busy, disabled: busy, id: 'loop-retry-submit' })}</footer></form>`;
+}
+
+const noteColumns = 66;
+const rowsFor = note => Math.min(14, Math.max(4, note.split('\n').reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / noteColumns)), 0)));
+
+/**
+ * The Send back dialog of a Work Item whose pull request waits for review: the person says what is not right yet, and
+ * the agents continue on that pull request as a new attempt.
+ * @param {object} entry A Work Item detail's item with its latest Shift.
+ * @param {{ demo?: boolean, busy?: boolean, error?: string, missing?: string, pullRequest?: string, note?: string, dictation?: { maxSeconds: number, goesTo: string | null } | null }} [options]
+ *   `missing` is the refusal of an empty text, `pullRequest` names the pull request, such as `#12`, and `note` is the text
+ *   the dialog opens with. `dictation` is that of the bootstrap: with it the person can say the text.
+ * @returns {string}
+ */
+export function sendBackMarkup(entry, { demo = false, busy = false, error = '', missing = '', pullRequest = '', note = '', dictation = null } = {}) {
+  const title = entry.title || `Work Item ${entry.id}`;
+  const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not take it back', body: `<p>${escape(error)}</p>` })}</div>` : '';
+  const effect = `The agents of Team ${entry.team} read what you write here and continue on pull request${pullRequest ? ` ${pullRequest}` : ''}. ${attemptCost(entry, demo)}`;
+  return `${retryForms['work-send-back']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Send “${escape(title)}” back?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>${escape(effect)}</p><div class="field"><label class="field-label" for="work-send-back-note">What is not right yet?</label><textarea id="work-send-back-note" name="note" maxlength="4096" rows="${rowsFor(note)}" required${missing ? ' aria-invalid="true" aria-describedby="work-send-back-missing"' : ''} placeholder="For example: also show the amount in the e-mail">${escape(note)}</textarea>${missing ? `<p class="field-error" id="work-send-back-missing" role="alert">${escape(missing)}</p>` : ''}${busy ? '' : dictationMarkup('work-send-back-note', dictation)}</div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'undo', label: busy ? 'Sending…' : 'Send back', busy, disabled: busy, id: 'work-send-back-submit' })}</footer></form>`;
+}
+
+/**
+ * What the toast says once Ploeg took a Work Item back.
+ * @param {object} entry The Work Item the dialog was opened for.
+ * @param {{ demo?: boolean }} result The requeue answer.
+ * @returns {string}
+ */
+export function sendBackNotice(entry, result) {
+  return result?.demo ? 'This is the demo: nothing was sent back and nothing was spent.' : `Sent “${entry.title || `Work Item ${entry.id}`}” back. The agents continue with what you wrote.`;
 }
 
 /**

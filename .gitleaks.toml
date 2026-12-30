@@ -10,8 +10,10 @@ description = "Test fixtures, and value shapes that are never secrets"
 paths = ['''(^|/)test/fixtures/''']
 # LiteLLM key aliases (ploeg-<12 hex>) name a key, they are not the key; LiteLLM's own
 # redacted form (sk-...abcd) shows four characters; tk_vikunja_secret_<n> is a test stand-in.
+# dGhlIHNhbXBsZSBub25jZQ== is "the sample nonce", the WebSocket key RFC 6455 prints as its example.
 regexes = [
   '''^ploeg-[0-9a-f]{12}$''',
   '''sk-\.\.\.[A-Za-z0-9]{4}''',
   '''^tk_vikunja_secret_[0-9]+$''',
+  '''^dGhlIHNhbXBsZSBub25jZQ==$''',
 ]

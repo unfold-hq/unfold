@@ -93,3 +93,4 @@ Confirmation: `test/identity-scim-tenants.test.ts` checks a token per Tenant sho
 
 * 2026-10-30: proposed with the implementation.
 * 2026-11-27: amended with SCIM per Tenant, pushed by the customer's identity provider independent of the broker; implemented with the amendment. The same day, a User linked only by email was limited to its own Tenant's memberships, so it can no longer turn an account off; and the owner decided that a Tenant with a SCIM token takes its memberships from SCIM only, and that a person it provisioned whose sign-in entitles no role signs in as `viewer`. Google Workspace's Directory API fallback and broker-driven deprovisioning are not built.
+* 2026-12-26: the Shared Signals receiver was removed ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)): no installation connected a transmitter. SCIM and `Revocation` stay. The `test/identity-shared-signals.test.ts` checks above went with it.

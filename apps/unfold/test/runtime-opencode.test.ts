@@ -331,6 +331,24 @@ test('opening the session and reading its first messages share one deadline inst
   assert.ok(Date.now() - started < 900);
 });
 
+test('a workspace that stops answering during the turn fails as lost, not as a turn that ran too long', async () => {
+  const fake = wire();
+  let prompted = false;
+  const lost = (async (input: URL | RequestInfo, init?: RequestInit) => {
+    if (prompted) await answerAfter(Infinity, init?.signal);
+    prompted ||= new URL(String(input)).pathname.endsWith('/prompt_async');
+    return fake.fetcher(input, init);
+  }) as typeof fetch;
+  const runtime = new OpenCodeRuntime({ ...config, runtime: { ...config.runtime, timeoutMs: 600 } }, manager, lost, coldLimits);
+  await assert.rejects(runtime.execute(context([])), (error: unknown) => {
+    assert.ok(error instanceof RuntimeFailure);
+    assert.deepEqual([error.category, error.stage, error.promptAcceptance], ['connectivity', 'execution', 'accepted']);
+    assert.equal(error.message, 'The workspace stopped answering while the agent worked.');
+    assert.match(error.detail ?? '', /^opencode\.request fired: GET /);
+    return true;
+  });
+});
+
 test('an ordinary request that outlasts its own limit names opencode.request in the failure', async () => {
   const silent = (async (_input: URL | RequestInfo, init?: RequestInit) => { await answerAfter(Infinity, init?.signal); return new Response(null, { status: 204 }); }) as typeof fetch;
   const runtime = new OpenCodeRuntime(config, manager, silent, coldLimits);

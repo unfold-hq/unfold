@@ -1,0 +1,366 @@
+model {
+  build = process 'From ticket to pull request' {
+    description 'Ploeg plans the work, starts a worker and gives it short-lived keys. The agent writes the change.'
+    metadata {
+      begins 'A Work Item is queued'
+      ends 'A pull request is open, or the Work Item says why there is none'
+      flow 'in sequence'
+      checked '2026-12-24'
+      guide ['unfold:docs/concepts/how-work-flows.md', 'unfold:docs/concepts/inside-a-run.md', 'unfold:docs/concepts/how-agent-code-is-contained.md', 'unfold:docs/workflows/managed-execution.md']
+    }
+
+    plan = part 'Plan the work' {
+
+      dependencies = step 'Wait for tickets it depends on' {
+        description 'A ticket blocked by an open ticket waits and costs nothing.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/dispatch_gate.go#heldForDependencies'
+          test 'ploeg:pkg/shiftengine/dispatch_gate_test.go#TestAnOpenTrackerDependencyHoldsTheFirstShiftUntilItIsDone'
+        }
+      }
+
+      premise = step 'Check that the ticket makes sense' {
+        description '''
+          A cheap model reads the ticket. When it is unclear or too big, the question goes on the ticket and no agent starts.
+
+          **Watch out:** Only for Teams that turn this check on. It runs once per Work Item.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/dispatch_gate.go#premiseAdmits'
+          test 'ploeg:pkg/shiftengine/dispatch_gate_test.go#TestAnAskVerdictParksTheWorkItemWithTheQuestionAndARequeueProceeds'
+        }
+      }
+
+      open-shift = step 'Open a Shift with a budget' {
+        description '''
+          A Work Item has at most one open Shift. The Team's plan sets the budget and the branch gets the ticket's name.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/shift.go#OpenShift'
+          test 'ploeg:pkg/store/shift_test.go#TestOneLiveShiftPerItem'
+        }
+      }
+
+      started = step 'Say on the ticket that work started' {
+        description 'The ticket moves to its started status and gets a link to follow the work.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/engine.go#markStarted'
+          test 'ploeg:pkg/shiftengine/started_test.go#TestOpeningAShiftCommentsTheWorkItemLinkOnTheTrackerOnce'
+        }
+      }
+
+      open-round = step 'Queue the Runs of the Round' {
+        description 'A Round is one step of the plan, such as one writer or two reviewers. Every Role in it gets a Run.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/shift.go#OpenRound'
+        }
+      }
+    }
+
+    worker = part 'Start a worker' {
+
+      scale = step 'Start a pod for the waiting Run' {
+        description '''
+          Kubernetes counts the waiting Runs of each Role and starts one pod per Run.
+
+          **Watch out:** With no room on the cluster the Run waits. Now shows a Run that waits for a worker.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:ops/helm/ploeg/templates/scaledjob.yaml#"kind: ScaledJob"'
+        }
+      }
+
+      claim = step 'Claim the Run' {
+        description 'Ploeg gives the Run to one worker and refuses a worker whose version is too old.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/server.go#handleClaim'
+          test 'ploeg:pkg/worker/worker_version_test.go#TestAWorkerPloegdRefusesWith426ExitsAfterOneClaimNamingTheRange'
+        }
+      }
+
+      reserve = step 'Reserve the budget' {
+        description "The amount is held before the agent starts. At the Team's limit the Run stays in the queue."
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/team_spend_cap.go#checkTeamSpendCap'
+          test 'ploeg:pkg/store/team_spend_cap_test.go#TestTeamSpendCapHoldsUnderConcurrentClaims'
+        }
+      }
+
+      clone = step 'Clone the repository' {
+        description 'A writer continues on the branch of the Work Item. The key works for this repository only.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/worker/git.go#cloneArgs'
+        }
+      }
+
+      scan = step 'Look for hidden text' {
+        description 'Hidden characters in the ticket or the instruction files stop the Run before a model reads them.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/worker.go#scanInstructionFiles'
+          test 'ploeg:pkg/worker/instructions_test.go#TestScanInstructionFilesFindsEveryHiddenCharacterClass'
+        }
+      }
+
+      brief = step 'Write the briefing' {
+        description 'It holds the ticket, earlier findings, answers, notes, files and what is known about the repository.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/worker/prompt.go#ComposePrompt'
+        }
+      }
+    }
+
+    write = part 'Write the change' {
+
+      work = step 'Read, write and test' {
+        description "The agent works in its own pod. Its model key stops at the Run's budget."
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/worker/worker.go#runAgent'
+        }
+      }
+
+      renew = step 'Keep the claim alive' {
+        description '''
+          When Ploeg no longer confirms the claim, the worker stops the agent. The work may belong to another worker by then.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/worker.go#renewLoop'
+          test 'ploeg:pkg/worker/lease_fencing_linux_test.go#TestThreeConsecutiveFailedRenewalsStopTheHarnessThreeQuartersOfALeaseAfterTheLastSuccess'
+        }
+      }
+
+      transcript = step 'Send along what the agent does' {
+        description 'People read the messages, commands and edits in Unfold while the Run is busy.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/api.go#Transcript'
+          test 'ploeg:pkg/worker/transcript_test.go#TestTheWorkerShipsTheAgentSessionAsATranscript'
+        }
+      }
+
+      board = step 'Tell the agent what changed' {
+        description "An edited ticket, a new comment or someone else's push reaches the agent while it works."
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/board.go#startBoardWatch'
+          test 'ploeg:pkg/httpapi/tracker_changes_test.go#TestARunningAgentReadsACommentMadeWhileItWorks'
+        }
+      }
+
+      push = step 'Push the branch' {
+        description 'The push goes through the worker, which allows only the branch of this Run and keeps the real key to itself.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/forgeproxy.go#startForgeTokenProxy'
+          test 'ploeg:pkg/worker/pushfence_test.go#TestGitCanPushOnlyTheRunBranchThroughTheProxy'
+        }
+      }
+
+      open-pr = step 'Open the pull request' {
+        description 'The briefing says whether to open one or to update the one that is there.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/worker/prompt.go#ComposePrompt'
+        }
+      }
+    }
+
+    finish = part 'Report the result' {
+
+      detect = step 'Find the pull request' {
+        description 'A new pull request counts first, then what the agent reported, then how the program ended.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/worker.go#resolveOutcome'
+          test 'ploeg:pkg/worker/timeout_test.go#TestTimedOutHarnessStillCreditsAPullRequestItOpened'
+        }
+      }
+
+      leak = step 'Look for leaked keys' {
+        description 'A key in a commit, a request or the report turns the result into a leak.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/leakwatch.go#guardCredentialLeaks'
+          test 'ploeg:pkg/worker/leakwatch_test.go#TestWriterThatCommitsTheCanaryFailsWithACredentialLeak'
+        }
+      }
+
+      outcome = step 'Report one outcome' {
+        description 'There are eight outcomes, such as pull request opened, stuck, failed or no change needed.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/server.go#handleOutcome'
+          test 'ploeg:pkg/worker/delivery_test.go#TestAWriterThatOpenedAPullRequestReportsWhatTheForgeShowed'
+        }
+      }
+
+      revoke = step 'Block the keys' {
+        description 'The model key and the repository key stop working. A sweep blocks what a crash left open.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/llm_control.go#Block'
+        }
+      }
+
+      retry = step 'Try a failed Run again' {
+        description 'A failure of the machine and a failure of the agent count separately. The agent gets three tries.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/failedwriter.go#retryFailedRuns'
+          test 'ploeg:pkg/shiftengine/failedreader_test.go#TestFailedReader_AgentBudgetRunsOutAfterThreeAttemptsWhateverTheAgentFailureWas'
+        }
+      }
+
+      advance = step 'Open the next Round' {
+        description 'This happens when every Run of the Round has finished. A stuck Run stops the plan and asks for a person.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/engine.go#EvaluateItem'
+          test 'ploeg:pkg/shiftengine/engine_test.go#TestStuckFreezesThePlan'
+        }
+      }
+    }
+  }
+
+  product.ploeg -[does]-> build.plan.dependencies
+  build.plan.dependencies -[uses]-> tracker
+  product.ploeg -[does]-> build.plan.premise
+  build.plan.premise -[uses]-> gateway
+  product.ploeg -[does]-> build.plan.open-shift
+  product.ploeg -[does]-> build.plan.started
+  build.plan.started -[uses]-> tracker
+  product.ploeg -[does]-> build.plan.open-round
+  cluster -[does]-> build.worker.scale
+  build.worker.scale -[uses]-> product.worker
+  product.worker -[does]-> build.worker.claim
+  build.worker.claim -[uses]-> product.ploeg
+  product.ploeg -[does]-> build.worker.reserve
+  product.worker -[does]-> build.worker.clone
+  build.worker.clone -[uses]-> forge
+  product.worker -[does]-> build.worker.scan
+  product.worker -[does]-> build.worker.brief
+  agent -[does]-> build.write.work
+  build.write.work -[uses]-> gateway
+  product.worker -[does]-> build.write.renew
+  build.write.renew -[uses]-> product.ploeg
+  product.worker -[does]-> build.write.transcript
+  build.write.transcript -[uses]-> product.ploeg
+  product.worker -[does]-> build.write.board
+  build.write.board -[uses]-> agent
+  agent -[does]-> build.write.push
+  build.write.push -[uses]-> forge
+  agent -[does]-> build.write.open-pr
+  build.write.open-pr -[uses]-> forge
+  product.worker -[does]-> build.finish.detect
+  build.finish.detect -[uses]-> forge
+  product.worker -[does]-> build.finish.leak
+  product.worker -[does]-> build.finish.outcome
+  build.finish.outcome -[uses]-> product.ploeg
+  product.ploeg -[does]-> build.finish.revoke
+  build.finish.revoke -[uses]-> gateway
+  product.ploeg -[does]-> build.finish.retry
+  product.ploeg -[does]-> build.finish.advance
+}
+
+views {
+  dynamic view build_plan {
+    title 'Plan the work'
+    variant sequence
+    product.ploeg -> tracker 'Wait for tickets it depends on' {
+      notes '[[build.plan.dependencies]]'
+    }
+    product.ploeg -> gateway 'Check that the ticket makes sense' {
+      notes '[[build.plan.premise]]'
+    }
+    product.ploeg -> product.ploeg 'Open a Shift with a budget' {
+      notes '[[build.plan.open-shift]]'
+    }
+    product.ploeg -> tracker 'Say on the ticket that work started' {
+      notes '[[build.plan.started]]'
+    }
+    product.ploeg -> product.ploeg 'Queue the Runs of the Round' {
+      notes '[[build.plan.open-round]]'
+    }
+  }
+
+  dynamic view build_worker {
+    title 'Start a worker'
+    variant sequence
+    cluster -> product.worker 'Start a pod for the waiting Run' {
+      notes '[[build.worker.scale]]'
+    }
+    product.worker -> product.ploeg 'Claim the Run' {
+      notes '[[build.worker.claim]]'
+    }
+    product.ploeg -> product.ploeg 'Reserve the budget' {
+      notes '[[build.worker.reserve]]'
+    }
+    product.worker -> forge 'Clone the repository' {
+      notes '[[build.worker.clone]]'
+    }
+    product.worker -> product.worker 'Look for hidden text' {
+      notes '[[build.worker.scan]]'
+    }
+    product.worker -> product.worker 'Write the briefing' {
+      notes '[[build.worker.brief]]'
+    }
+  }
+
+  dynamic view build_write {
+    title 'Write the change'
+    variant sequence
+    agent -> gateway 'Read, write and test' {
+      notes '[[build.write.work]]'
+    }
+    product.worker -> product.ploeg 'Keep the claim alive' {
+      notes '[[build.write.renew]]'
+    }
+    product.worker -> product.ploeg 'Send along what the agent does' {
+      notes '[[build.write.transcript]]'
+    }
+    product.worker -> agent 'Tell the agent what changed' {
+      notes '[[build.write.board]]'
+    }
+    agent -> forge 'Push the branch' {
+      notes '[[build.write.push]]'
+    }
+    agent -> forge 'Open the pull request' {
+      notes '[[build.write.open-pr]]'
+    }
+  }
+
+  dynamic view build_finish {
+    title 'Report the result'
+    variant sequence
+    product.worker -> forge 'Find the pull request' {
+      notes '[[build.finish.detect]]'
+    }
+    product.worker -> product.worker 'Look for leaked keys' {
+      notes '[[build.finish.leak]]'
+    }
+    product.worker -> product.ploeg 'Report one outcome' {
+      notes '[[build.finish.outcome]]'
+    }
+    product.ploeg -> gateway 'Block the keys' {
+      notes '[[build.finish.revoke]]'
+    }
+    product.ploeg -> product.ploeg 'Try a failed Run again' {
+      notes '[[build.finish.retry]]'
+    }
+    product.ploeg -> product.ploeg 'Open the next Round' {
+      notes '[[build.finish.advance]]'
+    }
+  }
+}

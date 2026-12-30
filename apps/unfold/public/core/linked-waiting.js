@@ -50,22 +50,34 @@ export function waitingLinked(sessions, now = Date.now()) {
 
 function title(session) { return session.displayTitle || session.title || (session.branch ? `On ${session.branch}` : `${harnessName(session.harness)} session`); }
 
-function row(session, now, asked = []) {
-  const reason = linkedWaitReason(session, asked);
+/**
+ * How a person answers a waiting Linked Session: `primary` is the button that moves it on and `more` the other ways, for
+ * a card that shows them apart.
+ * @param {object} session
+ * @param {object[]} [asked] Its waiting prompts.
+ * @returns {{ key: string, title: string, href: string, primary: string, more: string[] }}
+ */
+export function linkedAnswer(session, asked = []) {
   const id = String(session.id);
   const key = id.replace(/[^A-Za-z0-9_-]/g, '-');
+  const resume = session.resume || `claude --resume ${id}`;
+  const open = session.remoteUrl
+    ? button({ id: `now-linked-open-${key}`, label: 'Open in Claude', icon: 'external', size: 'sm', href: session.remoteUrl, external: true, ariaLabel: `Open “${title(session)}” in Claude (opens in a new tab)` })
+    : button({ id: `now-linked-copy-${key}`, label: 'Copy resume command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: resume }, ariaLabel: `Copy ${resume}` });
+  const answer = asked[0] ? permissionButtons(asked[0], { prefix: `now-linked-${key}` }) : '';
+  const copy = session.remoteUrl ? iconButton({ id: `now-linked-copy-${key}`, icon: 'copy', label: `Copy ${resume}`, action: 'linked-session-copy', data: { text: resume }, size: 'sm' }) : '';
+  return { key, title: title(session), href: `#linked-session/${encodeURIComponent(id)}`, primary: answer || open, more: [answer ? open : '', copy].filter(Boolean) };
+}
+
+function row(session, now, asked = []) {
+  const reason = linkedWaitReason(session, asked);
+  const { key, href, primary, more } = linkedAnswer(session, asked);
   const facts = [session.branch ? `<span class="now-repo">${icon('branch')}<span>${escape(session.branch)}</span></span>` : '', session.workItems?.length ? `<span>${escape(`Work Item ${session.workItems.map(entry => entry.id).join(', ')}`)}</span>` : ''].filter(Boolean).join('');
   const meta = `<span class="chip" data-tone="attention" title="${escape(`${reason.sentence} ${reason.fix}`)}">${icon('bell')}<span>${escape(reason.chip)}</span></span>${facts ? `<span class="now-facts"><span class="now-facts-list">${facts}</span></span>` : ''}<span class="now-why now-why-fix" title="${escape(`${reason.sentence} ${reason.fix}`)}">${escape(reason.sentence)}</span>`;
   const waited = waitedSeconds(session, now);
   const trail = waited === null ? '' : `<span class="now-when"><span class="now-when-label">Waiting </span><time datetime="${escape(session.lastSeenAt)}" title="${escape(`Since ${dateTime(session.lastSeenAt)}`)}">${escape(compactDuration(waited))}</time></span>`;
-  const link = listRow({ href: `#linked-session/${encodeURIComponent(id)}`, id: `now-row-l-${key}`, tone: 'attention', lead: icon('terminal'), title: title(session), meta, trail, data: { nowRow: true, openUrl: session.remoteUrl || null, openLabel: session.remoteUrl ? 'session in Claude' : null } });
-  const resume = session.resume || `claude --resume ${id}`;
-  const primary = session.remoteUrl
-    ? button({ id: `now-linked-open-${key}`, label: 'Open in Claude', icon: 'external', size: 'sm', href: session.remoteUrl, external: true, ariaLabel: `Open “${title(session)}” in Claude (opens in a new tab)` })
-    : button({ id: `now-linked-copy-${key}`, label: 'Copy resume command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: resume }, ariaLabel: `Copy ${resume}` });
-  const answer = asked[0] ? permissionButtons(asked[0], { prefix: `now-linked-${key}` }) : '';
-  const links = session.remoteUrl ? iconButton({ id: `now-linked-copy-${key}`, icon: 'copy', label: `Copy ${resume}`, action: 'linked-session-copy', data: { text: resume }, size: 'sm' }) : '';
-  return `<li class="now-item now-linked" data-insight="now.row.linked-session">${link}<div class="now-item-actions" data-primary><span class="now-action-primary">${answer || primary}</span><span class="now-action-links">${answer ? `${primary}${links}` : links}</span></div></li>`;
+  const link = listRow({ href, id: `now-row-l-${key}`, tone: 'attention', lead: icon('terminal'), title: title(session), meta, trail, data: { nowRow: true, openUrl: session.remoteUrl || null, openLabel: session.remoteUrl ? 'session in Claude' : null } });
+  return `<li class="now-item now-linked" data-insight="now.row.linked-session">${link}<div class="now-item-actions" data-primary><span class="now-action-primary">${primary}</span><span class="now-action-links">${more.join('')}</span></div></li>`;
 }
 
 /**
