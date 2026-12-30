@@ -162,4 +162,22 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await approve.count(), 1);
   await page.waitForFunction(() => document.activeElement?.id === 'ploeg-approve-106', null, { timeout: 5000 }).catch(() => {});
   assert.equal(await page.evaluate(() => document.activeElement.id), 'ploeg-approve-106', 'Focus moves to the next proposal after a decision');
+  await noteOutlivesARefresh({ page, assert });
+}
+
+async function noteOutlivesARefresh({ page, assert }) {
+  await page.evaluate(() => { location.hash = '#status'; });
+  const form = page.locator('#status-note-form'), severity = page.getByLabel('Severity', { exact: true }), note = page.getByLabel('Note', { exact: true });
+  await form.locator('summary').click();
+  await severity.selectOption('outage');
+  await note.fill('The gateway restarts at 15:00.');
+  await note.press('ArrowLeft');
+  const refreshed = page.waitForResponse('**/api/status');
+  await page.evaluate(async () => { const { default: status } = await import('/views/status.js'); await status.load(); });
+  await refreshed;
+  assert.deepEqual([await severity.inputValue(), await note.inputValue()], ['outage', 'The gateway restarts at 15:00.'], 'A refresh of Status emptied the note a person was writing');
+  assert.deepEqual(await note.evaluate(field => [document.activeElement === field, field.selectionStart]), [true, 29], 'A refresh of Status moved the cursor out of the note');
+  await form.getByRole('button', { name: 'Post note' }).click();
+  await page.getByText('The note is on the Status page for everyone.', { exact: true }).waitFor();
+  assert.deepEqual([await severity.inputValue(), await note.inputValue()], ['info', ''], 'A posted note stayed in the form');
 }
