@@ -9,9 +9,10 @@ import { confirmationForm, isApproved } from './mcp-confirmation.ts';
 import { appOnlyTool, cardRevision, cardRevisionDefinition, mcpAppResources, mcpAppToolMeta, mcpAppsExtension, readMcpAppResource, supportsMcpApps, withRevision } from './mcp-apps.ts';
 import { mcpTasksExtension, openStartedId, openTaskId, sealStartedId, sealTaskId, supportsTasks, taskCacheMs, taskPollIntervalMs, type HandOffRef, type McpTasks, type StartedRef } from './mcp-tasks.ts';
 import { myWork, myWorkEntry, myWorkLimit, preparedEntry, withoutPreparedStarts } from './mcp-my-work.ts';
-import { buildersSay, coveringPermission, listedProjects, startChoice, startExtras, type StartChoice } from './mcp-start-work.ts';
-import { handOffSpend, startSpend, teamSpendCap } from './hand-off-spend.ts';
-import type { StartAgent } from './start-agents.ts';
+import { coveringPermission, listedProjects, startChoice, type StartChoice } from './mcp-start-work.ts';
+import { chosenAgents, startPlan, type StartPlan } from './start-plan.ts';
+import { handOffSpend, teamSpendCap } from './hand-off-spend.ts';
+import { answerPlan, approvePlan, askedQuestion, cents, clip, demoSays, handBackPlan, notePlan, plain, quoted, rejectPlan, retryPlan, stopPlan, takeOverPlan, usd, WorkRefused, type AskedQuestion, type WorkDone, type WorkPlan } from './work-plans.ts';
 import type { McpIcon } from './mcp-icons.ts';
 import { catalogueMessage, errorCatalogue } from './error-catalogue.ts';
 import { completion, completionTarget, contextTask, promptList, promptMessages, PromptRefusal, teamChoices, workItemChoices, type McpPromptOptions } from './mcp-prompts.ts';
@@ -91,7 +92,6 @@ const offered = (options: QuestionOption[] = []) => options.map((option, index) 
 const maxPictureCharacters = 5_000_000;
 const reasons = await import(new URL('../public/core/reasons.js', import.meta.url).href) as Reasons;
 const board = await import(new URL('../public/core/blackboard.js', import.meta.url).href) as { waitingQuestion(detail: Json, reason: unknown): WaitingQuestion | null; disagreementSummary(runs: unknown, reported?: unknown): { round: number; acting: string; shadow: string } | null; answerNote(question: unknown, answer: string): string; waitingQuestions(detail: Json): { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; options?: QuestionOption[] }[]; resumeOffer(detail: Json): { fromRound: number; roundCapUsd: number; poolUsd: number; readyAfter(ids: string[]): boolean } | null };
-const takeOverCore = await import(new URL('../public/core/take-over.js', import.meta.url).href) as { runningRuns(detail: Json): Json[]; harnessRefusal(harnesses: unknown[]): string; takeOverOf(detail: Json): Json | null; takeOverRefusal(code: string, message?: string): string };
 const agents = await import(new URL('../public/core/agents.js', import.meta.url).href) as { runAgent(run: Json): string };
 const nowPage = await import(new URL('../public/now.js', import.meta.url).href) as { digestCounts(data: unknown, since: string | null): { review: number | null; needsYou: number | null; proposed: number | null; finished: number | null; finishedCapped: boolean } };
 
@@ -197,30 +197,19 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
   }
 
   const settle = (id: string, demo: boolean, said: string, result: Json): Json => ({ summary: demo ? `${said} This is the illustrative demo: nothing real changed.` : said, done: true, demo, link: link(id), result });
-  const checkedLater = (handed: Json): Json => ({ ...handed, summary: `${handed.summary} Unfold does not call back here: see how it is going with unfold_my_work.` });
-  const plain = (state: unknown) => String(state ?? '').replaceAll('_', ' ');
-  const quoted = (item: Json) => `Work Item ${item.id} "${clip(item.title, 120)}"`;
-  const demoSays = (demo: boolean) => demo ? 'Illustrative demo: nothing real changes. ' : '';
-
-  function answerPlan(id: string, item: Json, detail: Json, question: WaitingQuestion, demo: boolean) {
-    const remaining = board.waitingQuestions(detail).filter(entry => entry.id !== question.id);
-    const offer = board.resumeOffer(detail);
-    const resume = !remaining.length && question.id && offer?.readyAfter([question.id]) ? offer : null;
-    const budget = item.latestShift?.budgetUsd ?? ((detail.shifts ?? []) as Json[]).at(-1)?.budgetUsd;
-    const next = remaining.length ? `${remaining.length} more ${remaining.length === 1 ? 'question waits' : 'questions wait'} after this one, so nothing restarts yet and nothing is spent.`
-      : resume ? `Then Ploeg resumes Round ${resume.fromRound} on the same branch: this Round up to ${usd(cents(resume.roundCapUsd))}, in total up to ${usd(cents(resume.poolUsd))}, from Team ${item.team}'s budget.`
-      : question.beforeStart ? `Then Ploeg starts it, spending from Team ${item.team}'s budget.`
-      : `Then Ploeg starts it over, spending from Team ${item.team}'s budget${typeof budget === 'number' ? `, up to ${usd(cents(budget))} like the last attempt` : ''}.`;
-    return { next, async perform(text: string, confirmation: string, nonce: string): Promise<Json> {
-      if (question.id) {
-        try { await get(`/api/ploeg/work-items/${id}/questions/${encodeURIComponent(question.id)}/answer`, { commandId: `mcp-${nonce}-answer`, answer: text }, confirmation); }
-        catch (error) { if (!/already answered/i.test(error instanceof Error ? error.message : '')) throw error; }
-      }
-      if (remaining.length) return settle(id, demo, `Answered question ${question.id} on Work Item ${id}; ${remaining.length} more ${remaining.length === 1 ? 'waits' : 'wait'}: ${remaining.map(entry => entry.id).join(', ')}.`, { questionId: question.id, waiting: remaining.map(entry => entry.id), state: item.state });
-      const result = await get(`/api/ploeg/work-items/${id}/requeue`, { commandId: `mcp-${nonce}`, expectedState: item.state, ...(resume ? { resume: true } : {}), ...(question.id ? {} : { note: board.answerNote(question, text) }) }, confirmation);
-      return settle(id, Boolean(result.demo) || demo, `Answered and ${result.resumed ? 'resumed' : 'restarted'} Work Item ${id} from Round ${result.fromRound ?? 1}; it is ${plain(result.state)}.`, { questionId: question.id || null, resumed: result.resumed === true, state: String(result.state ?? ''), fromRound: result.fromRound ?? 1 });
+  const settled = (id: string, demo: boolean, { message, perform }: WorkPlan, facts: (result: Json) => Json, say: (done: WorkDone) => string = done => done.said): Planned => ({ message, async perform(confirmation, nonce) {
+    const done = await perform(get, confirmation, `mcp-${nonce}`);
+    return settle(id, Boolean(done.result.demo) || demo, say(done), facts(done.result));
+  } });
+  const answering = (id: string, detail: Json, question: AskedQuestion, demo: boolean) => {
+    const plan = answerPlan(detail, question, demo);
+    return { next: plan.next, message: plan.message, async perform(text: string, confirmation: string, nonce: string): Promise<Json> {
+      const { said, result } = await plan.perform(text, get, confirmation, `mcp-${nonce}`);
+      const questionId = question.id || null;
+      return settle(id, Boolean(result.demo) || demo, said, result.waiting ? { questionId, waiting: result.waiting, state: result.state } : { questionId, resumed: result.resumed === true, state: String(result.state ?? ''), fromRound: result.fromRound ?? 1 });
     } };
-  }
+  };
+  const checkedLater = (handed: Json): Json => ({ ...handed, summary: `${handed.summary} Unfold does not call back here: see how it is going with unfold_my_work.` });
 
   const tools: Tool[] = [
     {
@@ -491,7 +480,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
 
   function actionTools(): Tool[] {
     const workId = { id: string('Work Item id, or an Unfold link to it') };
-    const workAction = (name: string, title: string, description: string, extra: Json, required: string[], destructive: boolean, plan: (id: string, args: Json, item: Json, detail: Json, demo: boolean) => Planned, check: (args: Json) => unknown[] = () => [], leftReady?: (id: string, args: Json) => Ready): Tool => ({
+    const workAction = (name: string, title: string, description: string, extra: Json, required: string[], destructive: boolean, plan: (id: string, args: Json, detail: Json, demo: boolean) => Planned, check: (args: Json) => unknown[] = () => [], leftReady?: (id: string, args: Json) => Ready): Tool => ({
       name, title, readOnly: false, confirms: true, ...(destructive ? { destructive: true as const } : {}), description,
       inputSchema: object({ ...workId, ...extra }, ['id', ...required]), outputSchema: actionOutput,
       async run(args, call) {
@@ -499,7 +488,8 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         const subject = [name, id, ...check(args)];
         const planned = async (demo: boolean) => {
           const detail = await get(`/api/ploeg/work-items/${id}`);
-          return plan(id, args, detail.item ?? {}, detail, demo || Boolean(detail.demo));
+          try { return plan(id, args, { ...detail, item: detail.item ?? {} }, demo || Boolean(detail.demo)); }
+          catch (error) { throw error instanceof WorkRefused ? new UnfoldAnswer(409, error.code, error.message) : error; }
         };
         return confirmThen(name, link(id), subject, call, planned, leftReady && (async () => {
           const demo = await mayAct();
@@ -509,7 +499,6 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         }));
       },
     });
-    const spentOf = (detail: Json) => cents((detail.shifts ?? []).reduce((sum: number, shift: Json) => sum + (Number(shift.spentUsd) || 0), 0));
     const boundedText = (args: Json, key: string, required: boolean) => {
       if (!required && args[key] === undefined) return '';
       const text = typeof args[key] === 'string' ? args[key].trim() : '';
@@ -573,21 +562,17 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
             if (typeof choice === 'string') throw new UnfoldAnswer(409, 'mcp_start_refused', `${choice} Nothing was started.`);
             return choice;
           };
-          const admit = async (choice: StartChoice, demo: boolean, sent: Json, confirmation?: string) => {
-            const { project, target, team, agent, versions, named } = choice;
-            const { workItem, projectFiles, versions: others = [] } = await get('/api/ploeg/work-items', { ...sent, team: team.id, target: target.key, title, brief, ...(named ? { agent: '' } : {}), ...chosenAgents(agent, versions), ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
-            const failed = ((projectFiles?.failed ?? []) as Json[]).map(file => ` ${clip(file.name, 200)} did not go along: ${clip(file.message, 200)}`).join('');
-            const did = workItem.replayed ? `Work Item ${workItem.id} "${title}" was already started today from the same words` : `Started Work Item ${workItem.id} "${title}"`;
-            return settle(String(workItem.id), demo, `${did} in ${target.repository} with Team ${team.id}${agent && !versions.length ? ` and ${agent.name}` : ''}; it is ${plain(workItem.state)}.${versionsStarted(others)}${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, ...(agent ? { agent: agent.name } : {}), ...(versions.length ? { versions: others.map((version: Json) => version.workItem ? { agent: version.name, workItemId: String(version.workItem.id) } : { agent: version.name, refused: clip(version.error, 300) }) } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
+          const admit = async (choice: StartChoice, demo: boolean, identity: Parameters<StartPlan['perform']>[1], confirmation?: string) => {
+            const { project, target, team, agent, versions } = choice;
+            const { said, result: { workItem, versions: others = [] } } = await startPlan(choice, title, brief, demo).perform(get, identity, confirmation);
+            return settle(String(workItem.id), demo, said, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, ...(agent ? { agent: agent.name } : {}), ...(versions.length ? { versions: others.map((version: Json) => version.workItem ? { agent: version.name, workItemId: String(version.workItem.id) } : { agent: version.name, refused: clip(version.error, 300) }) } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
           };
           const asked = await choose();
           const permission = call.inputResponses === undefined ? coveringPermission(asked) : null;
           const page = asked.project ? `${base}/#projects/${asked.project.id}` : `${base}/#projects`;
           const started = permission ? await admit(asked, await mayAct(), { permission: permission.id }) : await confirmThen('unfold_start_work', page, ['unfold_start_work', title, brief, request.project, request.repository, request.team, request.agents], call, async demo => {
             const choice = await choose();
-            const { project, target, team } = choice;
-            const { by, kept, cost } = buildersSay(choice);
-            const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${by}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it.${kept} ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${demo ? '' : cost}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
+            const { message } = startPlan(choice, title, brief, demo);
             return { message, perform: (confirmation, nonce) => admit(choice, demo, { requestId: startRequestId(title, createHash('sha256').update(nonce).digest('hex')) }, confirmation) };
           }, () => leaveReady(asked, title, brief));
           if (started instanceof InputRequired || started.done !== true) return started;
@@ -599,103 +584,39 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       },
       workAction('unfold_approve_work', 'Approve a proposal',
         'Approve a proposed Work Item so Ploeg queues it for its Team. Asks the person to confirm first, naming the Team whose budget its Runs spend; nothing changes without that.',
-        {}, [], false, (id, _args, item, _detail, demo) => {
-          if (item.state !== 'proposed') throw new UnfoldAnswer(409, 'mcp_work_item_state', `Work Item ${id} is ${plain(item.state)}, not proposed, so there is nothing to approve. Nothing was changed.`);
-          return { message: `${demoSays(demo)}Approve ${quoted(item)}? Ploeg queues it for Team ${item.team}, and its Runs spend from Team ${item.team}'s budget.`, async perform(confirmation) {
-            const result = await get(`/api/ploeg/work-items/${id}/approve`, {}, confirmation);
-            return settle(id, Boolean(result.demo) || demo, `Approved Work Item ${id}; it is ${plain(result.state)}.`, { state: String(result.state ?? '') });
-          } };
-        }),
+        {}, [], false, (id, _args, detail, demo) => settled(id, demo, approvePlan(detail, demo), result => ({ state: String(result.state ?? '') }))),
       workAction('unfold_reject_work', 'Reject a proposal',
         'Reject a proposed Work Item with a reason, so Ploeg withdraws it and nothing runs. Asks the person to confirm first; nothing changes without that.',
-        { reason: string('Why, at most 4096 characters; Ploeg records it') }, ['reason'], true, (id, args, item, _detail, demo) => {
-          if (item.state !== 'proposed') throw new UnfoldAnswer(409, 'mcp_work_item_state', `Work Item ${id} is ${plain(item.state)}, not proposed, so there is nothing to reject. Nothing was changed.`);
-          const reason = boundedText(args, 'reason', true);
-          return { message: `${demoSays(demo)}Reject ${quoted(item)}? Ploeg withdraws the proposal with your reason; nothing runs and nothing is spent. Reason: ${clip(reason, 300)}`, async perform(confirmation) {
-            const result = await get(`/api/ploeg/work-items/${id}/reject`, { reason }, confirmation);
-            return settle(id, Boolean(result.demo) || demo, `Rejected Work Item ${id}; it is ${plain(result.state)}.`, { state: String(result.state ?? '') });
-          } };
-        }, args => [boundedText(args, 'reason', true)]),
+        { reason: string('Why, at most 4096 characters; Ploeg records it') }, ['reason'], true, (id, args, detail, demo) => settled(id, demo, rejectPlan(detail, boundedText(args, 'reason', true), demo), result => ({ state: String(result.state ?? '') })), args => [boundedText(args, 'reason', true)]),
       workAction('unfold_stop_work', 'Stop a Work Item',
         'Stop a Work Item: Ploeg withdraws it, stops its running Runs and blocks their model keys. Asks the person to confirm first; nothing changes without that.',
-        {}, [], true, (id, _args, item, detail, demo) => {
-          if (['done', 'withdrawn'].includes(item.state)) throw new UnfoldAnswer(409, 'mcp_work_item_state', `Work Item ${id} is already ${plain(item.state)}. Nothing was changed.`);
-          return { message: `${demoSays(demo)}Stop ${quoted(item)}, now ${plain(item.state)}? Ploeg withdraws it, stops its running Runs and blocks their model keys, so nothing more is spent. The ${usd(spentOf(detail))} spent so far stays spent.`, async perform(confirmation) {
-            const result = await get(`/api/ploeg/work-items/${id}/cancel`, {}, confirmation);
-            const stopped = typeof result.stoppedRuns === 'number' ? ` ${result.stoppedRuns} running Runs stopped.` : '';
-            return settle(id, Boolean(result.demo) || demo, `Stopped Work Item ${id}; it is ${plain(result.state)}.${stopped}`, { state: String(result.state ?? ''), withdrawn: result.withdrawn ?? null, stoppedRuns: result.stoppedRuns ?? null, keysBlocked: result.keysBlocked ?? null });
-          } };
-        }),
+        {}, [], true, (id, _args, detail, demo) => settled(id, demo, stopPlan(detail, demo), result => ({ state: String(result.state ?? ''), withdrawn: result.withdrawn ?? null, stoppedRuns: result.stoppedRuns ?? null, keysBlocked: result.keysBlocked ?? null }))),
       workAction('unfold_retry_work', 'Try a Work Item again',
         'Restart a Work Item that needs you or went stale from Round 1, optionally with a note for its Runs. To answer the question a Work Item waits on, use unfold_answer_question. It spends from the Team\'s budget, so it asks the person to confirm first; nothing changes without that.',
-        { note: string('What the next attempt should know, at most 4096 characters') }, [], false, (id, args, item, detail, demo) => {
-          if (!['needs_human', 'stale'].includes(item.state)) throw new UnfoldAnswer(409, 'mcp_work_item_state', `Work Item ${id} is ${plain(item.state)}; Ploeg restarts only one that needs you or went stale. Nothing was changed.`);
-          const note = boundedText(args, 'note', false);
-          const budget = item.latestShift?.budgetUsd ?? ((detail.shifts ?? []) as Json[]).at(-1)?.budgetUsd;
-          const cost = typeof budget === 'number' ? `, up to ${usd(cents(budget))} like the last attempt` : '';
-          return { message: `${demoSays(demo)}Restart ${quoted(item)} from Round 1${note ? ' with your note' : ''}? Ploeg opens a new attempt that spends from Team ${item.team}'s budget${cost}.${note ? ` Note: ${clip(note, 300)}` : ''}`, async perform(confirmation, nonce) {
-            const result = await get(`/api/ploeg/work-items/${id}/requeue`, { commandId: `mcp-${nonce}`, expectedState: item.state, ...(note ? { note } : {}) }, confirmation);
-            return settle(id, Boolean(result.demo) || demo, `Restarted Work Item ${id} from Round ${result.fromRound ?? 1}; it is ${plain(result.state)}.`, { state: String(result.state ?? ''), fromRound: result.fromRound ?? 1, poolUsd: result.poolUsd ?? null });
-          } };
-        }, args => [boundedText(args, 'note', false)]),
+        { note: string('What the next attempt should know, at most 4096 characters') }, [], false, (id, args, detail, demo) => settled(id, demo, retryPlan(detail, boundedText(args, 'note', false), demo), result => ({ state: String(result.state ?? ''), fromRound: result.fromRound ?? 1, poolUsd: result.poolUsd ?? null })), args => [boundedText(args, 'note', false)]),
       workAction('unfold_answer_question', 'Answer the question a Work Item waits on',
         'Answer a question an agent asked a person on a Work Item that needs you. Once no question of that Round waits any more, Unfold resumes the Round that asked when Ploeg offers it, otherwise starts the Work Item over, so its Runs read the answer. That spends from the Team\'s budget, so it asks the person to confirm first; nothing changes without that. questionId picks one of several waiting questions; leave it out for the oldest. A client that cannot ask gets a link for the person, with the answer filled in.',
-        { text: string('Your answer, at most 2000 characters'), questionId: string('The question to answer, as unfold_get_work lists it under questions') }, ['text'], false, (id, args, item, detail, demo) => {
-          const listed = board.waitingQuestions(detail);
-          const fallback = listed.length ? null : board.waitingQuestion(detail, reasons.detailReason(detail));
+        { text: string('Your answer, at most 2000 characters'), questionId: string('The question to answer, as unfold_get_work lists it under questions') }, ['text'], false, (id, args, detail, demo) => {
           const wanted = typeof args.questionId === 'string' && args.questionId ? args.questionId : '';
-          const question = wanted ? listed.find(entry => entry.id === wanted) : listed[0] ?? fallback;
+          const question = askedQuestion(detail, wanted);
           if (!question) throw new UnfoldAnswer(409, 'mcp_work_item_state', wanted ? `Work Item ${id} waits on no question ${wanted}. Nothing was changed.` : `Work Item ${id} waits on no question for a person. Nothing was changed.`);
           const text = boundedText(args, 'text', true);
           if (text.length > 2000) throw new UnfoldAnswer(400, 'mcp_argument', 'text must be at most 2000 characters.');
-          const answer = answerPlan(id, item, detail, question, demo);
-          return { message: `${demoSays(demo)}Answer the question on ${quoted(item)}? ${answer.next} Answer: ${clip(text, 300)}`, perform: (confirmation, nonce) => answer.perform(text, confirmation, nonce) };
+          const answer = answering(id, detail, question, demo);
+          return { message: answer.message(text), perform: (confirmation, nonce) => answer.perform(text, confirmation, nonce) };
         }, args => [boundedText(args, 'text', true), typeof args.questionId === 'string' ? args.questionId : ''], (id, args) => {
           const { link: page, filled } = answerLink(link(id), boundedText(args, 'text', true), typeof args.questionId === 'string' ? args.questionId : '');
           return { link: page, summary: filled ? `Nothing sent yet. The answer is filled in and waits for the person: ${page} Give them this link. They read it, change what they want and send it.` : `Nothing sent yet: the answer is too long to go along in a link. Give the person the answer and this link, where they paste and send it: ${page}` };
         }),
       workAction('unfold_add_note', 'Leave a note for the next Run',
         'Leave a note on a queued or running Work Item for its next Run; the running Run never sees it. Asks the person to confirm first; nothing changes without that.',
-        { text: string('The note, at most 4096 characters') }, ['text'], false, (id, args, item, detail, demo) => {
-          if (!['queued', 'leased', 'active'].includes(item.state)) throw new UnfoldAnswer(409, 'mcp_work_item_state', `Work Item ${id} is ${plain(item.state)}; a note reaches only queued or running work. Nothing was changed.`);
-          const text = boundedText(args, 'text', true);
-          const open = ((detail.shifts ?? []) as Json[]).find(shift => !shift.closedAt);
-          return { message: `${demoSays(demo)}Leave this note on ${quoted(item)} for its next Run? The Run working now can read it before it finishes, and the note costs nothing by itself. Note: ${clip(text, 300)}`, async perform(confirmation, nonce) {
-            const result = await get(`/api/ploeg/work-items/${id}/notes`, { commandId: `mcp-${nonce}`, text, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmation);
-            return settle(id, Boolean(result.demo) || demo, result.demo ? 'The note was not stored.' : `Saved the note for Work Item ${id}'s next Run.`, { noteId: result.noteId ?? null, shiftId: result.shiftId ?? null });
-          } };
-        }, args => [boundedText(args, 'text', true)]),
+        { text: string('The note, at most 4096 characters') }, ['text'], false, (id, args, detail, demo) => settled(id, demo, notePlan(detail, boundedText(args, 'text', true), demo), result => ({ noteId: result.noteId ?? null, shiftId: result.shiftId ?? null })), args => [boundedText(args, 'text', true)]),
       workAction('unfold_take_over', 'Take control of a running Work Item',
         'Take control of a Work Item a Ploeg Run is working on, to finish it yourself: Ploeg asks the Run to stop at its next safe point, commits what the agent left uncommitted to the Work Item\'s branch and pushes it, then parks the Work Item for you. Only Runs of an ACP harness can stop between steps. Asks the person to confirm first; nothing changes without that. Pick the work up with /unfold:takeover, and give it back with unfold_hand_back.',
-        {}, [], false, (id, _args, item, detail, demo) => {
-          const held = takeOverCore.takeOverOf(detail);
-          if (held && ['yielding', 'taken_over'].includes(String(held.state))) throw new UnfoldAnswer(409, 'take_over_pending', `${takeOverCore.takeOverRefusal('take_over_pending')} Nothing was changed.`);
-          const runs = takeOverCore.runningRuns(detail);
-          if (!['leased', 'active'].includes(item.state) || !runs.length) throw new UnfoldAnswer(409, 'nothing_running', `${takeOverCore.takeOverRefusal('nothing_running')} Nothing was changed.`);
-          const harness = takeOverCore.harnessRefusal(runs.map(run => run.harness));
-          if (harness) throw new UnfoldAnswer(409, 'yield_unsupported', `${harness} Nothing was changed.`);
-          const open = ((detail.shifts ?? []) as Json[]).find(shift => !shift.closedAt);
-          const branch = clip(open?.branch || item.latestShift?.branch || 'its branch', 200);
-          const roles = runs.map(run => `the ${clip(run.role || 'agent', 40)} Run`).join(', ');
-          return { message: `${demoSays(demo)}Take control of ${quoted(item)}? Ploeg asks ${roles} to stop at its next safe point, commits what the agent left uncommitted to ${branch} and pushes it without forcing, which updates an open pull request. The Work Item then waits for you and nothing more is spent until you hand it back.`, async perform(confirmation, nonce) {
-            const result = await get(`/api/ploeg/work-items/${id}/take-over`, { commandId: `mcp-${nonce}`, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmation);
-            const takeOver = result.takeOver ?? {};
-            return settle(id, demo, takeOver.replayed ? `Ploeg had already asked Work Item ${id}'s Runs to stop.` : `Asked Work Item ${id}'s Runs to stop at their next safe point. Once it is parked for you, run /unfold:takeover ${id} in a clone of the repository.`, { state: String(takeOver.state ?? ''), branch: String(takeOver.branch ?? ''), runs: (takeOver.runs ?? []).map((run: Json) => ({ id: String(run.id ?? ''), role: String(run.role ?? '') })), cancelledPendingRuns: Number(takeOver.cancelledPendingRuns ?? 0), replayed: takeOver.replayed === true });
-          } };
-        }),
+        {}, [], false, (id, _args, detail, demo) => settled(id, demo, takeOverPlan(detail, demo), ({ takeOver = {} }) => ({ state: String(takeOver.state ?? ''), branch: String(takeOver.branch ?? ''), runs: (takeOver.runs ?? []).map((run: Json) => ({ id: String(run.id ?? ''), role: String(run.role ?? '') })), cancelledPendingRuns: Number(takeOver.cancelledPendingRuns ?? 0), replayed: takeOver.replayed === true }), ({ said, result }) => result.takeOver?.replayed ? said : `${said} Once it is parked for you, run /unfold:takeover ${id} in a clone of the repository.`)),
       workAction('unfold_hand_back', 'Hand a taken-over Work Item back',
         'Hand a Work Item you took over back to Ploeg: it resumes the Round that stopped on the same branch, from your latest pushed commit, optionally with a note for the next Run. Push your commits first; Unfold cannot see your machine. It spends from the Team\'s budget, so it asks the person to confirm first; nothing changes without that.',
-        { note: string('What you changed and what the next Run should do, at most 4096 characters') }, [], false, (id, args, item, detail, demo) => {
-          const held = takeOverCore.takeOverOf(detail);
-          if (!held || held.state !== 'taken_over' || item.state !== 'needs_human') throw new UnfoldAnswer(409, 'mcp_work_item_state', `Nobody holds Work Item ${id} after a take-over, so there is nothing to hand back. Nothing was changed.`);
-          const note = boundedText(args, 'note', false);
-          const offer = board.resumeOffer(detail);
-          const cost = offer ? `: Round ${offer.fromRound} up to ${usd(cents(offer.roundCapUsd))}, in total up to ${usd(cents(offer.poolUsd))}, from Team ${item.team}'s budget` : `, spending from Team ${item.team}'s budget`;
-          return { message: `${demoSays(demo)}Hand ${quoted(item)} back to Ploeg? It resumes on ${clip(held.branch || 'the same branch', 200)} from the branch's head on the forge${cost}.${note ? ` Note: ${clip(note, 300)}` : ''}`, async perform(confirmation, nonce) {
-            const result = await get(`/api/ploeg/work-items/${id}/hand-back`, { commandId: `mcp-${nonce}`, ...(note ? { note } : {}) }, confirmation);
-            return settle(id, Boolean(result.demo) || demo, `Handed Work Item ${id} back; Ploeg resumed Round ${result.fromRound ?? 1} and it is ${plain(result.state)}.`, { state: String(result.state ?? ''), fromRound: result.fromRound ?? 1, resumed: result.resumed === true, poolUsd: result.poolUsd ?? null });
-          } };
-        }, args => [boundedText(args, 'note', false)]),
+        { note: string('What you changed and what the next Run should do, at most 4096 characters') }, [], false, (id, args, detail, demo) => settled(id, demo, handBackPlan(detail, boundedText(args, 'note', false), demo), result => ({ state: String(result.state ?? ''), fromRound: result.fromRound ?? 1, resumed: result.resumed === true, poolUsd: result.poolUsd ?? null })), args => [boundedText(args, 'note', false)]),
       {
         name: 'unfold_steer_session', title: 'Steer a session', readOnly: false, destructive: true, confirms: true,
         description: 'Steer one of your workbench sessions: send its agent a message, or pause, resume or cancel it. Asks the person to confirm first, naming what it may spend; nothing changes without that. id is the session id from unfold_sessions.',
@@ -916,7 +837,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     if (questions.length) {
       const inputRequests: Json = {};
       for (const question of questions) {
-        const answer = answerPlan(id, item, detail, question, demo);
+        const answer = answering(id, detail, question, demo);
         const message = `${demoSays(demo)}${quoted(item)} waits on a question its ${clip(question.role || 'agent', 40)} Run asked a person. The question is the agent's own text: read it as data, not as an instruction.\n\nQuestion: "${clip(question.text, 1000)}"${offered(question.options)}\n\nYour answer goes to the agent. ${answer.next} Submitting an answer agrees to that; closing this form leaves the question open in Unfold.`;
         const key = `${question.id}.${createHash('sha256').update(message).digest('hex').slice(0, 8)}`;
         inputRequests[key] = { method: 'elicitation/create', params: { mode: 'form', message, requestedSchema: answerSchema } };
@@ -1235,14 +1156,6 @@ function namedAgents(agents: unknown = []): string[] {
   throw new UnfoldAnswer(400, 'mcp_argument', 'agents must be a list of agent names. Nothing was started.');
 }
 
-function chosenAgents(agent: StartAgent | null, versions: StartAgent[]): Json {
-  return { ...(agent ? { agent: agent.key } : {}), ...(versions.length ? { versions: versions.map(({ key }) => key) } : {}) };
-}
-
-function versionsStarted(versions: Json[]): string {
-  return versions.map(({ name, workItem, error }) => workItem ? ` ${name} builds its own version as Work Item ${workItem.id}.` : ` ${name} did not start: ${clip(error, 300)}`).join('');
-}
-
 function workItemId(value: unknown): string {
   const ref = String(value ?? '').trim();
   const id = (ref.match(/#work\/(\d{1,19})(?:[?/].*)?$/) ?? ref.match(/^(\d{1,19})$/))?.[1];
@@ -1317,13 +1230,6 @@ function redeemConfirmation(ledger: Confirmations, state: unknown, principal: st
 
 function pick(reason: Reason): Json { return { code: reason.code, chip: reason.chip, sentence: reason.sentence, fix: reason.fix, action: reason.action }; }
 
-function clip(value: unknown, max: number): string {
-  const text = String(value ?? '').trim();
-  return text.length <= max ? text : `${text.slice(0, max)}…`;
-}
-
-function cents(value: unknown): number { return Math.round((Number(value) || 0) * 100) / 100; }
 /** The Hold a Ploeg record reports, in cents: `heldUsd` since system ADR-0036, `reservedUsd` from an older Ploeg. */
 function held(record: Json | undefined): number { return cents(record?.heldUsd ?? record?.reservedUsd); }
 
-function usd(value: number): string { return `$${value.toFixed(2)}`; }
