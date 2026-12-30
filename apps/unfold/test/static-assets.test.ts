@@ -39,7 +39,7 @@ function fetchRaw(base: string, path: string, headers: Record<string, string> = 
 
 const securityHeaders = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'strict-transport-security': undefined };
 
-test('nested browser modules are served from core, views and styles with their media type, and nothing else is', { timeout: testTimeout(15_000) }, async t => {
+test('nested browser modules are served from core, views, components and styles with their media type, and nothing else is', { timeout: testTimeout(15_000) }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'unfold-static-'));
   const publicDir = join(root, 'public');
   const files: Record<string, string> = {
@@ -47,6 +47,8 @@ test('nested browser modules are served from core, views and styles with their m
     'core/state-probe.js': 'export const probe = 1;',
     'views/probe-2.js': 'export default {};',
     'styles/probe.css': ':root { --probe: 1; }',
+    'components/probe-list.js': 'export {};',
+    'components/probe-list.css': '.probe-list { display: flex; }',
     'styles/probe.js': 'export {};',
     'core/x.JS': 'export {};',
     'core/.x.js': 'export {};',
@@ -63,7 +65,7 @@ test('nested browser modules are served from core, views and styles with their m
   const server = await application('demo', config => { config.publicDir = publicDir; });
   t.after(async () => { await server.close(); await rm(root, { recursive: true, force: true }); });
 
-  for (const [path, type] of [['/core/state-probe.js', 'text/javascript; charset=utf-8'], ['/views/probe-2.js', 'text/javascript; charset=utf-8'], ['/styles/probe.css', 'text/css; charset=utf-8'], ['/styles/probe.js', 'text/javascript; charset=utf-8']]) {
+  for (const [path, type] of [['/core/state-probe.js', 'text/javascript; charset=utf-8'], ['/views/probe-2.js', 'text/javascript; charset=utf-8'], ['/styles/probe.css', 'text/css; charset=utf-8'], ['/components/probe-list.js', 'text/javascript; charset=utf-8'], ['/components/probe-list.css', 'text/css; charset=utf-8'], ['/styles/probe.js', 'text/javascript; charset=utf-8']]) {
     const response = await get(server.url, path);
     assert.equal(response.status, 200, `${path}: ${response.body}`);
     assert.equal(response.type, type, path);

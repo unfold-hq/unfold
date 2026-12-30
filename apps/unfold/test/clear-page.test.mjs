@@ -5,7 +5,8 @@ import { detailMarkup } from '../public/screens/work/detail.js';
 import { reviewProof } from '../public/core/review-proof.js';
 import { earlierAttempts } from '../public/core/work-steps.js';
 import { costWords } from '../public/screens/work/page.js';
-import { logLines, logText } from '../public/live/work-log.js';
+import { logText } from '../public/live/work-log.js';
+import { actionLines } from '../public/core/action-lines.js';
 import { stepRows } from '../public/screens/work/steps.js';
 
 const day = '2026-09-20';
@@ -119,8 +120,8 @@ const call = (key, minute, extra = {}) => ({ type: 'tool', key, at: Date.parse(a
 
 test('a failed command is marked, and calls that only read become one line', () => {
   const read = (key, minute) => call(key, minute, { toolKind: 'read', input: '', title: 'Read a file', paths: ['src/a.ts'] });
-  const lines = logLines([read('a', 1), read('b', 2), read('c', 3), call('d', 4, { status: 'failed', outputs: ['1 failing'] })], Date.parse(at('10:06')));
-  assert.deepEqual(lines.map(line => line.type), ['quiet', 'call']);
+  const lines = actionLines([read('a', 1), read('b', 2), read('c', 3), call('d', 4, { status: 'failed', outputs: ['1 failing'] })], Date.parse(at('10:06')));
+  assert.deepEqual(lines.map(line => line.type), ['group', 'call']);
   assert.equal(lines[0].calls, 3);
   assert.deepEqual([lines[1].trouble, lines[1].seconds, lines[1].output], [true, 120, '1 failing']);
 });
