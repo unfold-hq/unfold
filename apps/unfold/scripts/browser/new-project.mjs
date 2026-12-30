@@ -168,8 +168,7 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Check again');
       await heading('Start taking tasks from Sprint 12').waitFor();
       await page.goto(`${origin}/#now`);
-      await heading('Continue with your project').waitFor();
-      await page.locator('#now-unfinished').scrollIntoViewIfNeeded();
+      await page.getByText('Not finished yet. Next: Start taking tasks from Sprint 12').scrollIntoViewIfNeeded();
       await shown('left-on-now');
       await page.getByRole('link', { name: 'Continue with Web shop: Start taking tasks from Sprint 12', exact: true }).click();
       await heading('Start taking tasks from Sprint 12').waitFor();

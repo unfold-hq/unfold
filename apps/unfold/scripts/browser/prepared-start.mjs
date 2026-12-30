@@ -13,7 +13,7 @@ export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open]')].every(dialog => dialog.scrollWidth <= dialog.clientWidth));
   const sheet = page.locator('dialog.sheet-dialog[open]');
-  const waiting = page.locator('#now-prepared');
+  const waiting = page.locator('main .row-item[id^="now-row-p-"]');
   const work = { project: 'Order service (example)', title: 'Retry failed webhooks', brief: 'A failed webhook is tried again.\n\nDone when:\n- a failed delivery is tried five times' };
 
   const first = await askWithoutForm(origin, 'unfold_start_work', work);
@@ -33,16 +33,17 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('prepared-start-phone');
   await sheet.getByLabel('Title').fill('Retry failed webhooks five times');
   await page.keyboard.press('Escape');
-  await waiting.getByRole('heading', { name: '2 pieces of work wait for you to start them' }).waitFor();
+  await waiting.nth(1).waitFor();
+  assert.equal(await waiting.count(), 2, 'Now does not list both pieces of prepared work');
   assert.ok(await noSidewaysScroll(), 'Now widens at 390px');
   await screenshot('prepared-starts-on-now-phone');
 
   await page.setViewportSize({ width: 1440, height: 1040 });
   await waiting.getByText('Name the retry in the log').waitFor();
   await screenshot('prepared-starts-on-now');
-  await waiting.locator('li').filter({ hasText: 'Name the retry in the log' }).getByRole('link').click();
+  await waiting.filter({ hasText: 'Name the retry in the log' }).getByRole('link', { name: /^Review and start/ }).click();
   await sheet.getByRole('button', { name: 'Put it away' }).click();
-  await waiting.getByRole('heading', { name: 'Work waits for you to start it' }).waitFor();
+  await waiting.nth(1).waitFor({ state: 'detached' });
   assert.equal(await sheet.count(), 0, 'the sheet stays open after the start was put away');
   assert.equal(await waiting.getByText('Name the retry in the log').count(), 0);
 
@@ -51,7 +52,7 @@ export async function run({ app, page, assert, screenshot }) {
     sent.push(route.request().postDataJSON());
     await route.fulfill({ status: 201, json: { workItem: { id: '101', team: 'delivery', state: 'queued', shiftId: null, budgetUsd: 5, poolUsd: null, created: true, replayed: false } } });
   });
-  await waiting.getByRole('link').click();
+  await waiting.getByRole('link', { name: /^Review and start/ }).click();
   assert.equal(await sheet.getByLabel('Title').inputValue(), 'Retry failed webhooks five times', 'closing the sheet loses what the person changed');
   await screenshot('prepared-start');
   await sheet.getByRole('button', { name: 'Start work' }).click();
@@ -61,7 +62,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.unroute('**/api/ploeg/work-items');
 
   await page.goto(`${origin}/#now`);
-  await waiting.getByRole('link').click();
+  await waiting.getByRole('link', { name: /^Review and start/ }).click();
   await sheet.getByRole('button', { name: 'Put it away' }).click();
   await waiting.waitFor({ state: 'detached' });
 

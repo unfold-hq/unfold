@@ -1,4 +1,5 @@
 import { projectSettings } from './navigate.mjs';
+import { openSection } from './sections.mjs';
 import { startPermissionText } from '../../public/core/start-permission.js';
 
 const offer = { project: 'Order service (example)', team: 'delivery', repositories: ['example/order-service'], budgetUsd: 5 };
@@ -39,9 +40,11 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#projects`);
   await page.locator('main').getByRole('link', { name: /Order service \(example\)/ }).click();
   await projectSettings(page);
-  const card = page.locator('.project-side section, .project-side .card').filter({ has: page.getByRole('heading', { name: 'AI clients' }) }).first();
+  await openSection(page, 'project-permissions');
+  const card = page.locator('#project-permissions');
   await card.getByText(/asks you to confirm each job it starts here\./).waitFor();
-  await card.getByText(/^Kim: at most 2 jobs a day, each at most \D*1[.,]00 for one attempt/).waitFor();
+  await card.getByRole('list', { name: 'Colleagues' }).getByText('Kim', { exact: true }).waitFor();
+  await card.getByText(/^at most 2 jobs a day, each at most \D*1[.,]00 for one attempt/).waitFor();
   assert.equal(await card.getByRole('button', { name: /Stop/ }).count(), 0, 'a colleague may stop what is not theirs');
 
   await card.getByRole('button', { name: 'Start without asking' }).click();
