@@ -81,7 +81,15 @@ Archivo by Héctor Gatti and Omnibus-Type, [SIL OFL 1.1](https://openfontlicense
 
 Fallback stack: `"Archivo", "Helvetica Neue", Arial, sans-serif`.
 
-The wordmark ships as outlines in `wordmark.svg` and the lockups. Never re-set it in a live font. The outlines are cut from the font the site already ships, `apps/site/public/fonts/archivo-latin-wght-wdth110.woff2`: instanced at `wght 800` and `wdth 110` with `fontTools.varLib.instancer`, shaped with HarfBuzz using Archivo's own kerning (`f` + `o` closes by 7 units), tracked by −14 units per letter, and written with fontTools' `SVGPathPen` at two decimals. The generator carries the result as a constant, the way the application's brand generator does, so building the brand needs neither Python nor the font. To redo it, run that pipeline through `mise exec -- uvx --from 'fonttools[woff]' --with uharfbuzz python` and replace `wordmark.d` and `wordmark.bbox`. Unlike the application's wordmark, the `l` keeps its full ascender: no glyph is altered.
+The application ships Archivo with its full weight and width axes. The site ships the same two files cut down to weight 380 to 800 and width 100 to 110, which is all it uses and saves every visitor 27 kB. To cut them again, from the repository root, once for `latin` and once for `latin-ext`:
+
+```sh
+mise exec -- uvx --from 'fonttools[woff]' fonttools varLib.instancer \
+  apps/unfold/public/fonts/archivo-latin-wght-wdth110.woff2 \
+  wght=380:400:800 wdth=100:110 -o apps/site/public/fonts/archivo-latin.woff2
+```
+
+The wordmark ships as outlines in `wordmark.svg` and the lockups. Never re-set it in a live font. The outlines are cut from the font the application ships, `apps/unfold/public/fonts/archivo-latin-wght-wdth110.woff2`: instanced at `wght 800` and `wdth 110` with `fontTools.varLib.instancer`, shaped with HarfBuzz using Archivo's own kerning (`f` + `o` closes by 7 units), tracked by −14 units per letter, and written with fontTools' `SVGPathPen` at two decimals. The generator carries the result as a constant, the way the application's brand generator does, so building the brand needs neither Python nor the font. To redo it, run that pipeline through `mise exec -- uvx --from 'fonttools[woff]' --with uharfbuzz python` and replace `wordmark.d` and `wordmark.bbox`. Unlike the application's wordmark, the `l` keeps its full ascender: no glyph is altered.
 
 ## Lockups
 

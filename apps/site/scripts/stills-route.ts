@@ -22,11 +22,7 @@ const EXAMPLE_REQUEST = 'Round half-cent totals the same way in the cart and on 
 
 /** Where in Unfold's demo each feature page's picture stands. */
 export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
-  'save-your-limit': {
-    screen: 'agents/team',
-    part: 'li.team-seat >> nth=0',
-    until: 'li.team-seat >> nth=0',
-  },
+  'save-your-limit': { screen: 'agents/team', part: 'li.team-seat >> nth=0' },
   'what-needs-you': {
     screen: 'now',
     part: 'section.now-waiting:not(.now-course)',
@@ -45,7 +41,8 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
       await page.locator('#talk-text').fill(EXAMPLE_REQUEST);
       await page.getByRole('button', { name: 'Send' }).click();
     },
-    part: '.talk-offer >> nth=-1',
+    part: 'li.talk-turn:has(.talk-offer) >> nth=-1',
+    narrow: { part: '.talk-offer >> nth=-1' },
   },
   results: { screen: 'agents/results', part: 'table.results' },
   'switch-models': {

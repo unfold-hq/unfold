@@ -1,14 +1,14 @@
 {
-  "unfoldVersion": "0.4.0-rc.405",
+  "unfoldVersion": "0.4.0-rc.406",
   "stills": {
     "save-your-limit": {
       "wide": {
         "width": 900,
-        "height": 288
+        "height": 302
       },
       "narrow": {
         "width": 386,
-        "height": 288
+        "height": 302
       }
     },
     "what-needs-you": {
@@ -43,8 +43,8 @@
     },
     "budget": {
       "wide": {
-        "width": 1200,
-        "height": 368
+        "width": 900,
+        "height": 311
       },
       "narrow": {
         "width": 386,
@@ -53,18 +53,18 @@
     },
     "results": {
       "wide": {
-        "width": 1200,
-        "height": 496
+        "width": 916,
+        "height": 378
       },
       "narrow": {
-        "width": 390,
+        "width": 402,
         "height": 854
       }
     },
     "switch-models": {
       "wide": {
-        "width": 1200,
-        "height": 450
+        "width": 900,
+        "height": 338
       },
       "narrow": {
         "width": 386,
@@ -73,18 +73,28 @@
     },
     "refine": {
       "wide": {
-        "width": 1200,
-        "height": 628
+        "width": 898,
+        "height": 470
       },
       "narrow": {
         "width": 384,
         "height": 542
       }
     },
+    "your-own-servers": {
+      "wide": {
+        "width": 858,
+        "height": 294
+      },
+      "narrow": {
+        "width": 352,
+        "height": 402
+      }
+    },
     "record": {
       "wide": {
-        "width": 1200,
-        "height": 254
+        "width": 900,
+        "height": 190
       },
       "narrow": {
         "width": 386,
@@ -99,16 +109,6 @@
       "narrow": {
         "width": 336,
         "height": 264
-      }
-    },
-    "your-own-servers": {
-      "narrow": {
-        "width": 352,
-        "height": 402
-      },
-      "wide": {
-        "width": 1200,
-        "height": 412
       }
     }
   }
