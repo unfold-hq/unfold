@@ -1,37 +1,31 @@
-import { limitResult, type WorkKind } from '../data/limit-question.ts';
+import { limitLine } from '../data/limit-question.ts';
 import { fill } from '../i18n/fill.ts';
 
-/** Shows what somebody can give away as soon as they tap, and takes the taps along to the sign-up form. */
+/** Says what is left of the limit after each tap, and takes the work that was given away along to the sign-up form. */
 export function answerLimitQuestion(question: HTMLElement): void {
-  const boxes = [...question.querySelectorAll<HTMLInputElement>('[data-choice]')];
-  const blocks = [...question.querySelectorAll<HTMLElement>('[data-block]')];
-  const verdict = question.querySelector<HTMLElement>('[data-verdict]');
+  const boxes = [...question.querySelectorAll<HTMLInputElement>('[data-give]')];
+  const line = question.querySelector<HTMLElement>('[data-limit-line]');
   const form = document.querySelector<HTMLFormElement>('form[data-signup]');
   const interest = form?.querySelector<HTMLInputElement>('input[name="interest"]');
   const picked = form?.querySelector<HTMLElement>('[data-signup-picked]');
 
+  const say = (key: string, given: number) => {
+    if (line) line.textContent = fill(line.dataset[key] ?? '', { given: String(given) });
+  };
+
   const update = () => {
-    const chosen = boxes.filter((box) => box.checked);
-    const kinds = chosen.map((box) => box.dataset['kind'] as WorkKind);
-    const { key, routine, total } = limitResult(kinds);
-    const names = new Set(chosen.map((box) => box.value));
-    for (const block of blocks)
-      block.hidden = total > 0 && !names.has(block.dataset['block'] ?? '');
-    if (total) question.style.setProperty('--total', String(total));
-    else question.style.removeProperty('--total');
-    if (verdict)
-      verdict.textContent = fill(verdict.dataset[key] ?? '', {
-        routine: String(routine),
-        total: String(total),
-      });
-    const answer = [...names].join(', ');
+    const given = boxes.filter((box) => box.checked).map((box) => box.value);
+    say(limitLine(given.length), given.length);
+    const answer = given.join(', ');
     if (interest) interest.value = answer;
     if (picked) {
-      picked.hidden = total === 0;
+      picked.hidden = given.length === 0;
       picked.textContent = `${picked.dataset['lead'] ?? ''} ${answer.toLowerCase()}.`;
     }
   };
 
   for (const box of boxes) box.addEventListener('change', update);
+  for (const kept of question.querySelectorAll<HTMLElement>('[data-keep]'))
+    kept.addEventListener('click', () => say('keep', 0));
   update();
 }

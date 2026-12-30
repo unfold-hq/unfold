@@ -1,35 +1,14 @@
-/** What somebody can tap on the home page, in the order it stands there. */
-export const LIMIT_CHOICES = [
-  { id: 'bugs', kind: 'routine' },
-  { id: 'architecture', kind: 'thinking' },
-  { id: 'tests', kind: 'routine' },
-  { id: 'updates', kind: 'routine' },
-  { id: 'design', kind: 'thinking' },
-  { id: 'screens', kind: 'routine' },
-  { id: 'docs', kind: 'routine' },
-  { id: 'puzzle', kind: 'thinking' },
-] as const;
+/** The work somebody can tap away on the home page, from the top of the stack down. */
+export const ROUTINE = ['bugs', 'tests', 'updates', 'screens', 'docs'] as const;
 
-export type WorkKind = (typeof LIMIT_CHOICES)[number]['kind'];
-export type ResultKey = 'start' | 'some' | 'one' | 'every' | 'thinking';
+/** The work that stays, under it. */
+export const THINKING = ['architecture', 'design', 'puzzle'] as const;
 
-/** Which sentence fits what somebody tapped, with the numbers that go in it. */
-export function limitResult(kinds: readonly WorkKind[]): {
-  key: ResultKey;
-  routine: number;
-  total: number;
-} {
-  const total = kinds.length;
-  const routine = kinds.filter((kind) => kind === 'routine').length;
-  const key: ResultKey =
-    total === 0
-      ? 'start'
-      : routine === 0
-        ? 'thinking'
-        : routine < total
-          ? 'some'
-          : total === 1
-            ? 'one'
-            : 'every';
-  return { key, routine, total };
+export type LimitLine = 'full' | 'one' | 'some' | 'all';
+
+/** Which line stands above the stack when somebody has given this much away. */
+export function limitLine(given: number): LimitLine {
+  if (given <= 0) return 'full';
+  if (given >= ROUTINE.length) return 'all';
+  return given === 1 ? 'one' : 'some';
 }
