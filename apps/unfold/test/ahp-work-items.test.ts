@@ -612,7 +612,7 @@ test('the Agents window lists a waiting Work Item with the reason Now gives it, 
     ['205', { number: 42, url: 'https://forge.invalid/pulls/42', state: 'open', headSha: 'abc', commitStatus: { ...failingCi, headSha: 'abc' } }],
     ['213', { number: 43, url: 'https://forge.invalid/pulls/43', state: 'open', headSha: 'def', commitStatus: null }],
   ]);
-  const facts = (id: string) => ({ pullRequests: pulls.has(id) ? [pulls.get(id)] : [] });
+  const facts = (id: string) => ({ runs: [], pullRequests: pulls.has(id) ? [pulls.get(id)] : [] });
   const read: string[] = [];
   Object.assign(f.host.workItems.client, {
     factsSupported: async () => true,
