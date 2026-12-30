@@ -11,16 +11,16 @@ const textual = /\.(?:js|css|svg)$/;
 const packGzip = promisify(gzip);
 const packBrotli = promisify(brotliCompress);
 
-const early = ['core/ask-early.js', 'core/theme.js'];
+const earlyPaths = ['core/ask-early.js', 'core/theme.js'];
 
 /** Names the plain scripts that must run before the first paint after their content, as the bundler does for modules. A module would run too late. */
-function earlyScripts() {
+function earlyScripts(root, early) {
   let scripts;
   return {
     name: 'unfold:early-scripts',
     async buildStart() {
       scripts = await Promise.all(early.map(async path => {
-        const { code } = await minify(path, await readFile(join(publicDir, path), 'utf8'));
+        const { code } = await minify(path, await readFile(join(root, path), 'utf8'));
         const hash = createHash('sha256').update(code).digest('base64url').slice(0, 8);
         return { written: `<script src="${path}"></script>`, source: code, fileName: `assets/${basename(path, '.js')}-${hash}.js` };
       }));
@@ -56,10 +56,13 @@ function compressedCopies() {
   };
 }
 
-export default defineConfig({
-  root: publicDir,
+/** How a page made from `public/` is built: Unfold's own, and the hosted demo, which adds a recording and asks nothing early. */
+export const pageBuild = ({ root = publicDir, outDir = fileURLToPath(new URL('dist', import.meta.url)), early = earlyPaths, copies = [compressedCopies()] } = {}) => defineConfig({
+  root,
   base: './',
   publicDir: false,
-  build: { outDir: fileURLToPath(new URL('dist', import.meta.url)), emptyOutDir: true, assetsInlineLimit: 0, target: 'esnext', cssTarget: 'esnext', modulePreload: { polyfill: false }, reportCompressedSize: false, chunkSizeWarningLimit: 700, rolldownOptions: { output: { comments: { legal: true } } } },
-  plugins: [earlyScripts(), compressedCopies()],
+  build: { outDir, emptyOutDir: true, assetsInlineLimit: 0, target: 'esnext', cssTarget: 'esnext', modulePreload: { polyfill: false }, reportCompressedSize: false, chunkSizeWarningLimit: 700, rolldownOptions: { output: { comments: { legal: true } } } },
+  plugins: [earlyScripts(root, early), ...copies],
 });
+
+export default pageBuild();

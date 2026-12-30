@@ -49,6 +49,7 @@ Chosen option: **build with Vite for the release**, because it takes away both t
 * **Serving.** `UNFOLD_BROWSER_DIR` names the folder with the build, and the release image sets it. The entry page is asked again on every visit. Everything under `/assets/` is kept by the browser for a year without asking, because a changed file has another name.
 * **A checkout serves the source**, as before. Vite is a development dependency and stays out of the image.
 * **The browser flows drive the build**, so they test what people get.
+* **The hosted demo on the public site is built the same way**, by [`scripts/build-hosted-demo.mjs`](../../scripts/build-hosted-demo.mjs). It asks nothing early, because its answers come from a recording.
 
 ### Consequences
 
