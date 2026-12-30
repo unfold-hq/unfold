@@ -622,6 +622,16 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+.code-word {
+  white-space: nowrap;
+}
+
+.code-line {
+  display: block;
+  padding-inline-start: 4ch;
+  text-indent: -4ch;
+}
+
 .prose table {
   width: 100%;
   border-collapse: collapse;

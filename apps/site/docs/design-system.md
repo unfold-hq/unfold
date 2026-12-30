@@ -27,7 +27,7 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 - On the dark ground the body weighs 380 instead of 400, because light letters on dark look heavier.
 - Before Archivo has arrived the page uses the reader's Arial, stretched to Archivo's width and height, so nothing moves when it does.
 
-`prose` sets all of this for running text from Markdown: headings, lists, code, tables and quotes.
+`prose` sets all of this for running text from Markdown: headings, lists, code, tables and quotes. `CodeLines.astro` around it keeps an option or a path in code on one line and lets what does not fit hang under its own line.
 
 ## Space and columns
 
