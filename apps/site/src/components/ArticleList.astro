@@ -51,7 +51,7 @@ const [newest, ...older] = (await articlesIn(locale)).map((article) => cardOf(ar
       <p class="feed"><a href={feedPath(locale)}>{t.feed}</a></p>
     </div>
   </section>
-  <SignupForm locale={locale} title={t.ask} lead={t.lead} />
+  <SignupForm locale={locale} title={t.ask} lead={t.lead} submit={t.submit} />
 </BaseLayout>
 
 <style>

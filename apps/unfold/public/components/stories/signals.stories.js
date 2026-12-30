@@ -7,7 +7,7 @@ const tones = ['neutral', 'live', 'attention', 'review', 'success', 'danger', 's
 
 export const Buttons = story(() => stack([
   cluster([button({ label: 'Merge', variant: 'primary' }), button({ label: 'Send back' }), button({ label: 'Skip', variant: 'ghost' }), button({ label: 'Delete', variant: 'danger' }), button({ label: 'Remove', variant: 'danger-ghost' })]),
-  cluster([button({ label: 'Save', busy: true, variant: 'primary' }), button({ label: 'Save', disabled: true }), button({ label: 'Open GitLab', href: 'https://gitlab.com', external: true }), button({ label: 'Download', icon: 'download', href: '/api/export', download: 'unfold.csv' }), iconButton({ icon: 'more', label: 'More' })]),
+  cluster([button({ label: 'Save', busy: true, variant: 'primary' }), button({ label: 'Save', disabled: true }), button({ label: 'Open GitLab', href: 'https://gitlab.com', external: true }), button({ label: 'Download', icon: 'download', href: '/robots.txt', download: 'unfold.csv' }), iconButton({ icon: 'more', label: 'More' })]),
   cluster(['xs', 'sm', 'md', 'lg'].map(size => button({ label: size, size }))),
 ]));
 

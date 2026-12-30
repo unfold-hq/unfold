@@ -34,7 +34,7 @@ export const en = {
     blog: 'Blog',
     docs: 'Documentation',
     source: 'GitHub',
-    cta: 'Keep me posted',
+    cta: 'Give a task away',
     menu: 'Menu',
   },
   a11y: {
@@ -68,7 +68,6 @@ export const en = {
       all: 'All gone. Now there is room.',
       keep: 'That is thinking. Keep it.',
     },
-    note: 'What it saves you depends on your work.',
     story: {
       title: 'This is how it comes back.',
       task: 'One made-up task from our demo: show the delivery window with the order.',
@@ -713,7 +712,8 @@ export const en = {
   },
   try: {
     title: 'Now you',
-    ask: 'Want this for your own work?',
+    ask: 'No cluster of your own?',
+    lead: 'Leave your email address. As soon as it works without one, you hear from us.',
     browser: {
       title: 'In your browser',
       text: 'Give a made-up task away, answer one question and decide on the result. It takes about a minute.',
@@ -771,24 +771,28 @@ export const en = {
     feed: 'Or follow the blog with RSS',
     ask: 'Want to read the next one?',
     lead: 'Leave your email address, and you hear from us when there is something new.',
+    submit: 'Keep me posted',
   },
   signup: {
-    title: 'Want to give that work away?',
-    lead: 'Leave your email address. You see right away how to start, and we write when there is something new to try.',
-    email: 'Email address',
+    title: ['One task.', 'One minute.', 'Gone.'],
+    lead: 'Start with a practice task, in your browser. You answer one question from the agent and decide on the result.',
+    email: 'Your email address',
     picked: 'We send this along with your address:',
     interest: 'One question: what would you give an agent first?',
     interests: ['Fix bugs', 'Write tests', 'Do updates', 'Build features', 'Something else'],
     honeypot: 'Leave this field empty',
-    submit: 'Keep me posted',
+    submit: 'Give a task away',
     sending: 'Sending…',
-    consent:
-      'We only use your address to write to you about Unfold. You can stop whenever you want.',
+    consent: 'We only write when there is something new. You can stop whenever you want.',
     consentLink: 'Privacy statement',
     interestSaved: 'Thanks, that helps us.',
     success: 'You are on the list.',
-    next: 'Start with a look around the demo. Nothing to install.',
-    nextAction: 'Open the demo',
+    practice: {
+      label: 'Your first task',
+      task: 'Give returning customers 10% off',
+      action: 'Give it away',
+      note: 'The task is made up. No agent runs, so it costs nothing.',
+    },
     successText: 'To be removed later, send an email to',
     errors: {
       missing_email: 'Fill in your email address first.',

@@ -15,7 +15,7 @@ interface Props {
 }
 
 const { locale } = Astro.props;
-const { meta, changes: t } = dictionary(locale);
+const { articles, meta, changes: t } = dictionary(locale);
 const days = newsPerDay(RELEASES);
 const oldest = days.at(-1);
 const count = days.reduce((total, { news }) => total + news.length, 0);
@@ -60,7 +60,7 @@ const intro =
       <p class="older"><a href={RELEASES_URL}>{t.older}</a></p>
     </div>
   </section>
-  <SignupForm locale={locale} title={t.ask} lead={dictionary(locale).articles.lead} />
+  <SignupForm locale={locale} title={t.ask} lead={articles.lead} submit={articles.submit} />
 </BaseLayout>
 
 <style>

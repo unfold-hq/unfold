@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barList, card, checks, choices, composer, controlRow, copyButton, copyLine, dialogFrame, field, fieldset, figures, form, guidedSteps, menu, message, messageList, note, openRow, page, row, rows, section, shareBar, split, standing, statusLine, switchRow, toggle, trend } from '../public/components/index.js';
+import { barList, card, checks, choices, composer, controlRow, copyButton, copyLine, dialogFrame, field, fieldset, figures, form, guidedSteps, iconButton, menu, message, messageList, note, openRow, page, row, rows, section, shareBar, split, standing, statusLine, switchRow, toggle, trend } from '../public/components/index.js';
 
 const nasty = '<img src=x onerror="a">&\'';
 const clean = markup => { assert.ok(!markup.includes('<img src=x'), markup); assert.ok(!markup.includes('undefined'), markup); return markup; };
@@ -47,6 +47,27 @@ test('a row that opens says so, and names what it opened only when that is on th
   const open = row({ id: 'a', title: 'Tests', more: 'Log', open: true, expand });
   assert.equal(attribute(open, 'aria-controls'), 'a-more');
   assert.match(open, /<div class="row-more" id="a-more">Log<\/div>/);
+});
+
+test('of the rows with one name only one stands open, and a title can be a heading with a count', () => {
+  const markup = openRow({ id: 'q', title: 'Billing', name: 'questions', data: { guide: 'billing' }, count: 3, level: 3 });
+  assert.match(markup, /<details id="q" name="questions" data-guide="billing">/);
+  assert.match(markup, /<h3 class="row-title">Billing<span class="count">3<\/span><\/h3>/);
+});
+
+test('a title in markup keeps its plain words for the arrow that opens it', () => {
+  const markup = row({ id: 'a', title: 'Read app.js', titleHtml: 'Read <code>app.js</code>', expand: { action: 'fold', data: { id: 'a' } } });
+  assert.match(markup, /<p class="row-title">Read <code>app\.js<\/code><\/p>/);
+  assert.match(markup, /aria-label="More about Read app\.js"/);
+});
+
+test('a button that switches something says whether it is on', () => {
+  assert.match(iconButton({ icon: 'eye', label: 'Show password', pressed: false }), /aria-pressed="false"/);
+  assert.doesNotMatch(iconButton({ icon: 'eye', label: 'Show password' }), /aria-pressed/);
+});
+
+test('the error of a form can be named by its fields', () => {
+  assert.match(form({ id: 'connect', name: 'connect', fields: '', error: 'Not accepted.' }), /<p class="field-error" id="connect-error" role="alert">/);
 });
 
 test('a list without items says what is missing, and nothing when nothing was given', () => {

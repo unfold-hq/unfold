@@ -23,6 +23,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {boolean} [options.busy] Shows a spinner, sets `aria-busy` and disables the button.
  * @param {string|string[]} [options.kbd] Keyboard hint shown after the label, hidden from the accessible name.
  * @param {'button'|'submit'|'reset'} [options.type] Defaults to `button`.
+ * @param {boolean} [options.pressed] For a button that switches something on or off; writes `aria-pressed`.
  * @param {string} [options.id]
  * @param {string} [options.ariaLabel]
  * @param {string} [options.title]
@@ -30,7 +31,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {boolean} [options.autofocus] Takes the focus when its dialog opens.
  * @returns {string}
  */
-export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, download, disabled = false, busy = false, kbd: keys, type = 'button', id, ariaLabel, title, value, autofocus = false } = {}) {
+export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, download, disabled = false, busy = false, kbd: keys, type = 'button', pressed, id, ariaLabel, title, value, autofocus = false } = {}) {
   const labelled = present(label);
   const classes = ['button', variants.has(variant) ? variant : 'secondary', sizes.has(size) && size !== 'md' ? size : '', !labelled && glyph ? 'icon-only' : ''].filter(Boolean).join(' ');
   const lead = busy ? '<span class="spinner" aria-hidden="true"></span>' : glyph ? icon(glyph) : '';
@@ -45,7 +46,7 @@ export function button({ label = '', icon: glyph, variant = 'secondary', size = 
   }
   const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${hint}`;
   const safeType = ['button', 'submit', 'reset'].includes(type) ? type : 'button';
-  return `<button type="${safeType}" class="${classes}"${common}${attr('value', value)}${autofocus ? ' autofocus' : ''}${disabled || busy ? ' disabled' : ''}${busy ? ' aria-busy="true"' : ''}>${inner}</button>`;
+  return `<button type="${safeType}" class="${classes}"${pressed === undefined ? '' : ` aria-pressed="${pressed ? 'true' : 'false'}"`}${common}${attr('value', value)}${autofocus ? ' autofocus' : ''}${disabled || busy ? ' disabled' : ''}${busy ? ' aria-busy="true"' : ''}>${inner}</button>`;
 }
 
 /**
@@ -61,11 +62,12 @@ export function button({ label = '', icon: glyph, variant = 'secondary', size = 
  * @param {'primary'|'secondary'|'ghost'|'danger'|'danger-ghost'} [options.variant] Defaults to `ghost`.
  * @param {'xs'|'sm'|'md'|'lg'} [options.size]
  * @param {boolean} [options.disabled]
+ * @param {boolean} [options.pressed]
  * @param {string} [options.id]
  * @returns {string}
  */
-export function iconButton({ icon: glyph, label, action, data, href, external, variant = 'ghost', size = 'md', disabled = false, id } = {}) {
-  return button({ icon: glyph || 'circle', variant, size, action, data, href, external, disabled, id, ariaLabel: label, title: label });
+export function iconButton({ icon: glyph, label, action, data, href, external, variant = 'ghost', size = 'md', disabled = false, pressed, id } = {}) {
+  return button({ icon: glyph || 'circle', variant, size, action, data, href, external, disabled, pressed, id, ariaLabel: label, title: label });
 }
 
 /**
