@@ -91,6 +91,7 @@ export class Workspaces {
   #orca: OrcaHost;
   #run: Run;
   #command: string;
+  #fetching = new Map<string, Promise<string>>();
   #remotes = new Map<string, { at: number; remotes: Project['remotes'] }>();
 
   constructor(orca: OrcaHost, run: Run = runProgram, command = process.env.ORCA_CLI_COMMAND || 'orca') {
@@ -169,8 +170,13 @@ export class Workspaces {
     return followed[await this.#follow(at)];
   }
 
+  /** Workspaces of one clone share its branches, and git refuses two fetches that write the same one. So they wait for each other. */
   async #fetch({ branch, remote, path }: Branch, ...along: string[]): Promise<void> {
-    await this.#run('git', ['-C', path, 'fetch', remote, ...[branch, ...along].map(name => `+refs/heads/${name}:refs/remotes/${remote}/${name}`)], { timeoutMs: 60_000 }).catch(error => { throw new WorkRefused('fetch_failed', `Git could not fetch ${branch} from ${remote}: ${failureOf(error)}`); });
+    const clone = await this.#run('git', ['-C', path, 'rev-parse', '--path-format=absolute', '--git-common-dir']).then(said => said.trim(), () => path);
+    const fetch = () => this.#run('git', ['-C', path, 'fetch', remote, ...[branch, ...along].map(name => `+refs/heads/${name}:refs/remotes/${remote}/${name}`)], { timeoutMs: 60_000 });
+    const fetched = (this.#fetching.get(clone) ?? Promise.resolve()).then(fetch);
+    this.#fetching.set(clone, fetched.catch(() => ''));
+    await fetched.catch(error => { throw new WorkRefused('fetch_failed', `Git could not fetch ${branch} from ${remote}: ${failureOf(error)}`); });
   }
 
   #follow({ branch, remote, path }: Branch): Promise<FollowResult> {

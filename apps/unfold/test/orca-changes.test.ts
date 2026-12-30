@@ -59,6 +59,16 @@ test('a branch is read against where it left the branch it goes into, whatever i
   await assert.rejects(workspaces.change({ ...change, baseBranch: '' }), /does not know which branch this goes into/);
 });
 
+test('several changes of one clone can be read at once, also when the branch they go into moved', async t => {
+  const { workspaces, forge } = await forgeAndClone(t);
+  await changed(forge);
+  for (const message of ['feat: one more', 'feat: and another']) {
+    await commit(forge, { 'src/other.ts': `export const other = '${message}'\n` }, message);
+    const reads = await Promise.allSettled(Array.from({ length: 8 }, () => workspaces.change(change)));
+    assert.deepEqual(reads.flatMap(read => read.status === 'rejected' ? [String(read.reason)] : []), []);
+  }
+});
+
 test('a place tells what the agent said before it, and which words of a person its Run went on with', () => {
   const edits = editsIn([
     { startedAt: at(0), ended: at(20), entries: [said(1, 'I round per line.'), ...edited(2, '/work/src/total.ts', '  round(line)'), said(6, 'Now the refund.'), ...edited(7, '/work/src/refund.ts', '  negate(line)')] },
