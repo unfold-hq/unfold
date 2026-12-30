@@ -71,3 +71,5 @@ Chosen option: **Unfold shows the film and the result per criterion on the Work 
 ## More Information
 
 [Review an agent's pull request](../../../../docs/how-to/review-an-agent-pr.md) shows the part in use, and the [HTTP contract](../contracts/api.md) has the answers. How a repository gets a film is in Ploeg's guide [Show a change before review](https://github.com/ploeg-hq/ploeg/blob/development/docs/how-to/show-a-change-before-review.md).
+
+Added on 2026-12-30, in the same proposal: a criterion that no page shows says what the test it names did in the pipeline. Before that, an API or a background job could only be **Not tried**, also when each of its criteria had a test that passed. A test that passed counts as proof and is never called seen: the count names the browser and the tests apart.

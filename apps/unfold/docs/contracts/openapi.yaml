@@ -9314,6 +9314,7 @@ paths:
                             proof: { type: string }
                             where: { type: string }
                             result: { enum: [shown, not_shown, not_tried] }
+                            test: { enum: [passed, failed, not_run] }
                             seconds: { type: number }
                             note: { type: string }
                             picture: { type: string }

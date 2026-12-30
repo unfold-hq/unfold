@@ -590,7 +590,8 @@ A Work Item that waits for a review or a merge shows the change under **Is it go
 
 * The film has no sound and starts when the person starts it. **At 0:12** plays it from the moment of that criterion. A film that plays goes on when the page draws itself again, and the page does not draw while the film fills the screen.
 * Each acceptance criterion says **Seen working**, **Not seen working** with what the browser found, **Not tried**, or **Said by the agent, not shown**, with the steps to see it yourself and the test that covers it.
-* **Send back and name them** is there when a criterion was not seen working, for who may send the work back. It opens the Send back dialog with a text that names each one; the person can change it before it goes.
+* A criterion that no page shows, such as an API, an import or a background job, says what the test it names did in the pipeline: **Its test passed**, **Its test failed** or **Its test did not run**. A test that failed outweighs a browser that saw it work. When no browser went through the change the part is called **What the tests say** and claims no browser.
+* **Send back and name them** is there when a criterion was not seen working or its test failed, for who may send the work back. It opens the Send back dialog with a text that names each one; the person can change it before it goes.
 * **Before** and **After** open at full size. **Not changed** and **Made up for this** are the agent's own words.
 * **This is about an earlier commit** stands above it once the pull request has a newer one.
 * Without a film it is called **How to check it**, or it says why there is none, with **Open the CI job**.

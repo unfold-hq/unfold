@@ -27,6 +27,20 @@ const shownWorking = {
   },
 };
 
+const shownByTests = {
+  data: {
+    current: true,
+    proof: {
+      state: 'made', commit: 'b7c1f0d29a44', note: 'No page shows this change',
+      criteria: [
+        { doneWhen: 'A run that is stopped halfway goes on where it was', proof: '`resumes after a stop`', result: 'not_tried', test: 'passed' },
+        { doneWhen: 'A second start does nothing twice', proof: '`starts once`', result: 'not_tried', test: 'failed', note: 'expected 1 run, got 2' },
+        { doneWhen: 'A slow runner does not end the run', proof: '`waits for a slow runner`', result: 'not_tried', test: 'not_run' },
+      ],
+    },
+  },
+};
+
 function draw({ scenario, filter, shown = null, open = [] }) {
   setKnownModels(fixtureModels);
   const { live, detail, asks, context, linked, sessions } = workInputOf(scenario);
@@ -51,6 +65,7 @@ export const ChangesOnly = { args: { scenario: 'driftRecovered', filter: 'change
 export const NeedsYou = { args: { scenario: 'needsYou' } };
 export const ReadyForReview = { args: { scenario: 'review' } };
 export const SeenWorking = { args: { scenario: 'review', shown: shownWorking } };
+export const ShownByItsTests = { args: { scenario: 'review', shown: shownByTests } };
 export const OnRecord = { args: { scenario: 'review', open: ['work-figures', 'work-rounds', 'work-delivery', 'work-activity', 'work-tech'] } };
 export const ReviewLoop = { args: { scenario: 'reviewLoop' } };
 export const TwoAgents = { args: { scenario: 'mixedAgents' } };
