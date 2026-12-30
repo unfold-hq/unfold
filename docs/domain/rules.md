@@ -125,7 +125,7 @@ A Work Item has one Review. Unfold records no verdict of its own on the change; 
 
 ### R8
 
-Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. A live Unfold refuses to start without a Ploeg connection, and Unfold holds no engine of its own (Unfold ADR 0118).
+Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. A live Unfold that is connected to no Ploeg starts, and starts no work. With several Ploegs, the one that has the Team is the Authority for its Runs (system ADR-0074). Unfold holds no engine of its own (Unfold ADR 0118).
 
 **Why:** One authority, one budget path and one revocable credential per Run; runner location does not decide who authorizes work.
 

@@ -19,7 +19,7 @@ Unfold ran agents itself, in sessions, until 30 December 2026. Now Ploeg runs ev
 1. **Finish or cancel the sessions that still run.** Unfold can no longer reach them afterwards. Their workspace keeps running until you delete it, and Ploeg moves their work to **Needs you** as left behind by a session. There you can cancel it and start it again as new work.
 2. **Download what you still want from a session**, such as an exported candidate. The new version does not show sessions.
 3. **Stop scripts that read `GET /api/sessions`.** It answers an empty list from now on. A job that deletes every workspace whose session is not in that list would delete them all. Every other address under `/api/sessions` and `/api/task-imports` answers 410 `sessions_removed`.
-4. **Check that live mode has `ploeg.url` and `ploeg.tokenEnv`.** Unfold refuses to start without them ([connect Unfold to Ploeg](../../../../docs/workflows/managed-execution.md)).
+4. **Check that live mode has `ploeg.url` and `ploeg.tokenEnv`.** Without them Unfold starts and no work does, until an administrator connects a Ploeg ([connect one or more Ploegs](../../../../docs/how-to/connect-one-or-more-ploegs.md)).
 
 ### Settings that no longer do anything
 
