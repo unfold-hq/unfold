@@ -24,7 +24,6 @@ function sources(path: string, extensions: RegExp): string[] {
 const thrown: RegExp[] = [
   /\b(?:fault|fail|refuse|failure)\(\s*[^,()]+,\s*'([a-z][a-z0-9_]*)'/g,
   /\bnew (?!AgentTrace|Set|Scim|Decider|BillingSend|Capture|Rpc|Type)\w*Error\(\s*[^,'"`]*?,\s*'([a-z][a-z0-9_]*)'\s*,/g,
-  /\bnew CrackError\(\s*'([a-z][a-z0-9_]*)'/g,
   /,\s*[1-5]\d\d,\s*'([a-z][a-z0-9_]*)'\s*\)/g,
   /\berror: \{ code: '([a-z][a-z0-9_]*)'/g,
   /\bstatus: [1-5]\d\d, code: '([a-z][a-z0-9_]*)'/g,
@@ -52,10 +51,6 @@ function codesInSources(): Map<string, Set<string>> {
       for (const [, code] of block.matchAll(/^\s+([a-z][a-z0-9_]*): /gm)) add(code, where);
     }
   }
-  const ploeg = readFileSync(join(app, 'src/ploeg.ts'), 'utf8');
-  const attribution = ploeg.slice(ploeg.indexOf('const attributionRefusals'), ploeg.indexOf('\n};', ploeg.indexOf('const attributionRefusals')));
-  for (const [, code] of attribution.matchAll(/^\s+([a-z][a-z0-9_]*): \[/gm)) add(`crack_${code}`, 'src/ploeg.ts');
-  for (const [, code] of attribution.matchAll(/^\s+([a-z][a-z0-9_]*): \[/gm)) add(code, 'src/ploeg.ts');
   for (const table of [admissionFailures, claimFailures, noteFailures, answerFailures, takeOverRefusals, ownWorkRefusals, choiceRefusals, answerTakenRefusals]) for (const code of Object.keys(table)) if (!sentenceKeys.has(code)) add(code, 'src/ploeg.ts');
   for (const code of Object.keys(askFailures)) if (!errorCatalogueHas(code)) found.delete(code);
   return found;

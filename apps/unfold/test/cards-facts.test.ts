@@ -1,25 +1,19 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { FactsError, parseFactsPage, parseFactsResponse, parseWorkItemFacts } from '../src/cards/facts.ts';
+import { deliveryFacts } from './facts-support.ts';
 
 type Json = Record<string, any>;
 
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/cards/service/proposal-refusals.json', import.meta.url), 'utf8')) as { world: Json[] };
-
 function document(): Json {
-  const facts = structuredClone(fixture.world[0]!);
+  const facts = deliveryFacts();
   facts.shifts = [{ id: '7', workItemId: '181', team: 'silver', branch: 'ploeg/181', round: 1, budgetUsd: 2, spentUsd: 0.5, reservedUsd: 0, openedAt: '2026-09-19T10:00:00Z', closedAt: '2026-09-20T10:00:00Z', closeReason: 'merged' }];
   facts.runs = [{ id: '11', shiftId: '7', role: 'builder', round: 1, writes: true, state: 'finished', startedAt: '2026-09-19T10:00:00Z', finishedAt: '2026-09-19T11:00:00Z', outcome: 'done', links: ['https://forge.example/pr/10'], authorizedUsd: 2, usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.5 } }];
   facts.liveUsage = [{ runId: '11', observedAt: '2026-09-19T10:30:00Z', costUsd: 0.25, inputTokens: 4, outputTokens: 2 }];
   facts.statusTransitions = [{ status: 'Doing', gate: 'development', at: '2026-09-19T09:00:00Z', observed: false, receivedAt: '2026-09-19T09:00:01Z' }, { status: 'Inbox', gate: null, at: '2026-09-18T09:00:00Z', observed: true, receivedAt: '2026-09-18T09:00:00Z' }];
-  facts.gateTransitions = [{ gate: 'test', status: 'Review', actor: 'iris', reason: null, at: '2026-09-20T09:00:00Z', receivedAt: '2026-09-20T09:00:00Z' }];
-  facts.roster = [{ login: 'stewart', roles: ['merger'] }];
   facts.botLogins = ['Ploeg-Bot'];
   facts.workItem.epics = [{ provider: 'vikunja', externalId: 'epic-1', title: 'Epic', firstSeenAt: '2026-09-01T00:00:00Z', lastSeenAt: '2026-09-02T00:00:00Z', removedAt: null }];
   const pr = facts.pullRequests[0];
-  pr.files = [{ path: 'src/a.ts', additions: 3, deletions: 1, indentation: { method: 'indentation/2026.1', unit: 2, added: 4, removed: 1, maxDepth: 2 } }];
-  pr.filesCapturedAt = '2026-09-20T12:28:00Z';
   pr.ciRuns = [{ key: 'run-1', headSha: 'abc', workflow: 'ci', status: 'success', createdAt: '2026-09-20T10:00:00Z', startedAt: '2026-09-20T10:00:05Z', completedAt: '2026-09-20T10:05:00Z', jobs: [{ name: 'test', status: 'success', startedAt: '2026-09-20T10:00:10Z', completedAt: '2026-09-20T10:04:00Z', queuedSeconds: 5, attempt: 1 }] }];
   pr.labels = ['hotfix'];
   return facts;
@@ -43,18 +37,10 @@ test('a well-formed facts document parses and keeps what the contract defines', 
   assert.equal(facts.workItem.team, 'silver');
   assert.equal(facts.runs[0]!.state, 'finished');
   assert.deepEqual(facts.runs[0]!.usage, { inputTokens: 10, outputTokens: 5, costUsd: 0.5 });
-  assert.equal(facts.gateTransitions[0]!.gate, 'test');
   assert.equal(facts.statusTransitions[1]!.gate, null);
   assert.deepEqual(facts.botLogins, ['ploeg-bot'], 'bot logins are compared without case');
   assert.equal(facts.pullRequests[0]!.ciRuns[0]!.jobs[0]!.queuedSeconds, 5);
-  assert.deepEqual(facts.truncated, { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false });
-});
-
-test('every assembly fixture world document parses', () => {
-  for (const name of readdirSync(new URL('./fixtures/cards/assembly/', import.meta.url)).filter(file => file.endsWith('.json'))) {
-    const data = JSON.parse(readFileSync(new URL(`./fixtures/cards/assembly/${name}`, import.meta.url), 'utf8')) as { world: unknown[] };
-    for (const raw of data.world) assert.doesNotThrow(() => parseWorkItemFacts(raw), name);
-  }
+  assert.deepEqual(facts.truncated, { shifts: false, runs: false, pullRequests: false, statusTransitions: false });
 });
 
 test('the parser is strict on the fields it knows: wrong types fail with the path of the field', () => {
@@ -68,10 +54,8 @@ test('the parser is strict on the fields it knows: wrong types fail with the pat
   refused(f => { f.pullRequests[0].number = 0; }, 'facts.pullRequests[0].number');
   refused(f => { f.pullRequests[0].additions = -1; }, 'facts.pullRequests[0].additions');
   refused(f => { f.pullRequests[0].labels = 'hotfix'; }, 'facts.pullRequests[0].labels');
-  refused(f => { f.pullRequests[0].files[0].indentation.unit = '2'; }, 'facts.pullRequests[0].files[0].indentation.unit');
   refused(f => { f.pullRequests[0].ciRuns[0].jobs[0].attempt = -1; }, 'facts.pullRequests[0].ciRuns[0].jobs[0].attempt');
   refused(f => { f.truncated.runs = 'no'; }, 'facts.truncated.runs');
-  refused(f => { f.roster[0].roles = ['merger', 7]; }, 'facts.roster[0].roles[1]');
   refused(f => { f.workItem.title = 'a\u0000b'; }, 'facts.workItem.title');
   refused(f => { f.workItem.title = 'x'.repeat(4097); }, 'facts.workItem.title');
 });
@@ -94,9 +78,7 @@ test('times must be RFC 3339 instants', () => {
   assert.doesNotThrow(() => parseWorkItemFacts({ ...document(), activityAt: '2026-10-10T14:27:48.153298123+02:00' }), 'nanoseconds and an offset are an instant');
 });
 
-test('unknown enum values of a gate, a run state or a pull request state are refused', () => {
-  refused(f => { f.gateTransitions[0].gate = 'staging'; }, 'facts.gateTransitions[0].gate');
-  refused(f => { f.gateTransitions[0].gate = null; }, 'facts.gateTransitions[0].gate');
+test('unknown values of a gate, a run state or a pull request state are refused', () => {
   refused(f => { f.statusTransitions[0].gate = 'staging'; }, 'facts.statusTransitions[0].gate');
   refused(f => { f.runs[0].state = 'paused'; }, 'facts.runs[0].state');
   refused(f => { delete f.runs[0].state; }, 'facts.runs[0].state');
@@ -107,9 +89,7 @@ test('a list longer than the contract allows is refused with its path', () => {
   const pr = () => document().pullRequests[0];
   refused(f => { f.pullRequests = Array.from({ length: 51 }, (_, i) => ({ ...pr(), id: String(100 + i) })); }, 'facts.pullRequests');
   refused(f => { f.workItem.epics = Array.from({ length: 51 }, () => f.workItem.epics[0]); }, 'facts.workItem.epics');
-  refused(f => { f.roster = Array.from({ length: 1001 }, (_, i) => ({ login: `p${i}`, roles: ['author'] })); }, 'facts.roster');
   refused(f => { f.botLogins = Array.from({ length: 101 }, (_, i) => `bot${i}`); }, 'facts.botLogins');
-  refused(f => { f.pullRequests[0].files = Array.from({ length: 301 }, (_, i) => ({ path: `f${i}`, additions: 1, deletions: 0, indentation: null })); }, 'facts.pullRequests[0].files');
   refused(f => { f.runs = 'none'; }, 'facts.runs');
   assert.doesNotThrow(() => parseWorkItemFacts({ ...document(), pullRequests: Array.from({ length: 50 }, (_, i) => ({ ...pr(), id: String(100 + i) })) }), 'exactly the limit is fine');
 });
@@ -138,32 +118,28 @@ test('the parser is additive: unknown fields anywhere are ignored', () => {
   extended.runs[0].usage.reasoningTokens = 99;
   extended.liveUsage[0].source = 'gateway';
   extended.pullRequests[0].mergeQueue = { position: 1 };
-  extended.pullRequests[0].files[0].language = 'ts';
-  extended.pullRequests[0].files[0].indentation.version = 2;
   extended.pullRequests[0].ciRuns[0].jobs[0].runner = 'big';
   extended.statusTransitions[0].board = 'b';
-  extended.gateTransitions[0].comment = 'c';
-  extended.roster[0].avatar = 'a';
   extended.truncated.contextFiles = true;
   assert.deepEqual(parseWorkItemFacts(extended), plain);
 });
 
 test('missing lists read empty, missing truncation reads false, and optional fields take their defaults', () => {
   const facts = document();
-  for (const key of ['shifts', 'runs', 'liveUsage', 'pullRequests', 'statusTransitions', 'gateTransitions', 'deployEnvironments', 'roster', 'botLogins', 'truncated']) delete facts[key];
+  for (const key of ['shifts', 'runs', 'liveUsage', 'pullRequests', 'statusTransitions', 'deployEnvironments', 'botLogins', 'truncated']) delete facts[key];
   delete facts.workItem.epics;
   delete facts.workItem.withdrawals;
   delete facts.workItem.externalRef;
   delete facts.workItem.updatedAt;
   const parsed = parseWorkItemFacts(facts);
-  assert.deepEqual([parsed.shifts, parsed.runs, parsed.liveUsage, parsed.pullRequests, parsed.statusTransitions, parsed.gateTransitions, parsed.deployEnvironments, parsed.roster, parsed.botLogins], [[], [], [], [], [], [], [], [], []]);
+  assert.deepEqual([parsed.shifts, parsed.runs, parsed.liveUsage, parsed.pullRequests, parsed.statusTransitions, parsed.deployEnvironments, parsed.botLogins], [[], [], [], [], [], [], []]);
   assert.deepEqual([parsed.workItem.epics, parsed.workItem.withdrawals, parsed.workItem.externalRef], [[], [], '']);
   assert.equal(parsed.workItem.updatedAt, parsed.workItem.createdAt);
-  assert.deepEqual(parsed.truncated, { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false });
+  assert.deepEqual(parsed.truncated, { shifts: false, runs: false, pullRequests: false, statusTransitions: false });
   const pr = document();
-  for (const key of ['ciRuns', 'reviews', 'events', 'files', 'reverts', 'deployments']) delete pr.pullRequests[0][key];
+  for (const key of ['ciRuns', 'reviews', 'events', 'reverts', 'deployments']) delete pr.pullRequests[0][key];
   const parsedPr = parseWorkItemFacts(pr).pullRequests[0]!;
-  assert.deepEqual([parsedPr.ciRuns, parsedPr.reviews, parsedPr.events, parsedPr.files, parsedPr.reverts, parsedPr.deployments], [[], [], [], [], [], []]);
+  assert.deepEqual([parsedPr.ciRuns, parsedPr.reviews, parsedPr.events, parsedPr.reverts, parsedPr.deployments], [[], [], [], [], []]);
 });
 
 test('the facts response accepts schemaVersion 1.x and refuses 2.0', () => {

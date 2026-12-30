@@ -21,7 +21,7 @@ export function checkoutableBranch(name) {
 
 /**
  * The branch a Work Item's change is on: the latest Shift's, else the newest checkpoint's, else the newest pull
- * request's on its Run card (open ones first). `''` when Ploeg reported none Unfold can offer to check out.
+ * request's in its delivery facts (open ones first). `''` when Ploeg reported none Unfold can offer to check out.
  */
 export function workItemBranch(detail, card) {
   const shifts = [...(detail?.shifts || [])].sort(newer);

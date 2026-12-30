@@ -53,8 +53,6 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | What somebody saw on a screen | `pictures`, each opens at full size; `film`; `thumbnail` at the start of a line | a picture with a frame of your own |
 | A window to search in | `searchWindow` with `searchResults` and `matched` | |
 | A picture to draw on | `markStage` | |
-| Run cards to choose from | `cardTiles` with `cardTile` and `cardPicture` | |
-| A pack of cards to open | `packStage` with `packTitle` and `packTrayItem` | |
 | The words something rests on | `quotation`, under or beside each other with `quotes` | words in italics without the place where they stand |
 | What changed in a sentence | `textChanges` | the old and the new text under each other |
 | An amount or a few words before and after | `changedWords` | two columns |

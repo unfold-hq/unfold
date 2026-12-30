@@ -10,8 +10,6 @@
 @import url('components/count.css') layer(components);
 @import url('components/dot.css') layer(components);
 @import url('components/card.css') layer(components);
-@import url('components/card-tile.css') layer(components);
-@import url('components/pack-stage.css') layer(components);
 @import url('components/search-window.css') layer(components);
 @import url('components/section.css') layer(components);
 @import url('components/page-header.css') layer(components);
@@ -89,10 +87,8 @@
 @import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('screens/report/report.css') layer(views);
-@import url('screens/card/card.css') layer(views);
 @import url('styles/login.css') layer(views);
 @import url('styles/design.css') layer(views);
-@import url('styles/effects.css') layer(views);
 @import url('screens/projects/projects.css') layer(views);
 @import url('screens/refine/refine.css') layer(views);
 @import url('screens/refine/proposal.css') layer(views);

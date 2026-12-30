@@ -31,7 +31,7 @@ Chosen option: **a status panel of plain figures, and the card on its own page**
 
 1. **Status panel** (`statusMarkup`, `statusFacts`). Below the stage strip and across the content width: one headline with the state and what the review shows, the one primary action, and three labelled groups of `ui.stat` tiles. **Agent work:** spend as a meter against the Shift budget (observed so far while a Run runs, otherwise settled, with what is reserved), tokens in and out, run time, crew and Round. **Change:** pull request and its state, CI checks, the diff and files, and the person who approved or merged it. **Flow:** the flow figures [ADR 0035](0035-run-cards-lead-with-three-or-four-kpis-for-their-state-and-keep-the-rest-on-the-back.md) picks for the state (cycle, lead, first feedback, blocked, estimate). The figures come from the same delivery facts as the card, through `cardView`; while they load, or when Ploeg sends none, the agent figures come from Ploeg's own detail and the rest say "Not reported".
 2. **No card on the Work Item page.** It loads no `<unfold-card>`, no skin and no effects. The review box always uses its short form, because the panel carries the spend and the primary action; it keeps the agent-verdict checks and drops "CI checks: not reported" when the forge sent a CI state.
-3. **Card page** (`#card/<id>`, [`public/views/card.js`](../../public/views/card.js)) under Your cards: the full `<unfold-card>` with its skin, moments and back, refreshed every 30 seconds while open, with a link to the Work Item. The binder's focused card links to it. The Work Item page does not link to it.
+3. **Card page** (`#card/<id>`, `public/views/card.js`) under Your cards: the full `<unfold-card>` with its skin, moments and back, refreshed every 30 seconds while open, with a link to the Work Item. The binder's focused card links to it. The Work Item page does not link to it.
 
 ### Consequences
 
@@ -49,3 +49,4 @@ Chosen option: **a status panel of plain figures, and the card on its own page**
 * Supersedes the "On the Work Item page" paragraph of [ADR 0026](0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md).
 * 2026-10-11: accepted by the owner's request and implemented.
 * 2026-12-30: the figures stand in [`public/screens/work/figures.js`](../../public/screens/work/figures.js), folded as **All figures** at the end of the page of [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md). The card keeps its own page.
+* 2026-12-30: the card and its page left Unfold ([ADR 0115](0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md)). The figures stay.

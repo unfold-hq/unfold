@@ -28,13 +28,11 @@ const id = '[^/]+';
 
 /** GET routes answered from the recorded responses. A recorded key the replay lacks answers 404 and counts as unmatched. */
 export const recordedRoutes = Object.freeze([
-  '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity',
-  '/api/binder', '/api/packs', '/api/packs/odds', `/api/packs/${id}`, '/api/season', `/api/cards/${id}/seen`,
+  '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods',
   '/api/refinements', `/api/refinements/${id}`, `/api/refinements/${id}/estimate`, `/api/refinements/${id}/files`, '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, `/api/client-projects/${id}/conversation`, '/api/ploeg/start-options', '/api/agents', '/api/agent-placements', '/api/agent-results', '/api/prepared-starts', '/api/now/snoozes',
-  '/api/card-themes', `/api/card-themes/${id}`, `/api/card-themes/${id}/versions`, `/api/card-themes/${id}/versions/${id}`,
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
   '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/course-alerts', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',
-  '/api/ploeg/work-items', `/api/ploeg/work-items/${id}`, `/api/ploeg/work-items/${id}/card`, `/api/ploeg/work-items/${id}/versions`, `/api/ploeg/work-items/${id}/cracks`, `/api/ploeg/work-items/${id}/crack-candidates`, `/api/ploeg/work-items/${id}/value-stream`,
+  '/api/ploeg/work-items', `/api/ploeg/work-items/${id}`, `/api/ploeg/work-items/${id}/card`, `/api/ploeg/work-items/${id}/versions`, `/api/ploeg/work-items/${id}/value-stream`,
   `/api/ploeg/work-items/${id}/context`, `/api/ploeg/work-items/${id}/asks`, `/api/ploeg/work-items/${id}/runs/${id}/health`, `/api/ploeg/work-items/${id}/tripwire`, `/api/ploeg/work-items/${id}/course`, `/api/ploeg/work-items/${id}/look-first`, `/api/ploeg/work-items/${id}/change-proof`, `/api/ploeg/work-items/${id}/wording`, '/api/asks', '/api/actions', '/api/actions/filters', '/api/reports', '/api/reports/inbox',
 ].map(path => ({ method: 'GET', path })));
 
@@ -49,7 +47,6 @@ export const timelineRoutes = Object.freeze([
   { method: 'POST', path: `/api/sessions/${id}/start` },
   { method: 'POST', path: `/api/sessions/${id}/review` },
   { method: 'POST', path: `/api/ploeg/work-items/${id}/cancel` },
-  { method: 'POST', path: `/api/cards/${id}/seen` },
   { method: 'POST', path: '/api/insight/events' },
 ]);
 
@@ -67,8 +64,8 @@ export const refusedRoutes = Object.freeze([
   { method: '*', path: '/api/editor-credentials' }, { method: '*', path: `/api/editor-credentials/${id}` }, { method: '*', path: `/api/editor-requests/${id}` }, { method: '*', path: `/api/editor-requests/${id}/${id}` },
   { method: '*', path: '/api/links' }, { method: '*', path: `/api/links/${id}` }, { method: 'POST', path: `/api/links/${id}/approvals` }, { method: '*', path: `/api/links/${id}/approvals/${id}` },
   { method: '*', path: '/api/linked-sessions' }, { method: 'GET', path: '/api/linked-permissions' }, { method: 'GET', path: '/api/handoffs' }, { method: '*', path: `/api/prepared-starts/${id}` }, { method: 'POST', path: `/api/linked-sessions/${id}/permissions/${id}/answer` }, { method: '*', path: `/api/linked-sessions/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/work-items/${id}` }, { method: 'POST', path: `/api/linked-sessions/${id}/work-items/${id}/handoff` }, { method: 'GET', path: `/api/agent-trace/${id}` },
-  { method: 'PUT', path: '/api/me/card-identity' }, { method: '*', path: '/api/me/notifications/away' }, { method: '*', path: `/api/cards/${id}/world` }, { method: 'POST', path: '/api/binder/seen' }, { method: 'POST', path: `/api/packs/${id}/open` },
-  { method: '*', path: `/api/card-themes/${id}` }, { method: 'POST', path: '/api/card-assets' }, { method: 'GET', path: `/api/card-assets/${id}` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/change-proof/${id}/${id}` }, { method: 'POST', path: '/api/card-art/generate' }, { method: 'POST', path: '/api/dictation' },
+  { method: '*', path: '/api/me/notifications/away' },
+  { method: 'GET', path: `/api/ploeg/work-items/${id}/change-proof/${id}/${id}` }, { method: 'POST', path: '/api/dictation' },
   { method: '*', path: '/api/billing' }, { method: '*', path: `/api/billing/${id}` }, { method: 'GET', path: '/api/ploeg/cost-export' }, { method: 'GET', path: '/api/ploeg/find' }, { method: 'POST', path: `/api/billing/lines/${id}/${id}` },
   { method: 'POST', path: '/api/onboarding/spend-cap' }, { method: '*', path: '/api/onboarding/clickup' }, { method: '*', path: `/api/onboarding/clickup/${id}` }, { method: '*', path: `/api/onboarding/clickup/${id}/${id}` }, { method: '*', path: `/api/onboarding/clickup/${id}/${id}/${id}` }, { method: 'POST', path: '/api/onboarding/prepare' }, { method: 'POST', path: '/api/onboarding/prepare/cancel' }, { method: 'GET', path: `/api/onboarding/${id}/connections/${id}/repositories` }, { method: 'GET', path: `/api/onboarding/${id}/connections/${id}/lists` }, { method: 'GET', path: '/api/onboarding/github' }, { method: 'POST', path: '/api/onboarding/github/flows' }, { method: 'POST', path: '/api/onboarding/github/targets' }, { method: 'DELETE', path: `/api/onboarding/github/connections/${id}` }, { method: 'DELETE', path: `/api/onboarding/github/targets/${id}` }, { method: 'GET', path: '/api/onboarding/gitlab' }, { method: 'POST', path: '/api/onboarding/gitlab/approvals' }, { method: '*', path: `/api/onboarding/gitlab/approvals/${id}` }, { method: 'POST', path: `/api/onboarding/gitlab/approvals/${id}/connections` }, { method: 'POST', path: `/api/onboarding/gitlab/approvals/${id}/repositories` }, { method: 'POST', path: `/api/onboarding/gitlab/approvals/${id}/connections` }, { method: 'POST', path: '/api/onboarding/gitlab/connections' }, { method: 'DELETE', path: `/api/onboarding/gitlab/connections/${id}` }, { method: 'POST', path: '/api/onboarding/gitlab/targets' }, { method: 'DELETE', path: `/api/onboarding/gitlab/targets/${id}` }, { method: '*', path: '/api/claude-routines' }, { method: '*', path: `/api/claude-routines/${id}` },
   { method: 'POST', path: '/api/status/notes' }, { method: 'POST', path: `/api/status/notes/${id}/resolve` },
@@ -81,7 +78,7 @@ export const refusedRoutes = Object.freeze([
   { method: 'POST', path: '/api/ploeg/work-items' }, { method: 'POST', path: '/api/cockpits/opens' }, { method: 'GET', path: `/api/cockpits/work-items/${id}` },
   { method: 'GET', path: `/api/ploeg/work-items/${id}/context/${id}/picture` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/logs` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/transcript` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/tripwire/${id}/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/course/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/correction` },
   { method: 'POST', path: '/api/ploeg/own-work' }, { method: 'GET', path: '/api/ploeg/own-work/options' }, { method: 'POST', path: `/api/ploeg/work-items/${id}/own-work/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/computer-run/to-cluster` },
-  { method: 'POST', path: `/api/ploeg/work-items/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/cracks/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/questions/${id}/answer` },
+  { method: 'POST', path: `/api/ploeg/work-items/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/questions/${id}/answer` },
   { method: 'GET', path: `/api/sessions/${id}/delivery` }, { method: '*', path: `/api/sessions/${id}/${id}` }, { method: '*', path: `/api/sessions/${id}/${id}/${id}` },
 ]);
 

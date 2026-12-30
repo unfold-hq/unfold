@@ -1,5 +1,4 @@
-import type { FactsPage, WorkItemFacts } from './cards/facts.ts';
-import type { CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
+import type { FactsPage, FactsQuery, WorkItemFacts } from './cards/facts.ts';
 import type { PloegContextItem } from './ploeg.ts';
 
 /** Which implementation answers for Ploeg: the operator API, the deterministic demo, or a test fake. */
@@ -8,13 +7,12 @@ export type PloegPortKind = 'live' | 'demo' | 'fake';
 /** One context file on its way to Ploeg, already checked, with the person it is added for. */
 export type PloegContextUpload = { actor: string; name: string; note: string; bytes: Uint8Array };
 
-/** Ploeg's delivery facts (Ploeg ADR-0079) and Unfold's keyed pull request comment through them. */
+/** Ploeg's delivery facts (Ploeg ADR-0079). */
 export interface PloegFacts {
   /** Whether this Ploeg serves delivery facts; false where it never can, such as in the demo. */
   factsSupported(fresh?: boolean): Promise<boolean>;
   workItemFacts(id: string, fresh?: boolean): Promise<WorkItemFacts>;
   factsPage(query: FactsQuery, fresh?: boolean): Promise<FactsPage>;
-  putPullRequestComment(id: string, key: string, body: CommentRequest): Promise<CommentResult>;
 }
 
 /** A film or picture of a change, as the forge kept it. */

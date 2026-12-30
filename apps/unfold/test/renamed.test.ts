@@ -4,7 +4,6 @@ import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store, adoptRenamedDatabase, renamedDatabaseFiles } from '../src/store.ts';
-import { currentSkin, renamedSkins } from '../src/ploeg.ts';
 
 test('an install that kept its database under the former name keeps its data, write-ahead log included', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-renamed-'));
@@ -44,11 +43,4 @@ test('an existing database is never replaced by a former one, and a fresh instal
     assert.equal(adoptRenamedDatabase(target), null);
     assert.equal(await readFile(target, 'utf8'), 'current');
   } finally { await rm(directory, { recursive: true, force: true }); }
-});
-
-test('a skin Ploeg or a saved theme still sends under its former name resolves to the skin that replaced it', () => {
-  for (const [former, current] of Object.entries(renamedSkins)) {
-    assert.equal(currentSkin(former), current);
-  }
-  assert.equal(currentSkin('forge'), 'forge');
 });

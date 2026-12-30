@@ -1,4 +1,5 @@
-import { PloegError, type PloegClient, type PloegDetail, type PloegRun, type PloegState, type PloegVersion, type RunCardPlay } from './ploeg.ts';
+import { PloegError, type PloegClient, type PloegDetail, type PloegRun, type PloegState, type PloegVersion } from './ploeg.ts';
+import type { RunCardPlay } from './cards/assemble.ts';
 import { agentName, runAgentName } from './start-agents.ts';
 import type { User } from './types.ts';
 import type { VersionChoice } from './version-choice.ts';

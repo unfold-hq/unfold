@@ -30,7 +30,7 @@ export interface TaskPanelHost {
 /** The Unfold session that drives a Work Item, with the durable events its progress reads. */
 export type LinkedSession = { session: Session; events: SessionEvent[]; viewer: boolean; live: boolean; recovery?: Recovery; publication?: PublicationOffer };
 
-/** The state a task panel posts to its webview: the tracker task, its Ploeg status and, once Ploeg has a Work Item, its detail and Run card. */
+/** The state a task panel posts to its webview: the tracker task, its Ploeg status and, once Ploeg has a Work Item, its detail and delivery facts. */
 /** The tracker display facts from the bootstrap, so the webview names each tracker as the browser does. */
 type TrackerFacts = { trackers?: Bootstrap['trackers'] };
 

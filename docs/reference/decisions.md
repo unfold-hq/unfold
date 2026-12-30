@@ -416,6 +416,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0112](../../apps/unfold/docs/adrs/0112-a-person-chooses-the-version-to-go-on-with-in-unfold.md) | A person chooses the version to go on with in Unfold | 2026-12-30 | unknown | — |
 | Unfold | [0113](../../apps/unfold/docs/adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md) | The release carries the browser app as a few built files | 2026-12-30 | unknown | — |
 | Unfold | [0114](../../apps/unfold/docs/adrs/0114-the-top-of-a-work-item-holds-the-one-thing-it-is-about.md) | The top of a Work Item holds the one thing it is about | 2026-12-30 | unknown | — |
+| Unfold | [0115](../../apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md) | The collectible cards leave Unfold, and the delivery facts stay | 2026-12-30 | unknown | — |
 
 ## Other statuses
 

@@ -2,9 +2,9 @@
 export const prefsKey = 'unfold.prefs';
 
 /** Each preference and its default. */
-export const prefDefaults = Object.freeze({ theme: 'system', density: 'comfortable', singleKeyShortcuts: true, live: true, notify: false, format: 'nl', lastVisit: null, team: null, cardMotion: 'auto', cardSound: false, seenVersion: null, pushOffer: null, openSections: null, practised: false, moreMenu: 'closed' });
+export const prefDefaults = Object.freeze({ theme: 'system', density: 'comfortable', singleKeyShortcuts: true, live: true, notify: false, format: 'nl', lastVisit: null, team: null, seenVersion: null, pushOffer: null, openSections: null, practised: false, moreMenu: 'closed' });
 
-const choices = { theme: ['system', 'light', 'dark'], density: ['comfortable', 'compact'], format: ['nl', 'browser'], cardMotion: ['auto', 'full', 'calm', 'off'], pushOffer: ['accepted', 'declined'], moreMenu: ['open', 'closed'] };
+const choices = { theme: ['system', 'light', 'dark'], density: ['comfortable', 'compact'], format: ['nl', 'browser'], pushOffer: ['accepted', 'declined'], moreMenu: ['open', 'closed'] };
 
 /** The browser theme colour for each theme: the colour of the top bar. */
 export const themeColors = Object.freeze({ light: '#FFFFFF', dark: '#141A1D' });
@@ -13,7 +13,7 @@ export const themeColors = Object.freeze({ light: '#FFFFFF', dark: '#141A1D' });
 export function validPref(key, value) {
   if (!Object.hasOwn(prefDefaults, key)) return false;
   if (Object.hasOwn(choices, key)) return choices[key].includes(value);
-  if (key === 'singleKeyShortcuts' || key === 'live' || key === 'notify' || key === 'cardSound' || key === 'practised') return typeof value === 'boolean';
+  if (key === 'singleKeyShortcuts' || key === 'live' || key === 'notify' || key === 'practised') return typeof value === 'boolean';
   if (key === 'lastVisit') return value === null || (typeof value === 'string' && !Number.isNaN(Date.parse(value)));
   return value === null || (typeof value === 'string' && value.length > 0 && value.length <= 200);
 }

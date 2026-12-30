@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../src/config.ts';
 import { Store } from '../src/store.ts';
-import { parseCard } from '../src/ploeg.ts';
-import { cardView } from '../public/cards/card-model.js';
 import { application, createInput, request } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
@@ -81,13 +79,4 @@ test('the API takes teamId or the retired crewId, answers with both, and refuses
 
   const listed = await request(server.url, '/api/sessions');
   assert.ok(listed.body.every((session: { teamId: string; crewId: string }) => session.teamId === 'delivery' && session.crewId === 'delivery'));
-});
-
-test('a card names its Roles under roles, reads a stored card that still says crew, and sends crew beside roles for one release', () => {
-  const stored = { workItemId: '42', title: 'Round the totals', team: 'delivery', state: 'merged', crew: [{ role: 'builder', writes: true, runs: 2 }] };
-  const card = parseCard(stored);
-  assert.deepEqual(card.roles, [{ role: 'builder', writes: true, runs: 2 }]);
-  assert.deepEqual(card.crew, card.roles);
-  assert.deepEqual(parseCard({ ...stored, crew: undefined, roles: stored.crew }).roles, card.roles);
-  assert.equal(cardView(stored).roles, 'builder ×2', 'the browser reads a card stored with crew only');
 });

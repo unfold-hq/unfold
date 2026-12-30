@@ -8,10 +8,7 @@ Everything an AI agent writes that Unfold puts on a forge carries two markings. 
 | --- | --- | --- | --- |
 | Pull request the trusted publisher opens (Accept), on every registered forge | [`delivery-publishers/shared.ts`](../../src/delivery-publishers/shared.ts) and each forge adapter beside it | The sentence, naming the person who approved the candidate | Marker with `session=`; `ai-generated` label |
 | Canonical commit of a delivered candidate | [`trusted-candidate.ts`](../../src/trusted-candidate.ts) | The `Assisted-by` trailer | `Assisted-by` and `Unfold-Session` trailers |
-| Run card comment on a Work Item's pull request | [`cards/service.ts`](../../src/cards/service.ts) | The sentence, from the pull request's reviews | Marker |
 | Commits and pull requests of a Linked Session | [`linked-sessions.ts`](../../src/linked-sessions.ts) | The session is told to write the sentence | The session is told to write `Assisted-by` and the marker; also `Unfold-Session` and `session=` where [`sessionLinks`](#session-addresses-in-a-repository) is on |
-
-The Run card comment goes through Ploeg's keyed comment ([Ploeg ADR-0079](../../../ploeg/docs/adrs/0079-run-cards-belong-to-the-consumer-and-ploeg-supplies-delivery-facts.md)). Ploeg's workers open those pull requests, so the comment also brings the sentence and the marker to pull requests whose bodies Ploeg writes. It shows the review as it stood when Unfold last wrote it. Unfold rewrites the comment when its text changes, and a new approval changes the text.
 
 A Linked Session runs in a person's own editor, so Unfold asks it to mark its work. It cannot enforce that. The start-up text the plugin gives the session ([API](api.md)) names the trailers and the two pull request lines. The session page shows which commits carry the `Unfold-Session` trailer.
 
@@ -34,8 +31,7 @@ The setting covers Linked Sessions only. A change the trusted publisher delivers
 
 The first visible line of a marked pull request body or comment is one of:
 
-- *Written by an AI agent and reviewed by Ann.* Ann is the person who approved the candidate (delivery), or each person whose latest review approved the pull request's current head (comments). At most three names are listed.
-- *Written by an AI agent and merged by Ann without a recorded approval.* A person merged the pull request and no approval of its head was recorded.
+- *Written by an AI agent and reviewed by Ann.* Ann is the person who approved the candidate. At most three names are listed.
 - *Written by an AI agent and awaiting review by a person.*
 
 Names are escaped for Markdown, and `@` never mentions anyone.
@@ -52,7 +48,7 @@ The marker is a single HTML comment. Forges keep it in the stored body and do no
 | --- | --- |
 | `v` | Format version, `1`. |
 | `subject` | What the AI agent wrote: `pull-request` or `commit`. The marker on a comment describes the pull request the comment is on; Unfold's own comment text comes from templates and recorded facts, never from a model. |
-| `review` | `approved`, `merged` or `pending`, as in the sentence. |
+| `review` | `approved` or `pending`, as in the sentence. A comment an earlier version wrote can also say `merged`. |
 | `reviewer` | Repeated once per named person, percent-encoded. |
 | `agent-trace` | Comma-separated [Agent Trace](https://agent-trace.dev/) record ids (UUIDs) that attribute the change's lines, at most 20. Agent Trace 0.1 links a record to a commit through `vcs.revision` and leaves storage open; Unfold stores the records Linked Sessions send and exports them as JSON Lines ([API](api.md)). |
 | `session` | The Unfold page of the session that wrote the change. A Linked Session leaves it out unless the repository has [`sessionLinks`](#session-addresses-in-a-repository). |
@@ -93,19 +89,7 @@ These write paths carry text a person wrote or an action a person took. No agent
 
 Ask and chat answers stay inside Unfold and are not written to a forge or tracker.
 
-Commits and pull requests that Ploeg's workers create are written by Ploeg, not Unfold. They carry `Agent-Trace-Id` and the tracker reference that Ploeg's prompt asks for. They get the marker and the sentence only through the keyed comments above, and only for Teams that turned those comments on.
-
-## Not marked yet: generated card art
-
-Card themes can carry custom art: a GLSL shader, `vec3 art_custom(vec2 uv, float t)`, that paints the moving art window of a Run Card. A designer can ask a model to write that shader ([`src/card-art.ts`](../../src/card-art.ts), [`CardArtGenerator`](../../src/card-art.ts)). Unfold then renders its output as moving imagery in the card views ([`forge-model.js`](../../public/cards/skins/forge/forge-model.js) labels it only "Custom shader").
-
-That output is synthetic image content in the sense of Article 50(2), and none of the markings above cover it:
-
-- The stored theme does not record whether a model or a person wrote the shader.
-- The card view shows no visible notice.
-- No machine-readable mark travels with a frame or a still.
-
-The static card image on pull requests ([`cards/cardimage-svg.ts`](../../src/cards/cardimage-svg.ts)) does not draw the shader art, so the gap is limited to the card views. The Article 50(2) grace period for systems placed on the market before 2026-08-02 ends on 2026-12-02. Closing this gap is open work, and whether it is required for this use needs counsel.
+Commits and pull requests that Ploeg's workers create are written by Ploeg, not Unfold. They carry `Agent-Trace-Id` and the tracker reference that Ploeg's prompt asks for. They carry neither the marker nor the sentence.
 
 ## Pointing to it from a transparency notice
 

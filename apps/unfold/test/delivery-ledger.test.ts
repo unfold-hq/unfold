@@ -21,8 +21,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
   return {
     id: '1', forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 1, url: 'https://forge.example/pulls/1', shiftId: '1', branch: 'ploeg/1', baseBranch: 'development',
     state: 'open', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: null, openedAt: iso(friday - 600_000), firstSeenAt: iso(friday - 600_000), mergedAt: null, mergedBy: null, closedAt: null, updatedAt: iso(friday),
-    additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+    additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
     ...extra,
   };
 }
@@ -30,8 +30,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
 function item(id: string, { team = 'bronze', state = 'awaiting_review', runs = [run(`${id}-1`)], pullRequests = [pr()], extra = {} }: { team?: string; state?: string; runs?: FactsRun[]; pullRequests?: FactsPullRequest[]; extra?: Partial<WorkItemFacts> } = {}): WorkItemFacts {
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title: `Work Item ${id}`, state, team, createdAt: iso(since), updatedAt: iso(until), trackerCreatedAt: null, estimateSeconds: null, target: null, epics: [], withdrawals: [] },
-    activityAt: iso(until), shifts: [], runs, liveUsage: [], pullRequests, statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    activityAt: iso(until), shifts: [], runs, liveUsage: [], pullRequests, statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
     ...extra,
   };
 }
@@ -135,7 +135,7 @@ test('the ledger lists attempted Work Items newest Acceptance first, open ones l
     item('22', { state: 'leased', pullRequests: [] }),
     item('23', { state: 'leased', runs: [], pullRequests: [] }),
     item('21'),
-    item('24', { state: 'leased', pullRequests: [], extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false, gateTransitions: false } } }),
+    item('24', { state: 'leased', pullRequests: [], extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false } } }),
   ], { window: '30d', since, until });
   assert.deepEqual(ledger.rows.map(entry => [entry.workItemId, entry.acceptance.kind]), [['20', 'silent'], ['21', 'merged'], ['24', 'open'], ['22', 'open']], 'Work Item 23 was never attempted');
   assert.deepEqual(ledger.totals.kinds, { merged: 1, approved: 0, silent: 1, closed_without_acceptance: 0, open: 2 });

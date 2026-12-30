@@ -1,5 +1,4 @@
-import type { FactsPage, FactsPullRequest, FactsRun, WorkItemFacts } from './cards/facts.ts';
-import type { FactsQuery } from './cards/service.ts';
+import type { FactsQuery, FactsPage, FactsPullRequest, FactsRun, WorkItemFacts } from './cards/facts.ts';
 
 /** The Insights windows this module measures. */
 export type EconomicsWindow = '24h' | '7d' | '30d';

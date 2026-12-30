@@ -46,8 +46,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
   return {
     id: '1', forge: 'forgejo', owner: 'agency', repo: 'shop', number: 7, url: 'https://forge.example/agency/shop/pulls/7', shiftId: '1', branch: 'ploeg/1', baseBranch: 'main',
     state: 'merged', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: 'def', openedAt: iso(merged - 86_400_000), firstSeenAt: iso(merged - 86_400_000), mergedAt: iso(merged), mergedBy: 'ryan', closedAt: iso(merged), updatedAt: iso(merged),
-    additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+    additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
     ...extra,
   };
 }
@@ -57,8 +57,8 @@ function facts(id: string, repo: string, pull: Partial<FactsPullRequest> = {}): 
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: `https://tracker.example/tasks/${id}`, title: `Fix checkout ${id}`, state: 'done', team: 'silver', createdAt: iso(merged - 5 * 86_400_000), updatedAt: iso(merged), trackerCreatedAt: null, estimateSeconds: null, target: { forge: 'forgejo', owner, repo, baseBranch: 'main' }, epics: [], withdrawals: [] },
     activityAt: iso(merged), shifts: [], runs: [{ id: `${id}-r`, shiftId: '1', role: 'builder', round: 1, writes: true, state: 'finished', startedAt: iso(merged - 90_000_000), finishedAt: iso(merged - 86_400_000), outcome: 'pr_opened', links: [], authorizedUsd: 2, usage: { costUsd: 1 } }],
-    liveUsage: [], pullRequests: [pr({ owner, repo, url: `https://forge.example/${owner}/${repo}/pulls/${id}`, ...pull })], statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    liveUsage: [], pullRequests: [pr({ owner, repo, url: `https://forge.example/${owner}/${repo}/pulls/${id}`, ...pull })], statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
   };
 }
 

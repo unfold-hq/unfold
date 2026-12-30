@@ -1,156 +1,92 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { cardActivity, cardListLogins, namesAny, orderCards } from '../src/cards/list.ts';
-import { assembleCard, defaultCardRules, type CardContext, type CrackRecord } from '../src/cards/assemble.ts';
-import { parseWorkItemFacts, type WorkItemFacts } from '../src/cards/facts.ts';
-import { micros, rfc3339Micros } from '../src/cards/go.ts';
-import { newCalendar, newKindMap } from '../src/cards/flow.ts';
-import type { CI, Shape, Timeline } from '../src/cards/playkpi.ts';
+import { assembleCard } from '../src/cards/assemble.ts';
+import { parseWorkItemFacts } from '../src/cards/facts.ts';
+import { micros } from '../src/cards/go.ts';
+import { resolveCardRules, type CardRuleSettings } from '../src/cards/settings.ts';
+import { ploegDemo } from '../src/ploeg-demo.ts';
+import { deliveryFacts } from './facts-support.ts';
 
-const directory = new URL('./fixtures/cards/assembly/', import.meta.url);
-type Fixture = {
-  kind: string; test: string; workItemId: string; teams: string[] | null; error?: string; card?: Record<string, unknown>;
-  options: { now: string; bots: string[] | null; releaseEnvironments: Record<string, string> | null; hotfixLabels: Record<string, string[]> | null; live: boolean; flow?: { cardCalendar?: { timezone: string; days: string[]; start: string; end: string } } };
-  world: unknown[]; state: { cracks: CrackRecord[]; shapes: { pullRequest: { id: string }; shape: Shape }[]; kpis: { pullRequestId: string; kpis: { timeline?: Timeline; ci?: CI } }[] };
-  liveReadings: { runId: string; costUsd?: number; inputTokens?: number; outputTokens?: number; error?: boolean }[]; taskUrls: Record<string, string>;
-};
+type Json = Record<string, any>;
 
-const kindsByTest: Record<string, Record<string, Record<string, ReturnType<typeof newKindMap>>>> = {
-  TestOperatorCard_FlowFromStoredFacts: { vikunja: { 10: newKindMap({ active: ['UAT'] }) } },
-};
+const now = micros('2026-10-10T12:00:00Z');
+const assemble = (facts: Json, settings: CardRuleSettings = {}) => assembleCard(parseWorkItemFacts(facts), resolveCardRules(settings), now);
+const pull = (extra: Json): Json => ({ ...deliveryFacts().pullRequests[0], ...extra });
+const run = (extra: Json): Json => ({ id: '1', shiftId: '7', role: 'builder', round: 1, writes: true, state: 'finished', startedAt: '2026-10-10T10:00:00Z', finishedAt: '2026-10-10T10:10:00Z', outcome: 'done', links: [], authorizedUsd: 1, usage: { costUsd: 0.5, inputTokens: 100, outputTokens: 10 }, ...extra });
+const deploy = (environment: string, firstDeployedAt: string, url: string | null = null) => ({ environment, firstDeployedAt, sha: 'abc', deployedAt: firstDeployedAt, url, source: null });
 
-function text(value: unknown): string | null { return value === null || value === undefined ? null : String(value); }
-
-function fixtureCrack(raw: unknown): CrackRecord {
-  const c = raw as Record<string, unknown>;
-  const ref = (value: unknown): CrackRecord['pullRequest'] => { if (!value || typeof value !== 'object') return null; const r = value as Record<string, unknown>; return { id: String(r.id), forge: String(r.forge), owner: String(r.owner), repo: String(r.repo), number: Number(r.number) }; };
-  const time = (value: unknown) => (value === null || value === undefined ? null : rfc3339Micros(micros(String(value))));
-  const bug = (c.bug ?? {}) as Record<string, unknown>;
-  return {
-    id: String(c.id), team: String(c.team), state: c.state as CrackRecord['state'], cardWorkItemId: String(c.cardWorkItemId), bugWorkItemId: String(c.bugWorkItemId),
-    bug: { provider: String(bug.provider ?? ''), externalId: String(bug.externalId ?? '') }, pullRequest: ref(c.pullRequest), severity: text(c.severity), share: text(c.share), discovery: text(c.discovery),
-    steward: String(c.steward ?? ''), note: text(c.note), proposedBy: String(c.proposedBy), proposedAt: time(c.proposedAt)!, confirmedBy: text(c.confirmedBy), confirmedAt: time(c.confirmedAt),
-    disputeUntil: time(c.disputeUntil), disputedBy: text(c.disputedBy), disputedAt: time(c.disputedAt), disputeReason: text(c.disputeReason), resolvedBy: text(c.resolvedBy), resolvedAt: time(c.resolvedAt),
-    resolution: text(c.resolution) as CrackRecord['resolution'], evolvedBy: text(c.evolvedBy), evolvedAt: time(c.evolvedAt), mendPullRequest: ref(c.mendPullRequest),
-    mendNumber: c.mendNumber === null || c.mendNumber === undefined ? null : Number(c.mendNumber), mendedAt: time(c.mendedAt), mendedBy: text(c.mendedBy),
-    mendBySteward: c.mendBySteward === null || c.mendBySteward === undefined ? null : Boolean(c.mendBySteward), mendConfirmedAt: time(c.mendConfirmedAt), mendReopenedAt: time(c.mendReopenedAt),
-  };
-}
-
-/** Builds the context Unfold would have after seeing every Work Item of the fixture's world and holding the card state Ploeg had recorded. */
-export function fixtureContext(fixture: Fixture): { facts: WorkItemFacts; ctx: CardContext } {
-  const live = new Map((fixture.liveReadings ?? []).filter(r => !r.error).map(r => [r.runId, r]));
-  const world = new Map<string, WorkItemFacts>();
-  for (const raw of fixture.world) {
-    const facts = parseWorkItemFacts(raw);
-    facts.liveUsage = facts.runs.filter(r => live.has(r.id)).map(r => { const l = live.get(r.id)!; return { runId: r.id, observedAt: fixture.options.now, costUsd: l.costUsd!, inputTokens: l.inputTokens!, outputTokens: l.outputTokens! }; });
-    world.set(facts.workItem.id, facts);
-  }
-  const cracks = fixture.state.cracks.map(fixtureCrack);
-  const now = micros(fixture.options.now);
-  const calendar = fixture.options.flow?.cardCalendar;
-  const kinds = kindsByTest[fixture.test] ?? {};
-  const ctx: CardContext = {
-    now,
-    bots: new Set((fixture.options.bots ?? []).map(b => b.toLowerCase())),
-    rules: defaultCardRules({
-      releaseEnvironment: repo => fixture.options.releaseEnvironments?.[repo.toLowerCase()] || 'production',
-      hotfixLabels: team => fixture.options.hotfixLabels?.[team]?.length ? fixture.options.hotfixLabels[team]!.map(l => l.toLowerCase()) : ['hotfix'],
-      style: () => ({ skin: '', theme: null }),
-      flow: fixture.options.flow ? { kinds: (provider, scope) => kinds[provider]?.[scope] ?? null, calendar: () => newCalendar(calendar ? { timezone: calendar.timezone, days: calendar.days, start: calendar.start, end: calendar.end } : {}) } : null,
-    }),
-    facts: id => world.get(id),
-    epicMembers: (provider, epic) => [...world.values()].filter(f => f.workItem.epics.some(e => e.provider === provider && e.externalId === epic && e.removedAt === null)).map(f => f.workItem.id),
-    workItemByExternal: (provider, externalId, team) => { const f = [...world.values()].find(w => w.workItem.provider === provider && w.workItem.externalId === externalId && w.workItem.team === team); return f ? { id: f.workItem.id, title: f.workItem.title } : null; },
-    cracksOnCard: id => cracks.filter(c => c.cardWorkItemId === id),
-    cracksOfBug: id => cracks.filter(c => c.bugWorkItemId === id),
-    storedKpis: id => fixture.state.kpis.find(k => k.pullRequestId === id)?.kpis ?? null,
-    legacyShape: id => fixture.state.shapes.find(s => s.pullRequest.id === id)?.shape ?? null,
-    liveUsage: fixture.options.live,
-    taskUrl: (provider, externalId) => (fixture.taskUrls ?? {})[`${provider}\u0000${externalId}`] ?? '',
-  };
-  return { facts: world.get(fixture.workItemId)!, ctx };
-}
-
-const timePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-/** Replaces every time string by its instant in microseconds, so a time Go printed in Postgres's zone equals the same instant in UTC. */
-export function instants(value: unknown): unknown {
-  if (typeof value === 'string' && timePattern.test(value)) return micros(value);
-  if (Array.isArray(value)) return value.map(instants);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, instants(v)]));
-  return value;
-}
-
-const withoutRarity = ({ rarity: _rarity, ...card }: Record<string, unknown>) => card;
-const inPloegSpelling = ({ roles, ...card }: Record<string, unknown>) => ({ ...card, crew: roles });
-
-const fixtures = readdirSync(directory).filter(name => name.endsWith('.json')).map(name => ({ name, fixture: JSON.parse(readFileSync(new URL(name, directory), 'utf8')) as Fixture }));
-
-test('every card Ploeg assembled in its own store tests is assembled identically from the delivery facts and the imported card state', () => {
-  const cards = fixtures.filter(({ fixture }) => fixture.kind === 'card' && fixture.card);
-  assert.ok(cards.length >= 60, `only ${cards.length} card fixtures`);
-  const failures: string[] = [];
-  for (const { name, fixture } of cards) {
-    const { facts, ctx } = fixtureContext(fixture);
-    const card = assembleCard(facts, ctx);
-    try { assert.deepEqual(instants(inPloegSpelling(JSON.parse(JSON.stringify(card)))), instants(withoutRarity(fixture.card!))); }
-    catch (error) { failures.push(`${name}: ${(error as Error).message.slice(0, 3000)}`); }
-  }
-  assert.deepEqual(failures, []);
+test('a Work Item with nothing but a merge counts as released at that merge', () => {
+  const card = assemble(deliveryFacts());
+  assert.deepEqual([card.workItemId, card.team, card.state, card.demo], ['181', 'silver', 'merged', false]);
+  assert.deepEqual(card.release, { at: '2026-09-20T12:27:48Z', source: 'merge', environment: 'production' });
+  assert.deepEqual(card.steward, { name: 'stewart', source: 'merged_by' });
+  assert.deepEqual(card.totals, { costStatus: 'not_reported', usageComplete: true, authorizedUsd: 0, runs: 0, failedRuns: 0, rounds: 0, shifts: 0 }, 'cost and tokens nobody reported are absent, never zero');
+  assert.deepEqual([card.roles, card.deployments, card.live], [[], [], null]);
 });
 
-test('the review and CI figures Ploeg stored per play are what Unfold derives from the same delivery facts', () => {
-  let compared = 0;
-  for (const { name, fixture } of fixtures) {
-    if (fixture.kind !== 'card' || !fixture.card) continue;
-    const { facts, ctx } = fixtureContext(fixture);
-    const derived = assembleCard(facts, { ...ctx, storedKpis: undefined });
-    const stored = assembleCard(facts, ctx);
-    const prs = [...facts.pullRequests].sort((a, b) => a.number - b.number || Number(BigInt(a.id) - BigInt(b.id)));
-    stored.plays.forEach((play, index) => {
-      if (!fixture.state.kpis.some(k => k.pullRequestId === prs[index]?.id)) return;
-      compared++;
-      assert.deepEqual(instants(JSON.parse(JSON.stringify({ timeline: derived.plays[index]!.timeline, ci: derived.plays[index]!.ciTiming }))), instants(JSON.parse(JSON.stringify({ timeline: play.timeline, ci: play.ciTiming }))), `${name} play ${play.number}`);
-    });
-  }
-  assert.ok(compared > 0, 'no play with stored figures');
+test('a release is the first deploy to the release environment, and a repository that deploys waits for it', () => {
+  const deployEnvironments = [{ forge: 'forgejo', owner: 'Acme', repo: 'ploeg', environment: 'production', firstDeployedAt: '2026-01-01T00:00:00Z' }];
+  assert.equal(assemble(deliveryFacts({ deployEnvironments })).release, null, 'merged, but not in production yet');
+  const deployed = deliveryFacts({ deployEnvironments, pullRequests: [pull({ deployments: [deploy('production', '2026-09-21T08:00:00Z', 'https://ci.example/run/9?token=abc'), deploy('test', '2026-09-20T13:00:00Z', 'https://user:pass@ci.example/run/8')] })] });
+  const card = assemble(deployed);
+  assert.deepEqual(card.release, { at: '2026-09-21T08:00:00Z', source: 'deploy', environment: 'production' });
+  assert.deepEqual(card.deployments.map(entry => [entry.environment, entry.url]), [['test', ''], ['production', 'https://ci.example/run/9']], 'oldest first, and a link never carries a key');
+  assert.deepEqual(assemble(deployed, { repositories: { 'acme/ploeg': { releaseEnvironment: 'test' } } }).release, { at: '2026-09-20T13:00:00Z', source: 'deploy', environment: 'test' });
 });
 
-test('the card list holds the cards whose roster or steward names a member, newest activity first, as Ploeg listed them', () => {
-  let compared = 0;
-  for (const { name, fixture: raw } of fixtures) {
-    const fixture = raw as unknown as Fixture & { filter: { teams: string[] | null; team: string; members: string[]; since: string | null; limit: number; before?: string }; cards?: string[] };
-    if (fixture.kind !== 'list' || !fixture.cards || fixture.filter.before) continue;
-    const { ctx } = fixtureContext({ ...fixture, workItemId: '' });
-    const logins = new Set(cardListLogins(fixture.filter.members, fixture.options.bots ?? []));
-    const limit = Math.min(fixture.filter.limit > 0 ? fixture.filter.limit : 20, 50);
-    const since = fixture.filter.since ? micros(fixture.filter.since) : null;
-    const listed = orderCards(fixture.world.map(entry => ctx.facts((entry as { workItem: { id: string } }).workItem.id)!)
-      .filter(f => (!fixture.filter.teams || fixture.filter.teams.includes(f.workItem.team)) && (!fixture.filter.team || f.workItem.team === fixture.filter.team))
-      .map(f => ({ id: f.workItem.id, activity: cardActivity(f, ctx.cracksOnCard(f.workItem.id), ctx.rules), card: assembleCard(f, ctx) }))
-      .filter(entry => logins.size > 0 && namesAny(entry.card, logins) && (since === null || entry.activity >= since)));
-    assert.deepEqual(listed.slice(0, limit).map(entry => entry.id), fixture.cards, name);
-    compared++;
-  }
-  assert.ok(compared >= 15, `only ${compared} lists`);
+test('the state follows the pull requests, and a withdrawn Work Item stays withdrawn', () => {
+  const states = (pullRequests: Json[], workItem: Json = {}) => { const facts = deliveryFacts({ pullRequests }); return assemble({ ...facts, workItem: { ...facts.workItem, ...workItem } }).state; };
+  assert.equal(states([]), 'drafting');
+  assert.equal(states([pull({}), pull({ id: '97', number: 11, state: 'open', mergedAt: null })]), 'in_review');
+  assert.equal(states([pull({}), pull({ id: '97', number: 11, state: 'closed', mergedAt: null })]), 'closed');
+  assert.equal(states([pull({}), pull({ id: '97', number: 11, state: 'closed', mergedAt: null })], { state: 'done' }), 'merged');
+  assert.equal(states([pull({})], { state: 'withdrawn' }), 'withdrawn');
 });
 
-test('a checkpoint that named a pull request before Ploeg first saw it opens the play at the checkpoint, and budget holds follow runBudgetHolds', () => {
-  const entry = fixtures.find(({ fixture }) => fixture.kind === 'card' && fixture.card && (fixture.card as { plays: unknown[] }).plays.length > 0 && (fixture.card as { plays: { url?: string }[] }).plays[0]!.url);
-  assert.ok(entry, 'a card fixture with a linked play');
-  const { facts, ctx } = fixtureContext(entry.fixture);
-  const pr = facts.pullRequests[0]!;
-  const before = assembleCard(facts, ctx).events.find(event => event.kind === 'pr_opened' && event.detail.number === pr.number)!;
-  const earlier = rfc3339Micros(micros(before.at) - 3_600_000_000);
-  const withCheckpoint = { ...facts, checkpoints: [{ id: '1', phase: 'pushed', branch: pr.branch ?? '', prUrl: pr.url, createdAt: earlier }] };
-  const opened = assembleCard(withCheckpoint, ctx).events.find(event => event.kind === 'pr_opened' && event.detail.number === pr.number);
-  assert.equal(opened?.at, earlier);
-  const other = { ...facts, checkpoints: [{ id: '1', phase: 'pushed', branch: '', prUrl: 'https://forge.example/other/repo/pulls/999', createdAt: earlier }] };
-  assert.notEqual(assembleCard(other, ctx).events.find(event => event.kind === 'pr_opened' && event.detail.number === pr.number)?.at, earlier);
-  const started = facts.runs.find(run => run.startedAt !== null);
-  if (started) {
-    assert.equal(assembleCard({ ...facts, runBudgetHolds: [{ runId: started.id, shiftId: started.shiftId, reservedUsd: 0.5 }] }, ctx).totals.costStatus, 'reserved');
-    assert.notEqual(assembleCard({ ...facts, runBudgetHolds: [] }, ctx).totals.costStatus, 'reserved');
+test('Runs add up per Role, and one Run without a cost makes the total incomplete', () => {
+  const card = assemble(deliveryFacts({ runs: [run({}), run({ id: '2', role: 'reviewer', writes: false, usage: null }), run({ id: '3', round: 2, outcome: 'failed' }), run({ id: '4', startedAt: null, finishedAt: null, state: 'pending', usage: null })] }));
+  assert.deepEqual(card.roles, [{ role: 'builder', writes: true, runs: 2, costUsd: 1, inputTokens: 200, outputTokens: 20 }, { role: 'reviewer', writes: false, runs: 1 }]);
+  assert.deepEqual(card.totals, { costStatus: 'observed', usageComplete: false, authorizedUsd: 3, runs: 3, failedRuns: 1, rounds: 2, shifts: 0, costUsd: 1, inputTokens: 200, outputTokens: 20, runSeconds: 1800 });
+});
+
+test('a running Run shows what it used so far, and no cost while the gateway did not say', () => {
+  const running = run({ id: '2', state: 'running', startedAt: '2026-10-10T11:58:00Z', finishedAt: null, outcome: null, usage: null });
+  const reading = { runId: '2', observedAt: '2026-10-10T11:59:00Z', costUsd: 0.25, inputTokens: 40, outputTokens: 4 };
+  assert.deepEqual(assemble(deliveryFacts({ runs: [run({}), running], liveUsage: [reading] })).live, { runningRuns: 1, observedAt: '2026-10-10T11:59:00Z', usageComplete: true, runSeconds: 720, costUsd: 0.75, inputTokens: 140, outputTokens: 14 });
+  assert.deepEqual(assemble(deliveryFacts({ runs: [run({}), running] })).live, { runningRuns: 1, observedAt: '2026-10-10T12:00:00Z', usageComplete: false, runSeconds: 720 });
+});
+
+test('the first answer counts from the moment a pull request was ready, and only from a person who did not write it', () => {
+  const answered = (extra: Json) => assemble(deliveryFacts({ botLogins: ['ci-bot'], pullRequests: [pull({
+    openedAt: '2026-09-20T08:00:00Z', author: 'iris', activityCapturedAt: '2026-09-20T13:00:00Z',
+    events: [
+      { kind: 'ready', actor: 'iris', at: '2026-09-20T08:30:00Z', state: null, headSha: null }, { kind: 'comment', actor: 'ci-bot', at: '2026-09-20T08:40:00Z', state: null, headSha: null },
+      { kind: 'comment', actor: 'Iris', at: '2026-09-20T08:50:00Z', state: null, headSha: null }, { kind: 'review', actor: 'sam', at: '2026-09-20T09:30:00Z', state: 'approved', headSha: null },
+    ], ...extra,
+  })] })).plays[0]!.timeline;
+  assert.deepEqual(answered({}), { readyAt: '2026-09-20T08:30:00Z', firstFeedbackAt: '2026-09-20T09:30:00Z', toFirstFeedbackSeconds: 3600, openToMergeSeconds: 16068 });
+  assert.deepEqual(answered({ events: [] }), { readyAt: '2026-09-20T08:00:00Z', firstFeedbackAt: null, toFirstFeedbackSeconds: null, openToMergeSeconds: 16068 });
+  assert.equal(answered({ events: [], draft: true })?.readyAt, null, 'a draft is not ready');
+  assert.equal(answered({ openedAt: null, events: [], activityCapturedAt: null }), null, 'Ploeg knows nothing of this conversation');
+});
+
+test('a key in a title or a link never reaches the answer, and a bot is no steward', () => {
+  const key = `sk-${'a'.repeat(24)}`;
+  const facts = deliveryFacts({ pullRequests: [pull({ mergedBy: 'ploeg-bot', url: 'javascript:alert(1)' })], botLogins: ['ploeg-bot'] });
+  const card = assemble({ ...facts, workItem: { ...facts.workItem, title: `Rotate ${key}` } });
+  assert.deepEqual([card.title, card.plays[0]!.url, card.steward], ['Rotate [redacted]', '', null]);
+});
+
+test('the times of a Work Item are left out when a configuration turns them off', () => {
+  assert.ok(assemble(deliveryFacts()).flow);
+  assert.equal('flow' in assemble(deliveryFacts(), { flow: false }), false);
+});
+
+test('every demo Work Item gets its facts through the same code, says it is a demo and invents no spend', () => {
+  const cards = Object.entries(ploegDemo.cards);
+  assert.equal(cards.length, 24);
+  for (const [id, card] of cards) {
+    assert.deepEqual([card.workItemId, card.demo, card.totals.costUsd, card.totals.costStatus], [id, true, undefined, 'not_reported'], id);
+    assert.equal(ploegDemo.details[id]!.item.title, card.title, id);
   }
 });

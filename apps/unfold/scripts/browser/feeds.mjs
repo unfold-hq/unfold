@@ -17,7 +17,7 @@ export async function run({ page, assert, screenshot }) {
   for (const viewport of [{ width: 1440, height: 1040 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await navigate(page, 'Insights');
-    await page.getByRole('heading', { name: '21 of 22 pull requests merged', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '10 of 11 pull requests merged', exact: true }).waitFor();
     await page.getByRole('button', { name: '24 hours', exact: true }).click();
     await page.getByLabel('Runs and spend, last 24 hours').first().waitFor();
     assert.match(page.url(), /#insights\?window=24h$/, 'The chosen window lives in the address');

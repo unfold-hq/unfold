@@ -271,7 +271,7 @@ Every stage is missing in Unfold: learnings exist only inside Ploeg. This journe
 | Stage | Where | Today |
 |---|---|---|
 | Find the change | Work, Runs, Activity | works |
-| See its chain | Work Item page, Activity | partly: events and Run cards exist, not one chain |
+| See its chain | Work Item page, Activity | partly: events and delivery figures exist, not one chain |
 | Export | — | missing for Ploeg work |
 | Settle | — | missing |
 

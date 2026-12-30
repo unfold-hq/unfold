@@ -63,7 +63,7 @@ Smoke mode launches the same stack, starts its prepared session, hands it to bac
 The marketing site's `/demo/` page is a recorded replay of Unfold's own deterministic demo (`mise run demo`), not of this unified launcher ([ADR-0015](../adr/adr-0015-the-hosted-demo-is-a-recorded-replay-of-the-deterministic-demo.md)). It loads Unfold's unchanged interface; a small script answers its API from a recording, so nothing runs and nothing is sent anywhere. A banner names the Unfold commit and the recording date.
 
 - The views and the demo session come from a real demo run. The session plays one event every 1.2 seconds after **Run the demonstration**, and its review can be accepted or rejected. **Restart the replay** in the banner starts over.
-- Pausing, cancelling the session, instructions, a brief of your own, approving proposed work, crack attributions, opening packs and every settings change answer "This hosted replay is recorded. Run mise run demo to try this."
+- Pausing, cancelling the session, instructions, a brief of your own, approving proposed work and every settings change answer "This hosted replay is recorded. Run mise run demo to try this."
 
 The site build records the replay from the same checkout, so a change to Unfold's interface, demo runtime or demo data needs no re-recording and no extra commit. Every Unfold release candidate redeploys staging, so staging's `/demo` follows the latest Unfold candidate; production's follows with the next stable site release. To record it without building the site:
 

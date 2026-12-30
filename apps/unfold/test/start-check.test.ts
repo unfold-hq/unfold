@@ -63,13 +63,13 @@ test('a failure while the upgrade still has to create a Secret does not stop the
   assert.deepEqual(line.awaited, ['CLICKUP_SECRET']);
 });
 
-test('a failure over a folder on the data volume does not stop the upgrade, because the check never mounts it', async () => {
-  const themes = (settings: Record<string, any>) => { settings.cardThemes = { directory: '/data/no-such-themes' }; };
-  const { status, line } = await startCheck(themes, { UNFOLD_START_CHECK_LIMITS: '{"awaited":[],"unmounted":["/data"]}' });
+test('a failure over a folder only the workbench mounts does not stop the upgrade, because the check never mounts it', async () => {
+  const elsewhere = { UNFOLD_DATA_DIR: '/dev/null/unfold' };
+  const { status, line } = await startCheck(undefined, { ...elsewhere, UNFOLD_START_CHECK_LIMITS: '{"awaited":[],"unmounted":["/dev/null"]}' });
   assert.equal(status, 0);
   assert.equal(line.event, 'start_check.undecided');
-  assert.match(line.message, /That may be because only the workbench mounts \/data\. The upgrade goes on\.$/);
-  assert.equal((await startCheck(themes)).status, 1);
+  assert.match(line.message, /That may be because only the workbench mounts \/dev\/null\. The upgrade goes on\.$/);
+  assert.equal((await startCheck(undefined, elsewhere)).status, 1);
 });
 
 test('a failure with every awaited Secret present stops the upgrade', async () => {

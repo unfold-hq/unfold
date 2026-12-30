@@ -33,10 +33,6 @@ export type FactsCIRun = { key: string; headSha: string; workflow: string; statu
 export type FactsReview = { reviewer: string; state: string | null; headSha: string | null; receivedAt: string };
 /** One conversation event of a pull request; no text is kept. */
 export type FactsEvent = { kind: string; actor: string; at: string; state: string | null; headSha: string | null };
-/** The raw indentation measurements of one changed file. */
-export type FactsIndentation = { method: string; unit: number; added: number; removed: number; maxDepth: number };
-/** One file a merged pull request changed. */
-export type FactsFile = { path: string; additions: number | null; deletions: number | null; indentation: FactsIndentation | null };
 /** One path an open pull request changes at its head. */
 export type FactsChangedPath = { path: string; status: string; previousPath?: string };
 /** A merged pull request that reverted this one. */
@@ -49,11 +45,10 @@ export type FactsPullRequest = {
   state: 'open' | 'merged' | 'closed' | null; draft: boolean | null; author: string | null; headSha: string | null; mergeCommitSha: string | null;
   openedAt: string | null; firstSeenAt: string; mergedAt: string | null; mergedBy: string | null; closedAt: string | null; updatedAt: string;
   additions: number | null; deletions: number | null; changedFiles: number | null; labels: string[] | null;
-  commits: number | null; firstCommitAt: string | null; forcePushes: number | null; activityCapturedAt: string | null; activityTruncated: boolean | null;
+  activityCapturedAt: string | null;
   commitStatus: { state: string; checks: { context: string; state: string }[]; headSha: string; capturedAt: string } | null;
   ciRunsCapturedAt: string | null; ciRunsSource: string | null; ciRunsTruncated: boolean | null; ciRuns: FactsCIRun[];
   reviews: FactsReview[]; events: FactsEvent[];
-  filesCapturedAt: string | null; filesTruncated: boolean | null; files: FactsFile[];
   changedPaths: { headSha: string; truncated: boolean; capturedAt: string; paths: FactsChangedPath[] } | null;
   reverts: FactsRevert[]; deployments: FactsDeployment[];
 };
@@ -63,12 +58,8 @@ export type FactsCheckpoint = { id: string; phase: string; branch: string; prUrl
 export type FactsRunBudgetHold = { runId: string; shiftId: string | null; reservedUsd: number };
 /** One move into a tracker status. */
 export type FactsStatusTransition = { status: string; gate: FactsGate | null; at: string; observed: boolean; receivedAt: string };
-/** One move into another delivery gate. */
-export type FactsGateTransition = { gate: FactsGate; status: string; actor: string | null; reason: string | null; at: string; receivedAt: string };
 /** An environment a pull request's repository has reported any deploy of. */
 export type FactsDeployEnvironment = { forge: string; owner: string; repo: string; environment: string; firstDeployedAt: string };
-/** A login the facts name, with what it did. */
-export type FactsRosterEntry = { login: string; roles: string[] };
 /** One acceptance criterion as the writer listed it in the pull request, with what the repository's CI job showed of it. `picture` is a file name for the change proof route. */
 export type FactsProvenCriterion = { doneWhen: string; proof?: string; where?: string; result?: 'shown' | 'not_shown' | 'not_tried'; note?: string; seconds?: number; picture?: string };
 /** What shows the change of one pull request head (Ploeg ADR-0217). `film`, `before` and `after` are file names for the change proof route. */
@@ -79,11 +70,13 @@ export type FactsChangeProof = {
 /** The delivery facts of one Work Item (Ploeg ADR-0079, operator API `workItemFacts`): what Ploeg stored, with no derived figure. */
 export type WorkItemFacts = {
   workItem: FactsWorkItem; activityAt: string; shifts: FactsShift[]; runs: FactsRun[]; liveUsage: FactsLiveUsage[]; pullRequests: FactsPullRequest[];
-  statusTransitions: FactsStatusTransition[]; gateTransitions: FactsGateTransition[]; deployEnvironments: FactsDeployEnvironment[];
-  roster: FactsRosterEntry[]; botLogins: string[];
-  truncated: { shifts: boolean; runs: boolean; pullRequests: boolean; statusTransitions: boolean; gateTransitions: boolean; checkpoints?: boolean };
+  statusTransitions: FactsStatusTransition[]; deployEnvironments: FactsDeployEnvironment[];
+  botLogins: string[];
+  truncated: { shifts: boolean; runs: boolean; pullRequests: boolean; statusTransitions: boolean; checkpoints?: boolean };
   checkpoints?: FactsCheckpoint[]; runBudgetHolds?: FactsRunBudgetHold[]; changeProof?: FactsChangeProof | null;
 };
+/** Which facts to read: of one `team`, active from `since`, and `before` a page's mark. Ploeg returns at most 25 Work Items a page. */
+export type FactsQuery = { team?: string; since?: string; before?: string; limit?: number };
 /** A page of the facts list, newest activity first. */
 export type FactsPage = { facts: WorkItemFacts[]; nextBefore: string | null };
 
@@ -195,14 +188,6 @@ function ciRun(value: unknown, path: string): FactsCIRun {
     }, 100),
   };
 }
-function file(value: unknown, path: string): FactsFile {
-  const d = object(value, path);
-  const indentation = d.indentation === null || d.indentation === undefined ? null : object(d.indentation, `${path}.indentation`);
-  return {
-    path: text(d.path, `${path}.path`, 1024), additions: maybeCount(d.additions, `${path}.additions`), deletions: maybeCount(d.deletions, `${path}.deletions`),
-    indentation: indentation ? { method: text(indentation.method, `${path}.indentation.method`, 64), unit: count(indentation.unit, `${path}.indentation.unit`), added: count(indentation.added, `${path}.indentation.added`), removed: count(indentation.removed, `${path}.indentation.removed`), maxDepth: count(indentation.maxDepth, `${path}.indentation.maxDepth`) } : null,
-  };
-}
 function pullRequest(value: unknown, path: string): FactsPullRequest {
   const d = object(value, path);
   const p = (key: string) => `${path}.${key}`;
@@ -218,13 +203,11 @@ function pullRequest(value: unknown, path: string): FactsPullRequest {
     openedAt: maybeTime(d.openedAt, p('openedAt')), firstSeenAt: time(d.firstSeenAt, p('firstSeenAt')), mergedAt: maybeTime(d.mergedAt, p('mergedAt')), mergedBy: maybeText(d.mergedBy, p('mergedBy'), 256), closedAt: maybeTime(d.closedAt, p('closedAt')), updatedAt: time(d.updatedAt ?? d.firstSeenAt, p('updatedAt')),
     additions: maybeCount(d.additions, p('additions')), deletions: maybeCount(d.deletions, p('deletions')), changedFiles: maybeCount(d.changedFiles, p('changedFiles')),
     labels: d.labels === null || d.labels === undefined ? null : list(d.labels, p('labels'), (l, lp) => text(l, lp, 256), 100),
-    commits: maybeCount(d.commits, p('commits')), firstCommitAt: maybeTime(d.firstCommitAt, p('firstCommitAt')), forcePushes: maybeCount(d.forcePushes, p('forcePushes')),
-    activityCapturedAt: maybeTime(d.activityCapturedAt, p('activityCapturedAt')), activityTruncated: maybeFlag(d.activityTruncated, p('activityTruncated')),
+    activityCapturedAt: maybeTime(d.activityCapturedAt, p('activityCapturedAt')),
     commitStatus: status ? { state: text(status.state, p('commitStatus.state'), 32), checks: list(status.checks, p('commitStatus.checks'), (c, cp) => { const check = object(c, cp); return { context: text(check.context, `${cp}.context`, 256), state: text(check.state, `${cp}.state`, 32) }; }, 100), headSha: text(status.headSha ?? '', p('commitStatus.headSha'), 128), capturedAt: time(status.capturedAt, p('commitStatus.capturedAt')) } : null,
     ciRunsCapturedAt: maybeTime(d.ciRunsCapturedAt, p('ciRunsCapturedAt')), ciRunsSource: maybeText(d.ciRunsSource, p('ciRunsSource'), 32), ciRunsTruncated: maybeFlag(d.ciRunsTruncated, p('ciRunsTruncated')), ciRuns: list(d.ciRuns, p('ciRuns'), ciRun, 30),
     reviews: list(d.reviews, p('reviews'), (r, rp) => { const review = object(r, rp); return { reviewer: text(review.reviewer ?? '', `${rp}.reviewer`, 256), state: maybeText(review.state, `${rp}.state`, 32), headSha: maybeText(review.headSha, `${rp}.headSha`, 128), receivedAt: time(review.receivedAt, `${rp}.receivedAt`) }; }, 500),
     events: list(d.events, p('events'), (e, ep) => { const event = object(e, ep); return { kind: text(event.kind, `${ep}.kind`, 32), actor: text(event.actor ?? '', `${ep}.actor`, 256), at: time(event.at, `${ep}.at`), state: maybeText(event.state, `${ep}.state`, 32), headSha: maybeText(event.headSha, `${ep}.headSha`, 128) }; }, 500),
-    filesCapturedAt: maybeTime(d.filesCapturedAt, p('filesCapturedAt')), filesTruncated: maybeFlag(d.filesTruncated, p('filesTruncated')), files: list(d.files, p('files'), file, 300),
     changedPaths: changed ? { headSha: text(changed.headSha ?? '', p('changedPaths.headSha'), 128), truncated: flag(changed.truncated, p('changedPaths.truncated')), capturedAt: time(changed.capturedAt, p('changedPaths.capturedAt')), paths: list(changed.paths, p('changedPaths.paths'), (c, cp) => { const entry = object(c, cp); return { path: text(entry.path, `${cp}.path`, 1024), status: text(entry.status, `${cp}.status`, 32), ...(entry.previousPath === undefined || entry.previousPath === null ? {} : { previousPath: text(entry.previousPath, `${cp}.previousPath`, 1024) }) }; }, 1000) } : null,
     reverts: list(d.reverts, p('reverts'), (r, rp) => { const revert = object(r, rp); return { forge: text(revert.forge, `${rp}.forge`, 64), owner: text(revert.owner, `${rp}.owner`, 256), repo: text(revert.repo, `${rp}.repo`, 256), number: count(revert.number, `${rp}.number`), mergeCommitSha: maybeText(revert.mergeCommitSha, `${rp}.mergeCommitSha`, 128), mergedAt: maybeTime(revert.mergedAt, `${rp}.mergedAt`), mergedBy: maybeText(revert.mergedBy, `${rp}.mergedBy`, 256), matchedBy: text(revert.matchedBy, `${rp}.matchedBy`, 16), detectedAt: time(revert.detectedAt, `${rp}.detectedAt`) }; }, 100),
     deployments: list(d.deployments, p('deployments'), (e, dp) => { const deploy = object(e, dp); return { environment: text(deploy.environment, `${dp}.environment`, 64), firstDeployedAt: time(deploy.firstDeployedAt, `${dp}.firstDeployedAt`), sha: text(deploy.sha ?? '', `${dp}.sha`, 128), deployedAt: time(deploy.deployedAt ?? deploy.firstDeployedAt, `${dp}.deployedAt`), url: maybeText(deploy.url, `${dp}.url`, 2048), source: maybeText(deploy.source, `${dp}.source`, 32) }; }, 500),
@@ -252,7 +235,7 @@ function changeProof(value: unknown, path: string): FactsChangeProof {
   return out;
 }
 
-/** Parses one `workItemFacts` document strictly but additively: every field the contract defines is checked, a field it does not define is ignored, and a missing list reads empty. Throws {@link FactsError}. */
+/** Parses one `workItemFacts` document strictly but additively: every field Unfold reads is checked, any other is ignored, and a missing list reads empty. Throws {@link FactsError}. */
 export function parseWorkItemFacts(value: unknown, path = 'facts'): WorkItemFacts {
   const d = object(value, path);
   const truncated = d.truncated === undefined ? {} : object(d.truncated, `${path}.truncated`);
@@ -262,11 +245,9 @@ export function parseWorkItemFacts(value: unknown, path = 'facts'): WorkItemFact
     shifts: list(d.shifts, `${path}.shifts`, shift, 200), runs: list(d.runs, `${path}.runs`, run, 1000), liveUsage: list(d.liveUsage, `${path}.liveUsage`, liveUsage, 1000),
     pullRequests: list(d.pullRequests, `${path}.pullRequests`, pullRequest, 50),
     statusTransitions: list(d.statusTransitions, `${path}.statusTransitions`, (s, p) => { const t = object(s, p); return { status: text(t.status, `${p}.status`, 256), gate: maybeOneOf(t.gate, `${p}.gate`, gates), at: time(t.at, `${p}.at`), observed: flag(t.observed ?? false, `${p}.observed`), receivedAt: time(t.receivedAt ?? t.at, `${p}.receivedAt`) }; }, 1000),
-    gateTransitions: list(d.gateTransitions, `${path}.gateTransitions`, (g, p) => { const t = object(g, p); return { gate: oneOf(t.gate, `${p}.gate`, gates), status: text(t.status ?? '', `${p}.status`, 256), actor: maybeText(t.actor, `${p}.actor`, 256), reason: maybeText(t.reason, `${p}.reason`, 32), at: time(t.at, `${p}.at`), receivedAt: time(t.receivedAt ?? t.at, `${p}.receivedAt`) }; }, 1000),
     deployEnvironments: list(d.deployEnvironments, `${path}.deployEnvironments`, (e, p) => { const env = object(e, p); return { forge: text(env.forge, `${p}.forge`, 64), owner: text(env.owner, `${p}.owner`, 256), repo: text(env.repo, `${p}.repo`, 256), environment: text(env.environment, `${p}.environment`, 64), firstDeployedAt: time(env.firstDeployedAt, `${p}.firstDeployedAt`) }; }, 1000),
-    roster: list(d.roster, `${path}.roster`, (r, p) => { const entry = object(r, p); return { login: text(entry.login, `${p}.login`, 256), roles: list(entry.roles, `${p}.roles`, (role, rp) => text(role, rp, 32), 10) }; }, 1000),
     botLogins: list(d.botLogins, `${path}.botLogins`, (b, p) => text(b, p, 256).toLowerCase(), 100),
-    truncated: { shifts: truncation('shifts'), runs: truncation('runs'), pullRequests: truncation('pullRequests'), statusTransitions: truncation('statusTransitions'), gateTransitions: truncation('gateTransitions'), ...(truncated.checkpoints === undefined ? {} : { checkpoints: truncation('checkpoints') }) },
+    truncated: { shifts: truncation('shifts'), runs: truncation('runs'), pullRequests: truncation('pullRequests'), statusTransitions: truncation('statusTransitions'), ...(truncated.checkpoints === undefined ? {} : { checkpoints: truncation('checkpoints') }) },
     ...(d.checkpoints === undefined || d.checkpoints === null ? {} : { checkpoints: list(d.checkpoints, `${path}.checkpoints`, (c, p) => { const cp = object(c, p); return { id: id(cp.id, `${p}.id`), phase: text(cp.phase ?? '', `${p}.phase`, 64), branch: text(cp.branch ?? '', `${p}.branch`, 1024), prUrl: text(cp.prUrl ?? '', `${p}.prUrl`, 4096), createdAt: time(cp.createdAt, `${p}.createdAt`) }; }, 200) }),
     ...(d.runBudgetHolds === undefined || d.runBudgetHolds === null ? {} : { runBudgetHolds: list(d.runBudgetHolds, `${path}.runBudgetHolds`, (h, p) => { const hold = object(h, p); return { runId: id(hold.runId, `${p}.runId`), shiftId: maybeId(hold.shiftId, `${p}.shiftId`), reservedUsd: amount(hold.heldUsd ?? hold.reservedUsd, hold.heldUsd === undefined ? `${p}.reservedUsd` : `${p}.heldUsd`) }; }, 1000) }),
     ...(d.changeProof === undefined ? {} : { changeProof: d.changeProof === null ? null : changeProof(d.changeProof, `${path}.changeProof`) }),

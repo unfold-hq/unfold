@@ -30,12 +30,13 @@ export type Scoping =
 /**
  * One entity read straight from one table: its columns as camelCase fields, JSON columns parsed, BLOB columns as base64.
  * Each `credentialUrls` column is written as its origin, with `<field>Redacted: true` and `<field>Fingerprint`, the
- * SHA-256 in hex of the full stored URL.
+ * SHA-256 in hex of the full stored URL. A `retired` table was made by an earlier version; only a database that still
+ * has it exports it.
  */
-export type TableEntity = { entity: string; table: string; scope: Scoping; json?: string[]; drop?: string[]; credentialUrls?: string[]; collect?: string; description: string };
+export type TableEntity = { entity: string; table: string; scope: Scoping; json?: string[]; drop?: string[]; credentialUrls?: string[]; collect?: string; retired?: true; description: string };
 
 /** A table Unfold keeps that the bundle leaves out, and why. */
-export type ExcludedTable = { table: string; reason: string };
+export type ExcludedTable = { table: string; retired?: true; reason: string };
 
 /** The tables the bundle reads through a curated entity rather than {@link tableEntities}. */
 export const curatedSources: Readonly<Record<string, readonly string[]>> = {
@@ -79,23 +80,23 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'agent-host-views', table: 'agent_host_views', scope: person('user_id'), description: 'What each person has seen of an editor agent host session.' },
   { entity: 'changeset-reviews', table: 'changeset_reviews', scope: person('user_id'), description: 'The files each person marked as reviewed in an editor agent host changeset.' },
   { entity: 'status-notes', table: 'status_notes', scope: installation, description: 'Notes administrators posted on the Status page.' },
-  { entity: 'card-themes', table: 'card_themes', scope: installation, json: ['body'], description: 'Run card themes (card-theme.v1).' },
-  { entity: 'card-theme-versions', table: 'card_theme_versions', scope: installation, json: ['body'], description: 'Every saved version of each card theme.' },
-  { entity: 'card-assets', table: 'card_assets', scope: installation, description: 'Images uploaded for card themes, as base64.' },
-  { entity: 'card-identities', table: 'card_identities', scope: person('user_id'), json: ['logins'], description: 'The forge logins each person collects Run cards for.' },
-  { entity: 'card-binders', table: 'card_binders', scope: person('user_id'), description: 'When each person started their card binder.' },
-  { entity: 'card-seen', table: 'card_seen', scope: person('user_id'), json: ['snapshot'], description: 'The cards each person has seen.' },
-  { entity: 'card-packs', table: 'card_packs', scope: person('user_id'), json: ['body'], description: 'Card packs each person opened.' },
-  { entity: 'card-pulls', table: 'card_pulls', scope: person('user_id'), description: 'The card each person pulled for a Work Item.' },
-  { entity: 'card-worlds', table: 'card_worlds', scope: person('user_id'), json: ['body'], description: 'The private inner world a card holder decorated.' },
-  { entity: 'card-work-items', table: 'card_work_items', scope: workItem('work_item_id'), description: 'The Work Items Run cards were made from.' },
-  { entity: 'card-epic-links', table: 'card_epic_links', scope: workItem('work_item_id'), description: 'Epics each carded Work Item belonged to.' },
-  { entity: 'card-file-touches', table: 'card_file_touches', scope: workItem('work_item_id'), description: 'Files each merged pull request touched.' },
-  { entity: 'card-cracks', table: 'card_cracks', scope: workItem('card_work_item_id'), description: 'Bugs linked back to the Work Item that caused them.' },
-  { entity: 'card-crack-audit', table: 'card_crack_audit', scope: workItem('card_work_item_id'), json: ['detail'], description: 'Every change to a crack.' },
-  { entity: 'card-rarity', table: 'card_rarity', scope: workItem('work_item_id'), json: ['inputs'], description: 'The rarity Run cards were given by an Unfold that rated them, and its inputs.' },
-  { entity: 'card-play-shapes', table: 'card_play_shapes', scope: workItem('work_item_id'), description: 'The play shape of each pull request.' },
-  { entity: 'card-comments', table: 'card_comments', scope: workItem('work_item_id'), description: 'The Run card comment Unfold keeps on each pull request.' },
+  { entity: 'card-themes', table: 'card_themes', retired: true, scope: installation, json: ['body'], description: 'Run card themes (card-theme.v1).' },
+  { entity: 'card-theme-versions', table: 'card_theme_versions', retired: true, scope: installation, json: ['body'], description: 'Every saved version of each card theme.' },
+  { entity: 'card-assets', table: 'card_assets', retired: true, scope: installation, description: 'Images uploaded for card themes, as base64.' },
+  { entity: 'card-identities', table: 'card_identities', retired: true, scope: person('user_id'), json: ['logins'], description: 'The forge logins each person collects Run cards for.' },
+  { entity: 'card-binders', table: 'card_binders', retired: true, scope: person('user_id'), description: 'When each person started their card binder.' },
+  { entity: 'card-seen', table: 'card_seen', retired: true, scope: person('user_id'), json: ['snapshot'], description: 'The cards each person has seen.' },
+  { entity: 'card-packs', table: 'card_packs', retired: true, scope: person('user_id'), json: ['body'], description: 'Card packs each person opened.' },
+  { entity: 'card-pulls', table: 'card_pulls', retired: true, scope: person('user_id'), description: 'The card each person pulled for a Work Item.' },
+  { entity: 'card-worlds', table: 'card_worlds', retired: true, scope: person('user_id'), json: ['body'], description: 'The private inner world a card holder decorated.' },
+  { entity: 'card-work-items', table: 'card_work_items', retired: true, scope: workItem('work_item_id'), description: 'The Work Items Run cards were made from.' },
+  { entity: 'card-epic-links', table: 'card_epic_links', retired: true, scope: workItem('work_item_id'), description: 'Epics each carded Work Item belonged to.' },
+  { entity: 'card-file-touches', table: 'card_file_touches', retired: true, scope: workItem('work_item_id'), description: 'Files each merged pull request touched.' },
+  { entity: 'card-cracks', table: 'card_cracks', retired: true, scope: workItem('card_work_item_id'), description: 'Bugs linked back to the Work Item that caused them.' },
+  { entity: 'card-crack-audit', table: 'card_crack_audit', retired: true, scope: workItem('card_work_item_id'), json: ['detail'], description: 'Every change to a crack.' },
+  { entity: 'card-rarity', table: 'card_rarity', retired: true, scope: workItem('work_item_id'), json: ['inputs'], description: 'The rarity Run cards were given by an Unfold that rated them, and its inputs.' },
+  { entity: 'card-play-shapes', table: 'card_play_shapes', retired: true, scope: workItem('work_item_id'), description: 'The play shape of each pull request.' },
+  { entity: 'card-comments', table: 'card_comments', retired: true, scope: workItem('work_item_id'), description: 'The Run card comment Unfold keeps on each pull request.' },
   { entity: 'run-judgements', table: 'run_judgements', scope: workItem('work_item_id'), json: ['body'], description: 'Run health judgements Unfold made while a Run ran.' },
   { entity: 'tripwire-hits', table: 'tripwire_hits', scope: workItem('work_item_id'), description: 'Tool calls and messages the decider flagged, with the verdicts people gave.' },
   { entity: 'course-alerts', table: 'course_alerts', scope: workItem('work_item_id'), description: 'Every time a running agent went off course and called a person: the problem, when it started and ended, and what the person said about it.' },
@@ -152,7 +153,7 @@ export const excludedTables: readonly ExcludedTable[] = [
   { table: 'editor_credentials', reason: 'Secret: hashes of editor credentials. Editors are signed in again at the destination.' },
   { table: 'internal_state', reason: 'Secret: encrypted workspace credentials, tracker connection tokens and the sign-in access and refresh tokens Unfold keeps to prove a person to Ploeg.' },
   { table: 'linked_session_notice_snapshots', reason: 'Cache: the last notice check of each Linked Session, rebuilt on the next check.' },
-  { table: 'card_import', reason: 'Operational: progress of the one-time import of card records from Ploeg.' },
+  { table: 'card_import', retired: true, reason: 'Operational: progress of the one-time import of card records from Ploeg.' },
   { table: 'sqlite_sequence', reason: 'SQLite internal: the next AUTOINCREMENT value of each table.' },
   { table: 'notify_slack_pending', reason: 'Operational: Slack link requests waiting for their confirmation, with the hash of a one-time code, kept 15 minutes.' },
   { table: 'audit_exports', reason: 'Operational: how far the audit trail of each Tenant was sent to its log collector.' },
@@ -342,8 +343,9 @@ async function buildScope(sources: ExportSources, tenant: string): Promise<Scope
   scope.repositories = new Set(repositories.map(entry => entry.id));
   scope.repositoryPaths = new Set(repositories.map(entry => { const key = repositoryKey(entry.url); return key.startsWith('path:') ? key : key.slice(key.indexOf('/') + 1); }));
   const ids = new Set<string>();
+  const present = new Set(databaseTables(db));
   for (const entity of tableEntities) {
-    if (entity.scope.by !== 'work-item') continue;
+    if (entity.scope.by !== 'work-item' || !present.has(entity.table)) continue;
     for (const row of db.prepare(`SELECT DISTINCT ${entity.scope.column} AS id FROM ${entity.table}`).iterate() as Iterable<Row>) ids.add(String(row.id));
   }
   scope.workItems = new Set();
@@ -489,6 +491,7 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
   await finish(sessions, { name: 'sessions', schemaVersion: 1, sources: [...curatedSources.sessions], scope: scope.enforced ? 'sessions on a repository of the Tenant' : 'every session', description: String(curatedSchemas.sessions.description) }, curatedSchema('sessions'));
 
   for (const entity of tableEntities) {
+    if (entity.retired && !present.has(entity.table)) continue;
     const file = open(entity.entity);
     const collected = entity.collect ? new Set<string>() : undefined;
     if (present.has(entity.table)) {
@@ -520,7 +523,7 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
     format: tenantExportFormat, formatVersion: tenantExportFormatVersion,
     tenant, tenancyEnforced: scope.enforced, createdAt: now.toISOString(),
     application: sources.application, requestedBy: sources.requestedBy,
-    secrets: secretsStatement, entities, files, excluded: [...excludedTables],
+    secrets: secretsStatement, entities, files, excluded: excludedTables.filter(({ table, retired }) => !retired || present.has(table)).map(({ table, reason }) => ({ table, reason })),
     notExported: [{ what: 'signing secrets of outbound webhook subscriptions', reason: 'They are secrets. Issue new ones at the destination and configure the receivers with them again.' }, { what: 'tokens of tracker connections added from the screen', reason: 'They are secrets. At the destination each connection shows that its token is missing until an administrator pastes one again under Replace token.' }],
     elsewhere: { holder: 'Ploeg', what: 'Work Items as Ploeg records them, Shifts, Runs, Run transcripts, checkpoints, spend and Ploeg\'s audit log', file: ploegPointerFile },
   };

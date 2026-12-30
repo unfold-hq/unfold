@@ -75,7 +75,7 @@ test('the figures for each Team fold away, and a Team with nothing merged has a 
 test('the demo invents no spend and no sample', () => {
   const html = draw({ data: summary('7d', true), economics: { demo: true, window: '7d' }, deliveries: { demo: true }, open: new Set(['insights-teams']) }, { mayExport: true }), words = wordsOn(html);
   assert.doesNotMatch(words, /US\$|Too few|left out of the cost/);
-  assert.match(words, /Merge rate 95% 21 of 22 pull requests merged\./);
+  assert.match(words, /Merge rate 91% 10 of 11 pull requests merged\./);
   assert.match(words, /Spent Nothing The demo calls no model\./);
   assert.match(words, /The demo calls no model, so there is no model cost or Acceptance to show\./);
   assert.match(words, /The demo has no cost to export\./);

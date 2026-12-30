@@ -27,7 +27,7 @@ context: |
 
   Use the terms in `docs/reference/glossary.md` exactly, in prose and in
   identifiers: Work Item, Run, Shift, Role, Team, Outcome, Tracker Item,
-  Follow-Up, Agent, Workspace, Budget, Run Card. A missing concept goes into
+  Follow-Up, Agent, Workspace, Budget, Delivery Facts. A missing concept goes into
   `docs/domain/model.yaml` first (`mise run domain` regenerates the pages).
 
   ## Applications

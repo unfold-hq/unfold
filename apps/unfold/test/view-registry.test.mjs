@@ -21,8 +21,8 @@ const noop = () => {};
 test('the registered views build one registry with unique view ids', () => {
   const registry = createRegistry(views);
   assert.equal(registry.views.size, views.length);
-  for (const id of ['login', 'now', 'sessions', 'session', 'tasks', 'work', 'proposed', 'runs', 'activity', 'insights', 'ploeg-feeds', 'account', 'system', 'status', 'preferences', 'card-identity', 'editors', 'editor-sign-in', 'binder', 'packs', 'season', 'palette', 'chrome', 'dialogs', 'designer']) assert(registry.views.has(id), `no view ${id}`);
-  assert.deepEqual(registry.pages.map(view => view.id), ['now', 'sessions', 'tasks', 'system', 'task-setup', 'connect-clickup', 'status', 'preferences', 'notifications', 'designer']);
+  for (const id of ['login', 'now', 'sessions', 'session', 'tasks', 'work', 'proposed', 'runs', 'activity', 'insights', 'ploeg-feeds', 'account', 'system', 'status', 'preferences', 'editors', 'editor-sign-in', 'palette', 'chrome', 'dialogs']) assert(registry.views.has(id), `no view ${id}`);
+  assert.deepEqual(registry.pages.map(view => view.id), ['now', 'sessions', 'tasks', 'system', 'task-setup', 'connect-clickup', 'status', 'preferences', 'notifications']);
 });
 
 test('every data-action and data-form in the browser markup has exactly one handler, and every handler has markup', () => {
@@ -70,7 +70,7 @@ test('every hash routes to at most one view with the params that view expects', 
     ['session/0f1e', 'session', { id: '0f1e' }], ['compare/a/b', null],
     ['guides', 'guides', {}], ['guides/give-task', 'guides', { id: 'give-task' }], ['guides/Give', null], ['guides/', null], ['practice', 'practice', {}], ['practice/1', null],
     ['projects', 'projects', {}], ['projects/cp-0123456789ab', 'projects', { id: 'cp-0123456789ab', settings: false }], ['projects/cp-0123456789ab/settings', 'projects', { id: 'cp-0123456789ab', settings: true }], ['projects/cp-0123456789ab/other', null], ['projects/payments', null],
-    ['binder', 'binder', {}], ['season', 'season', {}], ['settings/cards', 'card-identity', {}], ['settings/card-designer', 'designer', {}], ['settings/editors', 'editors', {}], ['editor-sign-in/AbC-12_xyz', 'editor-sign-in', { code: 'AbC-12_xyz' }], ['editor-sign-in/short', null], ['editor-sign-in', null], ['packs', 'packs', { page: 'shelf' }], ['packs/odds', 'packs', { page: 'odds' }], ['packs/2026-W40', 'packs', { page: 'pack', id: '2026-W40' }], ['packs/delivery~2026-09-28', 'packs', { page: 'pack', id: 'delivery~2026-09-28' }], ['packs/a/b', null], ['binderx', null],
+    ['settings/editors', 'editors', {}], ['editor-sign-in/AbC-12_xyz', 'editor-sign-in', { code: 'AbC-12_xyz' }], ['editor-sign-in/short', null], ['editor-sign-in', null], ['binder', null], ['settings/cards', null],
     ['nowhere', null], ['sessionsx', null], ['ploeg', null], ['ploeg/105', null], ['account', null], ['system', null], ['work/abc', null], ['work/0', null], ['workx', null], ['', null], ['login', null], ['dialogs', null], ['ploeg-feeds', null], ['palette', null], ['chrome', null], ['settings', null],
   ];
   for (const [hash, id, params] of cases) {

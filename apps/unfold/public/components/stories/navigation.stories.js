@@ -36,7 +36,6 @@ export const MoreToDo = {
 const account = [
   { items: rows([row({ title: 'Robin Vermeer', text: 'operator', lead: avatar({ name: 'Robin Vermeer' }) })]) },
   { items: segmented({ label: 'Menu theme', items: [{ id: 'system', label: 'System', icon: 'monitor', selected: true }, { id: 'light', label: 'Light', icon: 'sun' }, { id: 'dark', label: 'Dark', icon: 'moon' }] }) },
-  { label: 'Your cards', items: [button({ label: 'Binder', icon: 'cards', variant: 'ghost', href: '#binder' }), button({ label: 'Packs', icon: 'pack', variant: 'ghost', href: '#packs' })] },
   { items: button({ label: 'Keyboard shortcuts', icon: 'keyboard', variant: 'ghost', kbd: '?' }) },
 ];
 
