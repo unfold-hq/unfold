@@ -106,14 +106,6 @@ test('a Run in a person’s own Claude Code goes through no gateway', () => {
   assert.doesNotMatch(card(agents[0]), /LiteLLM/);
 });
 
-test('a Run on a person’s own computer goes through no gateway and says what Ploeg does not see', () => {
-  const { agents, card } = course('firstTry', { harness: 'own-computer', configuredModel: null, usage: null, keyAlias: 'run-builder' });
-  assert.deepEqual([agents[0].gateway, agents[0].harness.name, agents[0].model], [false, 'Own computer', null]);
-  const said = text(card(agents[0]));
-  assert.match(said, /That person’s own agent, with its own skills and tools\. Ploeg does not see them\..*Chosen in that person’s own app/);
-  assert.doesNotMatch(said, /LiteLLM|Not reported|not recorded/);
-});
-
 test('a Run that got no key from LiteLLM shows no gateway', () => {
   assert.equal(course('firstTry', { ...openhands, keyAlias: null }).agents[0].gateway, false);
 });

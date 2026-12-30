@@ -6,7 +6,7 @@ import { escape, safeUrl } from '../../core/dom.js';
 import { readBeforeBuild } from '../../core/early-read.js';
 import { money } from '../../core/format.js';
 import { workToOpen } from '../../core/open-in.js';
-import { waitsForOwnComputer } from '../../core/own-computer.js';
+import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
 import { asksItsPerson, offersOwnWork, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
 import { detailReason, retryable, routingWarning, sessionReason } from '../../core/reasons.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../../core/session-outcome.js';

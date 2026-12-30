@@ -7,7 +7,7 @@ What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in 
 - **Start it.** Give agents a task from the workspace you are in. Its repository is filled in.
 - **Steer it.** Answer a question, approve, reject, leave a note, take control, hand back, try again or stop. You read the whole change first, and nothing happens before your yes.
 - **Work on it.** Open the branch an agent made in a worktree of its own, from here or with **Open in…** in Unfold, with your own agent if you like. Agents you start there report to that Work Item when they have Unfold's plugin.
-- **Do a step yourself.** Take the building step you chose for your own computer. Your agent starts on it in a worktree, and the step is handed in when it is done.
+- **Run a step on your computer.** The building step you chose for your own computer runs there: the same agent as on the cluster, in closed containers in Docker. The panel shows what it does, and you stop it or give it to the cluster when you like.
 - **Do a whole task yourself.** Say so on work that stopped or in **Start work**. You get a branch in a worktree, and Unfold follows your pull request, has an agent read it when you ask, and closes the work once it is merged.
 
 You need Orca 1.4.274 or newer and an account at an Unfold. To look around without one, run the demo with `npm run demo` in [`apps/unfold`](https://github.com/unfold-hq/unfold/tree/development/apps/unfold) and connect to `http://localhost:4080`.
@@ -22,11 +22,11 @@ You need Orca 1.4.274 or newer and an account at an Unfold. To look around witho
 
 ## What it can reach
 
-The plugin runs on your computer with your rights, outside Orca's sandbox, as every Orca plugin with a worker does. It uses that for four things:
+The plugin runs on your computer with your rights, outside Orca's sandbox, as every Orca plugin with a worker does. It uses that for these things:
 
 - It talks to your Unfold, and to nothing else. While you are signed in it keeps one request open there, to hear when you press **Open in Orca**.
 - It runs `git` and Orca's own command line to fetch an agent's branch and open it. It never changes a commit or an edit of yours.
-- It reads the report your agent wrote about a step you took, which lies in the worktree's Git directory, hands it to your Unfold and then removes it.
+- It runs `docker` for a step you chose to run on this computer. The containers get no folder, sign-in, port or setting of your computer, and reach your Unfold's Ploeg and nothing else. The plugin starts nothing it cannot close off, and takes the containers away when the agent is done. Docker gets the images from the registry your Ploeg names.
 - It reads `~/.claude/settings.json` once at the start, only to offer the Unfold address your Claude Code already uses.
 
 No part of it uses an Orca account, relay, webhook or other service of Orca's makers. Orca itself does contact `orca.dev` while plugins are on, for its list of withdrawn plugins and its news, whatever plugins you have; the plugin works the same with that address blocked.

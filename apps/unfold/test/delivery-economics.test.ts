@@ -66,9 +66,6 @@ test('the pace of merged work counts agents that ran side by side once, and as w
   assert.deepEqual(measure([asked('8', 10)]).pace, { workItems: 1, agentSeconds: 25 * 60, personSeconds: 78 * 60 });
   assert.deepEqual(measure([asked('8', 10), asked('9', 0)]).pace, { workItems: 2, agentSeconds: 25 * 60, personSeconds: 83 * 60 }, 'two are measured by the middle between them');
   assert.deepEqual(measure([item('10')]).pace, { workItems: 0, agentSeconds: null, personSeconds: null }, 'without a recorded attempt nothing is made up');
-  const byHand = asked('12', 10);
-  byHand.runs[2].harness = 'own-computer';
-  assert.deepEqual(measure([byHand]).pace, { workItems: 1, agentSeconds: 15 * 60, personSeconds: 88 * 60 }, 'a step a person did on their own computer is their time');
   const cut = asked('11', 10);
   assert.equal(measure([{ ...cut, truncated: { ...cut.truncated, runs: true } }]).pace.workItems, 0, 'a cut list of Runs is not measured');
 });

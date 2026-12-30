@@ -18,7 +18,7 @@ export type Board = { groups: BoardGroup[]; needs: number; review: number; runni
 
 /** What a person can say about work they do themselves from start to end. */
 export type OwnWorkKind = 'do-myself' | 'own-review' | 'own-pull-request' | 'own-hand-over' | 'own-finish';
-export type ActionKind = 'approve' | 'reject' | 'answer' | 'retry' | 'note' | 'take-over' | 'hand-back' | 'hand-in' | 'give-to-agent' | OwnWorkKind | 'stop';
+export type ActionKind = 'approve' | 'reject' | 'answer' | 'retry' | 'note' | 'take-over' | 'hand-back' | 'run-here' | 'stop-here' | 'to-cluster' | OwnWorkKind | 'stop';
 /** One thing a person can do with a Work Item. `text` describes the field it needs, and `why` says why it is off. */
 export type WorkAction = { kind: ActionKind; label: string; tone: Tone; primary: boolean; text: { label: string; placeholder: string; required: boolean; max: number } | null; why: string };
 /** A question an agent asked, with the answers it offered. */
@@ -26,8 +26,15 @@ export type WorkQuestion = { id: string; text: string; from: string; options: { 
 /** One Run of the latest attempt. */
 export type WorkRun = { id: string; title: string; chip: string; tone: Tone; summary: string; at: number };
 
-/** A step that a person does on their own computer. `mine` is true for the person at this one; `taken` says they have it now. */
-export type OwnStep = { state: 'waiting' | 'taken'; mine: boolean; sentence: string };
+/** One thing the agent of a running Run did, the newest last. */
+export type WorkStep = { id: string; at: number; text: string; tone: Tone };
+
+/**
+ * A step that a person's own computer runs, in the cluster's own closed containers. `mine` is true when that person is
+ * at this computer. `starting` and `running` are here, `elsewhere` is another computer. `progress` says what a start does
+ * now, and `problem` why the last one did not work.
+ */
+export type OwnStep = { state: 'waiting' | 'starting' | 'running' | 'elsewhere'; mine: boolean; sentence: string; progress: string; problem: string };
 
 /** Work that a person does themselves from start to end. `mine` is true for the person at this computer. */
 export type OwnWork = { mine: boolean; stage: 'working' | 'open' | 'reading' | 'turn' };
@@ -37,7 +44,7 @@ export type WorkView = {
   id: string; title: string; page: string; state: string; tone: Tone; team: string; repository: string; branch: string;
   sentence: string; next: string; task: string; change: string; notDone: string;
   pullRequest: { url: string; label: string } | null; checks: { label: string; tone: Tone } | null; reviewable: boolean;
-  spent: string; question: WorkQuestion | null; moreQuestions: number; runs: WorkRun[]; actions: WorkAction[]; ownStep: OwnStep | null; ownWork: OwnWork | null;
+  spent: string; question: WorkQuestion | null; moreQuestions: number; runs: WorkRun[]; steps: WorkStep[]; actions: WorkAction[]; ownStep: OwnStep | null; ownWork: OwnWork | null;
   workspace: { state: 'open' | 'can-open' | 'no-branch' | 'no-project'; note: string };
 };
 
@@ -46,17 +53,17 @@ export type Preview = { token: string; message: string; firstMessage: string; co
 
 /** Where a person can do work themselves, with the Team and repository the form starts on. A `target` is the key Ploeg knows a repository by. */
 export type OwnWorkForm = { teams: string[]; team: string; targets: { key: string; repository: string; label: string }[]; target: string };
-/** What a person can start work in. `problem` says why agents cannot start any. An agent's `label` is how the form names it. `own` is null where Unfold cannot keep work a person does themselves. */
+/** What a person can start work in. `problem` says why agents cannot start any. An agent's `label` is how the form names it. `computer` names the agents whose building step may run on the person's own computer, '' for the Team's own choice. `own` is null where Unfold cannot keep work a person does themselves. */
 export type StartForm = {
   problem: string;
   projects: { id: string; name: string; repositories: string[]; team: string }[];
   repositories: string[];
-  teams: { id: string; agents: { name: string; label: string }[] }[];
+  teams: { id: string; agents: { name: string; label: string }[]; computer: string[] }[];
   suggested: { repository: string; project: string };
   own: OwnWorkForm | null;
 };
-/** What the person filled in to start work. An empty `agent` leaves the choice to the project or the Team. With `mine` they do it themselves in `target`, and `read` asks for a review of their pull request once it is open. */
-export type StartInput = { project: string; repository: string; team: string; agent: string; title: string; brief: string; mine: boolean; target: string; read: boolean };
+/** What the person filled in to start work. An empty `agent` leaves the choice to the project or the Team, and with `here` the building step runs on this computer. With `mine` they do it themselves in `target`, and `read` asks for a review of their pull request once it is open. */
+export type StartInput = { project: string; repository: string; team: string; agent: string; title: string; brief: string; here: boolean; mine: boolean; target: string; read: boolean };
 
 /** A project in the list. */
 export type ProjectRow = { id: string; name: string; waiting: number };
@@ -95,11 +102,10 @@ export type Requests = {
   'start-preview': { input: StartInput; output: Preview };
   'open-workspace': { input: { id: string }; output: { said: string } };
   'agent-preview': { input: { id: string }; output: Preview };
-  take: { input: { id: string }; output: Preview };
   project: { input: { id: string }; output: ProjectView };
   'project-say': { input: { id: string; text: string }; output: ProjectView };
   'project-stop': { input: { id: string }; output: ProjectView };
   'project-decide': { input: { id: string; offer: string; yes: boolean; agreed: string }; output: ProjectView };
 };
 /** What the worker tells an open panel. */
-export type PanelEvents = { state: PanelState; project: ProjectView };
+export type PanelEvents = { state: PanelState; project: ProjectView; steps: { id: string; steps: WorkStep[] } };

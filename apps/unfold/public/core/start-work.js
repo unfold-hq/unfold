@@ -1,6 +1,6 @@
 import { offeredBuilders, buildersBody } from './agent-picker.js';
 import { buildersOf } from './agents.js';
-import { ownComputer } from './own-computer-rules.js';
+import { ownComputer, ownComputerStep } from './own-computer-rules.js';
 import { buildsAlone, chosenSteps } from './start-steps.js';
 
 const titleMax = 100;
@@ -65,29 +65,30 @@ export function chosenBuilders(team, draft = {}, project = null, steps = []) {
  * Which harnesses build a draft and which agents do its steps: the ones the person chose, or else the ones that stand
  * there for the project. An agent on a step that changes code goes before other harnesses, unless several of them build
  * the task. `overrules` says that agents stand on the steps, so that a start also says when nobody does one.
+ * `computerStep` is the step that may run on the person's own computer, and `runsOn` whether they chose that.
  */
 export function chosenWorkers(options, draft, where, project) {
   const team = options?.teams.find(entry => entry.id === where.team);
   const standing = (project ?? options)?.standing?.[where.team] ?? [];
-  const picked = chosenBuilders(team, draft, project), several = picked.length > 1, own = picked[0] === ownComputer;
+  const picked = chosenBuilders(team, draft, project), several = picked.length > 1;
   const writes = role => team?.steps?.some(step => step.role === role && step.writes);
-  const usual = standing.filter(({ role }) => !((several || own) && writes(role)));
-  const mine = Object.fromEntries(Object.entries(draft.steps ?? {}).filter(([role]) => !(own && writes(role))));
-  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...mine } };
+  const usual = standing.filter(({ role }) => !(several && writes(role)));
+  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...draft.steps } };
   const steps = chosenSteps(team, options?.agents, chosen, where.target, (draft.agents?.length ?? 0) > 1);
   const builders = chosenBuilders(team, draft, project, steps);
-  return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, chosen, where.target, true) : steps, overrules: standing.length > 0 };
+  const step = ownComputerStep(team, { builders, steps, agents: options?.agents });
+  return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, chosen, where.target, true) : steps, overrules: standing.length > 0, computerStep: step, runsOn: step && draft.runsOn === ownComputer ? ownComputer : '' };
 }
 
 /** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. With `overrules` it names the steps nobody does too, so that no agent that stands there comes along. Work an AI client prepared names what it was prepared as. */
-export function startBody(draft, where, project, builders = [''], steps = [], overrules = false) {
+export function startBody(draft, where, project, builders = [''], steps = [], overrules = false, runsOn = '') {
   const { agent, versions } = buildersBody(builders);
-  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), ...(steps.length || overrules ? { steps } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
+  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), ...(steps.length || overrules ? { steps } : {}), ...(runsOn ? { runsOn } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
 }
 
 /** The request a draft is sent as: the same id while nothing in it changed, so a retry never starts the work twice, and a new one after an edit. */
 export function requestFor(previous, body, make) {
-  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent, body.versions, body.steps]);
+  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent, body.versions, body.steps, body.runsOn]);
   return previous?.signature === signature ? previous : { signature, id: make() };
 }
 
@@ -99,10 +100,10 @@ export function lateFiles(stored, runs) {
   return stored.filter(file => Date.parse(file.addedAt) > first).map(file => file.name);
 }
 
-/** What a person reads after starting work: that Ploeg queued it or that it waits for them (`yours`), each other agent that builds it too or could not start, and each file the first Run does not have, with why. */
+/** What a person reads after starting work: that Ploeg queued it or that it waits for their computer (`yours`), each other agent that builds it too or could not start, and each file the first Run does not have, with why. */
 export function startedNotice({ id, team, yours = false, versions = [], failed = [], late = [] }) {
   const begun = versions.filter(version => version.workItem), refused = versions.filter(version => !version.workItem);
-  const parts = [yours ? `Work Item ${id} waits for you.` : `Ploeg queued Work Item ${id} for ${team}.`];
+  const parts = [yours ? `Work Item ${id} waits for your computer.` : `Ploeg queued Work Item ${id} for ${team}.`];
   if (begun.length) parts.push(`${begun.map(version => `${version.name} builds it too, as Work Item ${version.workItem.id}`).join('. ')}.`);
   parts.push(...refused.map(version => `${version.name} did not start: ${version.error}`));
   if (failed.length) parts.push(`${failed.map(file => `${file.name} was not added: ${file.message}`).join(' ')} Add it again under Context.`);

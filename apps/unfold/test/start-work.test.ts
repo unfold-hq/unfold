@@ -34,7 +34,7 @@ const everything = { reachesWorkItem: () => true };
 const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
 const noAgents = { startable: () => [], choices: () => [] };
 const noneRegistered = async () => [];
-const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered) => new StartWork({ ploeg, tenants, projects: noProjects, agents: noAgents, placements: { standing: () => ({}), trying: () => [] }, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
+const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered, computers = false) => new StartWork({ computers, ploeg, tenants, projects: noProjects, agents: noAgents, placements: { standing: () => ({}), trying: () => [] }, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
 const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
 
 test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {
@@ -88,6 +88,27 @@ test('a person starts work with an agent the Team offers, under a permission too
 });
 
 const choosing = { id: 'implementer', queueDepth: 0, agents: ['openhands', 'claude-code', 'acp/opencode', 'acp/pi'].map(key => ({ key, standard: key === 'openhands', qualified: true })) };
+
+test('the step that changes code goes to the computer of the person who starts it, where Unfold and Ploeg both let it', async () => {
+  const roles = [{ id: 'planner', round: 1, writes: false, queueDepth: 0, maxBudgetUsd: 1 }, { id: 'implementer', round: 2, writes: true, queueDepth: 0, maxBudgetUsd: 3 }].map(role => ({ ...role, skills: [], tools: [], model: 'glm-5.3-flash', models: ['glm-5.3-flash'], agents: [{ key: 'openhands', standard: true, qualified: true, ownComputer: true as const }, { key: 'claude-code', standard: false, qualified: true }] }));
+  const teams = [team('delivery', { roles, roleChoices: true, maxVersions: 3 })];
+  const { client, admitted } = fakeClient({ teams });
+  const connected = starting(client, everything, noneRegistered, true), apart = starting(client);
+  const offers = async (service: StartWork) => (await service.options(operator)).teams[0].steps!.map(({ role, harnesses }) => [role, harnesses.filter(({ ownComputer }) => ownComputer).map(({ key }) => key)]);
+  assert.deepEqual(await offers(connected), [['planner', ['openhands']], ['implementer', ['openhands']]]);
+  assert.deepEqual(await offers(apart), [['planner', []], ['implementer', []]], 'without a way to the gateway nothing is offered');
+  await connected.start(operator, { ...written, runsOn: 'own-computer' });
+  assert.deepEqual(admitted.map(entry => entry.roles), [[{ role: 'implementer', runsOn: 'own-computer' }]]);
+  await connected.start(operator, written);
+  assert.equal(admitted[1].roles, undefined, 'the cluster unless the person says otherwise');
+  for (const [service, fields, code, status] of [
+    [connected, { runsOn: 'the-moon' }, 'start_input', 400],
+    [connected, { runsOn: 'own-computer', agent: 'claude-code' }, 'own_computer_not_offered', 409],
+    [connected, { runsOn: 'own-computer', agent: '', versions: ['claude-code'] }, 'own_computer_versions', 409],
+    [apart, { runsOn: 'own-computer' }, 'own_computer_not_offered', 409],
+  ] as const) await assert.rejects(service.start(operator, { ...written, ...fields }), refusal(code, status), JSON.stringify(fields));
+  assert.equal(admitted.length, 2, 'a refused start reaches Ploeg');
+});
 
 test('every agent a person chooses builds the same task in a Work Item of its own', async () => {
   const { client, admitted } = fakeClient({ teams: [team('delivery', { roles: [choosing], maxVersions: 3 })] });

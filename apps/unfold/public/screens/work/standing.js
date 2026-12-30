@@ -10,7 +10,7 @@ import { currentMove, healthTone, healthWarning, liveSentence, moveWords } from 
 import { correctionStanding, offCourseStanding } from './course.js';
 import { betweenRuns, latestShift, viewerOf } from './records.js';
 import { linkButton, quote, trackerTarget } from './parts.js';
-import { ownComputerStanding, ownWorkHistory, ownWorkStanding, takeOverHistory, takeOverStanding } from './person.js';
+import { ownComputerLine, ownComputerStanding, ownWorkHistory, ownWorkStanding, takeOverHistory, takeOverStanding } from './person.js';
 import { approvedOwnWork, yourTurn } from './review.js';
 import { revertLink, undoOffer } from './undo.js';
 import { waitsFor } from './waiting.js';
@@ -153,7 +153,7 @@ export function standingOf(detail, model, { reason = null, plan = null, sendsBac
 }
 
 /** What happened to a Work Item before it came to stand where it does, each as one quiet line. */
-export const historyLines = (detail, model) => `${ownWorkHistory(detail.item)}${takeOverHistory(detail, viewerOf(model))}`;
+export const historyLines = (detail, model) => `${ownComputerLine(detail, model.userId)}${ownWorkHistory(detail.item)}${takeOverHistory(detail, viewerOf(model))}`;
 
 /** The sentence at the top of the page, with the page's own buttons beside those of where it stands. */
 export function standingPart(facts, { actions = '', more = '', notes = '' }) {

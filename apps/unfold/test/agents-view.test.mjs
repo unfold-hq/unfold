@@ -136,7 +136,7 @@ test('a start sends the agents a person sees, and one that is gone, unfit or els
   const where = { team: 'delivery', target: 'shop' }, steps = { builder: 'ag-1', reviewer: 'ag-2' };
   const workers = chosenWorkers(options, draft({ steps }), where, null);
   const placed = [{ role: 'builder', agent: 'ag-1', version: 2 }, { role: 'reviewer', agent: 'ag-2', version: 1 }];
-  assert.deepEqual(workers, { builders: [''], steps: placed, overrules: false });
+  assert.deepEqual(workers, { builders: [''], steps: placed, overrules: false, computerStep: null, runsOn: '' });
   const body = startBody(draft({ steps }), where, null, workers.builders, workers.steps);
   assert.deepEqual([body.steps, 'agent' in body, 'versions' in body], [placed, false, false]);
   assert.equal('steps' in startBody(draft(), where, null), false);
@@ -163,7 +163,7 @@ test('a start takes the agents that stand on the steps, until the person chooses
 test('several harnesses each build the task, so only the steps that read take an agent', () => {
   const where = { team: 'delivery', target: 'shop' };
   const several = draft({ agents: ['', 'claude-code'], steps: { builder: 'ag-1', reviewer: 'ag-2' } });
-  assert.deepEqual(chosenWorkers(options, several, where, null), { builders: ['', 'claude-code'], steps: [{ role: 'reviewer', agent: 'ag-2', version: 1 }], overrules: false });
+  assert.deepEqual(chosenWorkers(options, several, where, null), { builders: ['', 'claude-code'], steps: [{ role: 'reviewer', agent: 'ag-2', version: 1 }], overrules: false, computerStep: null, runsOn: '' });
   assert.match(startSteps({ team, agents: offered, chosen: [], target: 'shop', builders: ['', 'claude-code'] }), /Each harness you ticked builds the task itself\.[\s\S]*data-start-step="reviewer"/);
   assert.match(startSteps({ team, agents: offered, chosen: [], target: 'shop', builders: ['claude-code'] }), /Default: Claude Code with/, 'the default follows the harness of the whole task');
 });

@@ -3,10 +3,9 @@ import { money, plural } from '../../core/format.js';
 import { spendCapLine } from '../../core/spend-cap.js';
 import { preparedStartNote } from '../../core/prepared-start.js';
 import { briefFacts } from '../../core/start-queue.js';
-import { ownComputer } from '../../core/own-computer-rules.js';
 import { buildsAlone } from '../../core/start-steps.js';
 import { asksRepository, chosenProject, chosenWhere, chosenWorkers, offeredTargets } from '../../core/start-work.js';
-import { button, callout, cluster, columns, demoNote, dialogFrame, disclosure, dl, factChecks, field, iconButton, note, row, rows, section, skeleton, stack } from '../../components/index.js';
+import { button, callout, cluster, columns, demoNote, dialogFrame, disclosure, dl, factChecks, field, iconButton, note, row, rows, section, skeleton, stack, toggle } from '../../components/index.js';
 import { contextAccept, contextSize } from '../../core/context-files.js';
 import { harnessPicker, stepPickers } from './who.js';
 
@@ -32,14 +31,14 @@ function givenFacts(brief, target, files, project) {
 const next = {
   one: 'Ploeg queues it and starts a Run when a worker is free. It ends in a pull request for your review. Nothing merges without you.',
   several: 'Ploeg queues it for every harness and starts each when a worker is free. Each ends in a pull request of its own for your review, and one page shows them side by side. Nothing merges without you.',
-  yours: 'It waits for you on its page. Take it there, or with /unfold:work in Claude Code. When you hand it in, Ploeg opens the pull request and the other steps go as usual. Nothing merges without you.',
+  yours: 'It waits until you press Run here in your cockpit, or type /unfold:work in Claude Code. The other steps run on the cluster. It ends in a pull request for your review. Nothing merges without you.',
 };
 
-function terms(files, project, builders) {
+function terms(files, project, builders, runsOn) {
   const count = builders.length;
   return [
     ...(project && project.budgetUsd !== null ? [['Budget', `At most ${money(project.budgetUsd)} for one attempt${count > 1 ? ' of each harness' : ''}, as ${project.name} sets it.`]] : []),
-    ['Next', next[count > 1 ? 'several' : builders[0] === ownComputer ? 'yours' : 'one']],
+    ['Next', next[count > 1 ? 'several' : runsOn ? 'yours' : 'one']],
     ...(files.length || project?.files.length ? [['Files', 'Unfold sends them right after Ploeg queues the work. A Run that starts sooner works without them, and Unfold tells you.']] : []),
   ];
 }
@@ -57,15 +56,16 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const target = options.targets.find(entry => entry.key === chosen.target);
   const asks = asksRepository(options, draft, remembered);
   if (!team || (!target && !asks)) return callout({ title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  const { builders, steps } = chosenWorkers(options, draft, chosen, project);
+  const { builders, steps, computerStep, runsOn } = chosenWorkers(options, draft, chosen, project);
   const usual = (project ?? options)?.standing?.[team.id];
   const trying = (project ?? options)?.trying?.[team.id];
   return stack([
     whereFields(options, chosen, team, project),
-    stepPickers({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual, trying, offersOwn: Boolean(team.agents?.choices.some(({ key }) => key === ownComputer)) }),
+    stepPickers({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual, trying }),
     buildsAlone(team, steps) ? '' : harnessPicker({ id: 'start-work-agent', agents: team.agents, chosen: builders, budgetUsd: project?.budgetUsd ?? null, hint: 'The program that does the work. The model, the budget and the rules stay the same.' }),
+    computerStep ? toggle({ id: 'start-work-computer', label: `Run ${computerStep.name} on my own computer`, checked: Boolean(runsOn), hint: 'The same agent and model, in closed containers in Docker. It can do nothing there that it cannot do on the cluster. You start it in your cockpit.' }) : '',
     asks ? '' : section({ id: 'start-work-gets', title: 'What the agents get', level: 3, body: stack([factChecks(givenFacts(draft.brief, target, draft.files, project)), exact(project), note({ text: 'Nothing else: not your other work, and not what you discussed elsewhere.' })], { gap: 'sm' }) }),
-    asks ? '' : section({ id: 'start-work-next', title: 'What happens', level: 3, body: dl(terms(draft.files, project, builders).map(([term, value]) => [term, escape(value)]), { rows: true }) }),
+    asks ? '' : section({ id: 'start-work-next', title: 'What happens', level: 3, body: dl(terms(draft.files, project, builders, runsOn).map(([term, value]) => [term, escape(value)]), { rows: true }) }),
   ]);
 }
 

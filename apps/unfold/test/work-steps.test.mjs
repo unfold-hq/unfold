@@ -43,8 +43,8 @@ test('work that waits says for what, before the first agent and between two', ()
   assert.deepEqual(brief(picked).slice(1, 3), ['Tests:done:16', 'Builder:current:3']);
   assert.equal(picked.steps[2].note, 'Waiting for a worker');
   const yours = detail('needs_human', [run(1, 'tests', 1, 17), run(2, 'builder', null, null, { state: 'pending' })]);
-  yours.item.waitingForClient = { harness: 'own-computer', actsFor: 'op', runId: '2' };
-  assert.equal(workSteps(yours, null, now(20)).steps[2].note, 'Waits for its person');
+  yours.item.waitingForClient = { harness: 'openhands', runsOn: 'own-computer', actsFor: 'op', runId: '2' };
+  assert.equal(workSteps(yours, null, now(20)).steps[2].note, 'Waits for a computer');
 });
 
 test('a new attempt starts its own row, without the Runs of the closed one', () => {

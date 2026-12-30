@@ -330,12 +330,13 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `nothing_to_hand_back` | 409 | Nobody holds this Work Item after a take-over. | Reload the page to see where it stands now, then decide again. |
 | `ploeg_take_over` | 400 | The take-over named no attempt. | Take it over again from the Work Item page. |
 | `ploeg_take_over_unsupported` | 501 | The connected Ploeg version cannot hand a running Run to a person. | Ask an administrator to update Ploeg. |
-| `no_own_computer_run` | 409 | No step of this Work Item waits for your own computer. | Reload the page to see where it stands now, then decide again. |
-| `branch_held` | 409 | Another agent is writing on the same branch. | Take the step when it has finished. |
-| `not_taken` | 409 | This step is not with you now: you never took it, your time for it ran out, or the work was stopped. | What you pushed stays on the branch. Take it again when it waits for you. |
-| `already_handed_in` | 409 | This was handed in already. | Reload the page to see where it stands now, then decide again. |
-| `nothing_pushed` | 409 | The branch holds no new commit, and nothing says why no change was needed. | Commit and push the work, then hand it in again. |
-| `invalid_report` | 400 | The report is no JSON Ploeg can read, or is larger than 256 KiB. | Hand in the file the agent wrote, or hand in without a report. |
+| `no_computer_run` | 409 | No step of this Work Item waits for your own computer. | Reload the page to see where it stands now, then decide again. |
+| `own_computer_not_offered` | 409, 422 | This step cannot run on your own computer: the Team, the step or its harness does not allow it. | Run it on the cluster, or ask the person who installed Ploeg to allow your Team this. |
+| `own_computer_versions` | 409 | Several agents build this task, and your own computer runs one. | Choose one agent, or leave the work to the cluster. |
+| `own_computer_off` | 409 | This Unfold has no way from your computer to Ploeg. | Ask the person who runs Unfold to set ploeg.computerGateway, or run the step on the cluster. |
+| `own_computer_only` | 403 | A step on your own computer is started there. | Press Run it here in the Unfold panel of your cockpit, or type /unfold:work. |
+| `already_running` | 409 | This step runs on your computer already. | Stop it there before you start it again. |
+| `team_full` | 409 | This Team runs as many agents as it may. | Start this one when another has finished. |
 | `ploeg_claim_unsupported` | 501 | The connected Ploeg version cannot hand a Run to your own Claude Code. | Ask an administrator to update Ploeg. |
 | `claim_not_found` | 404 | Unfold holds no claim of yours for this Run. | Start it again with /unfold:start. |
 | `claude_session_conflict` | 409 | Ploeg already recorded another session for this Run. | Continue in that session, or start the Run again. |

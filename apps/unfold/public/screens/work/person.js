@@ -1,9 +1,9 @@
 import { button, composer, copyLine, note, section, stack, timeAgo } from '../../components/index.js';
 import { changeRequest } from '../../core/change-request.js';
 import { escape } from '../../core/dom.js';
-import { dateTime, time } from '../../core/format.js';
+import { time } from '../../core/format.js';
 import { correcting } from '../../core/correction.js';
-import { ownStepOf } from '../../core/own-computer.js';
+import { ownStepOf, runsOnComputerOf } from '../../core/own-computer-rules.js';
 import { finishedByItsPerson, ownWorkOf, ownWorkStage, ownWorkWords, turnSentence, whoDoesIt } from '../../core/own-work.js';
 import { handBackOffer, takeOverCommands, takeOverOf, takeOverWords } from '../../core/take-over.js';
 import { commitLine } from './parts.js';
@@ -72,51 +72,34 @@ export function ownWorkHistory(item) {
   return finishedByItsPerson(item) ? note({ text: `${whoDoesIt(own)} did this ${own.mine ? 'yourself' : 'themselves'}.` }) : '';
 }
 
-const step = role => `the ${role || 'building'} step`;
-const giveToAgent = (id, busy) => button({ label: 'Give it to the agent', icon: 'bot', action: 'work-own-give', data: { id }, disabled: busy });
-
-const handedTask = ({ work }) => stack([
-  copyLine({ label: 'The task for your agent', text: work.prompt, multiline: true }),
-  note({ text: 'Paste it in the agent you use. It pushes the branch and opens no pull request: Ploeg does that when you hand it in.' }),
-  copyLine({ label: 'Branch', text: work.branch }),
-  note({ text: work.branchExists ? 'Go on where the branch stands now.' : `Start it from ${work.ref}.` }),
-], { gap: 'sm' });
-
-const pluginCommand = id => stack([
-  copyLine({ label: 'Or let the Unfold plugin do it, in Claude Code in a clone of the repository', text: `/unfold:work ${id}` }),
-  note({ text: 'It takes the step, starts your agent and hands in the result.' }),
-], { gap: 'sm' });
+const toCluster = (id, busy) => button({ label: 'Run it on the cluster', icon: 'bot', action: 'work-own-to-cluster', data: { id }, disabled: busy });
 
 /**
- * Where a Work Item stands whose next step a person does on their own computer, for `standing`: Take it and the task for
- * their agent while it waits for them, Hand in once they have it, and a way to give it to the agent. Others read whom it
- * waits for. Null when no step is anybody's own.
+ * Where a Work Item stands whose next step waits for a person's own computer, for `standing`: how they start it there,
+ * and a way to run it on the cluster after all. Others read whom it waits for. Null for any other step.
  * @param {object} detail A `GET /api/ploeg/work-items/<id>` response.
- * @param {{ userId?: string, userRole?: string, own?: { busy?: boolean, task?: object|null, error?: string }|null }} model
+ * @param {{ userId?: string, userRole?: string, own?: { busy?: boolean, error?: string }|null }} model
  */
 export function ownComputerStanding(detail, { userId, userRole, own = null } = {}) {
   const { item } = detail;
   const acts = Boolean(userId) && userRole !== 'viewer';
-  const held = ownStepOf(detail, acts ? userId : '');
-  if (!held) return null;
-  const { mine, person } = held;
-  const busy = Boolean(own?.busy);
+  const step = ownStepOf(detail, acts ? userId : '');
+  if (!step) return null;
+  const role = step.role || 'building';
   const error = failed(own?.error);
-  const who = person || 'A person';
-  if (held.state === 'waiting' && !mine) return { head: 'Waits for its person', tone: 'neutral', subHtml: escape(held.message || `${who} does ${step(held.role)} on their own computer.`), more: acts && !person ? giveToAgent(item.id, busy) : '', extra: error };
-  if (held.state === 'waiting') return {
-    head: 'Your turn, on your own computer', tone: 'attention', extra: stack([pluginCommand(item.id), error]),
-    subHtml: escape(`You chose to do ${step(held.role)} on your own computer, with your own agent and subscription. Take it, and Unfold gives you the task and the branch.`),
-    actions: button({ label: 'Take it', icon: 'play', variant: 'primary', action: 'work-own-take', data: { id: item.id }, busy }), more: giveToAgent(item.id, busy),
-  };
-  const since = held.startedAt ? ` since ${dateTime(held.startedAt)}` : '';
-  if (!mine) return { head: 'On a person’s own computer', tone: 'live', live: true, subHtml: escape(`${who} has ${step(held.role)}${since}. It goes on when they hand it in.`), extra: error };
+  const move = toCluster(item.id, Boolean(own?.busy));
+  if (!step.mine) return { head: 'Waits for a computer', tone: 'neutral', subHtml: escape(step.message || `The ${role} step waits for the computer of ${step.person || 'the person it acts for'}.`), actions: acts && !step.person ? move : '', extra: error };
   return {
-    head: 'On your own computer', tone: 'attention',
-    subHtml: escape(`You have ${step(held.role)}${since}. When the branch is pushed, hand it in: Ploeg opens the pull request and the next step starts.`),
-    actions: `${button({ label: 'Hand in', icon: 'send', variant: 'primary', action: 'work-own-hand-in', data: { id: item.id, run: held.runId }, busy })}${own?.task ? '' : button({ label: 'Show the task', icon: 'file', action: 'work-own-take', data: { id: item.id }, busy })}`,
-    more: giveToAgent(item.id, busy), extra: stack([own?.task ? handedTask(own.task) : '', error]),
+    head: 'Start it on your computer', tone: 'attention', subHtml: escape(`The ${role} step runs on your computer. Press “Run it here” in the Unfold panel of Orca, or type this in Claude Code with the Unfold plugin.`), actions: move,
+    extra: stack([copyLine({ text: `/unfold:work ${item.id}` }), note({ text: 'The agent works in closed containers in Docker. It reaches what it reaches on the cluster, and nothing of yours. You follow it on this page.' }), error], { gap: 'sm' }),
   };
+}
+
+/** On whose computer the agent works now, as one quiet line; '' while it works on the cluster. */
+export function ownComputerLine(detail, userId) {
+  const person = runsOnComputerOf(detail);
+  if (!person) return '';
+  return note({ icon: 'monitor', text: person === String(userId ?? '') ? 'The agent works on your computer, in closed containers. Keep it awake and online.' : `The agent works on the computer of ${person}, in closed containers.` });
 }
 
 /**

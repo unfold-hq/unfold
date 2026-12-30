@@ -3,7 +3,7 @@ import { escape } from '../../core/dom.js';
 import { money, plural } from '../../core/format.js';
 import { sessionEstimate, takeOverCommand, workCost, workItemBranch } from '../../core/linked-handoff.js';
 import { harnessName, linkedHow, sessionTitle } from '../../core/linked-sessions.js';
-import { runOnOwnComputer, waitsForOwnComputer } from '../../core/own-computer.js';
+import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
 import { ownWorkOf } from '../../core/own-work.js';
 import { outLink } from './parts.js';
 
@@ -79,7 +79,7 @@ function startPart(detail, model) {
 
 function goOnPart(detail, model) {
   const { item } = detail;
-  if (closed.has(item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(item) || runOnOwnComputer(detail)) return '';
+  if (closed.has(item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(item)) return '';
   const own = ownWorkOf(item);
   if (own && !own.mine) return '';
   const where = item.target ? ` in a clone of ${item.target.owner}/${item.target.repo}` : '';

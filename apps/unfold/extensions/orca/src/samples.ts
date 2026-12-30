@@ -26,7 +26,7 @@ export const asking: WorkView = {
   sentence: 'The implementer asked you something and waits for the answer.', next: '', task: 'The cart API must refuse a quantity below 1.', change: '', notDone: '',
   pullRequest: null, checks: null, reviewable: false, spent: '$0.42 spent in 1 attempt', moreQuestions: 0,
   question: { id: 'q43-1', text: 'Which status should a negative quantity get?', from: 'implementer, Round 3', options: [{ answer: '422', consequence: 'Clients can tell it from a malformed body.', advised: true }, { answer: '400', consequence: 'The same as every other bad request.', advised: false }] },
-  runs: [{ id: '43', title: 'implementer, Round 3', chip: 'Asked a question', tone: 'warning', summary: 'The brief does not name the status.', at: at - hour }],
+  runs: [{ id: '43', title: 'implementer, Round 3', chip: 'Asked a question', tone: 'warning', summary: 'The brief does not name the status.', at: at - hour }], steps: [],
   actions: [
     { kind: 'answer', label: 'Answer and go on', tone: 'neutral', primary: true, text: { label: 'Your answer', placeholder: 'What the agent should do', required: true, max: 2000 }, why: '' },
     { kind: 'stop', label: 'Stop this work', tone: 'danger', primary: false, text: null, why: '' },
@@ -41,9 +41,19 @@ export const reviewable: WorkView = {
 }
 
 export const myTurn: WorkView = {
-  ...asking, id: '112', title: 'Show VAT per line on the order confirmation', page: `${server}/#work/112`, state: 'Your turn', branch: '', sentence: 'You chose to do the implementer step yourself, with your own agent and subscription.', question: null, runs: [], spent: 'Nothing spent yet',
-  actions: [{ kind: 'give-to-agent', label: 'Give it to the agent', tone: 'neutral', primary: false, text: null, why: '' }, asking.actions[1]!],
-  ownStep: { state: 'waiting', mine: true, sentence: '' }, workspace: { state: 'can-open', note: '' },
+  ...asking, id: '112', title: 'Show VAT per line on the order confirmation', page: `${server}/#work/112`, state: 'Your turn', branch: '', sentence: "The implementer step waits for your computer. The cluster's own agent does it there, in closed containers.", question: null, runs: [], spent: 'Nothing spent yet',
+  actions: [{ kind: 'run-here', label: 'Run it here', tone: 'neutral', primary: true, text: null, why: '' }, { kind: 'to-cluster', label: 'Run it on the cluster', tone: 'neutral', primary: false, text: null, why: '' }, asking.actions[1]!],
+  ownStep: { state: 'waiting', mine: true, sentence: '', progress: '', problem: '' }, workspace: { state: 'no-branch', note: '' },
+}
+
+export const startingHere: WorkView = { ...myTurn, state: 'Starting here', sentence: 'The implementer step starts on this computer.', actions: [asking.actions[1]!], ownStep: { state: 'starting', mine: true, sentence: '', progress: 'Getting what the agent needs, 1 of 2.', problem: '' } }
+
+export const runningHere: WorkView = {
+  ...myTurn, state: 'Runs here', sentence: 'The agent works on this computer, in closed containers.', branch: 'agent/vat-per-line', spent: '$0.12 spent in 1 attempt',
+  runs: [{ id: '51', title: 'implementer, Round 1', chip: 'Running', tone: 'accent', summary: '', at: at - hour }],
+  steps: [{ id: 'e1', at: at - 120_000, text: 'I look for where the confirmation prints a line.', tone: 'neutral' }, { id: 'c2', at: at - 60_000, text: 'npm test -- confirmation', tone: 'danger' }],
+  actions: [{ kind: 'stop-here', label: 'Stop it on this computer', tone: 'neutral', primary: false, text: null, why: '' }, asking.actions[1]!],
+  ownStep: { state: 'running', mine: true, sentence: '', progress: '', problem: '' }, workspace: { state: 'can-open', note: 'Opens agent/vat-per-line in a worktree of its own.' },
 }
 
 export const onIt: WorkView = {
@@ -61,12 +71,12 @@ export const startForm: StartForm = {
   problem: '',
   projects: [{ id: 'cp-1', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery' }, { id: 'cp-2', name: 'Shop', repositories: ['example/order-service', 'example/shop'], team: '' }],
   repositories: ['example/order-service', 'example/shop'],
-  teams: [{ id: 'delivery', agents: [{ name: 'Claude Code', label: 'Claude Code' }, { name: 'Own computer', label: 'You, on your own computer' }] }, { id: 'research', agents: [] }],
+  teams: [{ id: 'delivery', agents: [{ name: 'Claude Code', label: 'Claude Code' }, { name: 'OpenCode', label: 'OpenCode' }], computer: ['', 'Claude Code'] }, { id: 'research', agents: [], computer: [] }],
   suggested: { repository: 'example/order-service', project: 'cp-1' },
   own: { teams: ['delivery', 'research'], team: 'delivery', targets: [{ key: 'orders', repository: 'example/order-service', label: 'example/order-service at main' }, { key: 'shop', repository: 'example/shop', label: 'example/shop at main' }], target: '' },
 }
 
-export const ownDraft: StartInput = { project: '', repository: '', team: '', agent: '', title: 'Round half cents', brief: '', mine: true, target: '', read: false }
+export const ownDraft: StartInput = { project: '', repository: '', team: '', agent: '', title: 'Round half cents', brief: '', here: false, mine: true, target: '', read: false }
 
 const offered: ProjectOffer = { kind: 'offer', id: 'of-1', label: 'Start', title: 'Wrap a gift', brief: 'A person can have an order wrapped.', facts: 'example/order-service · at most $3.00', text: 'Start "Wrap a gift" with Team delivery?', state: 'open', said: '', workItemId: '' }
 

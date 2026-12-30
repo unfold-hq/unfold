@@ -600,6 +600,12 @@
               "pattern": "^https?://\\S+$",
               "description": "Ploeg API origin or base path, without credentials, query or fragment."
             },
+            "computerGateway": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://[^\\s/]+/?$",
+              "description": "Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg."
+            },
             "tokenEnv": {
               "type": "string",
               "pattern": "^[A-Z][A-Z0-9_]{0,127}$",

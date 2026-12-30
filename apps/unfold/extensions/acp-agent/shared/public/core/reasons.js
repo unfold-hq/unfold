@@ -116,10 +116,10 @@ const copy = {
     sentence: 'The next Run has not started. It waits for the Claude Code of the person it acts for.',
     fix: 'Start it from your own Claude Code. If a machine of yours picks up Runs by itself, wait for it.',
   },
-  do_on_own_computer: {
-    chip: 'Waits for its person',
-    sentence: 'The next step waits for the person who does it on their own computer.',
-    fix: 'Take it on its page, do it with your own agent and hand it in. Or give it to the agent.',
+  run_on_own_computer: {
+    chip: 'Waits for a computer',
+    sentence: 'The next step runs on the computer of the person it acts for, and waits until they start it there.',
+    fix: 'Start it in the Unfold panel of your cockpit, or with /unfold:work. Or run it on the cluster.',
   },
   person_question: {
     chip: 'Question for you',
@@ -248,7 +248,7 @@ const number = value => typeof value === 'number' && Number.isFinite(value);
 
 const held = (spent, reserved) => number(spent) && number(reserved) && reserved > 0 && reserved >= spent;
 
-const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'start_from_claude_code', 'do_on_own_computer']);
+const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'start_from_claude_code', 'run_on_own_computer']);
 
 const sessionCodes = new Set(['operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'operator_stopped']);
 
@@ -257,7 +257,7 @@ export function sessionDriven(item) {
   return String(item?.latestShift?.branch ?? '').startsWith('operator/');
 }
 
-const answeredHere = new Set(['start_from_claude_code', 'do_on_own_computer', 'person_question', 'start_question', 'start_too_big', 'taken_over', 'approved_to_merge', 'merged_untracked']);
+const answeredHere = new Set(['start_from_claude_code', 'run_on_own_computer', 'person_question', 'start_question', 'start_too_big', 'taken_over', 'approved_to_merge', 'merged_untracked']);
 
 /** Whether a question to a person is why the work waits, so the next step is an answer in Unfold. */
 export function asksAPerson(reason) {
@@ -326,7 +326,7 @@ const reasonGlyphs = Object.freeze({
   writing_run_failed_repeatedly: 'x-circle',
   writing_run_killed_repeatedly: 'zap',
   start_from_claude_code: 'terminal',
-  do_on_own_computer: 'terminal',
+  run_on_own_computer: 'terminal',
   person_question: 'help-circle',
   start_question: 'help-circle',
   start_too_big: 'help-circle',
@@ -409,7 +409,7 @@ export function listReason(item, { demo = false } = {}) {
   if (item.state === 'stale') return build(number(item.infraFailures) && item.infraFailures >= 10 ? 'stale_infrastructure' : 'stale_attempts', item);
   const closeReason = item.latestShift?.closeReason ?? item.closeReason ?? '';
   if (mergedAfterItStopped(item) && !sessionDriven(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
-  if (waitsForOwnComputer(item)) return build('do_on_own_computer', item);
+  if (waitsForOwnComputer(item)) return build('run_on_own_computer', item);
   if (waitsForClaudeCode(item)) return build('start_from_claude_code', item);
   const check = startCheck(item);
   if (check) return build(check.tooBig ? 'start_too_big' : 'start_question', item);
@@ -828,7 +828,7 @@ export function detailReason(detail) {
     headline = null;
   }
   if (reason.code === 'approved_to_merge' && changedNothing(detail, shift)) reason = { ...reason, sentence: 'The last attempt changed nothing, and the agent reviewers approved the pull request as it already was. Changes you asked for are not in it.' };
-  if (budgetCodes.has(reason.code) || ['merged_untracked', 'start_from_claude_code', 'do_on_own_computer'].includes(reason.code) || ownWorkReason(reason) || startCheck(item)) headline = null;
+  if (budgetCodes.has(reason.code) || ['merged_untracked', 'start_from_claude_code', 'run_on_own_computer'].includes(reason.code) || ownWorkReason(reason) || startCheck(item)) headline = null;
   if (reason.code === 'writing_run_failed_repeatedly') {
     headline = null;
     const sentence = `${run?.role ? `The ${run.role}` : 'The writer'} failed three times ${run?.round ? `in Round ${run.round}` : 'in one Round'} without writing the branch, so Ploeg stopped trying.`;

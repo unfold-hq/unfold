@@ -136,7 +136,8 @@ import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { OwnWorkDesk, isOwnWorkRoute, ownWorkRoute } from './own-work.ts';
 import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
-import { OwnComputer, isOwnComputerRoute, ownComputerRoute, reportLimit } from './own-computer.ts';
+import { ComputerRelay } from './computer-relay.ts';
+import { OwnComputer, isOwnComputerRoute, ownComputerRoute } from './own-computer.ts';
 import { LinkedInbox } from './linked-inbox.ts';
 import { LinkedConversation, conversationRoute, relayWantsRoute } from './linked-conversation.ts';
 import { LinkedPermissions, isPermissionRoute, permissionRoute } from './linked-permissions.ts';
@@ -451,7 +452,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const agentReach = { enforced: config.tenancy?.enforce === true, reachedTenants: (user: User) => trackerConnections.reachedTenants(user), mayEdit: (user: User, tenant: string) => projectDesk.mayEdit(user, tenant) };
   const agentDesk = new AgentDesk({ store: agentStore, reach: agentReach, tenants, ploeg, removed: id => { placementStore.forgetAgent(id); lineStore.forgetAgent(id); trialStore.forgetAgent(id); } });
   const placementDesk: PlacementDesk = new PlacementDesk({ store: placementStore, lines: lineStore, trials: trialStore, agents: agentStore, reach: agentReach, projects: trackerConnections.projects, ploeg, lists: () => projectSetup });
-  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, placements: placementDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
+  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, placements: placementDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts, computers: Boolean(config.ploeg?.computerGateway) });
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
   const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });
   const chatStore = new ChatStore(store.db);
@@ -459,7 +460,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const takeOver = new TakeOver(ploeg);
   const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets });
   const cockpits = new Cockpits();
-  const ownComputer = new OwnComputer(ploeg);
+  const ownComputer = new OwnComputer(ploeg, Boolean(config.ploeg?.computerGateway));
+  const computerRelay = new ComputerRelay(config.ploeg?.computerGateway);
   const inbox = new LinkedInbox(store.db, linked.store, ploeg);
   const conversation = new LinkedConversation(linked.store);
   const permissions = new LinkedPermissions(store.db, linked.store);
@@ -1391,7 +1393,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answer = await serveLinkedHandoff(linkedHandoff, { method, path, query: url.searchParams, user, base: config.baseUrl ?? `http://${req.headers.host}`, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
         }
-        if (isOwnComputerRoute(path)) return json(res, 200, sanitize(await ownComputerRoute(ownComputer, { method, path, user, body: () => body(req, 2 * reportLimit) })));
+        if (isOwnComputerRoute(path)) return json(res, 200, await ownComputerRoute(ownComputer, { method, path, user }));
         if (isOwnWorkRoute(path)) {
           const answer = await ownWorkRoute(ownWork, { method, path, query: url.searchParams, user, base: (config.baseUrl ?? `http://${req.headers.host}`).replace(/\/+$/, ''), body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
@@ -1904,6 +1906,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     }
   };
   const server = createServer((req, res) => {
+    if (computerRelay.handles(req)) { void computerRelay.serve(req, res); return; }
     audit.watch(req, res, auth, () => parsedBodies.get(req));
     const method = req.method || 'GET';
     const requested = requestUrl(req);
@@ -1927,7 +1930,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     });
     void actionContext.run(context, () => handle(req, res));
   });
-  limitRequestBodies(server, requestBodyLimitMs, req => relay?.streamingUpload(req) === true);
+  limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req) || relay?.streamingUpload(req) === true);
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;

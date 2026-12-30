@@ -4,7 +4,7 @@ import { othersFirst, placeReason, placeWord } from '../core/queue-line.js';
 import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
 import { readBeforeBuild } from '../core/early-read.js';
-import { runOnOwnComputer, waitsForOwnComputer } from '../core/own-computer.js';
+import { waitsForOwnComputer } from '../core/own-computer-rules.js';
 import { waitsForClaudeCode } from '../core/reasons.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
@@ -355,7 +355,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     behind: running || !roleWaitOf(item) ? null : { role: roleWaitOf(item).role, sentence: roleWaitSentence(item) },
     waitsForForge: waitsForForge(detail),
     waitsForClaudeCode: waitsForClaudeCode(item),
-    ownComputer: waitsForOwnComputer(item) ? 'waits' : runOnOwnComputer(detail) ? 'works' : null,
+    waitsForComputer: waitsForOwnComputer(item),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,
     base: item.target?.baseBranch ?? null,
     branch: latest?.id && shifts.find(shift => shift.id === latest.id)?.branch || null,

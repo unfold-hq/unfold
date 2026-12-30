@@ -2,13 +2,13 @@
 import { dollars } from './hand-off-spend.ts';
 import type { StartProject } from './client-projects.ts';
 import type { StandingPermission } from './start-permissions.ts';
-import { agentName, builderNames, buildersOf, keptAgents, ownComputer, versionsCost, type StartAgent } from './start-agents.ts';
+import { agentName, builderNames, buildersOf, keptAgents, versionsCost, type StartAgent } from './start-agents.ts';
 import type { OfferedProject, StartOptions, StartTeam } from './start-work.ts';
 
 /** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. `agents` are names or keys, each building a version of its own; none takes the agents of the project, and else leaves the choice to the Team. */
 export type StartRequest = { project: string; repository: string; team: string; agents: string[] };
-/** The one start a request comes down to. `project` is null for work outside any project, `agent` when each Role uses its own. `versions` are the agents that build the same task too, and `steps` the agents people made that stand on single steps. `named` says whether the request itself names who builds, which goes before the agent on that step. */
-export type StartChoice = { project: OfferedProject | null; target: { key: string; repository: string }; team: StartTeam; agent: StartAgent | null; versions: StartAgent[]; named: boolean; steps: StepAgent[] };
+/** The one start a request comes down to. `project` is null for work outside any project, `agent` when each Role uses its own. `versions` are the agents that build the same task too, and `steps` the agents people made that stand on single steps. `named` says whether the request itself names who builds, which goes before the agent on that step. With `runsOn` the step that changes code runs on the person's own computer. */
+export type StartChoice = { project: OfferedProject | null; target: { key: string; repository: string }; team: StartTeam; agent: StartAgent | null; versions: StartAgent[]; named: boolean; steps: StepAgent[]; runsOn?: 'own-computer' };
 /** An agent people made on one step of a start. */
 export type StepAgent = { role: string; step: string; writes: boolean; agent: string };
 /** A project as `unfold_projects` lists it, with its repositories by the name people know them by, the agents a start there can name, how many of them can build one task and what the person lets this client start there without asking. */
@@ -61,7 +61,7 @@ export function buildersSay({ project, team, agent, versions, steps }: StartChoi
   const others = chosen.flatMap(builder => builder ? keptAgents({ ...builder, keeps: builder.keeps.filter(({ role }) => !steps.some(step => step.role === role)) }) : []);
   const kept = [...new Set(others), ...steps.map(step => ` ${step.agent} does ${step.step}.`)].join('');
   const by = builderNames(chosen.map(builder => builder?.key ?? ''), team.agents?.own);
-  return { by: versions.length ? `, built by ${by}` : agent ? ` and ${by}` : '', kept, cost: versions.length ? ` ${versionsCost(chosen.length, project?.budgetUsd ?? null, dollars, chosen.filter(builder => builder?.key === ownComputer).length)}` : '' };
+  return { by: versions.length ? `, built by ${by}` : agent ? ` and ${by}` : '', kept, cost: versions.length ? ` ${versionsCost(chosen.length, project?.budgetUsd ?? null, dollars)}` : '' };
 }
 
 type ChosenBuilders = [StartAgent | null, ...StartAgent[]];
