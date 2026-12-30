@@ -114,14 +114,14 @@ In a version of Orca newer than 1.4.327 you can also [chat with Unfold itself](u
 | "Something in front of it sent the request to …" | Unfold is behind a VPN or an access gateway. Connect to it and choose **Refresh**. |
 | "Unfold is unreachable" | Check the address, and whether this computer can open it in a browser. The panel keeps the last list and tries again by itself. |
 | "It expired or was signed out" | Choose **Connect** again. |
-| "Add owner/repository to Orca as a project" | Add your clone of that repository to Orca. The plugin compares its remote with the pull request. |
+| "Add owner/repository to this app as a project" | Add your clone of that repository to Orca. The plugin compares its remote with the pull request. |
 | "It did not take its first message" | The agent was not ready in time, for example because it asks you to sign in. Do what its terminal asks, then start it again from the panel. |
 | "Not handed in" | Your agent is done but the step could not be handed in; the notification says why. Fix that, and the plugin tries again by itself. |
-| "It is not open in Orca yet" | The work is yours, but its branch could not be opened; the reason is behind it. Fix that and choose **Open as workspace**. |
+| "It is not open here yet" | The work is yours, but its branch could not be opened; the reason is behind it. Fix that and choose **Open as workspace**. |
 | "This Unfold is too old to say which branch to open" | Ask whoever runs your Unfold for version 0.4.0-rc.392 or newer. The rest of the panel works. |
 | "This Unfold is too old to talk about a project here" | Ask whoever runs your Unfold for a newer version. The rest of the panel works. |
 | "It holds commits of your own" or "edits you did not commit" | The agents pushed more than your copy has. Push or put away your own work, then choose **Show workspace**. |
-| "Orca gave it a branch name of its own" | The branch is checked out in a folder Orca does not list. Close it there, or add that folder to Orca. |
+| "It got a branch name of its own" | The branch is checked out in a folder Orca does not list. Close it there, or add that folder to Orca. |
 | **Open in…** in Unfold has no button for Orca | Open Orca on that computer and look whether the panel is signed in. The button is there while Orca is open, and for a minute after. |
 | "This confirmation is too old" | Look at the change again. A yes counts for ten minutes. |
 | The panel or the status bar item is missing | Run `orca plugin list`, and `orca plugin logs unfold-hq.unfold` to see why it stopped. |

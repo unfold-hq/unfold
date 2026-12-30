@@ -135,7 +135,7 @@ test('an Unfold that cannot say which branch to open says that it is too old', a
   const noSuchAddress = () => answered(404, { error: { code: 'not_found', message: 'The API has no such address.' } });
   const { ask } = await atTheDemo(t, fakeOrca(), { fetch: async (input, init) => new URL(String(input)).pathname.startsWith('/api/cockpits/') ? noSuchAddress() : fetch(input, init) });
   const { workspace } = await ask('work', { id: '105' });
-  assert.deepEqual([workspace.state, workspace.note], ['no-project', 'Orca cannot open this work now. This Unfold is too old to say which branch to open. Ask whoever runs it for version 0.4.0-rc.392 or newer.']);
+  assert.deepEqual([workspace.state, workspace.note], ['no-project', 'This work cannot open here now. This Unfold is too old to say which branch to open. Ask whoever runs it for version 0.4.0-rc.392 or newer.']);
   await assert.rejects(ask('open-workspace', { id: '105' }), /^Error: This Unfold is too old/);
 });
 
@@ -267,7 +267,7 @@ test('Open in Orca in Unfold opens the work here, shows it in the panel and hear
   assert.deepEqual([asked!.view, asked!.id], ['work', '105']);
   orca.projects.length = 0;
   const failed = await press('105');
-  assert.deepEqual([failed.state, failed.message], ['failed', 'Add example/order-service to Orca as a project to open this work here.']);
+  assert.deepEqual([failed.state, failed.message], ['failed', 'Add example/order-service to this app as a project to open this work here.']);
 });
 
 test('the person reads what their own agent is told before it starts', async t => {

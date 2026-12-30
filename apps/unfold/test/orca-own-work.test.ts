@@ -138,7 +138,7 @@ test('a person starts work of their own, in a repository agents need not be read
 test('work stays the person\'s when Orca cannot open its branch', async t => {
   const { say, orca, ploeg } = await ownWork(t);
   orca.projects.length = 0;
-  assert.equal((await say('do-myself')).said, `Work Item 109 is yours. It is not open in Orca yet. Add ${here} to Orca as a project to open this work here.`);
+  assert.equal((await say('do-myself')).said, `Work Item 109 is yours. It is not open here yet. Add ${here} to this app as a project to open this work here.`);
   assert.equal(ploeg.calls.length, 1);
 });
 

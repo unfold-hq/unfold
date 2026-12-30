@@ -106,7 +106,7 @@ export class Connection {
       if (methods.oidc) return await this.#approve(server, attempt);
       if (attempt !== this.#attempt) return;
       if (methods.local) return this.#show({ phase: 'password', server, error: '' });
-      throw new Error(`${server} offers no way to sign in from Orca.`);
+      throw new Error(`${server} offers no way to sign in from this app.`);
     } catch (error) {
       if (attempt === this.#attempt) this.#show({ phase: 'signed-out', server, error: messageOf(error) });
     }

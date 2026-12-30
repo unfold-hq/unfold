@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "unfold",
   "name": "Unfold",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "What waits for you in Unfold, beside your own agents: say in a project what should change, answer, approve, start and stop work, open an agent's branch as a workspace, run the agent of a step on your computer in closed containers, and do a whole task yourself.",
   "license": "Apache-2.0",
   "homepage": "https://unfoldhq.dev",
@@ -70,7 +70,7 @@
         "key": "agent",
         "type": "string",
         "title": "Agent for a branch you open",
-        "description": "The agent \"Open with an agent\" starts, by the name Orca uses for it, such as claude, codex or opencode.",
+        "description": "The agent \"Open with an agent\" starts, by the name this app uses for it, such as claude, codex or opencode.",
         "default": "claude"
       }
     ],

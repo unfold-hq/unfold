@@ -198,7 +198,7 @@ function AddressForm({ connection }: { connection: Extract<ConnectionView, { pha
   return (
     <Stack gap="md">
       <Heading>Connect to Unfold</Heading>
-      <Text muted>See what waits for you, start work and open an agent's branch, without leaving Orca.</Text>
+      <Text muted>See what waits for you, start work and open an agent's branch, without leaving this app.</Text>
       {connection.error ? <Callout tone="danger" icon="warning" title="Not signed in">{connection.error}</Callout> : null}
       <Input label="Unfold address" value={typed} placeholder="https://unfold.example.com" onChange={value => set(address, value)} onSubmit={connect} />
       <Button variant="solid" tone="accent" onPress={connect} disabled={Boolean(read(busy)) || !typed.trim()}>Connect</Button>
@@ -210,7 +210,7 @@ function AddressForm({ connection }: { connection: Extract<ConnectionView, { pha
 function ApprovalStep({ connection }: { connection: Extract<ConnectionView, { phase: 'approving' }> }) {
   return (
     <Stack gap="md">
-      <Heading>Approve Orca in Unfold</Heading>
+      <Heading>Approve this app in Unfold</Heading>
       <Text>Open the page, sign in, and approve it only when it shows this code:</Text>
       <Heading level={2}>{connection.userCode}</Heading>
       <Button variant="solid" tone="accent" icon="open-external" onPress={() => shell.openExternal(connection.url)}>Open the sign-in page</Button>
