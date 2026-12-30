@@ -56,7 +56,7 @@ Chosen option: **remove the engine with everything that existed for it, and acce
 
 * Good, because every agent gets its budget, its Lease and its limits from one place.
 * Good, because Unfold needs no rights on the cluster and no Docker socket, and a release builds, scans and signs one image.
-* Good, because about 43,000 lines leave the repository, documents and tests included.
+* Good, because more than 40,000 lines leave the repository, documents and tests included.
 * Bad, because an agent can no longer be paused and continued, and no longer asks per action in the browser. A Team's rules in Ploeg decide what an agent may do.
 * Bad, because Unfold can no longer run an agent for someone who installs it without Ploeg.
 * Neutral, because Ploeg's contracts for a delegated execution, a candidate and its approval have no caller in Unfold any more. They can leave Ploeg in their own time.
