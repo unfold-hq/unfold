@@ -2,8 +2,8 @@
 type: added
 highlight: true
 ---
-Do the building step of a task yourself, on your own computer, with your own agent and subscription.
+Let the agent of a step work on your own computer, closed off from everything on it.
 
-Choose **You, on your own computer** where you pick the agent. The task then waits for you on its page: take it, copy the task and the branch into the app you work in, and hand it in when the branch is pushed. Ploeg opens the pull request and the next step starts as usual.
+Tick **Run Builder on my own computer** when you start a task. The step then waits for you: run it from Unfold's panel in Orca, or with `/unfold:work` in Claude Code. It is the agent the cluster would run, with the same model, budget and rules, in closed containers in Docker. It reaches the branch of the task and its model, and nothing else: not your files, your sign-ins, your tools or your network.
 
-With the Unfold plugin for Claude Code, `/unfold:work` does all of that: it opens the task in the app you type it in, Orca or T3 Code, starts your agent and hands in the result. It needs a Ploeg that offers it to your Team.
+You follow and steer it as any other agent, and can stop it or give the step to the cluster. It needs a Ploeg that offers this to your Team.
