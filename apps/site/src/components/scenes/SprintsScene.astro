@@ -29,7 +29,7 @@ const task = examples.tasks.window.name;
 
 <style>
   .months {
-    --shift: 1.5rem;
+    --shift: clamp(0.5rem, 1.7vw, 1.5rem);
 
     padding: 0;
     list-style: none;
@@ -37,7 +37,7 @@ const task = examples.tasks.window.name;
 
   li {
     display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
+    grid-template-columns: 5.75rem minmax(0, 1fr);
     gap: 0 var(--space-3);
     align-items: baseline;
     max-width: none;
@@ -120,12 +120,7 @@ const task = examples.tasks.window.name;
   }
 
   @media (max-width: 40rem) {
-    .months {
-      --shift: 0.5rem;
-    }
-
     li {
-      grid-template-columns: 5.75rem minmax(0, 1fr);
       padding-inline: var(--space-3);
     }
   }
