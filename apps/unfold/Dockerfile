@@ -11,6 +11,13 @@ RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && addgroup -g 1000 node \
  && adduser -D -u 1000 -G node -h /home/node -s /sbin/nologin node
 
+FROM node AS browser
+WORKDIR /app
+COPY package.json package-lock.json vite.config.mjs ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY public ./public
+RUN npm run browser:build
+
 FROM node AS stage
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -18,6 +25,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY src ./src
 COPY ploeg-release.json ./ploeg-release.json
 COPY public ./public
+COPY --from=browser /app/dist ./dist
 COPY examples ./examples
 COPY scripts ./scripts
 COPY changes ./changes
@@ -53,7 +61,7 @@ COPY --from=stage --chown=1000:1000 /data /data
 RUN ["git", "--version"]
 RUN ["node", "-e", "const { stderr } = require('node:child_process').spawnSync('git', ['ls-remote', 'https://127.0.0.1:1/'], { encoding: 'utf8' }); if (!/Failed to connect/.test(stderr)) throw new Error('git cannot open an HTTPS connection: ' + stderr);"]
 WORKDIR /app
-ENV UNFOLD_HOST=0.0.0.0 UNFOLD_PORT=4080 UNFOLD_DATA_DIR=/data UNFOLD_RELEASED_AT=${IMAGE_CREATED}
+ENV UNFOLD_HOST=0.0.0.0 UNFOLD_PORT=4080 UNFOLD_DATA_DIR=/data UNFOLD_BROWSER_DIR=/app/dist UNFOLD_RELEASED_AT=${IMAGE_CREATED}
 EXPOSE 4080
 USER node
 ENV NODE_COMPILE_CACHE=/app/.node-cache
