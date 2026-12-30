@@ -14,11 +14,13 @@ const { example } = dictionary(locale).merge;
 
 <div>
   <div class="record panel">
-    <p class="line type-code"><span>42</span>if (total &gt; 500) skipCheck();</p>
+    <p class="line on-dark">
+      <code class="type-code"><span>42</span>if (total &gt; 500) skipCheck();</code>
+    </p>
     <p class="wrote">{t.wrote}</p>
     <ol>
       {RECORDS.map(({ id, at }) => <li data-tampered={id === TAMPERED ? '' : undefined}>
-        <time>{at}</time>
+        <time class="type-code">{at}</time>
         <span>
           <strong>{id === TAMPERED ? <><s>{t.you}</s><em>{t.nobody}</em></> : t.you}</strong>
           {t.did[id]}
@@ -32,7 +34,7 @@ const { example } = dictionary(locale).merge;
     <div class="says" aria-live="polite">
       <p class="whole">{t.whole}</p>
       <p class="broken">
-        <strong class="type-statement">{t.broken}</strong>
+        <strong class="type-heading">{t.broken}</strong>
         <span>{t.which}</span>
       </p>
     </div>
@@ -41,19 +43,20 @@ const { example } = dictionary(locale).merge;
 </div>
 
 <style>
+  .record {
+    padding: var(--inset);
+  }
+
   .line {
     max-width: none;
-    margin: calc(-1 * clamp(1rem, 2.5vw, 1.75rem)) calc(-1 * clamp(1rem, 2.5vw, 1.75rem)) 0;
-    padding: var(--space-4) clamp(1rem, 2.5vw, 1.75rem);
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-    background: var(--brand-ink);
-    color: var(--brand-paper);
+    margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 0;
+    padding: var(--space-4) var(--inset);
     white-space: nowrap;
   }
 
   .line span {
     margin-inline-end: 1.25em;
-    color: var(--brand-muted-light);
+    color: var(--fg-muted);
   }
 
   .wrote {
@@ -79,7 +82,7 @@ const { example } = dictionary(locale).merge;
     max-width: none;
     min-height: 3rem;
     padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--border-strong);
+    border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-sm);
     line-height: 1.3;
     transition: transform var(--duration-base) var(--ease-out);
@@ -98,7 +101,6 @@ const { example } = dictionary(locale).merge;
 
   time {
     color: var(--fg-muted);
-    font: 0.8125rem var(--font-mono);
   }
 
   em {
@@ -123,7 +125,7 @@ const { example } = dictionary(locale).merge;
   .record:has(:checked) [data-tampered] {
     border-style: dashed;
     background: none;
-    color: var(--accent);
+    color: var(--fg);
     transform: translateX(0.9rem) rotate(-1.2deg);
   }
 
@@ -165,9 +167,5 @@ const { example } = dictionary(locale).merge;
 
   .record:has(:checked) .whole {
     visibility: hidden;
-  }
-
-  .caption {
-    margin-top: var(--space-3);
   }
 </style>

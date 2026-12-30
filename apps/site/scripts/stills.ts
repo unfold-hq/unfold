@@ -40,10 +40,15 @@ interface Box extends Size {
   y: number;
 }
 
-/** Runs in the page: takes away what floats over it, such as the menu at the bottom of a phone. */
+/** Runs in the page: goes back to its top and takes away what floats over it, such as the menu at the bottom of a phone. */
 function hideFloating(): void {
-  for (const element of document.querySelectorAll<HTMLElement>('body *'))
-    if (getComputedStyle(element).position === 'fixed') element.style.display = 'none';
+  for (const element of document.querySelectorAll<HTMLElement>('body *')) {
+    const { position } = getComputedStyle(element);
+    if (position === 'fixed') element.style.display = 'none';
+    if (position === 'sticky') element.style.position = 'static';
+  }
+  (document.activeElement as HTMLElement | null)?.blur();
+  scrollTo(0, 0);
 }
 
 /** The part of the page from the top of one element to the bottom of another, with a little air around it. */

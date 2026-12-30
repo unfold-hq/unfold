@@ -33,18 +33,18 @@ const { example } = dictionary(locale).merge;
           {t.after}
         </p>
         <p>
-          <label class="file">
+          <label>
             <input type="radio" name="mail" value="aside" />
-            <span>{t.parts.aside.quote}</span>
+            <span class="type-code">{t.parts.aside.quote}</span>
           </label>
         </p>
       </div>
     </fieldset>
-    <p class="tap" aria-hidden="true">{t.tap}</p>
+    <p class="tap type-small" aria-hidden="true">{t.tap}</p>
     <div class="becomes" aria-live="polite">
-      {MAIL_PARTS.map((part) => <div class="part" data-part={part}>
-        <p class="kind">{t.parts[part].kind}</p>
-        <p class="type-statement">{t.parts[part].title}</p>
+      {MAIL_PARTS.map(({ part }) => <div class="part" data-part={part}>
+        <p class="kind type-small">{t.parts[part].kind}</p>
+        <p class="type-heading">{t.parts[part].title}</p>
         <p>{t.parts[part].text}</p>
       </div>)}
     </div>
@@ -66,24 +66,24 @@ const { example } = dictionary(locale).merge;
   .letter {
     margin: 0;
     padding: 0;
-    border: 1px solid var(--border-strong);
+    border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     background: var(--bg-raised);
   }
 
   .subject {
     max-width: none;
-    padding: var(--space-3) clamp(1rem, 2.5vw, 1.75rem);
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-3) var(--inset);
+    border-bottom: var(--border-width) solid var(--border);
     font-weight: var(--weight-semibold);
   }
 
   .body {
     display: grid;
     gap: var(--space-4);
-    padding: var(--space-5) clamp(1rem, 2.5vw, 1.75rem);
+    padding: var(--space-5) var(--inset);
     font-size: var(--text-lg);
-    line-height: 1.65;
+    line-height: 1.7;
   }
 
   label {
@@ -100,8 +100,8 @@ const { example } = dictionary(locale).merge;
   }
 
   label span {
-    padding: 0.3em 0.35em;
-    margin-inline: -0.35em;
+    padding: 0.3em 0.2em;
+    margin-inline: -0.2em;
     border-radius: var(--radius-sm);
     box-decoration-break: clone;
     font-weight: var(--weight-semibold);
@@ -113,7 +113,7 @@ const { example } = dictionary(locale).merge;
   }
 
   label:hover span {
-    background: var(--bg-band);
+    text-decoration-thickness: 3px;
   }
 
   input:checked + span {
@@ -127,23 +127,18 @@ const { example } = dictionary(locale).merge;
     outline-offset: 2px;
   }
 
-  .file span {
-    font: 0.875rem / 1.4 var(--font-mono);
-  }
-
   .tap {
-    padding: var(--space-2) clamp(1rem, 2.5vw, 1.75rem);
+    padding: var(--space-2) var(--inset);
     max-width: none;
-    border-inline: 1px solid var(--border-strong);
+    border-inline: var(--border-width) solid var(--border-strong);
     background: var(--bg-raised);
     color: var(--fg-muted);
-    font-size: var(--text-sm);
   }
 
   .becomes {
     display: grid;
-    padding: var(--space-5) clamp(1rem, 2.5vw, 1.75rem);
-    border: 1px solid var(--border-strong);
+    padding: var(--space-5) var(--inset);
+    border: var(--border-width) solid var(--border-strong);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     background: var(--bg);
   }
@@ -167,12 +162,15 @@ const { example } = dictionary(locale).merge;
   }
 
   .kind {
-    color: var(--accent);
-    font-size: var(--text-sm);
+    color: var(--fg-muted);
     font-weight: var(--weight-semibold);
   }
 
-  .caption {
-    margin-top: var(--space-3);
+  @media (forced-colors: active) {
+    input:checked + span {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
   }
 </style>

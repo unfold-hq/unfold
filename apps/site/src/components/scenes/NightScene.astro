@@ -28,14 +28,14 @@ const amounts = {
 ---
 
 <div>
-  <div class="night panel panel--ink" data-night data-language={language}>
+  <div class="night panel--ink" data-night data-language={language}>
     <div class="budget">
       <label for="night-budget">{t.budget}</label>
       <strong class="amount" aria-hidden="true" data-amount>{amounts.bill}</strong>
     </div>
 
     <div class="chart">
-      <ol class="hours" aria-hidden="true">
+      <ol class="hours type-code" aria-hidden="true">
         {NIGHT.map(({ hour }) => <li>{clock(hour)}</li>)}
       </ol>
       <div class="costs">
@@ -46,32 +46,28 @@ const amounts = {
           max={HIGHEST_BUDGET}
           step="1"
           value={FIRST_BUDGET}
-                 data-budget
+          data-budget
         />
         <svg
           viewBox={`0 0 ${HIGHEST_BUDGET} ${NIGHT.length}`}
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          {NIGHT.map((hour, index) => <>
-            <rect class="without" y={index + 0.14} width={hour.dollars} height="0.72"></rect>
-            <rect
-              class="with"
-              y={index + 0.14}
-              width={Math.min(hour.dollars, FIRST_BUDGET)}
-              height="0.72"
-              data-dollars={hour.dollars}
-            ></rect>
-          </>)}
-          <line
-            x1={FIRST_BUDGET}
-            x2={FIRST_BUDGET}
-            y1="-1"
-            y2={NIGHT.length}
-            data-line
-          ></line>
+          {NIGHT.map((hour, index) => (
+            <>
+              <rect class="without" y={index + 0.14} width={hour.dollars} height="0.72"></rect>
+              <rect
+                class="with"
+                y={index + 0.14}
+                width={Math.min(hour.dollars, FIRST_BUDGET)}
+                height="0.72"
+                data-dollars={hour.dollars}
+              ></rect>
+            </>
+          ))}
+          <line x1={FIRST_BUDGET} x2={FIRST_BUDGET} y1="-1" y2={NIGHT.length} data-line></line>
         </svg>
-        <p class="whole" aria-hidden="true">{amounts.whole}</p>
+        <p class="whole type-code" aria-hidden="true">{amounts.whole}</p>
       </div>
     </div>
 
@@ -94,9 +90,10 @@ const amounts = {
 <style>
   .night {
     --thumb: 2.75rem;
-    --hour: clamp(1.35rem, 2.1vw, 1.7rem);
+    --hour: 1.6rem;
     display: grid;
     gap: var(--space-4);
+    padding: var(--inset);
   }
 
   .budget {
@@ -113,7 +110,8 @@ const amounts = {
     font-size: var(--text-3xl);
     font-weight: var(--weight-display);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.04em;
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-title);
     line-height: 1;
   }
 
@@ -127,7 +125,8 @@ const amounts = {
     margin-top: var(--thumb);
     padding: 0;
     color: var(--fg-muted);
-    font: 0.8125rem / var(--hour) var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--hour);
     list-style: none;
   }
 
@@ -218,7 +217,8 @@ const amounts = {
     right: 5.5%;
     bottom: 0;
     color: var(--fg);
-    font: 0.8125rem / var(--hour) var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--hour);
   }
 
   .outcome {
@@ -228,10 +228,6 @@ const amounts = {
 
   .outcome p + p {
     margin-top: var(--space-1);
-  }
-
-  .caption {
-    margin-top: var(--space-3);
   }
 
   @media (scripting: none) {

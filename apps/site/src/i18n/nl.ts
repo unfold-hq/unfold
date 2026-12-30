@@ -328,7 +328,8 @@ export const nl: Dictionary = {
         limit:
           'Het budget gaat over wat de modellen kosten, niet over je servers. Een verzoek dat al loopt wordt nog afgemaakt, dus het kan iets hoger uitkomen.',
         ask: 'Wil je slapen terwijl ze werken?',
-        still: 'Unfold stopte een taak omdat de limiet te laag was voor de volgende stap.',
+        still:
+          'Unfold biedt aan een taak te starten en zegt wat die mag kosten: hoogstens $5.00 voor één poging.',
       },
       results: {
         name: 'Je agents vergelijken',
@@ -383,7 +384,8 @@ export const nl: Dictionary = {
         limit:
           'Elk model heeft eigen toegang nodig en eigen kosten. Unfold verkoopt geen modellen.',
         ask: 'Wil je kunnen wisselen?',
-        still: 'Drie agents met verschillende modellen naast elkaar, met voorbeeldcijfers.',
+        still:
+          'De stap die bouwt in Unfold: de agent en het model, hoe vaak het werk in één keer goed was, en een knop om een andere agent ernaast te proberen.',
       },
       refine: {
         name: 'Van idee naar taken',
@@ -409,7 +411,8 @@ export const nl: Dictionary = {
         ],
         limit: 'Dit onderdeel is nieuw en nog op weinig echte projecten gebruikt.',
         ask: 'Wil je van die mail taken maken?',
-        still: 'Stories in Unfold bij een voorbeeldprototype, klaar om goed te keuren.',
+        still:
+          'Een story in Unfold: wat moet werken, en de zinnen van de klant waar hij vandaan komt.',
       },
       'your-own-servers': {
         name: 'Op je eigen servers houden',
@@ -437,7 +440,7 @@ export const nl: Dictionary = {
           'Je hebt een Kubernetes-cluster nodig. Je repositories blijven waar ze nu staan, op GitHub, GitLab of Forgejo. Een versie die wij voor je draaien bestaat nog niet.',
         ask: 'Wil je je code in huis houden?',
         still:
-          'Alles binnen de lijn draait op jouw servers. Alleen het model mag erbuiten staan, als jij dat kiest.',
+          'De keuze van een model in Unfold. Bij elk staat waar het draait: bij de leverancier of op je eigen server.',
       },
       record: {
         name: 'Terugzien wie wat deed',
@@ -464,7 +467,8 @@ export const nl: Dictionary = {
         limit:
           'Het bewijst niet dat de code goed is. En bewaar elders een kopie: alleen die verraadt iemand die de hele ketting overschrijft.',
         ask: 'Wil je het antwoord klaar hebben?',
-        still: 'Wat agents en mensen aan een taak deden, met de tijd van elke stap.',
+        still:
+          'Een afgeronde taak in Unfold: de pull request, de controles, wie het goedkeurde en wie mergede, met de tijden.',
       },
     },
   },

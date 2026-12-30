@@ -43,28 +43,28 @@
     },
     "budget": {
       "wide": {
-        "width": 900,
-        "height": 336
+        "width": 1200,
+        "height": 368
       },
       "narrow": {
         "width": 386,
-        "height": 502
+        "height": 230
       }
     },
     "results": {
       "wide": {
-        "width": 916,
-        "height": 378
+        "width": 1200,
+        "height": 496
       },
       "narrow": {
-        "width": 402,
+        "width": 390,
         "height": 854
       }
     },
     "switch-models": {
       "wide": {
-        "width": 900,
-        "height": 176
+        "width": 1200,
+        "height": 450
       },
       "narrow": {
         "width": 386,
@@ -73,28 +73,38 @@
     },
     "refine": {
       "wide": {
-        "width": 900,
-        "height": 240
+        "width": 1200,
+        "height": 610
       },
       "narrow": {
-        "width": 386,
-        "height": 346
+        "width": 384,
+        "height": 528
       }
     },
     "record": {
       "wide": {
-        "width": 900,
-        "height": 292
+        "width": 1200,
+        "height": 254
       },
       "narrow": {
         "width": 386,
-        "height": 536
+        "height": 271
       }
     },
     "in-your-editor": {
       "wide": {
         "width": 1600,
         "height": 1000
+      }
+    },
+    "your-own-servers": {
+      "narrow": {
+        "width": 352,
+        "height": 786
+      },
+      "wide": {
+        "width": 1200,
+        "height": 412
       }
     }
   }

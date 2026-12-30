@@ -18,8 +18,7 @@ export const HIGHEST_BUDGET = 50;
 const MINUTES = 60;
 const twoDigits = (value: number) => String(value).padStart(2, '0');
 
-export const clock = (hour: number, minutes = 0) =>
-  `${twoDigits(hour % 24)}:${twoDigits(minutes)}`;
+export const clock = (hour: number, minutes = 0) => `${twoDigits(hour % 24)}:${twoDigits(minutes)}`;
 
 export type Morning = 'nothing' | 'stops' | 'whole';
 

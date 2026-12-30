@@ -10,19 +10,19 @@ const t = dictionary(Astro.props.locale).scenes.servers;
 ---
 
 <div class="servers panel">
-  <p class="caption">{t.form}</p>
-  <p class="type-statement">{t.question}</p>
+  <p class="form type-small">{t.form}</p>
+  <p class="type-heading">{t.question}</p>
 
   <div class="map" role="img" aria-label={t.map}>
     <div class="ours">
-      <p>{t.ours}</p>
+      <p class="type-small">{t.ours}</p>
       <ul>
         {t.parts.map((part) => <li>{part}</li>)}
         <li class="place"><span class="model yours" data-runs="own">{t.model}</span></li>
       </ul>
     </div>
     <div class="outside">
-      <p>{t.outside}</p>
+      <p class="type-small">{t.outside}</p>
       <div class="place"><span class="model yours" data-runs="supplier">{t.model}</span></div>
     </div>
   </div>
@@ -45,7 +45,9 @@ const t = dictionary(Astro.props.locale).scenes.servers;
     <p data-answer="supplier">{t.answers.supplier}</p>
     <p data-answer="own">{t.answers.own}</p>
   </div>
-  <button type="button" class="copy" data-copy-answer data-copied={t.copied}>{t.copy}</button>
+  <button type="button" class="copy type-small" data-copy-answer data-copied={t.copied}>
+    {t.copy}
+  </button>
 </div>
 
 <style is:global>
@@ -60,8 +62,13 @@ const t = dictionary(Astro.props.locale).scenes.servers;
 </style>
 
 <style>
-  .type-statement {
-    margin-top: var(--space-1);
+  .servers {
+    padding: var(--inset);
+  }
+
+  .form {
+    margin-bottom: var(--space-1);
+    color: var(--fg-muted);
   }
 
   .map {
@@ -75,7 +82,6 @@ const t = dictionary(Astro.props.locale).scenes.servers;
   }
 
   .map p {
-    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
   }
 
@@ -100,14 +106,14 @@ const t = dictionary(Astro.props.locale).scenes.servers;
   }
 
   li {
-    border: 1px solid var(--border-strong);
+    border: var(--border-width) solid var(--border-strong);
   }
 
   .place {
     display: grid;
     align-items: stretch;
     padding: 0;
-    border: 1px dashed var(--border-strong);
+    border: var(--border-width) dashed var(--border-strong);
     border-radius: var(--radius-sm);
   }
 
@@ -160,9 +166,9 @@ const t = dictionary(Astro.props.locale).scenes.servers;
     display: grid;
     margin-top: var(--space-4);
     padding: var(--space-4);
-    border: 1px solid var(--border-strong);
+    border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-sm);
-    background: var(--bg);
+    background: var(--bg-sunken);
   }
 
   .answer p {
@@ -172,16 +178,15 @@ const t = dictionary(Astro.props.locale).scenes.servers;
   }
 
   .copy {
-    min-height: 44px;
+    min-height: var(--control-height);
     margin-top: var(--space-1);
     padding: 0;
     border: 0;
     background: none;
     color: var(--link);
-    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
+    text-decoration: underline var(--accent-decor);
+    text-underline-offset: 0.22em;
   }
 
   @media (scripting: none) {

@@ -9,8 +9,7 @@ test('the three agents have the results that the demo of Unfold shows', () => {
   const { pairs } = demoResults([]);
   for (const { harness, model, right, tasks } of OPINIONS) {
     const result = pairs.find(
-      (pair) =>
-        pair.role === 'implementer' && pair.harness === harness && pair.model === model,
+      (pair) => pair.role === 'implementer' && pair.harness === harness && pair.model === model,
     );
     assert.deepEqual({ right: result?.right, tasks: result?.tasks }, { right, tasks });
   }

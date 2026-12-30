@@ -326,7 +326,8 @@ export const en = {
         limit:
           'The budget covers what the models cost, not your servers. A request that is under way is still finished, so it can end a little higher.',
         ask: 'Want to sleep while they work?',
-        still: 'Unfold stopped a task because the limit was too low for the next step.',
+        still:
+          'Unfold offers to start a task and says what it can cost: at most $5.00 for one attempt.',
       },
       results: {
         name: 'Compare your agents',
@@ -380,7 +381,8 @@ export const en = {
         ],
         limit: 'Each model needs its own access, and has its own costs. Unfold sells no models.',
         ask: 'Want to be free to switch?',
-        still: 'Three agents with different models side by side, with example numbers.',
+        still:
+          'The step that builds in Unfold: its agent and model, how often the work was right the first time, and a button to try another agent beside it.',
       },
       refine: {
         name: 'From idea to tasks',
@@ -406,7 +408,8 @@ export const en = {
         ],
         limit: 'This part is new and has been used on few real projects.',
         ask: 'Want that mail turned into tasks?',
-        still: 'Stories in Unfold for an example prototype, waiting for approval.',
+        still:
+          'A story in Unfold: what has to work, and the sentences from the client that it comes from.',
       },
       'your-own-servers': {
         name: 'Keep it on your own servers',
@@ -434,7 +437,7 @@ export const en = {
           'You need a Kubernetes cluster. Your repositories stay where they are now, on GitHub, GitLab or Forgejo. A version that we run for you does not exist yet.',
         ask: 'Want to keep your code in house?',
         still:
-          'Everything inside the line runs on your servers. Only the model may stand outside it, if you choose so.',
+          'The choice of a model in Unfold. Each one says where it runs: at its supplier or on your own server.',
       },
       record: {
         name: 'Look back who did what',
@@ -461,7 +464,8 @@ export const en = {
         limit:
           'A record does not prove that the code is good. And keep a copy elsewhere: only that gives away somebody who rewrites the whole chain.',
         ask: 'Want to have the answer ready?',
-        still: 'What agents and people did on a task, with the time of each step.',
+        still:
+          'A finished task in Unfold: the pull request, the checks, who approved it and who merged it, with the times.',
       },
     },
   },
