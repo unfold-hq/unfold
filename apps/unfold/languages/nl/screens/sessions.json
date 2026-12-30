@@ -9,7 +9,7 @@
   "Reviewed and cancelled sessions show up here.": "Hier komen beoordeelde en geannuleerde sessies.",
   "Room for {sessions} at once": "Ruimte voor {sessions} tegelijk",
   "Run the demonstration to watch a team reproduce a rounding bug, fix it and hand you the evidence. It makes real Git changes and runs real checks, without model calls or spend.": "Start de demonstratie en zie hoe een team een afrondingsfout reproduceert, oplost en je het bewijs geeft. Het maakt echte Git-wijzigingen en voert echte controles uit, zonder modelaanroepen of kosten.",
-  "Search looks at titles, repositories, teams, states and source tasks.": "Zoeken kijkt in titels, repositories, teams, statussen en brontaken.",
+  "Search looks at titles, repositories, teams, states and source tasks.": "Zoeken kijkt in titels, repository’s, teams, statussen en brontaken.",
   "Search sessions": "Sessies zoeken",
   "Sessions that are running, paused or not started yet show up here.": "Hier komen sessies die lopen, gepauzeerd zijn of nog niet begonnen.",
   "Sessions that ask a question, stop with an error or finish for review show up here.": "Hier komen sessies die een vraag stellen, met een fout stoppen of klaar zijn voor review.",

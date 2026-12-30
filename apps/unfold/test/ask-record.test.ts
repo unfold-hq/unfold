@@ -105,12 +105,12 @@ const card = (costUsd: number, costStatus: 'observed' | 'not_reported' = 'observ
 
 test('without a session, each intent answers from the brief alone', () => {
   const leased = workItemBrief(detail(), card(0.42));
-  assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running now: builder.');
+  assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running right now: builder.');
   assert.equal(recordAnswer('stopped', leased, 'internal'), 'It has not stopped. It is being worked on now.');
   assert.equal(recordAnswer('spend', leased, 'internal'), `Spend on the work so far: ${money(0.42)} (final). Questions asked about it are counted apart.`);
   assert.equal(recordAnswer('next', leased, 'internal'), 'Nothing is needed now.');
   assert.equal(recordAnswer('who', leased, 'internal'), 'Builder is working on it now.');
-  assert.equal(recordAnswer('done', leased, 'internal'), 'No. It is being worked on now.');
+  assert.equal(recordAnswer('done', leased, 'internal'), 'Not yet. It is being worked on now.');
   assert.equal(recordAnswer('pull_request', leased, 'internal'), 'The record shows no pull request yet.');
   assert.equal(recordAnswer('preview', leased, 'internal'), 'There is no preview yet.');
   const waiting = workItemBrief(detail({}, [run({ state: 'pending', startedAt: null })]));
@@ -195,11 +195,11 @@ test('on the 059675b9 session the record answers say what the progress statechar
   assert.match(progress.reason!.plain!, /Ploeg did not answer in time, so Unfold stopped the session\. Nothing runs again by itself\./);
   assert.equal(recordAnswer('spend', brief, 'internal'), `Spend on the work so far: ${progress.spend.text} (${progress.spend.note}). Questions asked about it are counted apart.`);
   assert.match(String(recordAnswer('spend', brief, 'internal')), /US\$\s0,03 \(observed, not settled · of US\$\s0,25\)/);
-  assert.equal(recordAnswer('who', brief, 'internal'), 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript, not recorded.');
+  assert.equal(recordAnswer('who', brief, 'internal'), 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript but not recorded.');
   const labels = progress.actions.filter((action: { id: string }) => !['open-session', 'cancel'].includes(action.id)).map((action: { label: string }) => action.label);
   assert.ok(labels.includes('Investigate'));
   assert.equal(recordAnswer('next', brief, 'internal'), `Nothing runs again by itself. From its session you can: ${labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`}.`);
-  assert.ok(String(recordAnswer('done', brief, 'internal')).startsWith('No. Stopped: '));
+  assert.ok(String(recordAnswer('done', brief, 'internal')).startsWith('Not yet. Stopped: '));
   assert.equal(recordAnswer('pull_request', brief, 'internal'), 'The record shows no pull request yet.');
   assert.match(briefText(brief), /Progress as Unfold shows it: Stopped/);
   assert.doesNotMatch(briefText(brief) + JSON.stringify(brief), /retains this stopped|git diff --check|VERDICT/);
@@ -314,7 +314,7 @@ test('the service finds the session that drives the Work Item and answers the 05
   const stopped = await service.ask(owner, '184', 'Why did it stop?');
   assert.deepEqual([stopped.source, stopped.answer], ['record', progress.reason!.plain!]);
   const who = await service.ask(owner, '184', 'Who is working on it?');
-  assert.equal(who.answer, 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript, not recorded.');
+  assert.equal(who.answer, 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript but not recorded.');
   assert.deepEqual(calls, []);
 });
 

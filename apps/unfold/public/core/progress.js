@@ -86,6 +86,16 @@ export function transcriptVerdict(events, runId) {
   return found ? (found[1] || found[2]).toLowerCase() : null;
 }
 
+const stopCauses = Object.freeze({
+  restarted: /restart|server stopped/i,
+  reconciling: /retains this stopped/i,
+  pending: /not confirmed reconciliation|Restore the Ploeg execution connection/i,
+  lost: /authority was lost/i,
+});
+
+/** Whether `stopReason` reads the cause of a stop from this blocker and says it in its own words, so the blocker has to arrive in English. */
+export const tellsWhyItStopped = blocker => /reconciliation|authority/i.test(blocker) || Object.values(stopCauses).some(cause => cause.test(blocker));
+
 function lastStop(session, events) {
   const stop = [...(events || [])].reverse().find(event => stopTypes.includes(event?.type));
   if (stop) return { at: stop.at, type: stop.type, data: stop.data || {} };
@@ -105,10 +115,10 @@ export function stopReason(session, events) {
   if (session?.status === 'paused') return { code: 'paused', short: 'paused', sentence: 'A person paused it. Nothing runs until someone resumes it.', at: stop?.at || session.updatedAt };
   if (session?.status === 'cancelled') return { code: 'cancelled', short: 'cancelled', sentence: 'A person cancelled it. Its history and evidence stay.', at: stop?.at || session.updatedAt };
   if (session?.status !== 'interrupted') return null;
-  const restarted = /restart|server stopped/i.test(blocker) || /restart/i.test(String(stop?.data?.message ?? ''));
-  const reconciling = stop?.type === 'execution.reconciliation_required' || /retains this stopped/i.test(blocker);
-  const pending = stop?.type === 'execution.reconciliation_pending' || /not confirmed reconciliation|Restore the Ploeg execution connection/i.test(blocker);
-  const lost = stop?.type === 'execution.authority_lost' || /authority was lost/i.test(blocker);
+  const restarted = stopCauses.restarted.test(blocker) || /restart/i.test(String(stop?.data?.message ?? ''));
+  const reconciling = stop?.type === 'execution.reconciliation_required' || stopCauses.reconciling.test(blocker);
+  const pending = stop?.type === 'execution.reconciliation_pending' || stopCauses.pending.test(blocker);
+  const lost = stop?.type === 'execution.authority_lost' || stopCauses.lost.test(blocker);
   const at = stop?.at || session.updatedAt;
   const lostFirst = (events || []).find(event => event?.type === 'execution.authority_lost');
   const cause = lostFirst ? `Unfold lost Ploeg's authority to run it at ${time(lostFirst.at)}${lostFirst.data?.cause ? `, after Ploeg ${causeWords[lostFirst.data.cause] || 'did not answer'}` : ''}. ` : '';

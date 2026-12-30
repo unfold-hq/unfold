@@ -1,6 +1,7 @@
 import { trackerName, trackerOf } from './tracker-registry.js';
 import { ownWorkStage } from './own-work.js';
 import { money, plural } from './format.js';
+import { ploegSentence } from './ploeg-sentences.js';
 
 /**
  * The status tones. Accent blue is not a tone: it is reserved for interaction.
@@ -570,7 +571,7 @@ export function auditEvent(entry) {
   const access = detail.writes === true ? accessWords.writes : detail.writes === false ? accessWords.reads : '';
   const authorized = isAmount(detail.authorizedUsd) && detail.authorizedUsd > 0 ? `Up to ${money(detail.authorizedUsd)} authorized` : '';
   const failures = isAmount(detail.infraFailures) ? `${plural(detail.infraFailures, 'infrastructure failure')} so far` : '';
-  const said = sentence(reason);
+  const said = sentence(ploegSentence(reason));
   switch (action) {
     case 'work_item.queued': return event(reason ? 'Queued again' : 'Queued', 'neutral', 'circle-dashed', said);
     case 'work_item.refreshed': return event('The tracker task changed', 'neutral', 'refresh', said);

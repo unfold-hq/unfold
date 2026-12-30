@@ -9,6 +9,9 @@ const silentKeys = /^(?:id|key|action|icon|tone|variant|size|href|class|classNam
 /** What a table of words is called in this code: `const stateWords = { done: 'done' }`. Everything in it is a text, also a single word. */
 const wordTables = /^(?:words|labels|names|nouns|titles)$|(?:Words|Labels|Names|Nouns|Titles)$/;
 const namingKeys = new Set(['name', 'value']);
+/** Types of TypeScript hold no text; the three that carry a value do. */
+const typesOnly = /^TS(?!AsExpression|SatisfiesExpression|NonNullExpression)/;
+const isLogged = callee => callee.type === 'MemberExpression' && callee.object.name === 'console';
 const silentCalls = new Set(['api', 'fetch', 'querySelector', 'querySelectorAll', 'closest', 'matches', 'getElementById', 'addEventListener', 'removeEventListener', 'createElement', 'createElementNS', 'getAttribute', 'hasAttribute', 'removeAttribute', 'toggleAttribute', 'setProperty', 'getPropertyValue', 'includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', 'split', 'match', 'matchAll', 'test', 'track', 'getItem', 'setItem', 'removeItem', 'has', 'get', 'delete', 'dispatchEvent', 'icon', 'buildHash', 'add', 'toggle', 'remove', 'contains', 'padStart', 'padEnd', 'localeCompare', 'postMessage', 'matchMedia', 'getContext', 'supports', 'hasOwn', 'charAt', 'getElementsByTagName', 'getElementsByClassName', 'insertAdjacentHTML', 'requestIdleCallback', 'open', 'emit', 'on', 'off']);
 const silentMethods = new Set(['add', 'delete', 'get', 'has', 'match', 'off', 'on', 'open', 'remove', 'test', 'toggle']);
 const silentClasses = new Set(['Set', 'RegExp', 'URL', 'URLSearchParams', 'Event', 'CustomEvent', 'Blob', 'BroadcastChannel', 'EventSource', 'WebSocket', 'Worker', 'IntersectionObserver', 'NumberFormat', 'DateTimeFormat', 'RelativeTimeFormat', 'PluralRules', 'Collator', 'ListFormat', 'KeyboardEvent', 'Notification', 'File', 'FormData']);
@@ -173,7 +176,7 @@ const wordsOnly = key => key.replace(marks, ' ');
 const isChoice = name => name.includes('|');
 
 /** Reads a translation into words, holes and inline tags, in the order the other language wants them. */
-function pieces(said) {
+export function pieces(said) {
   const list = [];
   let from = 0;
   for (const found of said.matchAll(marks)) {
@@ -189,7 +192,7 @@ function pieces(said) {
  * Pairs what a translation names with what the sentence holds. Throws when it names something the sentence does not have or
  * leaves a value out. A choice may be made again further on, `Beslis of {het|ze} nu mee {doet|doen}`, and may be left out.
  */
-function paired(key, said, held) {
+export function paired(key, said, held) {
   const left = [...held];
   const again = words => held.findLast(each => each.choice?.length === words);
   const take = fits => { const at = left.findIndex(fits); return at < 0 ? null : left.splice(at, 1)[0]; };
@@ -213,9 +216,10 @@ function paired(key, said, held) {
  * `say(key, text)` answers with the words of the other language, or with undefined to leave a text as it is. A key is the
  * sentence as a person reads it, with a name for each value in it: `{name} works on it`. A hole that chooses between words
  * shows them all, `{is|are}`, and a counted noun is `task|tasks`. `compared` lists the strings the module compares values
- * with: code that compares with a text for a person breaks as soon as that text is in another language.
+ * with: code that compares with a text for a person breaks as soon as that text is in another language. `lang` is `ts` for a
+ * module of the server, which is read but never written again.
  */
-export function rewriteTexts(source, say = () => undefined) {
+export function rewriteTexts(source, say = () => undefined, lang = 'js') {
   const texts = [];
   const compared = [];
   const edits = [];
@@ -366,7 +370,7 @@ export function rewriteTexts(source, say = () => undefined) {
   const children = node => Object.entries(node).flatMap(([name, value]) => name === 'start' || name === 'end' ? [] : Array.isArray(value) ? value.filter(each => typeof each?.type === 'string') : typeof value?.type === 'string' ? [value] : []);
 
   function visit(node, position) {
-    if (!node) return;
+    if (!node || typesOnly.test(node.type)) return;
     const each = (list, where) => list.forEach(item => visit(item, where));
     switch (node.type) {
       case 'ImportDeclaration': case 'ExportAllDeclaration': case 'ImportExpression': return;
@@ -402,7 +406,7 @@ export function rewriteTexts(source, say = () => undefined) {
       }
       case 'CallExpression': {
         const name = calleeName(node.callee);
-        const isSilent = silentCalls.has(name) && (node.callee.type !== 'Identifier' || !silentMethods.has(name));
+        const isSilent = isLogged(node.callee) || silentCalls.has(name) && (node.callee.type !== 'Identifier' || !silentMethods.has(name));
         visit(node.callee, isSilent ? 'silent' : position);
         if (name === 'plural') { visit(node.arguments[0], 'silent'); counted(node); return; }
         if (name === 'setAttribute') { visit(node.arguments[1], spokenAttributes.has(node.arguments[0]?.value) ? 'spoken' : 'silent'); return; }
@@ -418,7 +422,7 @@ export function rewriteTexts(source, say = () => undefined) {
       default: each(children(node), carrying.has(node.type) ? position : 'open');
     }
   }
-  visit(parseAst(source, { lang: 'js' }), 'open');
+  visit(parseAst(source, { lang }), 'open');
   return { texts, compared, get code() { return render(0, source.length); } };
 }
 
