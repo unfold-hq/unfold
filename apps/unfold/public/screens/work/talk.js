@@ -54,7 +54,7 @@ function allowanceOf({ allowance }) {
   return { note: `The agents do not see this. What the record cannot answer comes out of the ${money(left)} left of your Team’s ${money(allowance.limitUsd)} this month.` };
 }
 
-const send = label => button({ label, icon: 'send', variant: 'secondary', type: 'submit' });
+const send = label => button({ id: 'work-talk-send', label, icon: 'send', variant: 'secondary', type: 'submit' });
 
 function tell(view) {
   if (view.canSteer) return { form: 'work-steer', data: { id: view.id, session: view.session.id }, maxlength: longestSteer, note: 'The agent at work reads this during its task if its harness can, else the next one does.', actions: send('Send') };

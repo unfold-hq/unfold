@@ -42,5 +42,5 @@ export function unsettledBanner(view, now) {
     ? `Their model keys are blocked, but Ploeg has not settled their spend an hour after they finished. Each keeps its hold (${escape(format.money(unsettled.heldUsd))} in total) until settlement runs. Follow <code>apps/ploeg/docs/how-to/investigate-a-runs-spend.md</code>, “Decide whether to wait or act”.`
     : `Their model keys could not be blocked at the gateway, often because the key is already gone. Each keeps its full hold (${escape(format.money(unsettled.heldUsd))} in total) until someone settles it by hand. Follow <code>apps/ploeg/docs/ops/managed-workers.md</code>, “Reconcile uncertainty”.`;
   const body = `<p>${cause}</p>${list}`;
-  return `<div role="status">${callout({ tone: 'severe', title: `${runs} budget Ploeg cannot release`, body })}</div>`;
+  return `<div id="now-unsettled" role="status">${callout({ tone: 'severe', title: `${runs} budget Ploeg cannot release`, body })}</div>`;
 }

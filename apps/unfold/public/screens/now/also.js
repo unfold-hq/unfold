@@ -1,6 +1,6 @@
 import * as format from '../../core/format.js';
 import { button } from '../../components/index.js';
-import { linkedAnswer, linkedWaitReason, waitingLinked } from '../../core/linked-waiting.js';
+import { linkedAnswer, linkedWaitSentence, waitingLinked } from '../../core/linked-waiting.js';
 import { permissionsBySession } from '../../core/linked-permissions.js';
 import { askedBy } from '../../core/prepared-start.js';
 import { unfinishedSteps } from '../../core/project-links.js';
@@ -15,7 +15,7 @@ function linkedRows({ permissions, linked }, context) {
   return waitingLinked(linked, context.now).map(session => {
     const prompts = asked.get(String(session.id)) ?? [];
     const { key, title, href, primary, more } = linkedAnswer(session, prompts);
-    return thingRow({ key: `l-${key}`, id: `now-row-l-${key}`, href, title, tone: 'attention', icon: 'terminal', text: linkedWaitReason(session, prompts).sentence, time: timed(session.lastSeenAt, context), action: primary, insight: 'now.row.linked-session', more: openedRow({ buttons: more }) }, context);
+    return thingRow({ key: `l-${key}`, id: `now-row-l-${key}`, href, title, tone: 'attention', icon: 'terminal', text: linkedWaitSentence(session, prompts), time: timed(session.lastSeenAt, context), action: primary, insight: 'now.row.linked-session', more: openedRow({ buttons: more }) }, context);
   });
 }
 
@@ -29,9 +29,9 @@ function reportsRow(reports, context) {
   if (!report || !reports.waiting) return '';
   const alone = reports.waiting === 1;
   return thingRow({
-    key: 'reports', id: 'now-row-reports', href: '#reports', title: alone ? report.title : `${format.count(reports.waiting)} reports wait for an answer`, tone: 'attention', icon: 'flag',
+    key: 'reports', id: 'now-row-reports', href: alone ? `#reports/${encodeURIComponent(report.id)}` : '#reports', title: alone ? report.title : `${format.count(reports.waiting)} reports wait for an answer`, tone: 'attention', icon: 'flag',
     text: alone ? `${report.mine ? 'You reported' : `${report.reporter} reported`} this and waits for an answer.` : `The oldest is “${report.title}”.`, time: timed(report.waitingSince, context),
-    action: button({ label: 'Answer', size: 'sm', href: '#reports', ariaLabel: 'Answer the reports' }),
+    action: button({ label: 'Answer', size: 'sm', href: alone ? `#reports/${encodeURIComponent(report.id)}` : '#reports', ariaLabel: alone ? `Answer “${report.title}”` : 'Answer the reports' }),
   }, context);
 }
 

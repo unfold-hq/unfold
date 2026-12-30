@@ -21,7 +21,8 @@ function conditions({ text: task, conditions: all, proofsReported }, unnamed) {
   return section({ title: 'Done when', level: 4, body: stack([drawn, proofsReported ? '' : note({ text: hint })], { gap: 'sm' }) });
 }
 
-function addedLater(notes, { viewer, now }) {
+/** What people asked for after the task was written, newest first, with who said it and whether an agent has read it. */
+export function addedLater(notes, { viewer, now }) {
   if (!notes.length) return '';
   const said = notes.map(({ by, name, at, text, waiting }) => message({
     own: Boolean(by) && by === viewer?.id, who: by && by === viewer?.id ? 'You' : name || 'Someone outside Unfold', time: timeHtml(at, { now }), text,

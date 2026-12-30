@@ -71,7 +71,7 @@ function readNow(input, options, now) {
   const runs = errors.recent ? [] : data.recent;
   const handedBy = new Map(list(options.handed).filter(entry => entry.workItem?.id).map(entry => [String(entry.workItem.id), entry]));
   const putOff = quiet.snoozed.filter(({ kind }) => kind === 'work').map(({ entry }) => entry);
-  const taken = new Set([...data.waiting, ...putOff].flatMap(entry => [entry, ...list(entry.samePullRequest)]).map(entry => String(entry.id)).concat(offCourse.map(run => String(run.workItemId))));
+  const taken = new Set([...(errors.waiting ? [] : data.waiting), ...putOff].flatMap(entry => [entry, ...list(entry.samePullRequest)]).map(entry => String(entry.id)).concat(offCourse.map(run => String(run.workItemId))));
   const context = { ...options, demo: Boolean(data.demo), now, runs, errors, handedBy, taken, retryHere: options.retryHere !== false, lastFailure: failures(runs), leftover: unsnoozed(leftover, quiet), snoozable: Array.isArray(options.snoozes), sections: options.sections ?? new Set(), openRow: options.openRow ?? null };
   return { quiet, errors, data, offCourse, context, state: { ...input, data } };
 }

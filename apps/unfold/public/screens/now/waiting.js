@@ -7,6 +7,7 @@ import { mergeStateView } from '../work/review.js';
 import { isUrgent, urgentChip } from '../../core/urgency.js';
 import { retryTogetherButton } from '../../core/retry-together.js';
 import { lasting, tellMe, toldSentence, toNobody } from '../../core/off-course.js';
+import { agentName } from '../../core/agents.js';
 import { channelLabel } from '../../core/channel-label.js';
 import { changeLines, infraLine, lastRunLine, leftoverLine, openTarget, origin, questionText, quoted, reference, repository, samePullRequestLine, wholeQuestion } from './words.js';
 import { byWaitingSince, latestVerdict } from './reading.js';
@@ -70,6 +71,7 @@ function waitingRow(entry, context) {
     key: `w-${entry.id}`, id: `now-row-w-${entry.id}`, href: workHref(entry.id), title: titleOf(entry), tone: reason?.tone || meta.tone, icon: reason ? reasonGlyph(reason) : meta.glyph,
     badge: urgent ? badge({ label: urgent.label, tone: 'severe', size: 'sm' }) : '',
     ...(asked ? { textHtml: questionText(entry) } : { text: neededWords(entry, reason, context) }),
+    meta: entry.harness ? escape(agentName(entry.harness)) : '',
     time: when ? format.timeHtml(when, { now: context.now }) : '',
     action: primary || button({ id: `now-look-${entry.id}`, label: 'Open', size: 'sm', variant: leading(context), href: workHref(entry.id), ariaLabel: `Open “${titleOf(entry)}”` }),
     target: openTarget(entry),

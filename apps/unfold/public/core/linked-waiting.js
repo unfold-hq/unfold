@@ -2,38 +2,29 @@ import { button, iconButton } from './ui.js';
 import { harnessName, sessionOpens } from './linked-sessions.js';
 import { permissionButtons, permissionLine } from './linked-permissions.js';
 
-const terminal = 'your terminal';
-const answerThere = place => place === terminal ? 'Answer it where it runs.' : `Answer it in ${place}.`;
-
 const asks = {
-  permission_prompt: { chip: 'Approve a tool', wants: 'waits for you to approve a tool', fix: place => `Approve or deny the tool in ${place}.` },
-  idle_prompt: { chip: 'Your turn', wants: 'waits for your next prompt', fix: () => 'Give it the next step, or end it.' },
-  elicitation_dialog: { chip: 'Answer a question', wants: 'asks you a question', fix: place => `Answer the question in ${place}.` },
-  agent_needs_input: { chip: 'Needs input', wants: 'needs your input', fix: answerThere },
+  permission_prompt: 'waits for you to approve a tool',
+  idle_prompt: 'waits for your next prompt',
+  elicitation_dialog: 'asks you a question',
+  agent_needs_input: 'needs your input',
 };
-const unknownAsk = { chip: 'Waits for you', wants: 'waits for you', fix: answerThere };
 
 /**
- * Why a waiting Linked Session waits, in plain words: a short chip, the sentence ("Your Claude Code session waits for
- * you to approve a tool") and what to do. When the session asked Unfold to answer a tool prompt (`asked`, its waiting
- * prompts), the sentence names the tool and the person may answer here; otherwise they answer where the session runs.
- * @param {{ harness?: string, waitingFor?: string, cockpit?: { name: string } }} session
+ * What a waiting Linked Session waits for, as one sentence: "Your Claude Code session waits for you to approve a tool."
+ * When the session asked Unfold to answer a tool prompt (`asked`, its waiting prompts), the sentence names the tool.
+ * @param {{ harness?: string, waitingFor?: string }} session
  * @param {object[]} [asked] The session's waiting prompts from `GET /api/linked-permissions`.
- * @returns {{ code: string, chip: string, sentence: string, fix: string }}
+ * @returns {string}
  */
-export function linkedWaitReason(session, asked = []) {
-  const known = asks[session?.waitingFor] ?? unknownAsk;
-  const place = session?.cockpit?.name ?? terminal;
-  const request = Array.isArray(asked) ? asked[0] : undefined;
-  if (request) return { code: 'permission_prompt', chip: asks.permission_prompt.chip, sentence: `Your ${harnessName(session?.harness)} session asks to use ${permissionLine(request)}.`, fix: `Approve or deny it here, or in ${place}.` };
-  return { code: asks[session?.waitingFor] ? session.waitingFor : 'waiting', chip: known.chip, sentence: `Your ${harnessName(session?.harness)} session ${known.wants}.`, fix: known.fix(place) };
+export function linkedWaitSentence(session, asked = []) {
+  return `Your ${harnessName(session?.harness)} session ${asked[0] ? `asks to use ${permissionLine(asked[0])}` : asks[session?.waitingFor] ?? 'waits for you'}.`;
 }
 
 /**
  * How long a session has waited, in seconds: since its last report, which is the one that said it waits. Null when
  * the report time is unknown.
  */
-export function waitedSeconds(session, now = Date.now()) {
+function waitedSeconds(session, now = Date.now()) {
   const at = Date.parse(session?.lastSeenAt ?? '');
   return Number.isFinite(at) ? Math.max(0, Math.round((now - at) / 1000)) : null;
 }

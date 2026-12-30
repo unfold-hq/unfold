@@ -9,23 +9,6 @@ import { urgentFirst } from '../../core/urgency.js';
 /** How many finished Runs the Now page lists; the rest are one link away on Runs. */
 export const recentLimit = 6;
 
-/** How many Runs one page of `GET /api/ploeg/runs` holds, which is what Now receives per Run group: the demo pages by 10, a live Ploeg by 25. */
-export const runPage = { demo: 10, live: 25 };
-
-/**
- * Whether a Run group of the Now response may hold more Runs than it lists: the server says so (`<group>Truncated`),
- * or, when it does not, the list fills a whole page.
- * @param {object} data
- * @param {'recent'|'running'} group
- * @returns {boolean}
- */
-export function mayHoldMore(data, group) {
-  const flag = data?.[`${group}Truncated`];
-  if (typeof flag === 'boolean') return flag;
-  const list = Array.isArray(data?.[group]) ? data[group] : [];
-  return list.length >= (data?.demo ? runPage.demo : runPage.live);
-}
-
 /**
  * Whether the Now response lists fewer Work Items in `state` than Ploeg holds: the server read that state up to its cap
  * (`truncatedStates`).
@@ -42,8 +25,6 @@ export const waitingStates = ['awaiting_review', 'needs_human', 'proposed'];
 export const amount = value => typeof value === 'number' && Number.isFinite(value);
 
 export const moment = value => { const time = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(time) ? time : null; };
-
-const after = (value, since) => since !== null && moment(value) !== null && moment(value) > since;
 
 function sinceText(start, now) {
   const clock = format.time(start);
@@ -62,25 +43,6 @@ function sinceText(start, now) {
 export function sinceLabel(since, now = Date.now()) {
   const start = moment(since);
   return start === null ? '' : `Since ${sinceText(start, now)}`;
-}
-
-/**
- * Counts what changed after `since` in a `GET /api/ploeg/now` response: Work Items that became ready for
- * review or started needing you (by `updatedAt`), proposals created, and finished Runs. A group that failed
- * to load counts as null. `finishedCapped` is true when every listed Run is newer and the list may hold more
- * (see `mayHoldMore`), so the real number may be higher.
- * @param {object} data
- * @param {string|null} since
- * @returns {{ review: number|null, needsYou: number|null, proposed: number|null, finished: number|null, finishedCapped: boolean }}
- */
-export function digestCounts(data, since) {
-  const start = moment(since);
-  const waiting = !data?.errors?.waiting && Array.isArray(data?.waiting) ? data.waiting : null;
-  const recent = !data?.errors?.recent && Array.isArray(data?.recent) ? data.recent : null;
-  const fresh = (group, field = 'updatedAt') => waiting ? waiting.filter(entry => ['awaiting_review', 'needs_human', 'proposed'].includes(entry.state) && waitingGroup(entry) === group && after(entry[field], start)).length : null;
-  const finished = recent ? recent.filter(run => after(run.finishedAt, start)).length : null;
-  const finishedCapped = Boolean(recent?.length) && finished === recent.length && mayHoldMore(data, 'recent');
-  return { review: fresh('review'), needsYou: fresh('needs'), proposed: fresh('proposed', 'createdAt'), finished, finishedCapped };
 }
 
 /** The ids on screen: every waiting Work Item and finished Run of `data`. */
