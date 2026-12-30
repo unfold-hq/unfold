@@ -3,70 +3,113 @@ type: how-to
 audience: [developer, operator]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Written with the implementation: apps/unfold/src/own-computer.ts, public/core/own-computer.js and extensions/claude-code/scripts/unfold-work.mjs, against Ploeg's ADR-0230. On 2026-12-30 the script was run against Orca 1.4.327 (the real app, on Linux) and T3 Code 0.1.18 with Claude Code 2.1.358, a scripted model and a stand-in for Unfold's API: a first round, a second round in the same worktree, and a branch that existed only on the forge. test/own-computer.test.ts, test/own-computer-view.test.mjs and test/claude-code-work.test.ts cover the API, the page and the script. The same day T3 Code was tried again from inside one of its threads and from a terminal: the model it takes, a clone T3 Code does not have, a project without a model, and the session on the Work Item. The same day a whole task ran with Ploeg from its pull request, Unfold, Gitea 1.25 and Orca, with a scripted model: chosen in Unfold, built in Orca, sent back by the reviewer, done again and approved. Not run: macOS."
+verified_by: "Written with the implementation: apps/unfold/extensions/claude-code/scripts/computer-sandbox.mjs, apps/unfold/src/own-computer.ts, apps/unfold/src/computer-relay.ts and apps/unfold/extensions/orca/src/computer.ts, against Ploeg's ADR-0232. On 2026-12-30 the containers ran on Linux with Docker 29 and the images of Ploeg 0.2.0-rc.297: they started in under three seconds, a program in the agent's container found only the four ports of the tunnel open, and stopping left no container, volume or network behind. test/computer-sandbox.test.ts, test/computer-relay.test.ts, test/orca-computer.test.ts and test/claude-code-work.test.ts cover the refusals, the relay, the panel and the script. Not run: macOS, and a whole task through a real gateway."
 ---
 
-# Do a task on your own computer
+# Run a step on your own computer
 
-Use this when you want to build something yourself, with your own agent in the app you like to work in, and still let the Team test, review and deliver it. When you finish, the step that changes code waits for you, your agent does it on your computer, and Ploeg opens the pull request.
+Use this when you want an agent of a task to work on your own computer instead of on the cluster, and follow it from the app you work in. It is the same agent: the same harness, the same model, the same budget and the same rules. It works in closed containers in Docker, and it can do nothing there that it could not do on the cluster.
 
-You need a Ploeg that offers your own computer to your Team ([how whoever installed Ploeg turns it on](https://github.com/ploeg-hq/ploeg/blob/development/docs/how-to/let-people-do-a-task-on-their-own-computer.md)) and a clone of the repository you can push from.
+To use your own agent and your own subscription instead, [do the whole Work Item yourself](do-a-work-item-yourself.md).
+
+You need:
+
+- A Ploeg that lets your Team do this. Whoever installed it [switches it on](#switch-it-on).
+- Docker, version 28 or newer, such as Docker Desktop. It must be running.
+- Room for the agent. Its images take several gigabytes, once.
+- [Unfold's plugin for Orca](use-unfold-in-orca.md), or [the one for Claude Code](install-the-unfold-plugin.md).
 
 ## Choose it
 
-In **Start work**, choose **You, on your own computer** as the agent, or as the agent of the building step. The other steps keep their agents. The task then waits for you on its page and among the work that needs you.
+In **Start work**, tick **Run Builder on my own computer** under the agents. The box is there when the step that changes code and its harness may run there, and when one harness builds the task. The other steps stay on the cluster.
 
-Your own subscription pays for what your agent does. Ploeg cannot see or limit that, and it does not count it as a cost of the task. Your agent can reach what you can reach on that computer.
+The step then waits for you. The page of the task says so, and it stands among the work that needs you.
 
-## Do it by hand
+## Run it from Orca
 
-1. Open the task and choose **Take it**. Unfold shows the branch and the task for your agent.
-2. Make the branch in the app you use, and paste the task.
-3. When your agent pushed the branch, choose **Hand in**. Ploeg reads from the forge what you pushed, opens or updates the pull request and starts the next step.
+Open the Work Item in the Unfold panel and choose **Run it here**. The first time takes longer, because Docker gets the images.
 
-Choose **Give it to the agent** when you do not want to do it after all. What you pushed stays on the branch, and the agent goes on from there.
+The panel then shows what the agent does. You leave it a note, answer its question or take over as you do for an agent on the cluster, and the page of the Work Item shows the same. Orca shows no workspace for it: the agent works in its own copy, and the branch is on the forge.
 
-## Do it in Orca
+When you ticked the box in Orca's own start form, the step starts by itself. So do later rounds of the same work, such as after a review, while Orca is open. That ends when you choose **Stop it on this computer** or **Run it on the cluster**.
 
-With [Unfold's plugin for Orca](use-unfold-in-orca.md#7-do-a-step-yourself) you do all of it in one panel: **Take it**, read the task, start your agent. The plugin hands the step in when your agent is done.
+## Run it from Claude Code or a terminal
 
-## Let Claude Code do it
-
-With the [Unfold plugin for Claude Code](install-the-unfold-plugin.md) you type one command, in Claude Code, in a clone of the repository:
+In Claude Code:
 
 ```
 /unfold:work 184
 ```
 
-It takes the step, opens a workspace for it in the app you type it in, [Orca](https://orca.dev) or [T3 Code](https://t3.codes), starts your agent there with the task and lets it hand in the result. You follow it in that app and can steer it as you always do. The agent's session shows on the Work Item. In a plain terminal it opens in Orca.
-
 | You want | Type |
 | --- | --- |
-| Another app than the one you are in | `/unfold:work 184 --app t3-code`, or `--app orca` |
-| This checkout, with the agent you are talking to | `/unfold:work 184 --app here` |
-| The same app every time, wherever you type it | Set `UNFOLD_WORK_APP` to `orca`, `t3-code` or `here` |
-| Another agent than Claude Code in Orca | Set `UNFOLD_WORK_AGENT` to its name in Orca, such as `codex` |
-| Another model in T3 Code | Set `UNFOLD_T3_MODEL` to `<provider>/<model>`. Otherwise it is the model of the thread you type it in, or the project's default, or the one of the project's newest thread |
+| Stop the agent here | `/unfold:work stop 184` |
+| Let the cluster do it after all | `/unfold:work cluster 184` |
+| See what runs on this computer | `/unfold:work list` |
 
-The app must have the repository as a project. When the task comes back after a review, the same command continues in the same workspace.
-
-To start every task you choose by itself, leave this running in a terminal. It looks once a minute, starts only what you chose yourself, and hands in what is done:
+To start every step you chose for this computer by itself, leave this running in a terminal. It looks once a minute and starts only what you chose yourself:
 
 ```
 node <plugin>/scripts/unfold-work.mjs watch
 ```
 
+## What the agent can reach
+
+| On your computer | It reaches |
+| --- | --- |
+| Your files, folders and other repositories | No |
+| Your sign-ins, keys, environment variables and Docker itself | No |
+| Your MCP servers, plugins and settings | No |
+| Your network and the internet | No |
+| The repository of the task, on the task's own branch | Yes, through Ploeg |
+| The model and the tools your Team gave this step | Yes, through Ploeg |
+
+Its containers sit on a network with no way out. One small container beside them passes requests to your Unfold, with a ticket that is good for this one step. Ploeg checks every request, as it does for an agent on the cluster, and adds the keys itself, so no key is on your computer.
+
+It is your computer, so you can open the containers and read what the agent reads. The next steps check the change as they check any other.
+
+## Good to know
+
+- **Keep the computer awake and online.** When it sleeps, the step ends after a few minutes. What the agent pushed stays on the branch, and the step waits for you again.
+- **It counts as any other Run**: in the budget of the task, in its costs and in the limit on how many agents your Team runs at once.
+- **When the agent is done** its containers and everything in them are taken away. The images stay, so the next start is quick.
+
 ## When it does not work
 
 | It says | Do this |
 | --- | --- |
-| Orca does not have the repository yet | Add it in Orca as a project, then run the command again. |
-| T3 Code does not have the clone yet | Add that directory in T3 Code as a project, then run the command again. |
-| T3 Code does not know which model to use | Choose a default model in the project's settings in T3 Code, or set `UNFOLD_T3_MODEL`. |
-| T3 Code: its command t3 is not on this machine | [Install T3 Code's command line](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md#command-line), or set `UNFOLD_T3_BIN` to it. |
-| Orca: its command line is not on this machine | Set `UNFOLD_ORCA_BIN` to it. On macOS it is inside the app and found by itself. |
-| The newest commits are not pushed | Push the branch from the workspace, then hand it in again. |
-| Orca has 2 clones of the repository | You have the repository twice in Orca, such as a forge and its mirror. Run the command in the clone whose origin is the forge Ploeg works with. |
-| The branch holds no new commit | Commit and push the work first. When no change was needed, let the agent say so in its report. |
+| Docker is not on this computer, or is not running | Install or start Docker, then try again. Set `UNFOLD_DOCKER_BIN` when its command is in an unusual place. |
+| Docker cannot close off an agent's network | Update Docker to version 28 or newer. |
+| Docker may not read an image | Sign Docker in to that registry once, with the command it shows. |
+| The Run asks for something this version of the plugin does not know | Update the plugin. Until then, run the step on the cluster. |
+| Docker on this computer does not close the agent off | A setting of your Docker adds something to every container. Take that setting away, or run the step on the cluster. |
+| This Team runs as many agents as it may | Wait until one is done. In Orca it starts by itself then. |
 | Ploeg does not know which person this step waits for | Whoever installed Ploeg maps your tracker account to you. |
-| This step is not with you now | Your time ran out (seven days unless your installation changed it) or the work was stopped. What you pushed stays. Take it again when it waits for you. |
+| This Unfold has no way from your computer to Ploeg | Whoever runs Unfold sets `ploeg.computerGateway`, below. |
+
+## Switch it on
+
+For whoever installed Ploeg and Unfold. Ploeg's credential gateway must be on.
+
+1. Name the Teams in Ploeg, and let Unfold's pods reach the gateway ([Ploeg's page](https://github.com/ploeg-hq/ploeg/blob/development/docs/how-to/let-people-do-a-task-on-their-own-computer.md)):
+
+    ```yaml
+    executor:
+      ownComputer:
+        teams: [builders]
+        ingressFrom:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: unfold}}
+            podSelector: {matchLabels: {app.kubernetes.io/name: unfold}}
+    ```
+
+2. Give Unfold the address of the gateway's computer listener:
+
+    ```yaml
+    config:
+      ploeg:
+        computerGateway: http://ploeg-credential-gateway.ploeg.svc:8085
+    ```
+
+3. Look at the route in front of Unfold. The containers talk to `https://<unfold>/api/ploeg/computer/…`. It has no sign-in page, because the ticket is checked by the gateway. A model can think for minutes before it answers, and a push can be large, so a proxy with a short time limit or a small body limit needs an exception for that path.
+
+The box shows in **Start work** when all three are right. `ploeg.computerGateway` is in the [configuration reference](../../apps/unfold/docs/operations/configuration.md).
