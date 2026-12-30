@@ -83,7 +83,7 @@ This assumes the global install, so `unfold-acp-agent` is on the `PATH` Zed star
 
 ### Neovim and other clients
 
-Any ACP client that starts an agent from a command line works: the command is `unfold-acp-agent` (or `node` and the path to `bin/unfold-acp-agent.mjs`) with `--url https://unfold.example.org`.
+For T3 Code, see [Use Unfold in T3 Code](use-unfold-in-t3-code.md#4-talk-to-unfold-itself). Any ACP client that starts an agent from a command line works: the command is `unfold-acp-agent` (or `node` and the path to `bin/unfold-acp-agent.mjs`) with `--url https://unfold.example.org`.
 
 ### Pin a Work Item
 
@@ -108,9 +108,11 @@ A new chat follows nothing yet; its first message lists what waits for you. Pick
 | `/handoff board/42 to shop`, or "hand off board/42 to shop" | Hands tracker task 42 of the `board` source to Team `shop`, after you allow it, as Unfold's **Tasks** page does. With one task source, `/handoff 42 shop` is enough. `/watch` then waits for Ploeg to pick it up and follows the Work Item it makes |
 | `/propose …` | Drafts new work. It is **not** recorded: nothing is admitted and nothing runs (see below) |
 
-While you watch, a tool permission the Run's harness asks for appears as the editor's permission dialog with **Allow once** and **Deny**, and goes to Unfold as your answer. The request text is written by the agent, not checked by Unfold, so read it. Only the person who runs the session is asked; there is no "always allow". If you close the dialog without choosing, the request keeps waiting in Unfold.
+While you watch, a tool permission the Run's harness asks for appears as a question with **Allow once** and **Deny**, and goes to Unfold as your answer. The request text is written by the agent, not checked by Unfold, so read it. Only the person who runs the session is asked; there is no "always allow". If you close the dialog without choosing, the request keeps waiting in Unfold.
 
-When the work waits on a question for you, an editor that shows ACP forms asks it in a form. The form quotes the question (the agent's own words) and says what happens after your answer: whether Ploeg resumes the Round that asked or starts over, and the most that spends from the Team's budget. Submitting the form sends the answer and agrees to that; then the chat keeps following. Declining or closing the form answers nothing, and the question stays open in Unfold. In an editor without forms, the chat shows the question and you answer with `/answer`, which asks for your yes first.
+An editor that shows ACP forms gets every question as a form, because some answer a permission request without asking you: T3 Code and Orca do in full access. Any other editor shows its permission dialog.
+
+When the work waits on a question for you, an editor that shows ACP forms asks it in a form too. The form quotes the question (the agent's own words) and says what happens after your answer: whether Ploeg resumes the Round that asked or starts over, and the most that spends from the Team's budget. Submitting the form sends the answer and agrees to that; then the chat keeps following. Declining or closing the form answers nothing, and the question stays open in Unfold. In an editor without forms, the chat shows the question and you answer with `/answer`, which asks for your yes first.
 
 When the pull request is ready, the chat says so with its link and what the work spent. Review it in the forge, then merge it or submit a review with your comments there; Unfold has no accept or request-changes action, so the chat offers none.
 

@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
 import { lineSplitter, message } from '../lib/lines.mjs';
+import { cockpitOf } from '../../claude-code/scripts/cockpit.mjs';
 import { AcpObserver } from '../lib/observer.mjs';
 import { UnfoldReporter } from '../lib/reporter.mjs';
 
@@ -22,7 +23,7 @@ const debug = Boolean(process.env.UNFOLD_HOOK_DEBUG);
 const url = (process.env.UNFOLD_URL ?? '').trim();
 const token = (process.env.UNFOLD_TOKEN ?? '').trim();
 const timeoutMs = Number(process.env.UNFOLD_HOOK_TIMEOUT_MS) || 3000;
-const reporter = url && token ? new UnfoldReporter({ url, token, timeoutMs, workItem: (process.env.UNFOLD_WORK_ITEM ?? '').trim(), debug }) : null;
+const reporter = url && token ? new UnfoldReporter({ url, token, timeoutMs, workItem: (process.env.UNFOLD_WORK_ITEM ?? '').trim(), cockpit: cockpitOf(), debug }) : null;
 const observer = reporter ? new AcpObserver(reporter) : null;
 const quiet = error => { if (debug) process.stderr.write(`unfold-acp: ${error?.message ?? error}\n`); };
 const guarded = handler => value => { try { handler(value); } catch (error) { quiet(error); } };

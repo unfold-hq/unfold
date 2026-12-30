@@ -683,6 +683,7 @@
       {"entries": "link-opencode-and-codex-sessions.md", "step": "own-claude.join.report-session"},
       {"entries": "send-every-claude-code-session-to-unfold.md", "step": "own-claude.join.report-session"},
       {"entries": "open-work-in-your-own-app.md", "step": "own-claude.join.open-app"},
+      {"entries": "use-unfold-in-t3-code.md", "step": "own-claude.join.report-session"},
       {"entries": "prepare-a-repository.md", "step": "connect.repository.inspect"},
       {"entries": "answer-a-security-review.md", "step": "account.audit.check-audit"},
       {"entries": "move-to-another-cluster.md", "step": "operate.back-up.restore"},

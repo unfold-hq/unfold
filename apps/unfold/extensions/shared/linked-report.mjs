@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile, rename, realpath, stat } from 'node:fs/prom
 import { homedir } from 'node:os';
 import { dirname, join, relative, isAbsolute } from 'node:path';
 import { addedLines, attribute, mainAgent, remember, traceRecord } from '../claude-code/scripts/agent-trace.mjs';
+import { cockpitOf } from '../claude-code/scripts/cockpit.mjs';
+import { mentionsIn } from '../claude-code/scripts/mentions.mjs';
 
 /** The session ids Unfold accepts from a harness. */
 export const sessionIdPattern = /^[A-Za-z0-9_-]{8,128}$/;
@@ -15,7 +17,7 @@ export function reporterSettings(env = process.env) {
   const url = String(env.UNFOLD_URL ?? '').trim().replace(/\/+$/, '');
   const token = String(env.UNFOLD_TOKEN ?? '').trim();
   if (!url || !token) return null;
-  return { url, token, timeoutMs: Number(env.UNFOLD_HOOK_TIMEOUT_MS) || 3000, workItem: String(env.UNFOLD_WORK_ITEM ?? '').trim(), debug: Boolean(env.UNFOLD_HOOK_DEBUG), stateHome: env.XDG_STATE_HOME || join(homedir(), '.local', 'state') };
+  return { url, token, timeoutMs: Number(env.UNFOLD_HOOK_TIMEOUT_MS) || 3000, workItem: String(env.UNFOLD_WORK_ITEM ?? '').trim(), debug: Boolean(env.UNFOLD_HOOK_DEBUG), cockpit: cockpitOf(env), stateHome: env.XDG_STATE_HOME || join(homedir(), '.local', 'state') };
 }
 
 /** Runs git in `cwd` with a short timeout and answers its trimmed output, or an empty string when git fails. */
@@ -103,12 +105,20 @@ export class LinkedReporter {
     const answer = await this.post('/api/linked-sessions/events', {
       harness: this.harness, sessionId, event, harnessVersion: state.harnessVersion, model: state.model,
       repository: repo?.remote ?? '', branch: repo && repo.branch !== 'HEAD' ? repo.branch : '',
+      ...(this.settings.cockpit ? { cockpit: this.settings.cockpit } : {}),
       ...(this.settings.workItem ? { workItem: this.settings.workItem } : {}), ...extra,
     }, timeoutMs);
     if (answer.session) { state.link = answer.session.link; state.workItems = (answer.session.workItems ?? []).map(item => ({ id: item.id, url: `${this.settings.url}/#work/${encodeURIComponent(item.id)}` })); }
+    if (Array.isArray(answer.trackerPrefixes)) state.prefixes = answer.trackerPrefixes.filter(prefix => typeof prefix === 'string').slice(0, 10);
     if (repo) await this.track(state, repo.top);
     state.status = event === 'prompt' ? 'working' : event === 'commit' ? state.status : event;
     return { answer, repo };
+  }
+
+  /** The tracker tasks and Work Items a prompt or commit message names, as part of a report; only these ids are sent, never the text. */
+  named(state, text) {
+    const mentions = mentionsIn(String(text ?? ''), state.prefixes, this.settings.url);
+    return mentions ? { mentions } : {};
   }
 
   async track(state, top) {
@@ -141,7 +151,7 @@ export class LinkedReporter {
       repo.head = head;
       for (const sha of fresh) {
         const message = await git(top, ['show', '-s', '--format=%B', sha]);
-        await this.report(sessionId, top, state, 'commit', { commit: { sha, subject: message.split('\n')[0].slice(0, 200), trailer: /^Unfold-Session: /m.test(message) } });
+        await this.report(sessionId, top, state, 'commit', { commit: { sha, subject: message.split('\n')[0].slice(0, 200), trailer: /^Unfold-Session: /m.test(message) }, ...this.named(state, message) });
         const files = attribute(addedLines(await git(top, ['show', '--format=', '--unified=0', '--no-color', '--no-renames', '--no-ext-diff', sha])), repo.written);
         const record = traceRecord({ revision: sha, timestamp: (await git(top, ['show', '-s', '--format=%cI', sha])) || new Date().toISOString(), files, sessionId, sessionUrl: state.link || `${this.settings.url}/#linked-session/${encodeURIComponent(sessionId)}`, model: state.model, harnessVersion: state.harnessVersion, harness: this.harness, workItems: state.workItems });
         if (!record) continue;

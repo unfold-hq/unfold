@@ -88,6 +88,16 @@ test('an ACP session reported through the proxy is a Linked Session with no resu
   await assert.rejects(linked.report(owner, event({ harness: 'claude-code', sessionId: 'acp-sess_abc123', event: 'prompt' }), base), { code: 'linked_harness' });
 });
 
+test('a session shows the cockpit of its last report, to a teammate without the address, and forgets it when it starts again outside one', async () => {
+  const linked = service();
+  const url = 'https://app.t3.codes/threads/env-1/thread-1';
+  const { session } = await linked.report(owner, event({ branch: 'feat/vik-2051-login', cockpit: { app: 't3-code', url } }), base);
+  assert.deepEqual(session.cockpit, { app: 't3-code', name: 'T3 Code', url });
+  assert.deepEqual((await linked.view(teammate, session.id, base)).cockpit, { app: 't3-code', name: 'T3 Code', url: '' });
+  assert.deepEqual((await linked.report(owner, event({ event: 'prompt' }), base)).session.cockpit, { app: 't3-code', name: 'T3 Code', url }, 'a report that names none changes nothing');
+  assert.equal((await linked.report(owner, event({}), base)).session.cockpit, undefined);
+});
+
 test('a VS Code Copilot session reported by the plugin is a Linked Session with no resume command, and its start says it is a VS Code Copilot session', async () => {
   const linked = service(fakePloeg());
   const started = await linked.report(owner, event({ harness: 'vscode-copilot', sessionId: '0f6a2c1e-7b9d-4e2f-9a31-5c8d7e6b4a20' }), base);

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AppConfig, User } from './types.ts';
+import { presentedCockpit, reportedCockpit, type PresentedCockpit, type SessionCockpit } from './session-cockpit.ts';
 import { foreignTool, parseAgentTrace, traceLines, traceLinesByAgent, type AgentTraceRecord } from './agent-trace.ts';
 import { readSessionTelemetry, type SessionTelemetry } from './linked-telemetry.ts';
 import { linkedCharges, workItemUsage, type LinkedUsage, type RecordedUsage, type WorkItemUsage } from './linked-usage.ts';
@@ -54,7 +55,7 @@ export type LinkedSession = {
   title: string; repository: string; branch: string; model: string; remoteUrl: string;
   status: LinkedStatus; waitingFor: string; startedAt: string; lastSeenAt: string; endedAt: string | null;
   workItems: LinkedWorkItem[]; dismissed: string[]; resolvedBranch: string;
-  pullRequests: string[]; commits: LinkedCommit[]; handovers?: LinkedHandover[];
+  pullRequests: string[]; commits: LinkedCommit[]; handovers?: LinkedHandover[]; cockpit?: SessionCockpit;
 };
 /**
  * A moment control moved between a Linked Session and Ploeg on one Work Item: the session handed the Work Item to
@@ -66,7 +67,7 @@ export type LinkedEventInput = {
   harness: LinkedHarness; harnessVersion: string; sessionId: string; event: LinkedEvent; at: string;
   title: string; repository: string; branch: string; model: string; remoteUrl: string; waitingFor: string;
   workItem: string; pullRequests: string[]; commit: { sha: string; subject: string; trailer: boolean } | null;
-  mentions: LinkedMentions;
+  mentions: LinkedMentions; cockpit: SessionCockpit | null;
 };
 /**
  * The tracker tasks and Work Items a prompt or commit message named, extracted on the person's machine: references with
@@ -188,7 +189,7 @@ export function displayTitle(session: Pick<LinkedSession, 'title' | 'branch' | '
     if (words) return `${words[0].toUpperCase()}${words.slice(1)}`.slice(0, 120);
   }
   const repo = repositoryPath(session.repository).split('/')[1];
-  return `${session.harness === 'claude-code' ? 'Claude Code' : session.harness} session${repo ? ` in ${repo}` : ''}`;
+  return `${harnessLabels[session.harness]} session${repo ? ` in ${repo}` : ''}`;
 }
 
 /** Validates one hook report. Unknown fields are ignored; nothing a hook sends is trusted beyond these shapes. */
@@ -209,7 +210,7 @@ export function parseLinkedEvent(data: Record<string, unknown>, now: Date): Link
     harness: data.harness as LinkedHarness, harnessVersion: clipped(data.harnessVersion, 40).replace(/[^\w.+-]/g, ''), sessionId: data.sessionId as string, event: data.event as LinkedEvent, at: now.toISOString(),
     title: clipped(data.title, 160), repository: repositoryAddress(data.repository), branch: clipped(data.branch, 200), model: clipped(data.model, 100).replace(/[^\w.:/[\]-]/g, ''),
     remoteUrl: /^https:\/\/claude\.ai\/code\/[A-Za-z0-9_-]{8,128}$/.test(remoteUrl) ? remoteUrl : '', waitingFor: clipped(data.waitingFor, 40).replace(/[^a-z_]/g, ''),
-    workItem: workItemPattern.test(workItem) ? workItem : '', pullRequests, commit, mentions: parseMentions(data.mentions),
+    workItem: workItemPattern.test(workItem) ? workItem : '', pullRequests, commit, mentions: parseMentions(data.mentions), cockpit: reportedCockpit(data.cockpit),
   };
 }
 
@@ -273,7 +274,7 @@ export class LinkedSessionStore {
 }
 
 /** A Linked Session as the API presents it: its stored facts, its shown state, its Unfold page and how to resume it. */
-export type PresentedLinkedSession = Omit<LinkedSession, 'dismissed' | 'resolvedBranch'> & { state: LinkedStatus | 'stale'; displayTitle: string; link: string; resume: string; mine: boolean; aiLines: number; telemetry?: SessionTelemetry; recordedUsage?: RecordedUsage; linkedAt?: string };
+export type PresentedLinkedSession = Omit<LinkedSession, 'dismissed' | 'resolvedBranch' | 'cockpit'> & { cockpit?: PresentedCockpit; state: LinkedStatus | 'stale'; displayTitle: string; link: string; resume: string; mine: boolean; aiLines: number; telemetry?: SessionTelemetry; recordedUsage?: RecordedUsage; linkedAt?: string };
 
 /**
  * Records what people's own agent sessions report, links them to Work Items the person may read, and keeps the
@@ -340,6 +341,8 @@ export class LinkedSessions {
     session.ownerName = user.name;
     session.lastSeenAt = input.at;
     for (const key of ['harnessVersion', 'title', 'repository', 'branch', 'model', 'remoteUrl'] as const) if (input[key]) session[key] = input[key];
+    if (input.cockpit) session.cockpit = input.cockpit;
+    else if (input.event === 'start') delete session.cockpit;
     const status = nextStatus[input.event];
     if (status) { session.status = status; session.waitingFor = status === 'waiting' ? input.waitingFor : ''; session.endedAt = status === 'ended' ? input.at : null; }
     else if (session.status === 'ended') { session.status = 'idle'; session.endedAt = null; }
@@ -583,7 +586,8 @@ export class LinkedSessions {
   }
 
   private present(session: LinkedSession, user: User, base: string): PresentedLinkedSession {
-    const { dismissed: _dismissed, resolvedBranch: _resolved, ...shown } = session;
-    return { ...structuredClone(shown), state: linkedState(session, this.clock().getTime()), displayTitle: displayTitle(session), link: LinkedSessions.page(base, session.id), resume: resumeCommand(session.harness, session.id), mine: session.ownerId === user.id, aiLines: session.commits.reduce((sum, entry) => sum + (entry.aiLines ?? 0), 0) };
+    const { dismissed: _dismissed, resolvedBranch: _resolved, cockpit, ...shown } = session;
+    const mine = session.ownerId === user.id;
+    return { ...structuredClone(shown), ...(cockpit ? { cockpit: presentedCockpit(cockpit, mine) } : {}), state: linkedState(session, this.clock().getTime()), displayTitle: displayTitle(session), link: LinkedSessions.page(base, session.id), resume: resumeCommand(session.harness, session.id), mine, aiLines: session.commits.reduce((sum, entry) => sum + (entry.aiLines ?? 0), 0) };
   }
 }

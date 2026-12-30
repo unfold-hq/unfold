@@ -34,7 +34,7 @@ async function hook(reporter, input) {
       if (answer.context) output = JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: String(answer.context) } });
       break;
     }
-    case 'UserPromptSubmit': await reporter.report(id, cwd, state, 'prompt'); break;
+    case 'UserPromptSubmit': await reporter.report(id, cwd, state, 'prompt', reporter.named(state, input.prompt)); break;
     case 'PermissionRequest': await reporter.report(id, cwd, state, 'waiting', { waitingFor: 'permission_prompt' }); break;
     case 'PostToolUse': {
       await resumeWork();

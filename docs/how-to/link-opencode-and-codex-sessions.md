@@ -61,7 +61,7 @@ Resume a session with `codex resume <id>`.
 
 ## 3. Work as usual
 
-Start on a branch that names the ticket, such as `feat/vik-123-login`, and the session links itself to that ticket's Work Items. You can also link it on its page under **Settings › Agent sessions**, or with `unfold_link_session` when `unfold-mcp` is registered. Commit messages end with `Assisted-by: <agent>:<model>`, and with `Unfold-Session: <the session's page>` where an administrator set `sessionLinks: true` on the repository ([why](../../apps/unfold/docs/contracts/ai-marking.md#session-addresses-in-a-repository)). Both agents are told those lines: Codex at session start, OpenCode in its system prompt once Unfold has answered the session's first report. Agent Trace records go to `refs/notes/agent-trace`; push them with `git push origin refs/notes/agent-trace`.
+Start on a branch that names the ticket, such as `feat/vik-123-login`, and the session links itself to that ticket's Work Items. Naming the work in your prompt or in a commit message does the same: `Work Item 105`, `VIK-123` or a link to either. You can also link it on its page under **Settings › Agent sessions**, or with `unfold_link_session` when `unfold-mcp` is registered. Commit messages end with `Assisted-by: <agent>:<model>`, and with `Unfold-Session: <the session's page>` where an administrator set `sessionLinks: true` on the repository ([why](../../apps/unfold/docs/contracts/ai-marking.md#session-addresses-in-a-repository)). Both agents are told those lines: Codex at session start, OpenCode in its system prompt once Unfold has answered the session's first report. Agent Trace records go to `refs/notes/agent-trace`; push them with `git push origin refs/notes/agent-trace`.
 
 ## What each harness reports
 
@@ -83,10 +83,12 @@ Both reporters send:
 * the session id, the model, and the OpenCode or Codex version;
 * the repository address without credentials, and the branch;
 * the state: working, waiting for you, idle or ended;
+* the ids of the tasks and Work Items a prompt or commit message names, never the text around them;
+* the app the session runs in, when that is Orca or, for Codex, T3 Code;
 * commit ids and subjects, and pull request addresses that a `pr create` command printed;
 * the Agent Trace records: file paths, line ranges and short hashes of the written lines.
 
-They never send your prompts, the session title (OpenCode writes it from your first prompt), answers you give the agent, tool output or file contents. The Codex notify payload carries your messages and the agent's last answer; the reporter reads only the session id and folder from it. Each session keeps a small state file, readable only by you, under `~/.local/state/unfold-opencode/` or `~/.local/state/unfold-codex/`.
+They never send the text of your prompts, the session title (OpenCode writes it from your first prompt), answers you give the agent, tool output or file contents. The Codex notify payload carries your messages and the agent's last answer; the reporter reads only the session id and folder from it. Each session keeps a small state file, readable only by you, under `~/.local/state/unfold-opencode/` or `~/.local/state/unfold-codex/`.
 
 ## When it does not work
 

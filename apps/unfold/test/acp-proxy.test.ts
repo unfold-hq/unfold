@@ -88,7 +88,7 @@ test('the proxy relays both directions byte for byte and reports start, working,
   const unfold = await fakeUnfold();
   const { dir, repo, git } = await repository();
   t.after(async () => { await unfold.close(); await rm(dir, { recursive: true, force: true }); });
-  const session = editor({ UNFOLD_URL: `${unfold.url}/`, UNFOLD_TOKEN: 'vle_acp' }, dir);
+  const session = editor({ UNFOLD_URL: `${unfold.url}/`, UNFOLD_TOKEN: 'vle_acp', ORCA_WORKTREE_ID: 'wt-1' }, dir);
   await conversation(session, repo);
   await until(() => unfold.received.some(entry => entry.body.event === 'waiting'), 'the waiting report');
   session.send('{"jsonrpc":"2.0","id":0,"result":{"outcome":{"outcome":"selected","optionId":"allow"}}}\n');
@@ -113,6 +113,7 @@ test('the proxy relays both directions byte for byte and reports start, working,
     parseLinkedEvent(entry.body, new Date());
   }
   assert.equal(events[0].body.title, 'Fake Agent · repo');
+  assert.deepEqual(events[0].body.cockpit, { app: 'orca' });
   assert.equal(events[2].body.waitingFor, 'permission_prompt');
   assert.deepEqual(events.filter(entry => entry.body.event === 'commit').map(entry => entry.body.commit), [{ sha: login, subject: 'feat: login', trailer: false }, { sha: notes, subject: 'docs: notes', trailer: false }]);
 
