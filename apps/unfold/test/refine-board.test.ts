@@ -82,6 +82,19 @@ test('a few Stories can go first, and the wait is set when the other ticket is t
   assert.deepEqual(clickup.waits, [[clickup.tasks[0].id, clickup.tasks[1].id]]);
 });
 
+test('a field offers every value and a lost ticket is found again when both stand past the fiftieth', async t => {
+  const { call, clickup, link, board, put, all } = await planned(t);
+  await link();
+  clickup.fields.push({ id: 'f-project', name: 'Project', type: 'drop_down', type_config: { options: Array.from({ length: 60 }, (_, index) => ({ id: `o-${index + 1}`, name: `Project ${index + 1}` })) } });
+  const { shape } = (await call('GET', `${board}?provider=clickup&project=777`)).body;
+  assert.equal(shape.fields.find((field: { id: string }) => field.id === 'f-project').options.at(-1).name, 'Project 60');
+  clickup.answers.push('lose');
+  assert.equal((await put(['st-1'])).status, 502);
+  clickup.tasks.unshift(...Array.from({ length: 60 }, (_, index) => ({ id: `86z${index}`, list: '777', name: 'Made by somebody else', markdown_content: '', created: Date.now() })));
+  await all(['st-1']);
+  assert.equal(clickup.tasks.length, 61, 'the ticket is not made twice');
+});
+
 test('a ticket whose answer never came is found again, and a refused one is made anew', async t => {
   const { clickup, link, put, all, store, id } = await planned(t);
   await link();

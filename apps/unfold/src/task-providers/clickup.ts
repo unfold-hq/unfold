@@ -9,19 +9,19 @@ const taskUrl = (id: string): string => `https://${webHost}/t/${encodeURICompone
 const containerId = /^[a-zA-Z0-9_-]{1,64}$/;
 const homeList = (value: unknown): string => { const list = value && typeof value === 'object' ? (value as Record<string, unknown>).list : undefined; return list && typeof list === 'object' ? String((list as Record<string, unknown>).id ?? '') : ''; };
 const named = (value: unknown): value is Record<string, unknown> & { id: string | number; name: string } => Boolean(value) && typeof value === 'object' && (typeof (value as Record<string, unknown>).id === 'string' || typeof (value as Record<string, unknown>).id === 'number') && containerId.test(String((value as Record<string, unknown>).id)) && typeof (value as Record<string, unknown>).name === 'string' && ((value as Record<string, unknown>).name as string).trim().length > 0;
+const mostListed = 500;
 const live = (value: Record<string, unknown>) => value.archived !== true;
 
 function containers(value: unknown, key: string, kind: string, project: boolean, children: boolean): ScopeEntry[] {
   const list = record(value)[key];
   if (!Array.isArray(list)) throw new TaskError(502, 'task_response_invalid', 'ClickUp returned an unsupported list of containers.');
-  return list.filter(named).filter(live).slice(0, 500).map(entry => ({ kind, id: String(entry.id), name: field(entry.name, 500).trim(), project, children }));
+  return list.filter(named).filter(live).slice(0, mostListed).map(entry => ({ kind, id: String(entry.id), name: field(entry.name, 500).trim(), project, children }));
 }
 
 async function spaceChildren(id: string, request: TaskRequest): Promise<ScopeEntry[]> {
   const folders = (await request(`/space/${encodeURIComponent(id)}/folder`, { archived: 'false' })).value;
   const lists = (await request(`/space/${encodeURIComponent(id)}/list`, { archived: 'false' })).value;
-  const hidden = new Set(entries(record(folders).folders).filter(folder => folder.hidden === true).map(folder => String(folder.id)));
-  const visible = containers({ folders: entries(record(folders).folders).filter(folder => !hidden.has(String(folder.id))) }, 'folders', 'folder', false, true);
+  const visible = containers({ folders: entries(record(folders).folders, mostListed).filter(folder => folder.hidden !== true) }, 'folders', 'folder', false, true);
   return [...visible, ...containers(lists, 'lists', 'list', true, false)];
 }
 
@@ -106,11 +106,11 @@ async function ticketTypes(space: string, request: TaskRequest): Promise<{ id: s
     const all = (await workspaceIds(request)).slice(0, 10);
     let workspace = all.length === 1 ? all[0] : undefined;
     for (const id of workspace ? [] : all) {
-      const spaces = entries(record((await request(`/team/${encodeURIComponent(id)}/space`, { archived: 'false' })).value).spaces);
+      const spaces = entries(record((await request(`/team/${encodeURIComponent(id)}/space`, { archived: 'false' })).value).spaces, mostListed);
       if (spaces.some(entry => String(entry.id) === space)) { workspace = id; break; }
     }
     if (!workspace) return [];
-    return entries(record((await request(`/team/${encodeURIComponent(workspace)}/custom_item`)).value).custom_items).filter(named).map(type => ({ id: String(type.id), name: labelled(type) }));
+    return entries(record((await request(`/team/${encodeURIComponent(workspace)}/custom_item`)).value).custom_items, mostListed).filter(named).map(type => ({ id: String(type.id), name: labelled(type) }));
   } catch (error) {
     if (error instanceof TaskError && lookupMisses.has(error.status)) return [];
     throw error;
@@ -122,11 +122,11 @@ export const clickupBoard: TaskBoard = {
   async shape(project, request) {
     const { name, path, archived, statuses } = await clickup.setup!.describe(project, request);
     const list = record((await request(`/list/${encodeURIComponent(project)}`)).value);
-    const fields = entries(record((await request(`/list/${encodeURIComponent(project)}/field`)).value).fields).filter(entry => typeof entry.id === 'string' && labelled(entry));
+    const fields = entries(record((await request(`/list/${encodeURIComponent(project)}/field`)).value).fields, mostListed).filter(entry => typeof entry.id === 'string' && labelled(entry));
     const usable = fields.flatMap((entry): BoardField[] => {
       const kind = fieldKinds[String(entry.type)];
       if (!kind) return [];
-      const options = kind === 'choice' ? entries(record(entry.type_config ?? {}).options).filter(option => typeof option.id === 'string' && labelled(option)).map(option => ({ id: String(option.id), name: labelled(option) })) : [];
+      const options = kind === 'choice' ? entries(record(entry.type_config ?? {}).options, mostListed).filter(option => typeof option.id === 'string' && labelled(option)).map(option => ({ id: String(option.id), name: labelled(option) })) : [];
       if (kind === 'choice' && !options.length) return [];
       return [{ id: entry.type === 'labels' ? `${labelsPrefix}${entry.id}` : String(entry.id), name: labelled(entry), kind, required: entry.required === true, options }];
     });
@@ -145,7 +145,7 @@ export const clickupBoard: TaskBoard = {
   },
   async find(project, mark, since, request) {
     const answer = record((await request(`/list/${encodeURIComponent(project)}/task`, { page: '0', include_closed: 'true', include_markdown_description: 'true', subtasks: 'true', date_created_gt: String(Date.parse(since) - 60_000) })).value);
-    const found = entries(answer.tasks).find(task => [task.markdown_description, task.description, task.text_content].some(text => typeof text === 'string' && text.split(mark).slice(1).some(rest => !/^\d/.test(rest))));
+    const found = entries(answer.tasks, mostListed).find(task => [task.markdown_description, task.description, task.text_content].some(text => typeof text === 'string' && text.split(mark).slice(1).some(rest => !/^\d/.test(rest))));
     const id = String(found?.id ?? '');
     return clickupTaskId.test(id) ? { id, number: id, url: taskUrl(id) } : undefined;
   },
@@ -276,7 +276,7 @@ export const clickup: TaskProviderAdapter = {
       const list = String(record(record((await request(`/task/${encodeURIComponent(id)}`)).value).list).id ?? '');
       return numericId.test(list) ? list : undefined;
     },
-    userLookups: source => [[`/list/${source.project}/member`, {}, value => entries(record(value).members)], ['/team', {}, value => entries(record(value).teams).flatMap(team => entries(team.members)).map(member => member.user && typeof member.user === 'object' && !Array.isArray(member.user) ? member.user as Record<string, unknown> : {})]],
+    userLookups: source => [[`/list/${source.project}/member`, {}, value => entries(record(value).members, mostListed)], ['/team', {}, value => entries(record(value).teams).flatMap(team => entries(team.members, mostListed)).map(member => member.user && typeof member.user === 'object' && !Array.isArray(member.user) ? member.user as Record<string, unknown> : {})]],
     setAssignee: (_source, id, userId, assigned, write) => write('PUT', `/task/${encodeURIComponent(id)}`, { assignees: { add: assigned ? [userId] : [], rem: assigned ? [] : [userId] } }),
     comment: (_source, id, body, write) => write('POST', `/task/${encodeURIComponent(id)}/comment`, { comment_text: body, notify_all: false }),
   },

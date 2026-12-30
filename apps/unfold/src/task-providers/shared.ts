@@ -111,7 +111,7 @@ export function updated(value: unknown, milliseconds = false): string | undefine
   return date.toISOString();
 }
 
-export function entries(value: unknown): Record<string, unknown>[] { return Array.isArray(value) ? value.slice(0, 50).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)) : []; }
+export function entries(value: unknown, most = 50): Record<string, unknown>[] { return Array.isArray(value) ? value.slice(0, most).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)) : []; }
 
 /** The readers an adapter's `details` uses, which redact the source's token from every label and name. */
 export function detailReaders(source: TaskSourceConfig): DetailReaders {

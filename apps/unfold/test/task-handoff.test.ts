@@ -508,6 +508,16 @@ test('a ClickUp user hidden from the List is found among the Workspace members',
   assert.equal(f.writes().length, 2);
 });
 
+test('a ClickUp user past the fiftieth member is found, on the List and in the Workspace', { timeout: testTimeout(15_000) }, async t => {
+  const f = await clickupFixture(t);
+  f.state.users.unshift(...Array.from({ length: 60 }, (_, index) => ({ id: 100 + index, username: `Colleague ${index}`, email: `colleague-${index}@agency.example` })));
+  assert.equal((await f.handOff({ team: 'silver', revision: await f.revision() })).status, 200);
+  f.state.task.assignees = [];
+  f.state.memberStatus = 403;
+  assert.equal((await f.handOff({ team: 'silver', revision: await f.revision() })).status, 200);
+  assert.deepEqual(f.writes().filter(([method]) => method === 'PUT').map(([, , body]) => body), [{ assignees: { add: [11], rem: [] } }, { assignees: { add: [11], rem: [] } }]);
+});
+
 test('a ClickUp task that changed, closed or was archived since it was read is refused without writing', { timeout: testTimeout(15_000) }, async t => {
   const f = await clickupFixture(t);
   const revision = await f.revision();
