@@ -50,7 +50,7 @@ test('the shared prerelease configuration needs an existing main baseline', asyn
   }
 });
 
-test('one Unfold release selects Unfold commits, Ploeg release bumps included, and ignores the site and changes outside the applications', async () => {
+test('one Unfold release selects Unfold commits, and ignores a new Ploeg release, the site and changes outside the applications', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unfold-release-'));
   const previous = process.cwd();
   try {
@@ -89,7 +89,7 @@ test('one Unfold release selects Unfold commits, Ploeg release bumps included, a
     const input = { cwd, env: process.env, logger, stdout: process.stdout, stderr: process.stderr };
     const { options, plugins } = await getConfig(input, { repositoryUrl: 'https://example.invalid/unfold.git' });
     assert.equal(options.tagFormat, 'unfold-v${version}');
-    const expected = { unfold: 'patch', 'ploeg-bump': 'patch', 'ploeg-breaking': 'minor', 'ploeg-tooling': null, both: 'patch', docs: null, site: null, 'site-breaking': null };
+    const expected = { unfold: 'patch', 'ploeg-bump': null, 'ploeg-breaking': null, 'ploeg-tooling': null, both: 'patch', docs: null, site: null, 'site-breaking': null };
     for (const commit of commits) {
       const actual = await plugins.analyzeCommits({ ...input, options, commits: [commit] });
       assert.equal(actual ?? null, expected[commit.name], commit.name);

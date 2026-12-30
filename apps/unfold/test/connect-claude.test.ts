@@ -225,7 +225,7 @@ test('a Ploeg pinned before the routine routes refuses every write with ploeg_st
   const user: User = { id: 'op', name: 'op', role: 'operator' };
   const held = new Map<string, unknown>();
   const store = { getSecret: <T>(id: string) => held.get(id) as T | undefined, setSecret: (id: string, value: unknown) => { held.set(id, value); } };
-  const onboarding = new Onboarding({ pinned: '0.2.0-rc.127', store, config: { repositories: [] }, ploeg: { connections: async () => { throw new Error('unused'); }, routing: async () => ({ all: [] }), serves: async () => true } });
+  const onboarding = new Onboarding({ release: () => '0.2.0-rc.127', store, config: { repositories: [] }, ploeg: { connections: async () => { throw new Error('unused'); }, routing: async () => ({ all: [] }), serves: async () => true } });
   const sent: string[] = [];
   const routines = new ClaudeRoutines({ store, steps: onboarding, ploeg: { isDemo: false, operatorCall: async (_user, path) => { sent.push(path); return {}; }, teams: async () => [], detail: async () => ({}) } });
   for (const attempt of [() => routines.connect(user, 'delivery', { fireUrl, token: 'q'.repeat(32) }), () => routines.remove(user, 'delivery'), () => routines.fire(user, '109')]) {

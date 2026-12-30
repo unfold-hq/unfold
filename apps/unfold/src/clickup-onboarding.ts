@@ -26,7 +26,7 @@ export type ClickUpChange = { user: User; tenant: string; entity: 'Tracker conne
 type Options = {
   steps: Steps; api: PloegConnectionApi; reads: Reads; connections: TrackerConnections; config: Pick<AppConfig, 'baseUrl' | 'links'>;
   store: { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void; deleteSecret(id: string): void };
-  personal?: (user: User) => Personal; now?: () => Date; audit?: (change: ClickUpChange) => void; demo?: boolean; pinned?: string;
+  personal?: (user: User) => Personal; now?: () => Date; audit?: (change: ClickUpChange) => void; demo?: boolean; release?: () => string;
 };
 
 /** A repository the map step offers: a Work Target Ploeg reports ready, and the Unfold repository with the same owner/name and base branch. */
@@ -300,7 +300,7 @@ export class ClickUpOnboarding {
   /**
    * One level of the containers a connection Ploeg holds reaches, read through Ploeg's Scope read (Ploeg ADR-0196):
    * the top level without `parent`, else the level under the `ref` of a browsable Scope. Only a bindable Scope (a
-   * ClickUp List) can be bound. Refused with `503 ploeg_step_unavailable` until the pinned Ploeg serves the read.
+   * ClickUp List) can be bound. Refused with `503 ploeg_step_unavailable` until the connected Ploeg serves the read.
    */
   async lists(user: User, id: string, parent?: string, after?: string): Promise<PloegScopeLevel> {
     const own = [...user.maintains ?? []];
@@ -506,7 +506,7 @@ export class ClickUpOnboarding {
     const { step, served } = await this.options.steps.available(user, id, true);
     if (served === true) return;
     if (served === null) throw fail(503, 'ploeg_unavailable', 'Ploeg could not be reached to check this step. Try again in a minute.');
-    throw fail(503, 'ploeg_step_unavailable', unavailableText(step, this.options.pinned ?? pinnedRelease()));
+    throw fail(503, 'ploeg_step_unavailable', unavailableText(step, (this.options.release ?? pinnedRelease)()));
   }
 
   /** A saved source of a connection this Tenant's Ploeg-held ClickUp connections include; any other source is absent. */
