@@ -1513,6 +1513,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
           const correctionOf = /^\/api\/ploeg\/work-items\/([^/]+)\/correction$/.exec(path);
           const choiceOf = /^\/api\/ploeg\/work-items\/([^/]+)\/choose$/.exec(path);
+          const answerTakenOf = /^\/api\/ploeg\/work-items\/([^/]+)\/take-answer$/.exec(path);
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
           const changeProofOf = /^\/api\/ploeg\/work-items\/([^/]+)\/change-proof(?:\/([^/]+)\/([^/]+))?$/.exec(path);
           const wordingOf = /^\/api\/ploeg\/work-items\/([^/]+)\/wording$/.exec(path);
@@ -1615,11 +1616,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               throw error;
             }
           }
-          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
-          if (method === 'GET' && (restart || answered || choiceOf)) fault(405, 'method', 'Restart, leave a note, answer or choose a version with POST.');
+          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf || answerTakenOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
+          if (method === 'GET' && (restart || answered || choiceOf || answerTakenOf)) fault(405, 'method', 'Restart, leave a note, answer, take an answer or choose a version with POST.');
           try {
-            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf)) {
+            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf || answerTakenOf)) {
               if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot change Ploeg work.');
+              if (answerTakenOf) return json(res, 200, sanitize({ answerTaken: await ploeg.takeAnswer(user, answerTakenOf[1]) }));
               if (choiceOf) {
                 const { commandId } = await body(req);
                 return json(res, 200, sanitize({ choice: await ploeg.chooseVersion(user, choiceOf[1], commandId === undefined ? randomUUID() : text(commandId, 'Command id', 128)) }));

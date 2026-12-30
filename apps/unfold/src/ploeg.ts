@@ -15,6 +15,7 @@ import { runEquipment, type RunEquipment } from './ploeg-equipment.ts';
 import { chosenRoles, roleFacts, runMadeAgent, type ChosenRole, type MadeAgent, type RoleChoice, type RoleFacts } from './ploeg-role-choices.ts';
 import { takeOverRefusal } from '../public/core/take-over.js';
 import { ownWorkOf } from '../public/core/own-work.js';
+import { answerTaken, answerTakenRefused, type AnswerTaken } from './answer-taken.ts';
 import { choiceRefused, chosenPullRequest, versionChoice, type VersionChoice, type VersionChosen } from './version-choice.ts';
 import { ownWork, ownWorkAnswer, ownWorkRefused, seenBy, waitsOnReader, type OwnWork, type OwnWorkAnswer, type OwnWorkCommand, type OwnWorkStart } from './ploeg-own-work.ts';
 import { descriptionMarkdown } from './rich-text.ts';
@@ -50,7 +51,7 @@ export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; messag
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
 /** The Runs of one Team and Role that work while another Work Item's Run of that Role waits, the longest working first. */
 export type PloegRoleWait = { role: string; runs: { workItemId: string; title: string; startedAt: string | null }[] };
-export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; /** The agent somebody chose for it; absent when each Role uses its own. */ harness?: string; /** What somebody chose for single steps; absent when nobody did. */ roles?: ChosenRole[]; /** The first version of the task it is another version of (Ploeg ADR-0215). */ versionOf?: string; /** That it is one of several versions and nobody chose yet which one to go on with (Ploeg ADR-0233); absent from a Ploeg that takes no choice. */ awaitsChoice?: boolean; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait; /** Its place in its Team's line while it is queued; absent when it waits for something else or Unfold could not read the whole line. */ queuePlace?: QueuePlace; /** The Runs of its Team that keep the Role its next Run needs busy; absent when none do. */ roleWait?: PloegRoleWait; /** The work a person does or did on it themselves (Ploeg ADR-0227); null when nobody did, absent from an older Ploeg. */ ownWork?: OwnWork | null };
+export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; /** The agent somebody chose for it; absent when each Role uses its own. */ harness?: string; /** What somebody chose for single steps; absent when nobody did. */ roles?: ChosenRole[]; /** The first version of the task it is another version of (Ploeg ADR-0215). */ versionOf?: string; /** That it is one of several versions and nobody chose yet which one to go on with (Ploeg ADR-0233); absent from a Ploeg that takes no choice. */ awaitsChoice?: boolean; /** That its agent changed nothing and answered instead, and that a person may finish it on that answer (Ploeg ADR-0236); absent from a Ploeg that cannot. */ awaitsAnswerTaken?: boolean; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait; /** Its place in its Team's line while it is queued; absent when it waits for something else or Unfold could not read the whole line. */ queuePlace?: QueuePlace; /** The Runs of its Team that keep the Role its next Run needs busy; absent when none do. */ roleWait?: PloegRoleWait; /** The work a person does or did on it themselves (Ploeg ADR-0227); null when nobody did, absent from an older Ploeg. */ ownWork?: OwnWork | null };
 /** What Ploeg's check before the first Run said (Ploeg ADR-0123): the question for a person (`ask`) or a suggested split (`too_big`). `verdict` is null while no attempt answered. `question` and `reason` are model output about tracker text. */
 export type PloegPremiseCheck = { verdict: string | null; question: string; reason: string; checkedAt: string | null };
 /** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
@@ -439,7 +440,7 @@ function item(value: unknown): PloegItem {
   if (!state || typeof data.priority !== 'number' || !Number.isSafeInteger(data.priority)) throw invalid();
   const result = { id: identifier(data.id), provider: field(data.provider, 100), externalId: field(data.externalId, 512), revision: field(data.revision, 512), team: field(data.team, 100), state, title: field(data.title, 4096), description: field(data.description, 16384), url: link(data.url), priority: data.priority, attempts: numeric(data.attempts, true), infraFailures: numeric(data.infraFailures, true), nextEligibleAt: nullable(data.nextEligibleAt, timestamp), createdAt: timestamp(data.createdAt), updatedAt: timestamp(data.updatedAt), target: nullable(data.target, value => { const target = record(value); return { forge: field(target.forge, 100), owner: field(target.owner), repo: field(target.repo), baseBranch: field(target.baseBranch) }; }), latestShift: nullable(data.latestShift, shift), lease: nullable(data.lease, value => { const lease = record(value); return { expiresAt: timestamp(lease.expiresAt), renewedAt: timestamp(lease.renewedAt) }; }), ...(data.pullRequest === undefined ? {} : { pullRequest: nullable(data.pullRequest, pullRequest) }) };
   if (result.latestShift && (result.latestShift.workItemId !== result.id || result.latestShift.team !== result.team)) throw invalid();
-  return { ...result, ...provenance(data), ...versionFacts(data), ...chosenRoles(data.roles), ...(data.waitingForClient === undefined ? {} : { waitingForClient: nullable(data.waitingForClient, clientWait) }), ...(data.waitingFor === undefined ? {} : { waitingFor: array(data.waitingFor, blocker, 50) }), ...(data.premiseCheck === undefined ? {} : { premiseCheck: nullable(data.premiseCheck, premiseCheck) }), ...(data.ownWork === undefined ? {} : { ownWork: ownWork(data.ownWork) }) };
+  return { ...result, ...provenance(data), ...versionFacts(data), ...answerFacts(data), ...chosenRoles(data.roles), ...(data.waitingForClient === undefined ? {} : { waitingForClient: nullable(data.waitingForClient, clientWait) }), ...(data.waitingFor === undefined ? {} : { waitingFor: array(data.waitingFor, blocker, 50) }), ...(data.premiseCheck === undefined ? {} : { premiseCheck: nullable(data.premiseCheck, premiseCheck) }), ...(data.ownWork === undefined ? {} : { ownWork: ownWork(data.ownWork) }) };
 }
 function premiseCheck(value: unknown): PloegPremiseCheck {
   const data = record(value);
@@ -476,6 +477,7 @@ function pullRequest(value: unknown): PloegPullRequest {
 /** The first version of the task a Work Item works on: itself, unless it is another version. */
 export const taskOf = ({ id, versionOf }: Pick<PloegItem, 'id' | 'versionOf'>): string => versionOf ?? id;
 const chosenHarness = (value: unknown) => typeof value === 'string' && harnessKey.test(value) ? value : null;
+const answerFacts = ({ awaitsAnswerTaken }: Record<string, unknown>): Pick<PloegItem, 'awaitsAnswerTaken'> => typeof awaitsAnswerTaken === 'boolean' ? { awaitsAnswerTaken } : {};
 function versionFacts({ harness, versionOf, awaitsChoice }: Record<string, unknown>): Pick<PloegItem, 'harness' | 'versionOf' | 'awaitsChoice'> {
   const chosen = chosenHarness(harness), first = ref(versionOf);
   return { ...(chosen ? { harness: chosen } : {}), ...(first ? { versionOf: first } : {}), ...(typeof awaitsChoice === 'boolean' ? { awaitsChoice } : {}) };
@@ -801,6 +803,11 @@ async function ownWorkRefusalOf(response: Response): Promise<PloegError | null> 
 /** Ploeg's refusal of the choice of a version (Ploeg ADR-0233) in plain words. */
 async function choiceRefusalOf(response: Response): Promise<PloegError | null> {
   const refused = choiceRefused(response.status, await refusalCode(response));
+  return refused && new PloegError(refused.status, refused.code, refused.message);
+}
+/** Ploeg's refusal to finish a Work Item on its answer (Ploeg ADR-0236) in plain words. */
+async function answerTakenRefusalOf(response: Response): Promise<PloegError | null> {
+  const refused = answerTakenRefused(response.status, await refusalCode(response));
   return refused && new PloegError(refused.status, refused.code, refused.message);
 }
 /** Ploeg's refusal of a take-over (Ploeg ADR-0142) in plain words; an older Ploeg without the route answers 501. */
@@ -1372,7 +1379,7 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   return { url: url.href.replace(/\/+$/, ''), ...(computerGateway ? { computerGateway } : {}), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
-type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; ownWork?: boolean; choice?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
+type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; ownWork?: boolean; choice?: boolean; answerTaken?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
 type PloegRequest = (path: string, fresh: boolean, options?: PloegRequestOptions) => Promise<unknown>;
 type PloegFileRequest = (path: string) => Promise<PloegProofFile>;
 
@@ -1546,7 +1553,7 @@ export class PloegClient {
       }
       if (options.operator) return await operatorAnswer(response, token);
       if (!response.ok) {
-        const refusal = options.context ? await contextRefusal(response, token) : options.comment ? await commentRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.ownWork ? await ownWorkRefusalOf(response) : options.choice ? await choiceRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
+        const refusal = options.context ? await contextRefusal(response, token) : options.comment ? await commentRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.ownWork ? await ownWorkRefusalOf(response) : options.choice ? await choiceRefusalOf(response) : options.answerTaken ? await answerTakenRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
         if (options.answer) Object.assign(options.answer, { status: response.status, code: refusal?.code ?? await refusalCode(response) });
         await response.body?.cancel().catch(() => undefined);
         if (refusal) throw refusal;
@@ -2461,6 +2468,20 @@ export class PloegClient {
     const state = ploegState(data.state);
     if (identifier(data.workItemId) !== id || !state) throw invalid();
     return { workItemId: id, state, insteadOf: ref(data.insteadOf) || null, pullRequest: chosenPullRequest(data.pullRequest), commandId, replayed: data.replayed === true };
+  }
+  /**
+   * Finishes a Work Item whose agent changed nothing and answered instead (Ploeg ADR-0236), as the person who takes the
+   * answer. The task in the tracker goes along. Taking it twice changes nothing and says so in `replayed`.
+   */
+  async takeAnswer(user: User, id: string): Promise<AnswerTaken> {
+    if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot change Ploeg work.');
+    this.connected(user);
+    if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(user.id)) throw new PloegError(403, 'ploeg_actor', 'Your account identity cannot be recorded by Ploeg. Ask an administrator.');
+    if (this.demo) throw new PloegError(409, 'ploeg_demo', 'This is the demo: nothing is finished and nothing is recorded.');
+    const taken = answerTaken(record(envelope(await this.request(`work-items/${id}/take-answer`, true, { actor: user.id, answerTaken: true })).answerTaken), id);
+    if (!taken) throw invalid();
+    return taken;
   }
   /**
    * Admits a manual-origin Work Item for the caller's Team (Ploeg ADR-0102), as that person. It only queues the Work
