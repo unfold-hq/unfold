@@ -7,98 +7,171 @@ interface Props {
 }
 
 const t = dictionary(Astro.props.locale).scenes.terminals;
-const WAITS = 3;
+const OUTPUT = [
+  ['$ npm test', '✓ 212 passed', '$ npm run lint', '✓ no problems'],
+  ['read CHANGELOG.md', 'edit package.json', '$ npm install', 'added 3 packages'],
+  ['read invoice.ts', 'edit invoice.ts', '+14 -3', '$ npm test'],
+  ['read export.ts', 'edit export.ts', '+9 -21'],
+  ['read api.md', 'edit api.md', '+32 -8', 'read routes.ts'],
+];
+const terminals = OUTPUT.map((lines, index) => ({ lines, name: t.names[index] }));
+const isWaiting = (index: number) => OUTPUT[index]?.length === 3;
 ---
 
-<div class="terminals" role="img" aria-label={t.label}>
-  {[0, 1, 2, 3, 4].map((index) => <div
-    class="terminal"
-    data-waits={index === WAITS ? '' : undefined}
-  >
-    <i></i>
-    <i></i>
-    <i></i>
-    <p>{index === WAITS ? t.waits : `${t.busy} …`}</p>
-  </div>)}
-</div>
+<form class="desk" autocomplete="off">
+  <fieldset>
+    <legend class="sr-only">{t.legend}</legend>
+    {terminals.map(({ lines, name }, index) => <label
+      class="panel--ink"
+      data-waits={isWaiting(index) ? '' : undefined}
+    >
+      <input type="checkbox" />
+      <b>{name}</b>
+      <span class="lines">
+        {lines.map((line) => <span>{line}</span>)}
+        {isWaiting(index) && <span>{t.question} {t.keys}</span>}
+      </span>
+      <span class="state">{isWaiting(index) ? t.question : t.busy}</span>
+    </label>)}
+    <div class="verdict" aria-live="polite">
+      <p class="ask">{t.ask}</p>
+      <p class="right"><strong>{t.right}</strong> {t.first}</p>
+      <p class="wrong"><strong>{t.wrong}</strong> {t.first}</p>
+      <button type="reset">{t.again}</button>
+    </div>
+  </fieldset>
+</form>
 
 <style>
-  .terminals {
+  fieldset {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--space-3);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 26.5rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
-  .terminal {
-    grid-column: span 2;
+  label {
+    position: relative;
     display: grid;
     align-content: start;
-    gap: 0.5rem;
-    min-height: 8.5rem;
-    padding: var(--space-4);
+    gap: var(--space-2);
+    min-height: 8.25rem;
+    padding: var(--space-3);
+    overflow: hidden;
     border-radius: var(--radius-md);
-    background: var(--brand-ink);
-    color: var(--brand-muted-light);
-    font: 0.8125rem/1.5 var(--font-mono);
+    cursor: pointer;
   }
 
-  .terminal:nth-child(n + 4) {
-    grid-column: span 3;
+  label:hover {
+    background: color-mix(in oklab, var(--fg) 10%, var(--bg));
   }
 
-  i {
-    width: 80%;
-    height: 0.4rem;
-    border-radius: 0.2rem;
-    background: currentColor;
-    opacity: 0.35;
+  label:has(:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 
-  i:nth-child(2) {
-    width: 55%;
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
   }
 
-  i:nth-child(3) {
-    width: 68%;
+  b {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
   }
 
-  p {
-    margin-top: var(--space-2);
+  .lines {
+    display: grid;
+    color: var(--fg-muted);
+    font: clamp(0.75rem, 0.95vw, 0.8125rem)/1.6 var(--font-mono);
+    white-space: nowrap;
   }
 
-  [data-waits] {
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+  .verdict {
+    display: grid;
+    align-content: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    line-height: 1.4;
   }
 
-  [data-waits] p {
+  .ask {
     font-weight: var(--weight-semibold);
   }
 
-  [data-waits] p::after {
-    content: '';
-    display: inline-block;
-    width: 0.55em;
-    height: 1em;
-    margin-inline-start: 0.35em;
-    background: currentColor;
-    vertical-align: text-bottom;
-    animation: cursor 1.1s steps(2, jump-none) 8;
+  button {
+    justify-self: start;
+    padding: var(--space-2) 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font-size: var(--text-sm);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 
-  @keyframes cursor {
+  .desk:not(:has(:checked)) :is(.right, .wrong, .state, button),
+  .desk:has(:checked) :is(.lines, .ask),
+  .desk:has([data-waits] :checked) .wrong,
+  .desk:has(:checked):not(:has([data-waits] :checked)) .right {
+    display: none;
+  }
+
+  .desk:has(:checked) fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .desk:has(:checked) label {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    min-height: 0;
+    padding: 0.7rem var(--space-4);
+    animation: listed 320ms var(--ease-out) both;
+    pointer-events: none;
+  }
+
+  .desk:has(:checked) .state {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  .desk:has(:checked) .verdict {
+    order: -2;
+    padding: 0 0 var(--space-2);
+  }
+
+  .desk:has(:checked) [data-waits] {
+    order: -1;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-4);
+    background: var(--you);
+    color: var(--on-you);
+  }
+
+  .desk:has(:checked) [data-waits] .state {
+    color: inherit;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-display);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  @keyframes listed {
     from {
-      opacity: 1;
-    }
-
-    to {
       opacity: 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    [data-waits] p::after {
-      animation: none;
+      transform: translateY(0.75rem);
     }
   }
 </style>
