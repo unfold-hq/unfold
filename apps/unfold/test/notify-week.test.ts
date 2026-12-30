@@ -9,7 +9,7 @@ import { interrupting } from '../src/notify/triggers.ts';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 
-const reading = (extra: Partial<WeekReading> = {}): WeekReading => ({ merged: 7, undone: 0, more: false, pace: { workItems: 7, agentSeconds: 740, personSeconds: 18_300 }, awaitingReview: 8, needsHuman: 3, stopped: 0, ...extra });
+const reading = (extra: Partial<WeekReading> = {}): WeekReading => ({ merged: 7, undone: 0, more: false, pace: { workItems: 7, agentSeconds: 740, personSeconds: 18_300 }, ownWork: { merged: 0, working: 0 }, awaitingReview: 8, needsHuman: 3, stopped: 0, ...extra });
 const monday = '2026-12-21';
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org', tokenEnv: 'UNFOLD_NTFY_TOKEN' } });
 const env = { UNFOLD_NTFY_TOKEN: 'tk_test' };
@@ -31,6 +31,13 @@ function fixture(week: (user: User) => Promise<WeekReading>, start: string) {
   const at = async (moment: string) => { clock.now = Date.parse(moment); await notify.tick(); return sent.splice(0); };
   return { notify, person, at, sent };
 }
+
+test('the week tells what people finished themselves, and does not count what they work on as waiting', () => {
+  const said = (extra: Partial<WeekReading>) => { const message = weekMessage(reading(extra), monday); return message && `${message.title}. ${message.body}`; };
+  assert.match(said({ ownWork: { merged: 2, working: 1 } })!, /^7 pieces of work were merged in the past week\..*People finished 2 more themselves\..*2 for an answer or a decision/);
+  const onlyPeople = { merged: 0, awaitingReview: 0, needsHuman: 1, pace: { workItems: 0, agentSeconds: null, personSeconds: null } };
+  assert.match(said({ ...onlyPeople, ownWork: { merged: 1, working: 1 } })!, /^1 piece of work was merged in the past week\. People finished 1 themselves\./);
+});
 
 test('it is time from eight on Monday morning in the time zone of the person, and on no other day', () => {
   assert.equal(weekDue(Date.parse('2026-12-21T06:59:00Z'), 'Europe/Amsterdam'), null);

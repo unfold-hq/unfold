@@ -1,19 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createServer, type IncomingMessage } from 'node:http';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { application, createSession, request } from './api-support.ts';
 import { scaledTimeout } from './timeframes.ts';
 import { FeedTranslator, TranscriptTranslator, runPlan } from '../extensions/acp-agent/lib/feed.mjs';
 import { parsePrompt, reference } from '../extensions/acp-agent/lib/agent.mjs';
 import { formAnswers, handOffRequest, questionForm, workItemOfSession, workSessionId } from '../extensions/acp-agent/lib/work.mjs';
+import { followedBy, rememberChat } from '../extensions/acp-agent/lib/chats.mjs';
+import { startWords } from '../extensions/acp-agent/lib/start.mjs';
+import { sharedDrift } from '../scripts/shared-modules.mjs';
 import { credentialFile, signIn, storeCredential, storedCredential } from '../extensions/acp-agent/lib/credentials.mjs';
 
+const git = (...args: string[]) => promisify(execFile)('git', args);
 const agentBin = fileURLToPath(new URL('../extensions/acp-agent/bin/unfold-acp-agent.mjs', import.meta.url));
 const registryEntry = fileURLToPath(new URL('../extensions/acp-agent/registry/unfold/agent.json', import.meta.url));
 const registryIcon = fileURLToPath(new URL('../extensions/acp-agent/registry/unfold/icon.svg', import.meta.url));
@@ -148,9 +153,14 @@ test('an ACP client follows, asks about and watches Unfold work against the demo
   assert.match(followed.said, /Work Item #101 needs you/);
   assert(followed.updates.some(update => update.sessionUpdate === 'plan' && update.entries.length), 'the Work Item\'s Runs arrive as the plan');
 
-  const proposed = await client.prompt(sessionId, '/propose Add VAT per line to the invoice PDF');
-  assert.match(proposed.said, /nothing was admitted and nothing runs/);
-  assert.deepEqual((await request(demo.url, '/api/ploeg/now')).body.waiting.map((item: any) => `${item.id}:${item.state}`), waitingBefore, 'an editor delegation never admits work');
+  const unconfirmed = await client.prompt(sessionId, '/start Add VAT per line to the invoice PDF');
+  assert.match(unconfirmed.said, /Not started: you did not confirm/);
+  assert.match(client.permissions.at(-1).toolCall.content[0].content.text, /^Illustrative demo: nothing real changes\. Start "Add VAT per line to the invoice PDF" in /);
+  assert.deepEqual((await request(demo.url, '/api/ploeg/now')).body.waiting.map((item: any) => `${item.id}:${item.state}`), waitingBefore, 'nothing starts without a yes');
+  client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
+  const started = await client.prompt(sessionId, '/start Add VAT per line to the invoice PDF');
+  assert.match(started.said, /The demo admits no Work Items: nothing would run/);
+  client.answerWith(() => ({ outcome: { outcome: 'cancelled' } }));
 
   const workbench = await createSession(demo.url);
   assert.equal((await request(demo.url, `/api/sessions/${workbench.id}/start`, { method: 'POST' })).status, 200);
@@ -243,12 +253,12 @@ test('a model Ask, a steer and a harness permission each wait for the person, an
   const declined = await client.prompt(result.sessionId, 'Why is the VAT per total?');
   assert.match(declined.said, /Not asked: you did not confirm the spend. Nothing was spent./);
   assert.equal(unfold.seen.filter(entry => entry.body?.askModel).length, 0, 'no model is asked without a yes');
-  assert.match(client.permissions[0].toolCall.content[0].content.text, /spends up to US\$0\.05 from Team shop's Ask Allowance \(US\$4\.20 left/);
+  assert.match(client.permissions[0].toolCall.content[0].content.text, /spends up to \$0\.05 from Team shop's Ask Allowance \(\$4\.20 left/);
 
   client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
   const answered = await client.prompt(result.sessionId, 'Why is the VAT per total?');
   assert.match(answered.said, /Because the helper rounds per total/);
-  assert.match(answered.said, /US\$0\.00 from the Ask Allowance, not final yet/);
+  assert.match(answered.said, /\$0\.00 from the Ask Allowance, not final yet/);
   const spent = unfold.seen.find(entry => entry.body?.askModel)!;
   assert.match(spent.confirmation, /^[A-Za-z0-9_-]{1,100}:[0-9a-f]{64}$/, 'the spend carries the confirmation Unfold records');
 
@@ -292,8 +302,8 @@ test('a client that offers forms is asked in a form, never by a permission reque
   }
   assert.equal(unfold.seen.filter(entry => entry.body?.askModel).length, 0, 'no model is asked without a yes');
   const [form] = client.elicitations;
-  assert.match(form.message, /spends up to US\$0\.05 from Team shop's Ask Allowance/);
-  assert.deepEqual(form.requestedSchema, { type: 'object', properties: { choice: { type: 'string', title: 'Ask a model about Work Item 7', enum: ['Spend up to US$0.05', 'Do not ask a model'] } }, required: ['choice'] });
+  assert.match(form.message, /spends up to \$0\.05 from Team shop's Ask Allowance/);
+  assert.deepEqual(form.requestedSchema, { type: 'object', properties: { choice: { type: 'string', title: 'Ask a model about Work Item 7', enum: ['Spend up to $0.05', 'Do not ask a model'] } }, required: ['choice'] });
 
   client.elicitWith(params => ({ action: 'accept', content: { choice: params.requestedSchema.properties.choice.enum[0] } }));
   assert.match((await client.prompt(result.sessionId, 'Why is the VAT per total?')).said, /Because the helper rounds per total/);
@@ -340,12 +350,22 @@ test('a workbench session\'s question arrives as a form elicitation, and only a 
   assert.match(sent.confirmation, /:[0-9a-f]{64}$/);
 });
 
+/** Two repositories, the second in a project, and one Team that offers another agent. */
+const startOptions = {
+  demo: false, message: '', agents: [], standing: {},
+  teams: [{ id: 'shop', roles: ['builder'], spendCap: null, agents: { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }], most: 1 } }],
+  targets: [{ key: 'api', repository: 'shop/api', baseBranch: 'main' }, { key: 'app', repository: 'shop/app', baseBranch: 'main' }],
+  projects: [{ id: 'cp-00000000000a', name: 'Checkout', revision: 'r1', targets: ['app'], team: 'shop', budgetUsd: 3, files: [], gives: '', agent: '', versions: [], standing: {}, permission: null }],
+};
+
 /** A fake Unfold in front of Ploeg-run work: a person's waiting and handed-off Work Items, their Runs, transcripts, questions and pull requests. */
 async function fakePloeg(token: string) {
   const seen: Seen[] = [];
   const pullRequest = { url: 'https://forge.test/shop/app/pulls/12', number: 12 };
   const items: Record<string, any> = {
     21: { item: { id: '21', title: 'Fix VAT rounding', state: 'needs_human', team: 'shop', updatedAt: '2026-10-30T10:00:00Z', latestShift: { budgetUsd: 2 } }, shifts: [{ id: '1', spentUsd: 0.75, budgetUsd: 2, closedAt: '2026-10-30T10:00:00Z' }], runs: [{ id: '4', role: 'builder', round: 1, state: 'finished', outcome: 'needs_human' }], questions: [{ id: 'q1', to: 'person', waitingForPerson: true, role: 'builder', round: 1, text: 'Round per line or per total?' }], resume: { fromRound: 1, askedRound: 1, roundCapUsd: 1.5, poolUsd: 3, ready: false, waitingQuestionIds: ['q1'] } },
+    23: { item: { id: '23', title: 'Send reminders by mail', state: 'proposed', team: 'shop' }, shifts: [], runs: [] },
+    24: { item: { id: '24', title: 'Show VAT per line', state: 'awaiting_review', team: 'shop', pullRequest }, shifts: [], runs: [] },
     22: { item: { id: '22', title: 'Invoice PDF shows VAT per line', state: 'active', team: 'shop', updatedAt: '2026-10-30T11:00:00Z' }, shifts: [{ id: '2', spentUsd: 1.25, closedAt: null }], runs: [{ id: '5', role: 'builder', round: 1, state: 'running' }] },
     30: { item: { id: '30', title: 'Approved proposal', state: 'awaiting_review', team: 'shop', updatedAt: '2026-10-29T09:00:00Z', pullRequest }, shifts: [{ id: '3', spentUsd: 0.5, closedAt: '2026-10-29T09:00:00Z' }], runs: [] },
   };
@@ -387,6 +407,11 @@ async function fakePloeg(token: string) {
       const entries = transcript.filter(entry => entry.seq > after);
       return send(200, { available: true, entries, nextAfter: entries.at(-1)?.seq ?? after, hasMore: false, complete: items[22].runs[0].state === 'finished', demo: false });
     }
+    if (path === '/api/ploeg/start-options') return send(200, startOptions);
+    if (path === '/api/ploeg/work-items' && req.method === 'POST') return send(200, { workItem: { id: '24', state: 'queued' } });
+    if (path === '/api/ploeg/work-items/23/reject') { items[23].item.state = 'withdrawn'; return send(200, { state: 'withdrawn' }); }
+    if (path === '/api/ploeg/work-items/23/approve') { items[23].item = { ...items[23].item, state: 'awaiting_review', pullRequest }; return send(200, { state: 'queued' }); }
+    if (path === '/api/ploeg/work-items/22/cancel') { items[22].item.state = 'withdrawn'; return send(200, { state: 'withdrawn', stoppedRuns: 1 }); }
     if (path === '/api/ploeg/work-items/21/questions/q1/answer') { items[21].questions[0].waitingForPerson = false; return send(200, { ok: true }); }
     if (path === '/api/ploeg/work-items/21/requeue') { items[21].item = { ...items[21].item, state: 'awaiting_review', pullRequest }; items[21].questions = []; return send(200, { state: 'queued', resumed: true, fromRound: 1 }); }
     send(404, { error: { code: 'not_found', message: 'Not found.' } });
@@ -429,12 +454,48 @@ test('session/list offers the Work Items the person handed off or that wait for 
   assert(watched.updates.some(update => update.sessionUpdate === 'tool_call_update' && update.toolCallId === '5:c1' && update.content[0].content.text === 'OK (12 tests)'));
   assert(watched.updates.some(update => update.sessionUpdate === 'usage_update' && update.cost.amount === 1.9), 'the spend is reported again when it grows');
   assert.match(watched.said, /The pull request for Work Item #22 is ready for your review:\*\* https:\/\/forge\.test\/shop\/app\/pulls\/12/);
-  assert.match(watched.said, /Spent US\$1\.90 over 1 Shift/);
+  assert.match(watched.said, /Spent \$1\.90 over 1 Shift/);
   assert.equal(unfold.seen.filter(entry => entry.method === 'POST').length, 0, 'following never changes anything');
 
   assert.equal((await client.call('session/resume', { sessionId: 'unfold-work-404', cwd: '/home/dev/shop' })).error?.code, -32602);
   assert.equal((await client.call('session/close', { sessionId: 'unfold-work-22' })).error, undefined);
   assert.equal((await client.call('session/prompt', { sessionId: 'unfold-work-22', prompt: [{ type: 'text', text: '/now' }] })).error?.code, -32602, 'a closed session is gone');
+});
+
+test('a chat its editor opens again after it stopped the agent goes on with the Work Item it followed, and one that followed nothing just goes on', async t => {
+  const token = `vle_${'k'.repeat(43)}`;
+  const unfold = await fakePloeg(token); t.after(() => unfold.close());
+  const state = await mkdtemp(join(tmpdir(), 'unfold-acp-chats-')); t.after(() => rm(state, { recursive: true, force: true }));
+  const env = { UNFOLD_TOKEN: token, XDG_STATE_HOME: state };
+  const first = await editor(unfold.url, env); t.after(() => first.close());
+  await start(first);
+  const following = (await first.call('session/new', { cwd: '/home/dev/shop', mcpServers: [] })).result.sessionId;
+  const idle = (await first.call('session/new', { cwd: '/home/dev/shop', mcpServers: [] })).result.sessionId;
+  await first.prompt(following, '/work 22');
+  const folder = join(state, 'unfold', 'acp-agent');
+  assert.deepEqual(await readdir(folder), [following], 'a chat that follows nothing leaves nothing');
+  assert.deepEqual(JSON.parse(await readFile(join(folder, following), 'utf8')), { url: unfold.url, kind: 'work', id: '22' }, 'an id and an address, no text from Unfold');
+  assert.equal((await stat(join(folder, following))).mode & 0o777, 0o600);
+  await first.close();
+
+  const second = await editor(unfold.url, env); t.after(() => second.close());
+  await start(second);
+  assert.equal((await second.call('session/resume', { sessionId: following, cwd: '/home/dev/shop' })).result.configOptions[0].currentValue, '22');
+  assert.equal((await second.call('session/resume', { sessionId: idle, cwd: '/home/dev/shop' })).result.configOptions[0].currentValue, 'none');
+  assert.equal((await second.call('session/resume', { sessionId: 'someone-elses', cwd: '/home/dev/shop' })).error?.code, -32602);
+  await second.call('session/set_config_option', { sessionId: following, configId: 'work-item', value: 'none' });
+  assert.deepEqual(await readdir(folder), [], 'a chat told to follow nothing is forgotten');
+});
+
+test('what a chat follows counts for the Unfold it came from only, and is forgotten after ninety days', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'unfold-acp-chats-')); t.after(() => rm(folder, { recursive: true, force: true }));
+  const chat = 'unfold-00000000-0000-4000-8000-000000000001', later = 'unfold-00000000-0000-4000-8000-000000000002';
+  await rememberChat(chat, 'https://one.test', { kind: 'work', id: '22' }, folder);
+  assert.deepEqual(await followedBy(chat, 'https://one.test', folder), { kind: 'work', id: '22' });
+  assert.equal(await followedBy(chat, 'https://two.test', folder), null);
+  assert.equal(await followedBy('../../etc/passwd', 'https://one.test', folder), null);
+  await rememberChat(later, 'https://one.test', { kind: 'work', id: '23' }, folder, Date.now() + 91 * 24 * 60 * 60 * 1000);
+  assert.deepEqual(await readdir(folder), [later]);
 });
 
 test('a question a handed-off Work Item waits on arrives as a form elicitation; a dismissed form is not an answer, a submitted one resumes the Round', async t => {
@@ -450,7 +511,7 @@ test('a question a handed-off Work Item waits on arrives as a form elicitation; 
   const form = client.elicitations[0];
   assert.equal(form.sessionId, 'unfold-work-21');
   assert.match(form.message, /Question: "Round per line or per total\?"/);
-  assert.match(form.message, /Ploeg resumes Round 1 on the same branch: this Round up to US\$1\.50, in total up to US\$3\.00, from Team shop's budget/);
+  assert.match(form.message, /Ploeg resumes Round 1 on the same branch: this Round up to \$1\.50, in total up to \$3\.00, from Team shop's budget/);
   assert.deepEqual(form.requestedSchema.required, ['answer']);
   assert.equal(unfold.seen.filter(entry => entry.method === 'POST').length, 0, 'a dismissed form answers nothing');
 
@@ -510,6 +571,100 @@ test('"hand off <task> to <Team>" hands a tracker task over after the person all
   const followed = await client.prompt(result.sessionId, '/watch');
   assert.match(followed.said, /Ploeg picked up task board\/43 as Work Item #30 for Team shop/);
   assert.match(followed.said, /The pull request for Work Item #30 is ready for your review/);
+});
+
+test('/start starts work in the repository the chat has open after a yes to the whole start, and follows it', async t => {
+  const token = `vle_${'s'.repeat(43)}`;
+  const unfold = await fakePloeg(token); t.after(() => unfold.close());
+  const client = await editor(unfold.url, { UNFOLD_TOKEN: token }); t.after(() => client.close());
+  await start(client);
+  const clone = join(client.home, 'app');
+  await git('init', '--quiet', clone);
+  await git('-C', clone, 'remote', 'add', 'origin', 'git@forge.test:Shop/app.git');
+  const { result } = await client.call('session/new', { cwd: clone, mcpServers: [] });
+
+  const refused = await client.prompt(result.sessionId, '/start Show VAT per line\nOn the invoice PDF too.');
+  assert.match(refused.said, /Not started: you did not confirm/);
+  const { title, content } = client.permissions[0].toolCall;
+  assert.equal(title, 'Start new work');
+  assert.equal(content[0].content.text, 'Start "Show VAT per line" in shop/app with Team shop, for the project Checkout? Ploeg queues it and the Team\'s agents work on it. Its Runs spend from Team shop\'s budget, at most $3.00 for one attempt, as the project sets. Brief: On the invoice PDF too.');
+  assert.equal(unfold.seen.filter(entry => entry.method === 'POST').length, 0);
+
+  client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
+  const started = await client.prompt(result.sessionId, '/start in shop/api: Show VAT per line');
+  const call = unfold.seen.find(entry => entry.method === 'POST')!;
+  assert.match(call.body.requestId, /^show-vat-per-line-[0-9a-f]{8}$/);
+  assert.deepEqual({ ...call.body, requestId: '' }, { requestId: '', team: 'shop', target: 'api', title: 'Show VAT per line', brief: 'Show VAT per line' });
+  assert.match(call.confirmation, /:[0-9a-f]{64}$/);
+  assert.match(started.said, /Started Work Item 24 "Show VAT per line" in shop\/api with Team shop; it is queued/);
+  assert.match(started.said, /The pull request for Work Item #24 is ready for your review/);
+
+  const elsewhere = await client.prompt(result.sessionId, '/start in shop/web: Show VAT per line');
+  assert.match(elsewhere.said, /You cannot start work in "shop\/web"\. Name one of: Checkout, shop\/api, shop\/app\. Nothing was started/);
+  assert.equal(unfold.seen.filter(entry => entry.method === 'POST').length, 1);
+});
+
+test('a client that shows forms is asked for what a start misses, and still for a yes to the whole start', async t => {
+  const token = `vle_${'g'.repeat(43)}`;
+  const unfold = await fakePloeg(token); t.after(() => unfold.close());
+  const client = await editor(unfold.url, { UNFOLD_TOKEN: token }); t.after(() => client.close());
+  await start(client, { elicitation: { form: {} } });
+  const { result } = await client.call('session/new', { cwd: client.home, mcpServers: [] });
+
+  assert.match((await client.prompt(result.sessionId, '/start Show VAT per line')).said, /Nothing was started/);
+  const { message, requestedSchema: { properties, required } } = client.elicitations[0];
+  assert.match(message, /more than one repository/);
+  assert.deepEqual([Object.keys(properties), required], [['title', 'brief', 'place', 'agent'], ['title', 'brief', 'place']]);
+  assert.equal(properties.title.default, 'Show VAT per line');
+  assert.deepEqual(properties.place.oneOf.map((choice: any) => choice.const), ['Checkout', 'shop/api', 'shop/app']);
+
+  client.elicitWith(({ requestedSchema: { properties } }) => ({ action: 'accept', content: properties.choice ? { choice: 'Start' } : { title: 'Show VAT per line', brief: 'On the PDF.', place: 'Checkout', agent: 'Claude Code' } }));
+  const started = await client.prompt(result.sessionId, '/start');
+  assert.match(client.elicitations.at(-1).message, /^Start "Show VAT per line" in shop\/app with Team shop and Claude Code, for the project Checkout\?/);
+  const call = unfold.seen.find(entry => entry.method === 'POST')!;
+  assert.deepEqual({ ...call.body, requestId: '' }, { requestId: '', team: 'shop', target: 'app', title: 'Show VAT per line', brief: 'On the PDF.', agent: 'claude-code', project: 'cp-00000000000a', projectRevision: 'r1' });
+  assert.match(started.said, /Started Work Item 24/);
+  assert.equal(client.permissions.length, 0);
+});
+
+test('a person decides about the followed Work Item from the chat, and only after a yes', async t => {
+  const token = `vle_${'d'.repeat(43)}`;
+  const unfold = await fakePloeg(token); t.after(() => unfold.close());
+  const client = await editor(unfold.url, { UNFOLD_TOKEN: token }); t.after(() => client.close());
+  await start(client);
+  const { result: { sessionId } } = await client.call('session/new', { cwd: client.home, mcpServers: [] });
+  const changes = () => unfold.seen.filter(entry => entry.method === 'POST').map(({ path, body }) => [path.replace('/api/ploeg/work-items/', ''), body]);
+  assert.match((await client.prompt(sessionId, '/approve')).said, /follows no Work Item/);
+
+  await client.prompt(sessionId, '/work 23');
+  assert.match((await client.prompt(sessionId, '/reject')).said, /Write why after `\/reject`/);
+  assert.match((await client.prompt(sessionId, '/reject Too small')).said, /You did not confirm\. Nothing was changed/);
+  assert.match(client.permissions[0].toolCall.content[0].content.text, /Reject Work Item 23 "Send reminders by mail"\? .* Reason: Too small/);
+  assert.match((await client.prompt(sessionId, '/retry')).said, /Work Item 23 is proposed; Ploeg restarts only one that needs you or went stale\. Nothing was changed/);
+  assert.deepEqual(changes(), []);
+
+  client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
+  const approved = await client.prompt(sessionId, '/approve');
+  assert.match(approved.said, /Approved Work Item 23; it is queued/);
+  assert.match(approved.said, /The pull request for Work Item #23 is ready for your review/, 'the chat goes on following what it set in motion');
+  await client.prompt(sessionId, '/work 22');
+  const stopped = await client.prompt(sessionId, '/stop');
+  assert.match(stopped.said, /Stopped Work Item 22; it is withdrawn\. 1 running Run stopped/);
+  assert.deepEqual(changes(), [['23/approve', {}], ['22/cancel', {}]]);
+  assert(unfold.seen.filter(entry => entry.method === 'POST').every(entry => /:[0-9a-f]{64}$/.test(entry.confirmation)));
+});
+
+test('the first line of a start is its title, and one long line is the brief too', () => {
+  assert.deepEqual(startWords('in Checkout: Show VAT\n\nPer line.'), { place: 'Checkout', title: 'Show VAT', brief: 'Per line.', team: '', agent: '' });
+  assert.deepEqual(startWords('Show VAT: per line'), { place: '', title: 'Show VAT: per line', brief: 'Show VAT: per line', team: '', agent: '' });
+  const long = `${'word '.repeat(40)}\nand more`;
+  const { title, brief } = startWords(long);
+  assert(title.length <= 120 && title.endsWith('word…'));
+  assert.equal(brief, long);
+});
+
+test('the modules the agent ships are the ones Unfold runs', () => {
+  assert.deepEqual(sharedDrift('acp-agent'), [], 'run npm run shared:sync');
 });
 
 test('the editor sign-in names the agent, keeps the credential for the user alone and forgets it on expiry', async t => {

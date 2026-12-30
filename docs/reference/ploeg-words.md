@@ -46,6 +46,7 @@ MCP: passes Unfold's state through as `state` in unfold_now, unfold_find_work an
 | `withdrawn` | Withdrawn | Execute (stopped) | same |  |
 | `rejected` | Rejected | none: finished | done | Unfold only: Unfold derives it for a Done proposal a person rejected; Ploeg keeps the state `done`. |
 | `reverted` | Reverted | none: finished | done | Unfold only: Unfold derives it for merged work that a later pull request took out; Ploeg keeps the state `done`. |
+| `own_work` | With a person | Execute (stopped) | needs_human | Unfold only: Unfold derives it while a person does the Work Item themselves and nothing waits for the reader; Ploeg keeps the state `needs_human`. |
 
 ## Run state
 
@@ -282,8 +283,8 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `run.expired` | [Run](glossary.md#run) | An agent stopped responding | not exposed |  |
 | `run.shared_forge_token` | [Run](glossary.md#run) | An agent pushes with the token all agents share | not exposed |  |
 | `run.reselected` | [Run](glossary.md#run) | Waiting work moved to the agent and model its Team uses now | not exposed |  |
-| `run.handed_in` | [Run](glossary.md#run) | Handed in from a person’s own computer | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it. |
-| `run.handed_back` | [Run](glossary.md#run) | Given back, so it waits for the person again | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it. |
+| `run.handed_in` | [Run](glossary.md#run) | Handed in from a person’s own computer | not exposed |  |
+| `run.handed_back` | [Run](glossary.md#run) | Given back, so it waits for the person again | not exposed |  |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |
@@ -316,6 +317,10 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `work_item.premise_checked` | [Work Item](glossary.md#work-item) | Checked the task before starting | not exposed |  |
 | `work_item.prepare_not_needed` | [Work Item](glossary.md#work-item) | Preparing the repository was not needed: it was already ready | not exposed |  |
 | `work_item.prepare_cancelled` | [Work Item](glossary.md#work-item) | Preparing the repository was cancelled | not exposed |  |
+| `work_item.own_work_started` | [Work Item](glossary.md#work-item) | A person does it themselves | not exposed |  |
+| `work_item.own_pull_request_bound` | [Work Item](glossary.md#work-item) | Found the person’s own pull request | not exposed |  |
+| `work_item.own_review_requested` | [Work Item](glossary.md#work-item) | Asked Ploeg to read their own pull request | not exposed |  |
+| `work_item.own_work_handed_over` | [Work Item](glossary.md#work-item) | Handed their own work to the agents | not exposed |  |
 | `work_item.version_superseded` | [Work Item](glossary.md#work-item) | Its pull request was closed | not exposed |  |
 | `pull_request.mergeable` | [Forge Event](glossary.md#forge-event) | The merge conflict is resolved | not exposed |  |
 | `pull_request.conflicted` | [Forge Event](glossary.md#forge-event) | The pull request has a merge conflict | not exposed |  |

@@ -2,6 +2,7 @@ import { escape } from './core/dom.js';
 import { icon } from './core/icons.js';
 import { markSvg } from './core/brand.js';
 import { badge, button, stateBadge } from './core/ui.js';
+import { finishedByItsPerson, ownWorkOf, ownWorkWords } from './core/own-work.js';
 
 const settled = ['done', 'withdrawn', 'stale'];
 const moving = ['ingested', 'queued', 'leased'];
@@ -25,13 +26,15 @@ export function stoppedWhileAssigned(status) {
 
 /**
  * The hand-off track of a task: Handed over, Queued, Running, then Ready for review (or Needs you, or Done), with
- * the step the work has reached. Null when the task is not with Ploeg: never handed over, withdrawn, cancelled or stopped retrying.
+ * the step the work has reached. Null when the task is not with Ploeg: never handed over, withdrawn, cancelled or
+ * stopped retrying, or a person does it themselves.
  * @param {object} status A task's Ploeg status (`GET /api/task-sources/:source/tasks/:id/ploeg`).
  * @returns {{ at: number, tone: string, team: string, workItemId: string, steps: { id: string, label: string, detail: string, state: 'done'|'current'|'todo', tone: string }[] } | null}
  */
 export function handoffTrack(status) {
   if (!status?.available) return null;
   const item = currentWorkItem(status);
+  if (ownWorkOf(item) || finishedByItsPerson(item)) return null;
   const live = item && !settled.includes(item.state) ? item : null;
   const done = item?.state === 'done' ? item : null;
   if (!live && !done && (!status.assignedTeams.length || stoppedWhileAssigned(status))) return null;
@@ -105,11 +108,14 @@ export function followDelay(status) {
   return null;
 }
 
+const ownWords = entry => { const own = ownWorkWords(entry); return own ? { own } : {}; };
+
 /**
  * Where each tracker task stands with Ploeg, from a `GET /api/ploeg/now` response: a Map from `provider:externalId`
- * to the Work Item's id, state and Team. Waiting Work Items win over active ones; proposals are left out.
+ * to the Work Item's id, state and Team, with `own` in words when a person does it themselves. Waiting Work Items win
+ * over active ones; proposals are left out.
  * @param {object|null} data
- * @returns {Map<string, { id: string, state: string, team: string }>}
+ * @returns {Map<string, { id: string, state: string, team: string, own?: NonNullable<ReturnType<typeof ownWorkWords>> }>}
  */
 export function taskStandings(data) {
   const map = new Map();
@@ -117,10 +123,10 @@ export function taskStandings(data) {
     for (const entry of Array.isArray(list) ? list : []) {
       if (!entry?.provider || !entry.externalId || ![...moving, ...waiting].includes(entry.state)) continue;
       const key = `${entry.provider}:${entry.externalId}`;
-      if (!map.has(key)) map.set(key, { id: String(entry.id), state: entry.state, team: entry.team || '' });
+      if (!map.has(key)) map.set(key, { id: String(entry.id), state: entry.state, team: entry.team || '', ...ownWords(entry) });
     }
   };
-  if (!data?.errors?.waiting) add(data?.waiting);
+  if (!data?.errors?.waiting) { add(data?.waiting); add(data?.own); }
   if (!data?.errors?.active) add(data?.active);
   return map;
 }
@@ -129,23 +135,25 @@ export function taskStandings(data) {
  * The standing a task's own Ploeg status gives it, which is fresher than the Now list: the current Work Item while it
  * is in progress, `handed` while a Team holds the assignment Ploeg has not listed yet, otherwise null.
  * @param {object|null} status
- * @returns {{ id: string, state: string, team: string } | null}
+ * @returns {{ id: string, state: string, team: string, own?: ReturnType<typeof ownWorkWords> } | null}
  */
 export function standingFromStatus(status) {
   if (!status?.available) return null;
   const item = currentWorkItem(status);
-  if (item && [...moving, ...waiting].includes(item.state)) return { id: String(item.id), state: item.state, team: item.team };
+  if (item && [...moving, ...waiting].includes(item.state)) return { id: String(item.id), state: item.state, team: item.team, ...ownWords(item) };
   if (status.assignedTeams?.length && !stoppedWhileAssigned(status) && (!item || settled.includes(item.state))) return { id: '', state: 'handed', team: status.assignedTeams[0] };
   return null;
 }
 
 /**
- * The badge a task row shows for its standing: the shared state badge, or "Handed to <team>" before Ploeg lists it.
- * @param {{ state: string, team: string } | null | undefined} standing
+ * The badge a task row shows for its standing: who does it themselves, the shared state badge, or "Handed to <team>"
+ * before Ploeg lists it.
+ * @param {{ state: string, team: string, own?: ReturnType<typeof ownWorkWords> } | null | undefined} standing
  * @returns {string}
  */
 export function standingBadge(standing) {
   if (!standing) return '';
+  if (standing.own) return badge({ label: standing.own.chip, glyph: standing.own.glyph, tone: standing.own.tone, size: 'sm' });
   if (standing.state === 'handed') return badge({ label: `Handed to ${standing.team}`, glyph: 'arrow', tone: 'neutral', size: 'sm', title: 'Assigned to a Ploeg Team; Ploeg has not listed it yet' });
   return `<span class="tasks-standing" title="${escape(`Team ${standing.team}`)}">${stateBadge(standing.state)}</span>`;
 }

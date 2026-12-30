@@ -5,6 +5,7 @@ import { startSpend } from '../src/hand-off-spend.ts';
 import { buildersSay, listedProjects, startChoice, startExtras, type StartRequest } from '../src/mcp-start-work.ts';
 import { openStartedId, openTaskId, sealStartedId, sealTaskId, taskKeyRing } from '../src/mcp-tasks.ts';
 import { createMcpServer } from '../src/mcp.ts';
+import { startPlan } from '../src/start-plan.ts';
 import type { OfferedProject, StartOptions } from '../src/start-work.ts';
 
 type Json = Record<string, any>;
@@ -79,6 +80,19 @@ test('the confirmation says what the agents get besides the brief, and what boun
   assert.equal(startSpend('delivery', null, 3, false), "Its Runs spend from Team delivery's budget, at most $3.00 for one attempt, as the project sets.");
   assert.match(startSpend('delivery', undefined, null, false), /The spend limit for Team delivery is not known until Ploeg picks this up\.$/);
   assert.match(startSpend('delivery', cap, 3, true), /illustrative demo/);
+});
+
+test('a start on the person\'s own computer says which step waits for them and that the agents do the rest', async () => {
+  const options = choosing();
+  options.teams[0] = { ...options.teams[0], agents: { ...agents, choices: [{ key: 'own-computer', name: 'Own computer', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }] } };
+  const choice = startChoice(options, asks({ project: 'Checkout', agents: ['Own computer'] }));
+  assert(typeof choice !== 'string');
+  const { message, perform } = startPlan(choice, 'Round half up', 'Totals round half up.', false);
+  assert.match(message, /^Start "Round half up" in example\/order-service with Team delivery, for the project Checkout\? Ploeg queues it\. The step that changes code then waits for you, to do on your own computer with your own agent, and the Team's agents do the rest\. The reviewer keeps OpenHands\./);
+  const sent: Json[] = [];
+  const { said } = await perform(async (_path, body) => { sent.push(body); return { workItem: { id: '109', state: 'queued' } }; }, { requestId: 'r-1' });
+  assert.equal(sent[0]!.agent, 'own-computer');
+  assert.equal(said, 'Started Work Item 109 "Round half up" in example/order-service with Team delivery; it is queued.');
 });
 
 test('projects are listed with their repositories by name, and a long brief is cut', () => {

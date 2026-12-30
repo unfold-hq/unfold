@@ -326,6 +326,9 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Ploeg | [0222](../../apps/ploeg/docs/adrs/0222-a-role-whose-run-ends-stuck-goes-on-once-with-the-agent-a-person-chose-for-that.md) | A Role whose Run ends stuck goes on once with the agent a person chose for that | 2026-12-29 | unknown | — |
 | Ploeg | [0223](../../apps/ploeg/docs/adrs/0223-a-tracker-binding-may-choose-other-agents-for-the-items-that-carry-a-label.md) | A tracker binding may choose other agents for the items that carry a label | 2026-12-29 | unknown | — |
 | Ploeg | [0224](../../apps/ploeg/docs/adrs/0224-an-agent-is-tried-next-to-the-one-that-stands-on-a-role-for-a-number-of-tasks.md) | An agent is tried next to the one that stands on a Role, for a number of tasks | 2026-12-29 | unknown | — |
+| Ploeg | [0225](../../apps/ploeg/docs/adrs/0225-a-run-records-the-skills-tools-and-instructions-its-agent-was-given.md) | A Run records the skills, tools and instructions its agent was given | 2026-12-30 | unknown | — |
+| Ploeg | [0227](../../apps/ploeg/docs/adrs/0227-a-person-does-a-work-item-themselves-and-ploeg-reads-their-pull-request-on-it.md) | A person does a Work Item themselves, and Ploeg reads their pull request on it | 2026-12-30 | unknown | — |
+| Ploeg | [0230](../../apps/ploeg/docs/adrs/0230-a-person-does-a-writing-run-on-their-own-computer-and-the-forge-decides-what-they-delivered.md) | A person does a writing Run on their own computer, and the forge decides what they delivered | 2026-12-30 | unknown | — |
 | Unfold | [0005](../../apps/unfold/docs/adrs/0005-one-work-authority.md) | One work authority across unattended and interactive delivery | 2026-09-09 | partial | Guarded commands to Ploeg exist; work orders and fenced takeover do not ([source](../../apps/unfold/src/execution-authority.ts)) |
 | Unfold | [0006](../../apps/unfold/docs/adrs/0006-trusted-verifier-and-publisher.md) | Verify and publish outside the agent workspace | 2026-09-09 | partial | Independent verifier exists; the trusted publisher does not ([source](../../apps/unfold/src/delivery-verifier.ts)) |
 | Unfold | [0008](../../apps/unfold/docs/adrs/0008-task-connections-and-candidate-handoff.md) | Shared task connections and portable candidate handoff | 2026-09-09 | yes | Implemented in the 0.2.0 prototype; team adoption is what remains proposed ([source](../../apps/unfold/src/candidates.ts)) |
@@ -399,6 +402,8 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0102](../../apps/unfold/docs/adrs/0102-a-person-can-be-the-agent-of-the-step-that-changes-code.md) | A person can be the agent of the step that changes code | 2026-12-30 | unknown | — |
 | Unfold | [0103](../../apps/unfold/docs/adrs/0103-a-reviewer-sees-whether-a-change-fits-and-which-one-goes-in-first.md) | A reviewer sees whether a change fits, and which one goes in first | 2026-12-30 | unknown | — |
 | Unfold | [0104](../../apps/unfold/docs/adrs/0104-a-person-has-the-open-tasks-of-a-list-compared-and-sets-their-order-in-the-tracker.md) | A person has the open tasks of a List compared and sets their order in the tracker | 2026-12-30 | unknown | — |
+| Unfold | [0105](../../apps/unfold/docs/adrs/0105-a-chat-in-an-editor-starts-and-decides-work-after-a-yes-to-the-whole-text.md) | A chat in an editor starts and decides work after a yes to the whole text | 2026-12-30 | unknown | — |
+| Unfold | [0106](../../apps/unfold/docs/adrs/0106-a-person-does-a-work-item-themselves-and-it-counts-as-any-other.md) | A person does a Work Item themselves, and it counts as any other | 2026-12-30 | unknown | — |
 
 ## Other statuses
 

@@ -1,15 +1,18 @@
+import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
 import { listReason, waitingGroup } from '../shared/public/core/reasons.js';
 import { workItemState } from '../shared/public/core/states.js';
 import type { Board, BoardGroup, BoardRow, Tone } from './contract.ts';
 
 type Json = Record<string, any>;
 
-/** What Unfold answered about the person's work: the Now page and what they handed over. */
-export type Read = { now: Json; handoffs: Json[] };
+/** What Unfold answered about the person's work: the Now page and what they handed over. `viewer` is their id, or '' for somebody who may only look. */
+export type Read = { now: Json; handoffs: Json[]; viewer: string };
 
 const tones: Record<string, Tone> = { neutral: 'neutral', live: 'accent', attention: 'warning', review: 'accent', success: 'success', danger: 'danger', severe: 'danger' };
 const titles: Record<BoardGroup['key'], string> = { needs: 'Needs you', review: 'Ready for your review', proposed: 'Proposed', running: 'Running', yours: 'Started by you' };
 const statesOf: Partial<Record<BoardGroup['key'], string>> = { needs: 'needs_human', review: 'awaiting_review', proposed: 'proposed' };
+/** What a step says that waits for the person who looks at it. */
+export const yourTurn = 'Your turn';
 const rowsShown = 50;
 const shownFinishedMs = 24 * 3600_000;
 const unfinished = new Set(['ingested', 'queued', 'leased', 'active']);
@@ -22,10 +25,10 @@ const place = (item: Json): string => [repositoryOf(item), item.team].filter(Boo
 const when = (value: unknown): number => Date.parse(String(value ?? '')) || 0;
 const named = (title: unknown, id: unknown): string => String(title ?? '').trim() || `Work Item ${id}`;
 
-function itemRow(item: Json, demo: boolean): BoardRow {
+function itemRow(item: Json, demo: boolean, viewer: string): BoardRow {
   const reason = listReason(item, { demo });
   const meta = workItemState(item.state);
-  return { id: String(item.id), title: named(item.title, item.id), chip: reason?.chip ?? meta.label, tone: toneOf(reason?.tone ?? meta.tone), where: place(item), at: when(item.updatedAt) };
+  return { id: String(item.id), title: named(item.title, item.id), chip: ownStepOf({ item }, viewer)?.mine ? yourTurn : reason?.chip ?? meta.label, tone: toneOf(reason?.tone ?? meta.tone), where: place(item), at: when(item.updatedAt) };
 }
 
 function runningRows(runs: Json[]): BoardRow[] {
@@ -34,25 +37,26 @@ function runningRows(runs: Json[]): BoardRow[] {
   return [...byItem].map(([id, working]) => ({ id, title: named(working[0].workItemTitle, id), chip: [...new Set(working.map(run => run.role))].join(', '), tone: 'neutral', where: [working[0].round ? `Round ${working[0].round}` : '', working[0].team].filter(Boolean).join(' · '), at: Math.min(...working.map(run => when(run.startedAt)).filter(Boolean)) || 0 }));
 }
 
-function yours(handoffs: Json[], shown: Set<string>, demo: boolean, at: number): BoardRow[] {
+function yours({ handoffs, now, viewer }: Read, shown: Set<string>, at: number): BoardRow[] {
   return handoffs.flatMap(({ workItem }) => {
     if (!workItem || shown.has(String(workItem.id))) return [];
     const recent = at - when(workItem.updatedAt) < shownFinishedMs;
-    return unfinished.has(workItem.state) || recent ? [itemRow(workItem, demo)] : [];
+    return unfinished.has(workItem.state) || recent ? [itemRow(workItem, now.demo, viewer)] : [];
   });
 }
 
 /** The board of a read: what needs the person first, then reviews, proposals, what runs and what they started themselves. */
-export function boardOf({ now, handoffs }: Read, branch = '', at = Date.now()): Board {
+export function boardOf(read: Read, branch = '', at = Date.now()): Board {
+  const { now, viewer } = read;
   const waiting = (now.waiting ?? []) as Json[];
   const rows: Record<BoardGroup['key'], BoardRow[]> = { needs: [], review: [], proposed: [], running: runningRows(now.running ?? []), yours: [] };
   for (const item of waiting) {
-    const row = itemRow(item, now.demo), key = waitingGroup(item) as 'needs' | 'review' | 'proposed';
+    const row = itemRow(item, now.demo, viewer), key = waitingGroup(item) as 'needs' | 'review' | 'proposed';
     rows[key].push(key === 'needs' || listReason(item, { demo: now.demo }) ? row : { ...row, chip: '' });
   }
-  rows.yours = yours(handoffs, new Set(Object.values(rows).flat().map(row => row.id)), now.demo, at);
+  rows.yours = yours(read, new Set(Object.values(rows).flat().map(row => row.id)), at);
   const groups = (Object.keys(rows) as BoardGroup['key'][]).filter(key => rows[key].length).map(key => ({ key, title: titles[key], rows: rows[key].slice(0, rowsShown), more: rows[key].length > rowsShown || (now.truncatedStates ?? []).includes(statesOf[key]) }));
-  return { groups, needs: rows.needs.length, review: rows.review.length, running: rows.running.length, here: hereOf({ now, handoffs }, branch) };
+  return { groups, needs: rows.needs.length, review: rows.review.length, running: rows.running.length, here: hereOf(read, branch) };
 }
 
 /** What Unfold itself could not read for this board, in its own words. */
@@ -67,7 +71,7 @@ export function itemsOf({ now, handoffs }: Read): Json[] {
 function hereOf(read: Read, branch: string): BoardRow | null {
   const name = branch.replace(/^refs\/heads\//, '');
   const item = name ? itemsOf(read).find(entry => entry.latestShift?.branch === name) : undefined;
-  return item ? itemRow(item, read.now.demo) : null;
+  return item ? itemRow(item, read.now.demo, read.viewer) : null;
 }
 
 /** What the status bar says: how much waits for the person, and on hover what runs. */

@@ -4,12 +4,14 @@ export type FactsGate = 'development' | 'test' | 'acceptance' | 'done';
 export type FactsEpic = { provider: string; externalId: string; title: string; firstSeenAt: string; lastSeenAt: string; removedAt: string | null };
 /** One withdrawal of the Work Item from Ploeg's audit log. */
 export type FactsWithdrawal = { at: string; actor: string };
+/** When a person started to do the Work Item themselves, and when they handed it over; Ploeg names nobody here (Ploeg ADR-0227). */
+export type FactsOwnWork = { startedAt: string; handedOverAt: string | null };
 /** The Work Item a facts document describes. */
 export type FactsWorkItem = {
   id: string; provider: string; externalId: string; externalRef: string; url: string; title: string; state: string; team: string;
   createdAt: string; updatedAt: string; trackerCreatedAt: string | null; estimateSeconds: number | null;
   target: { forge: string; owner: string; repo: string; baseBranch: string } | null; epics: FactsEpic[]; withdrawals: FactsWithdrawal[];
-  externalScope?: string; admittedAt?: string | null;
+  externalScope?: string; admittedAt?: string | null; ownWork?: FactsOwnWork | null;
 };
 /** A Shift, in the operator API's shape. */
 export type FactsShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
@@ -129,6 +131,11 @@ function epic(value: unknown, path: string): FactsEpic {
   const d = object(value, path);
   return { provider: text(d.provider, `${path}.provider`, 64), externalId: text(d.externalId, `${path}.externalId`, 256), title: text(d.title ?? '', `${path}.title`, 4096), firstSeenAt: time(d.firstSeenAt, `${path}.firstSeenAt`), lastSeenAt: time(d.lastSeenAt ?? d.firstSeenAt, `${path}.lastSeenAt`), removedAt: maybeTime(d.removedAt, `${path}.removedAt`) };
 }
+function ownWork(value: unknown, path: string): FactsOwnWork | null {
+  if (value === null) return null;
+  const d = object(value, path);
+  return { startedAt: time(d.startedAt, `${path}.startedAt`), handedOverAt: maybeTime(d.handedOverAt, `${path}.handedOverAt`) };
+}
 const stateAsLeased = (state: string) => state === 'active' ? 'leased' : state;
 function workItem(value: unknown, path: string): FactsWorkItem {
   const d = object(value, path);
@@ -141,6 +148,7 @@ function workItem(value: unknown, path: string): FactsWorkItem {
     epics: list(d.epics, `${path}.epics`, epic, 50), withdrawals: list(d.withdrawals, `${path}.withdrawals`, (e, p) => { const w = object(e, p); return { at: time(w.at, `${p}.at`), actor: text(w.actor ?? '', `${p}.actor`, 512) }; }, 20),
     ...(d.externalScope === undefined || d.externalScope === null ? {} : { externalScope: text(d.externalScope, `${path}.externalScope`, 256) }),
     ...(d.admittedAt === undefined ? {} : { admittedAt: maybeTime(d.admittedAt, `${path}.admittedAt`) }),
+    ...(d.ownWork === undefined ? {} : { ownWork: ownWork(d.ownWork, `${path}.ownWork`) }),
   };
 }
 function shift(value: unknown, path: string): FactsShift {

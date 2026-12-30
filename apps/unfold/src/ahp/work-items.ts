@@ -2,6 +2,7 @@ import type { AppConfig, User } from '../types.ts';
 import { PloegClient, PloegError, nowItem, reviewRead, reviewRowsRead, type PloegDetail, type PloegItem, type PloegNowItem, type PloegRun, type PloegShift, type PloegState } from '../ploeg.ts';
 import { listReason, reviewHold, sessionDriven, withdrawnReason } from '../../public/core/reasons.js';
 import { money } from '../../public/core/format.js';
+import { waitsOnReader } from '../ploeg-own-work.ts';
 import { resumeOffer, waitingQuestions } from '../../public/core/blackboard.js';
 import { findTaskProvider, ploegTrackerReference } from '../task-providers/index.ts';
 import { customizationRefusal } from './customizations.ts';
@@ -115,7 +116,7 @@ export type WorkItemActivity = { status: keyof typeof statusBits; activity: stri
  * The state map of ADR 0023: queued or ingested work is idle, a leased Work Item is in progress with its working Role,
  * Round and spend, a proposal, a needs-human stop and a pull request ready for review need the person, a stale item is
  * an error, and done or withdrawn work is idle with how it ended. With the `facts` Now reads about its pull request, a
- * waiting Work Item reads Now's reason: "CI did not pass" or "CI running" on a pull request ready for review, and
+ * waiting Work Item reads Now's reason, and one a person does themselves asks nothing of anybody else: "CI did not pass" or "CI running" on a pull request ready for review, and
  * "Approved: merge it", "Merged" or "Pull request closed" once the agent reviewers approved.
  */
 export function workItemActivity(item: PloegItem, runs: readonly PloegRun[] = [], facts: WorkItemReviewFacts = {}): WorkItemActivity {
@@ -132,7 +133,7 @@ export function workItemActivity(item: PloegItem, runs: readonly PloegRun[] = []
       return { status: 'inProgress', activity: line || 'Running' };
     }
     case 'proposed': return { status: 'inputNeeded', activity: 'Waiting for approval' };
-    case 'needs_human': { const reason = reasonOf(); return { status: 'inputNeeded', activity: `${reason?.chip ?? 'Needs you'}${spentSoFar(item)}`, ...(reason ? { reason } : {}) }; }
+    case 'needs_human': { const reason = reasonOf(); return { status: waitsOnReader(item) ? 'inputNeeded' : 'idle', activity: `${reason?.chip ?? 'Needs you'}${spentSoFar(item)}`, ...(reason ? { reason } : {}) }; }
     case 'awaiting_review': {
       const number = item.pullRequest?.number;
       const hold = shown(reviewHold(withFacts));

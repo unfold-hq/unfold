@@ -14,6 +14,7 @@ import { answeredAlerts, lasting, offCourseRuns, tellMe, toldSentence, toNobody,
 import { linkedAnswer, linkedWaitReason, waitingLinked } from '../core/linked-waiting.js';
 import { permissionsBySession } from '../core/linked-permissions.js';
 import { askedBy } from '../core/prepared-start.js';
+import { ownWorkCard } from '../core/own-work-view.js';
 import { unfinishedSteps } from '../core/project-links.js';
 import { channelLabel } from '../core/channel-label.js';
 import { handedStanding } from '../core/handed-off.js';
@@ -327,5 +328,5 @@ export function clearNowMarkup(input, options = {}, now = Date.now()) {
   const atWork = errors.running && !work.rows.length ? section('now-clear-work', 'At work', errorState('running', 'Could not load what is running', errors.running)) : work.rows.length ? section('now-clear-work', 'At work', `<ul class="nc-list nc-light" aria-labelledby="now-clear-work">${shownWork.join('')}</ul>${allWork}`) : '';
   const folds = `${nextFold(options.start, context)}${endedFold(data, work.ids, context)}`;
   const note = data.demo ? demoNote('Illustrative records · no model calls, no spend') : '';
-  return `<div class="now nc"${input.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(state, now)}<section class="nc-part" aria-labelledby="now-clear-head">${head}${failed}${waitingMarkup(things, context, { pill, stale: errors.waiting ? 0 : staleCount(state) })}</section>${also.length ? section('now-clear-also', 'Also for you', `<ul class="nc-list" aria-labelledby="now-clear-also">${also.join('')}</ul>`) : ''}${atWork}${folds ? `<div class="nc-folds">${folds}</div>` : ''}${quietMarkup(quiet, context)}${unsettledBanner(state, now)}</div>`;
+  return `<div class="now nc"${input.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(state, now)}<section class="nc-part" aria-labelledby="now-clear-head">${head}${failed}${waitingMarkup(things, context, { pill, stale: errors.waiting ? 0 : staleCount(state) })}</section>${also.length ? section('now-clear-also', 'Also for you', `<ul class="nc-list" aria-labelledby="now-clear-also">${also.join('')}</ul>`) : ''}${ownWorkCard(input.data.own, now)}${atWork}${folds ? `<div class="nc-folds">${folds}</div>` : ''}${quietMarkup(quiet, context)}${unsettledBanner(state, now)}</div>`;
 }

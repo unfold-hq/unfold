@@ -31,7 +31,7 @@ export const asking: WorkView = {
     { kind: 'answer', label: 'Answer and go on', tone: 'neutral', primary: true, text: { label: 'Your answer', placeholder: 'What the agent should do', required: true, max: 2000 }, why: '' },
     { kind: 'stop', label: 'Stop this work', tone: 'danger', primary: false, text: null, why: '' },
   ],
-  workspace: { state: 'can-open', note: 'Opens agent/cart-quantities in a worktree of its own.' },
+  ownStep: null, workspace: { state: 'can-open', note: 'Opens agent/cart-quantities in a worktree of its own.' },
 }
 
 export const reviewable: WorkView = {
@@ -40,10 +40,16 @@ export const reviewable: WorkView = {
   workspace: { state: 'no-project', note: 'Add example/order-service to Orca as a project to open this branch here.' },
 }
 
+export const myTurn: WorkView = {
+  ...asking, id: '112', title: 'Show VAT per line on the order confirmation', page: `${server}/#work/112`, state: 'Your turn', branch: '', sentence: 'You chose to do the implementer step yourself, with your own agent and subscription.', question: null, runs: [], spent: 'Nothing spent yet',
+  actions: [{ kind: 'give-to-agent', label: 'Give it to the agent', tone: 'neutral', primary: false, text: null, why: '' }, asking.actions[1]!],
+  ownStep: { state: 'waiting', mine: true, sentence: '' }, workspace: { state: 'can-open', note: '' },
+}
+
 export const startForm: StartForm = {
   problem: '',
   projects: [{ id: 'cp-1', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery' }, { id: 'cp-2', name: 'Shop', repositories: ['example/order-service', 'example/shop'], team: '' }],
   repositories: ['example/order-service', 'example/shop'],
-  teams: [{ id: 'delivery', agents: ['Claude Code', 'OpenCode'] }, { id: 'research', agents: [] }],
+  teams: [{ id: 'delivery', agents: [{ name: 'Claude Code', label: 'Claude Code' }, { name: 'Own computer', label: 'You, on your own computer' }] }, { id: 'research', agents: [] }],
   suggested: { repository: 'example/order-service', project: 'cp-1' },
 }

@@ -21,6 +21,7 @@ import { isUnanswered, preparedStartMessage, type NotifyPreparedStarts } from '.
 import { endedReadingMessage, isUnseen, type NotifyReadings } from './refinement-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
 import { correctionFailedMessage, handedOffMessage, moreStoppedMessage, offCourseMessage, permissionMessage, platformMessage, sharedStop, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, withSharedStop, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { inPersonsHands, ownWorkMessage } from './own-work.ts';
 import { lateWorkMessage, reminderDue, type WaitingWork } from './late-work.ts';
 import { weekDue, weekMessage, type WeekReading } from './week.ts';
 
@@ -67,6 +68,8 @@ export type NotificationsOptions = {
   lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>;
   /** The priority a Work Item's task has in its tracker, as Ploeg ranks it (higher is more urgent), read as a person who may read it. */
   priority?: (user: User, workItemId: string) => Promise<number>;
+  /** The id of the person who does a Work Item themselves, as `user` may read it, or undefined when nobody does or it could not be read. */
+  doneBy?: (user: User, workItemId: string) => Promise<string | undefined>;
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
   /** The Teams a person reads, each with who else reads it, to say who hears about its work while they are away. */
@@ -310,6 +313,16 @@ export class Notifications {
     return found;
   }
 
+  /** The person who does this Work Item themselves, when they want to hear about what waits for them. */
+  private async itsPerson(workItemId: string, readers: (user: User) => boolean): Promise<Recipient[]> {
+    const listening = this.listening().map(({ userId, preferences }) => ({ user: this.userOf(userId), preferences })).filter((entry): entry is { user: User; preferences: Preferences } => Boolean(entry.user && readers(entry.user)));
+    const [reader] = listening;
+    if (!reader || !this.options.doneBy) return [];
+    const by = await this.options.doneBy(reader.user, workItemId).catch(error => { this.log('notify.own_work_failed', { workItem: workItemId, message: String(error?.message ?? error).slice(0, 200) }); return undefined; });
+    const person = listening.find(({ user, preferences }) => user.id === by && (preferences.triggers.includes('needs_you') || followsHandedOff(preferences)));
+    return person ? [{ ...person, channels: await this.usable(person.user) }] : [];
+  }
+
   private async ranked(item: NoticeWorkItem, recipients: readonly Recipient[]): Promise<NoticeWorkItem> {
     if (!recipients.length || !this.options.priority) return item;
     const priority = await this.options.priority(recipients[0].user, item.id).catch(error => { this.log('notify.priority_failed', { workItem: item.id, message: String(error?.message ?? error).slice(0, 200) }); return 0; });
@@ -347,14 +360,16 @@ export class Notifications {
       const message = workItemMessage('budget', item, this.options.baseUrl, crossed.share);
       return this.queue(await this.recipients('budget', readers), `budget:${crossed.shiftId}:${crossed.share}`, message);
     }
+    const theirs = facts && (parked || review) && inPersonsHands(facts) ? await this.itsPerson(event.workItemId, readers) : [];
+    if (parked && inPersonsHands(facts)) return this.queue(theirs, `own_work:ploeg-${event.id}`, ownWorkMessage('needs_you', event, facts!, item, this.options.baseUrl));
     const trigger = review ? 'review' : event.action === 'work_item.needs_human' && asksAQuestion(event, facts) ? 'question' : 'needs_you';
-    let queued = 0;
-    const covered = new Set<string>();
+    let queued = theirs.length ? this.queue(theirs, `own_work:ploeg-${event.id}`, ownWorkMessage('review', event, facts!, item, this.options.baseUrl)) : 0;
+    const covered = new Set<string>(theirs.map(({ user }) => user.id));
     if (handed) {
       const kind = review ? 'review' : 'needs_you';
       const repeat = this.store.handedTransition(event.workItemId) === kind;
       if (!repeat) this.store.setHandedTransition(event.workItemId, kind, event.id, this.now());
-      const handers = await this.handers(event, facts, readers);
+      const handers = (await this.handers(event, facts, readers)).filter(recipient => !covered.has(recipient.user.id));
       for (const recipient of handers) covered.add(recipient.user.id);
       if (!repeat) queued += this.queueStopped(handers, event, facts, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, await this.ranked(item, handers), this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
     }

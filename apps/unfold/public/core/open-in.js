@@ -1,4 +1,5 @@
 import { checkoutCommand, checkoutLink, checkoutTarget, checkoutableBranch, shellQuote, updateCommand, worktreeFolder } from './checkout.js';
+import { ownWorkOf } from './own-work.js';
 import { informationOnly, latestReportLine, openQuestionsLine, plainText } from './work-brief.js';
 
 /**
@@ -55,9 +56,16 @@ function promptFor(detail, { taskUrl, pullRequest, branchExists }) {
   ].filter(Boolean).join('\n\n');
 }
 
+function branchToOpen(detail, card) {
+  const pushed = checkoutTarget(detail, card);
+  const own = ownWorkOf(detail.item);
+  if (!own) return pushed && { branch: pushed.branch, exists: true, pullRequestUrl: detail.item.pullRequest?.url || (detail.checkpoints ?? []).find(entry => entry.prUrl)?.prUrl };
+  return { branch: own.branch, exists: Boolean(own.pullRequest) || own.branch === pushed?.branch, pullRequestUrl: own.pullRequest?.url };
+}
+
 /**
- * What an app opens for a Work Item: the branch an agent pushed, or, while no agent is on it and none pushed one, a
- * new branch for the person. Null for a demo, for work without a repository, and while agents have yet to push.
+ * What an app opens for a Work Item: the branch somebody works on themselves, the branch an agent pushed, or, while no
+ * agent is on it and none pushed one, a new branch for the person. Null for a demo, for work without a repository, and while agents have yet to push.
  * @param {any} detail
  * @param {{ card?: any, reference?: string, address?: string }} [options] `card` is the Run card the page has, `reference` the tracker's own name for the task and `address` the Work Item's page.
  * @returns {WorkToOpen | null}
@@ -66,15 +74,15 @@ export function workToOpen(detail, { card = null, reference = '', address = '' }
   const item = detail?.item;
   const target = item?.target;
   if (!target?.owner || !target.repo || detail.demo || card?.demo) return null;
-  const pushed = checkoutTarget(detail, card);
-  if (!pushed && !startableStates.has(item.state)) return null;
-  const at = pushed ? pullRequestAt(item.pullRequest?.url || (detail.checkpoints ?? []).find(entry => entry.prUrl)?.prUrl) : null;
+  const known = branchToOpen(detail, card);
+  if (!known && !startableStates.has(item.state)) return null;
+  const at = known?.pullRequestUrl ? pullRequestAt(known.pullRequestUrl) : null;
   const pullRequest = at && { number: at.number, url: at.url, provider: at.provider };
-  const branchExists = Boolean(pushed);
+  const branchExists = known?.exists ?? false;
   return {
     workItem: { id: String(item.id), title: plainText(item.title, 200), url: address },
     repository: { url: at?.repositoryUrl ?? '', slug: `${target.owner}/${target.repo}` },
-    branch: pushed?.branch ?? ownBranch(item, reference),
+    branch: known?.branch ?? ownBranch(item, reference),
     baseBranch: String(target.baseBranch ?? ''),
     branchExists,
     pullRequest,

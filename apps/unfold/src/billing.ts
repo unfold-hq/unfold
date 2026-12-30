@@ -200,7 +200,7 @@ export class BillingService {
 
   private async consider(facts: WorkItemFacts, until: number): Promise<'added' | 'unmapped' | 'skipped'> {
     const row = deliveryRow(facts, { until, calendar: this.options.calendar ?? defaultAcceptanceCalendar });
-    if (!billed.has(row.acceptance.kind) || !row.acceptance.at) return 'skipped';
+    if (!billed.has(row.acceptance.kind) || !row.acceptance.at || row.doneBy === 'person') return 'skipped';
     const owner = this.options.tenants.workItemOwner(facts.workItem.target);
     if (!owner) return 'skipped';
     const key = `unfold:${owner.tenant}:${facts.workItem.id}:acceptance`;

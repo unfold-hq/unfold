@@ -6,7 +6,9 @@ import { icon } from '../core/icons.js';
 import { markdown } from '../core/markdown.js';
 import { parseHash, buildHash } from '../core/route.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
-import { sessionStatus, withdrawnReason, workItemState } from '../core/states.js';
+import { displayState, sessionStatus, withdrawnReason, workItemState } from '../core/states.js';
+import { finishedByItsPerson, ownWorkOf, ownWorkWords, whoDoesIt } from '../core/own-work.js';
+import { openOwnWork } from './own-work.js';
 import { badge, budgetInput, button, callout, chip, count, demoNote, demoSessionsText, disclosure, emptyState, segmented, skeleton, stateBadge, timeAgo } from '../core/ui.js';
 import { readAccounts } from '../core/start-tasks.js';
 import { tasksFirstRun } from '../core/tasks-first-run.js';
@@ -115,6 +117,8 @@ export function ploegChangeFailure(error) {
 export function ploegSituation(status, task) {
   if (!status.available) return { tone: 'neutral', headline: status.message || 'Ploeg status is unavailable.', next: '' };
   const item = currentWorkItem(status);
+  const own = ownWorkWords(item);
+  if (own) return { tone: own.tone, headline: `${own.chip}.`, next: item.ownWork.mine ? 'The Work Item has your branch and your pull request. There you can also let agents finish it.' : 'They do it themselves, without agents.' };
   if (item && !settledStates.includes(item.state)) {
     const team = item.team;
     switch (item.state) {
@@ -130,6 +134,7 @@ export function ploegSituation(status, task) {
   const held = stoppedWhileAssigned(status) ? `The task is still assigned to ${status.assignedTeams.join(', ')}, so take it back first and then hand it over again.` : '';
   if (status.assignedTeams.length && !held) return { tone: 'neutral', headline: `Assigned to ${status.assignedTeams.join(', ')}. Waiting for Ploeg to queue it.`, next: 'Ploeg normally queues an assigned task within seconds. If this stays, check the board’s webhook and routing in Ploeg.' };
   const again = canHandOff(status, task);
+  if (finishedByItsPerson(item)) return { tone: 'success', headline: `${item.ownWork.mine ? 'You' : whoDoesIt(item.ownWork)} finished this.`, next: '' };
   if (item?.state === 'done') return { tone: 'success', headline: `Done by team ${item.team}.`, next: task.status === 'open' && again ? 'The task is still open in the tracker. Hand it over again if more work is needed.' : '' };
   if (item?.state === 'withdrawn') return { tone: 'neutral', headline: `Withdrawn from team ${item.team}.`, next: held ? `${withdrawnReason(item.closeReason) ?? 'Ploeg stopped the work.'} ${held}` : again ? 'Hand it over again when it is ready.' : '' };
   if (item?.state === 'stale') return { tone: 'severe', headline: `Stopped retrying in team ${item.team}.`, next: held ? `Open the Work Item to read why. ${held}` : 'Open the Work Item to read why. Hand it over again once the cause is fixed.' };
@@ -279,7 +284,7 @@ function workItemRow(item) {
   const attempts = item.attempts ? `<span>${escape(plural(item.attempts, 'attempt'))}</span>` : '';
   const pull = safeUrl(item.prUrl);
   const review = pull ? button({ label: item.state === 'awaiting_review' ? 'Review pull request' : 'Pull request', icon: 'pull-request', href: pull, external: true, size: 'sm', variant: item.state === 'awaiting_review' ? 'primary' : 'secondary' }) : '';
-  return `<li class="tasks-work-item">${stateBadge(item.state)}<a href="#work/${escape(item.id)}">Work Item #${escape(item.id)}</a><span>Team ${escape(item.team)}</span>${attempts}${spend}${item.updatedAt ? timeAgo(item.updatedAt) : ''}${review ? `<span class="tasks-work-item-actions">${review}</span>` : ''}</li>`;
+  return `<li class="tasks-work-item">${stateBadge(displayState(item))}<a href="#work/${escape(item.id)}">Work Item #${escape(item.id)}</a><span>Team ${escape(item.team)}</span>${attempts}${spend}${item.updatedAt ? timeAgo(item.updatedAt) : ''}${review ? `<span class="tasks-work-item-actions">${review}</span>` : ''}</li>`;
 }
 
 function teamPicker(status) {
@@ -298,6 +303,18 @@ function teamPicker(status) {
   const cap = spendCapMarkup(chosen.spendCap, { demo: status.demo, id: 'task-handoff-cap' });
   const how = `<p class="handoff-how">Ploeg builds it on a branch and opens a pull request for your review. Assigns “${escape(chosen.assignee)}” in ${escape(providerName(state.task?.provider))}.</p>`;
   return `<form class="handoff-bar" data-form="task-handoff">${pills}${submit}</form>${cap}${how}`;
+}
+
+const undecided = ['needs_human', ...settledStates];
+
+/** Whether the Ploeg card offers doing the task yourself: it is open, no agent has it or is about to, nobody else does it and no pull request waits for a review. */
+export function canDoItYourself(status, task, role) {
+  const item = currentWorkItem(status);
+  return status.available && !status.demo && Boolean(role) && role !== 'viewer' && task.status === 'open' && !ownWorkOf(item) && (item ? undecided.includes(item.state) : !status.assignedTeams.length);
+}
+
+function doItYourself() {
+  return `<div class="tasks-ploeg-own"><p>Or do it yourself, by hand or with an agent in your own app.</p>${act('data-action="task-own"', { label: 'I’ll do this myself', icon: 'user', size: 'sm', id: 'task-own', disabled: Boolean(ploegBusy) })}</div>`;
 }
 
 function followActions(status) {
@@ -339,6 +356,7 @@ function ploegBody(task) {
   if (canHandOff(status, task)) parts.push(teamPicker(status));
   else if (status.available && !status.handoff.allowed && status.handoff.reason && (!item || settledStates.includes(item.state))) parts.push(`<p class="tasks-ploeg-reason">${escape(status.handoff.reason)}</p>`);
   if (!track && canTakeBack(status)) parts.push(followActions(status));
+  if (canDoItYourself(status, task, state.bootstrap?.user?.role)) parts.push(doItYourself());
   return parts.join('');
 }
 
@@ -556,7 +574,7 @@ async function loadStandings() {
 function applyStandings(data) {
   if (!data) return;
   const next = taskStandings(data);
-  const same = next.size === standings.size && [...next].every(([key, value]) => { const old = standings.get(key); return old && old.state === value.state && old.id === value.id; });
+  const same = next.size === standings.size && [...next].every(([key, value]) => { const old = standings.get(key); return old && old.state === value.state && old.id === value.id && old.own?.chip === value.own?.chip; });
   standings = next;
   if (!same && onTasks()) renderTasks();
 }
@@ -741,6 +759,7 @@ export default {
     'task-notify-on': () => enableNotifications(),
     'task-notify-later': () => { storeJson(notifyLaterKey, true); renderTasks(); document.getElementById('task-follow')?.focus(); },
     'task-take-back': button => changePloeg('take-back', button.dataset.team),
+    'task-own': () => { if (state.task) openOwnWork({ kind: 'task', source: state.taskSourceId, id: String(state.task.id), title: state.task.title }); },
   },
   forms: { 'task-import': importTask, 'task-handoff': data => changePloeg('handoff', data.team || ploegTeam) },
   inputs: {

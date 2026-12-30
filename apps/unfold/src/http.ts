@@ -28,6 +28,7 @@ import { KubernetesClient } from './runtime/kubernetes.ts';
 import type { AgentHost } from './ahp/host.ts';
 import { parseEditorWindow } from './ahp/editor-window.ts';
 import { agentHostTokenId, type AgentsWindowTarget, repositoryFolderPaths, protocolBaselines as agentHostProtocolVersions, protocolVersion as agentHostProtocolVersion } from './ahp/host.ts';
+import { ownWorkOf } from '../public/core/own-work.js';
 import { agentHostAuthority, agentsWindowSessionLinks } from '../public/core/agents-window.js';
 import { isLinkProvider, linkProviders, type Links } from './links.ts';
 import { connectionApplication } from './link-providers/gitlab.ts';
@@ -132,6 +133,7 @@ import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
+import { OwnWorkDesk, isOwnWorkRoute, ownWorkRoute } from './own-work.ts';
 import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
 import { OwnComputer, isOwnComputerRoute, ownComputerRoute, reportLimit } from './own-computer.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -401,6 +403,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const renewSignIn = oidc?.configured() ? (refreshToken: string) => oidc.refresh(refreshToken) : undefined;
   const proof = personProof(config, store, renewSignIn, attribution);
   ploeg.usePersonProof(proof, attribution);
+  ploeg.usePeople(id => store.getUser(id)?.name);
   engine.usePersonProof(proof, attribution);
   agentHost?.usePersonProof(proof, attribution);
   const delivery = new DeliveryService(config, store);
@@ -453,6 +456,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
+  const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets });
   const cockpits = new Cockpits();
   const ownComputer = new OwnComputer(ploeg);
   const inbox = new LinkedInbox(store.db, linked.store, ploeg);
@@ -571,14 +575,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
   const weekOf = async (user: User) => {
     const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
-    return { merged: economics.merged, undone: economics.undone, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman, stopped: totals.workItems.stale };
+    return { merged: economics.merged, undone: economics.undone, more: economics.truncated, pace: economics.pace, ownWork: economics.ownWork, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman, stopped: totals.workItems.stale };
   };
   const waitingOf = async (user: User) => (await ploeg.waitingOnPeople(user)).map(({ id, title, state, updatedAt }) => ({ id, title, state: state as WaitingWork['state'], since: updatedAt }));
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const changeProofs = new ChangeProofService(ploeg);
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, readings: refinements, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, doneBy: async (user, id) => ownWorkOf((await ploeg.detail(user, id)).item)?.by, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, readings: refinements, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -1381,6 +1385,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isOwnComputerRoute(path)) return json(res, 200, sanitize(await ownComputerRoute(ownComputer, { method, path, user, body: () => body(req, 2 * reportLimit) })));
+        if (isOwnWorkRoute(path)) {
+          const answer = await ownWorkRoute(ownWork, { method, path, query: url.searchParams, user, base: (config.baseUrl ?? `http://${req.headers.host}`).replace(/\/+$/, ''), body: () => body(req) });
+          return json(res, answer.status, sanitize(answer.body));
+        }
         if (isTakeOverRoute(path)) {
           const answer = await takeOverRoute(takeOver, { method, path, user, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));

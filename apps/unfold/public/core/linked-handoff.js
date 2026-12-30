@@ -6,6 +6,7 @@ import { runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
 import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
 import { shellQuote } from './checkout.js';
+import { ownWorkOf } from './own-work.js';
 import { informationOnly, latestReportLine, openQuestionsLine, plainText } from './work-brief.js';
 
 export { shellQuote };
@@ -24,6 +25,13 @@ export function workItemBranch(detail) {
  * reported, and the questions that still wait for a person. Tracker and agent text, so it is marked as such.
  */
 export function takeOverBrief(detail) {
+  const own = ownWorkOf(detail.item);
+  if (own) return [
+    `I do Unfold Work Item ${detail.item.id} myself: ${plainText(detail.item.title, 200)}.`,
+    latestReportLine(detail),
+    openQuestionsLine(detail),
+    `${informationOnly} ${own.pullRequest ? 'Read the branch and the pull request, then tell me what is left.' : 'Read the task and the code it touches, then tell me how you would do it before you change anything.'}`,
+  ].filter(Boolean).join('\n');
   return [
     `I am taking over Unfold Work Item ${detail.item.id} from Ploeg: ${plainText(detail.item.title, 200)}.`,
     latestReportLine(detail) || 'No Run has reported yet.',
@@ -35,13 +43,18 @@ export function takeOverBrief(detail) {
 /**
  * The command that continues a Work Item in the person's own Claude Code: fetch and switch to its branch, then start
  * Claude Code with `UNFOLD_WORK_ITEM` set so the plugin links the session, and the brief as the first prompt. Without a
- * branch it only starts the linked session.
+ * branch it only starts the linked session. Work a person does themselves continues on their branch, which is made
+ * from the base branch while it is not on the forge yet.
  */
 export function takeOverCommand(detail) {
-  const branch = workItemBranch(detail);
-  const start = `UNFOLD_WORK_ITEM=${shellQuote(detail.item.id)} claude ${shellQuote(takeOverBrief(detail))}`;
-  return branch ? `git fetch origin ${shellQuote(branch)} && git switch ${shellQuote(branch)} && ${start}` : start;
+  const own = ownWorkOf(detail.item);
+  const base = detail.item.target?.baseBranch;
+  if (own && !own.pullRequest && base) return `git fetch origin ${shellQuote(base)} && { git switch ${shellQuote(own.branch)} 2>/dev/null || git switch --no-track -c ${shellQuote(own.branch)} ${shellQuote(`origin/${base}`)}; } && ${linkedStart(detail)}`;
+  const branch = own?.branch ?? workItemBranch(detail);
+  return branch ? `git fetch origin ${shellQuote(branch)} && git switch ${shellQuote(branch)} && ${linkedStart(detail)}` : linkedStart(detail);
 }
+
+const linkedStart = detail => `UNFOLD_WORK_ITEM=${shellQuote(detail.item.id)} claude ${shellQuote(takeOverBrief(detail))}`;
 
 /** A linked session's API-price estimate: the higher of what the metrics store says now and what Unfold recorded, or null when neither is known. */
 export function sessionEstimate(session) {
@@ -146,10 +159,12 @@ function startWithRoutineMarkup(detail, wait, model) {
 
 function takeOverMarkup(detail, model) {
   if (closedStates.has(detail.item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(detail.item) || runOnOwnComputer(detail)) return '';
+  const own = ownWorkOf(detail.item);
+  if (own && !own.mine) return '';
   const branch = workItemBranch(detail);
   const command = takeOverCommand(detail);
   const where = detail.item.target ? ` in a clone of ${detail.item.target.owner}/${detail.item.target.repo}` : '';
-  const lead = branch ? `Continue on Ploeg's branch in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
+  const lead = own ? `Work on your own branch in your own Claude Code. Run this${where}:` : branch ? `Continue on Ploeg's branch in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
   return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="linked-take-over-command mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
 }
 

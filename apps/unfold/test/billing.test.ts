@@ -124,6 +124,16 @@ test('an accepted Work Item becomes one fixed-fee project service in the mapped 
   assert.equal(line.remoteId, 'service:1');
 });
 
+test('work a person did themselves gets no line', async t => {
+  const simplicate = await fakeSimplicate(t);
+  const own = facts('42', 'shop');
+  own.workItem.ownWork = { startedAt: iso(merged - 80_000_000), handedOverAt: null };
+  const { service } = world(t, simplicate.apiUrl, [facts('41', 'shop'), own]);
+  map(service, 'acme', 'project:acme');
+  assert.equal((await service.sync()).added, 1);
+  assert.deepEqual(simplicate.requests.map(entry => entry.body.external_id), ['unfold:agency:41:acceptance']);
+});
+
 test('an accepted Work Item is billed however much work came after it', async t => {
   const simplicate = await fakeSimplicate(t);
   const later = Array.from({ length: 600 }, (_, index) => facts(String(5000 - index), 'blog'));

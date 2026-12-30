@@ -4,6 +4,7 @@ import { money, plural } from './format.js';
 import { waitsForOwnComputer } from './own-computer-rules.js';
 import { ciState, failureReason, runFailure, parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason } from './states.js';
 import { detailQuestions, startCheck } from './blackboard.js';
+import { ownWorkStage, ownWorkWords, turnSentence } from './own-work.js';
 
 export { parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason };
 
@@ -369,6 +370,22 @@ function build(code, item, text = '', demo = false) {
   };
 }
 
+const ownFixes = Object.freeze({
+  working: { mine: 'Push the branch and open a pull request.', theirs: 'Nothing is needed from you.' },
+  turn: { mine: 'Push to the same branch, then have it read again.', theirs: 'Nothing is needed from you.' },
+});
+
+function ownReason(item) {
+  const words = ownWorkWords(item);
+  const { mine, name } = item.ownWork;
+  const fix = ownFixes[words.stage][mine ? 'mine' : 'theirs'];
+  const sentence = words.stage === 'turn' ? turnSentence(item) : `${mine ? 'You do this yourself' : `${name} does this themselves`}. No agent works on it.`;
+  return { code: `own_${words.stage}`, chip: words.chip, sentence, fix, requeue: '', action: fix, trackerUrl: typeof item.url === 'string' ? item.url : '', tone: words.tone, glyph: words.glyph };
+}
+
+/** Whether a reason says that a person does the Work Item themselves, so nothing of it starts again by itself. */
+export const ownWorkReason = reason => /^own_(?:working|turn)$/.test(reason?.code ?? '');
+
 /**
  * The list-level reason a Work Item waits on a person, from `latestShift.closeReason` (or a top-level
  * `closeReason`), `attempts` and `infraFailures`. It covers `needs_human` and `stale`; every other state
@@ -379,7 +396,8 @@ function build(code, item, text = '', demo = false) {
  * its `reviewHold`, so a pull request whose CI did not pass or still runs says so. A `needs_human` item whose `question`
  * is a typed question to a person (Now attaches it), or whose Shift closed `question_for_person` (Ploeg ADR-0121), reads
  * "Question for you". So does one Ploeg asked about before its first Run (see `startCheck`), with its own sentence. One whose pull request merged after its last Shift closed reads "Merged" whatever stopped it, except
- * a leaked credential, because starting it again would spend on work that is already in.
+ * a leaked credential, because starting it again would spend on work that is already in. One a person does themselves
+ * says who, whatever stopped the agents before.
  * @param {object | null | undefined} item
  * @param {{ demo?: boolean }} [options]
  * @returns {Reason | null}
@@ -387,6 +405,7 @@ function build(code, item, text = '', demo = false) {
 export function listReason(item, { demo = false } = {}) {
   if (item?.state === 'awaiting_review') return reviewHold(item);
   if (!item || !['needs_human', 'stale'].includes(item.state)) return null;
+  if (['working', 'turn'].includes(ownWorkStage(item))) return ownReason(item);
   if (item.state === 'stale') return build(number(item.infraFailures) && item.infraFailures >= 10 ? 'stale_infrastructure' : 'stale_attempts', item);
   const closeReason = item.latestShift?.closeReason ?? item.closeReason ?? '';
   if (mergedAfterItStopped(item) && !sessionDriven(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
@@ -809,7 +828,7 @@ export function detailReason(detail) {
     headline = null;
   }
   if (reason.code === 'approved_to_merge' && changedNothing(detail, shift)) reason = { ...reason, sentence: 'The last attempt changed nothing, and the agent reviewers approved the pull request as it already was. Changes you asked for are not in it.' };
-  if (budgetCodes.has(reason.code) || ['merged_untracked', 'start_from_claude_code', 'do_on_own_computer'].includes(reason.code) || startCheck(item)) headline = null;
+  if (budgetCodes.has(reason.code) || ['merged_untracked', 'start_from_claude_code', 'do_on_own_computer'].includes(reason.code) || ownWorkReason(reason) || startCheck(item)) headline = null;
   if (reason.code === 'writing_run_failed_repeatedly') {
     headline = null;
     const sentence = `${run?.role ? `The ${run.role}` : 'The writer'} failed three times ${run?.round ? `in Round ${run.round}` : 'in one Round'} without writing the branch, so Ploeg stopped trying.`;

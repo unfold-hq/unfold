@@ -107,6 +107,13 @@
           "stage": "none: finished",
           "mcp": "done",
           "unfoldOnly": "Unfold derives it for merged work that a later pull request took out; Ploeg keeps the state `done`."
+        },
+        {
+          "value": "own_work",
+          "label": "With a person",
+          "stage": "Execute (stopped)",
+          "mcp": "needs_human",
+          "unfoldOnly": "Unfold derives it while a person does the Work Item themselves and nothing waits for the reader; Ploeg keeps the state `needs_human`."
         }
       ]
     },
@@ -1046,15 +1053,13 @@
           "value": "run.handed_in",
           "ploegTerm": "Run",
           "label": "Handed in from a person’s own computer",
-          "mcp": "not exposed",
-          "acceptedAhead": "Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it."
+          "mcp": "not exposed"
         },
         {
           "value": "run.handed_back",
           "ploegTerm": "Run",
           "label": "Given back, so it waits for the person again",
-          "mcp": "not exposed",
-          "acceptedAhead": "Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it."
+          "mcp": "not exposed"
         },
         {
           "value": "shift.closed",
@@ -1239,6 +1244,26 @@
         {
           "value": "work_item.prepare_cancelled",
           "label": "Preparing the repository was cancelled",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_work_started",
+          "label": "A person does it themselves",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_pull_request_bound",
+          "label": "Found the person’s own pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_review_requested",
+          "label": "Asked Ploeg to read their own pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_work_handed_over",
+          "label": "Handed their own work to the agents",
           "mcp": "not exposed"
         },
         {

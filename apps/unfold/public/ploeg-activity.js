@@ -330,8 +330,8 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   const missing = economicsMissing(ledger, view.deliveriesError);
   if (missing) return `<p class="meta">${escape(missing)}</p>`;
   if (ledger.demo) return deliveriesDemo;
-  const { kinds } = ledger.totals;
-  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `${money(ledger.totals.tokenChargeBaseUsd)} in model use`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} not settled yet` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
+  const { kinds, ownWork } = ledger.totals;
+  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), ownWork ? `${count(ownWork)} done by a person` : '', `${money(ledger.totals.tokenChargeBaseUsd)} in model use`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} not settled yet` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
   const none = '<span class="subtle">—</span>';
   const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`${calendarDate(entry.silentDueAt)} if nobody decides`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
   const open = entry => {
@@ -341,7 +341,7 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Model cost', true], ['Not settled yet', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
     0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
-    1: `${escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind))}${entry.undoneAt ? `<span class="insights-delivery-ref">Undone ${escape(calendarDate(entry.undoneAt))}</span>` : ''}`,
+    1: `${escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind))}${entry.doneBy === 'person' ? '<span class="insights-delivery-ref">Done by a person</span>' : ''}${entry.undoneAt ? `<span class="insights-delivery-ref">Undone ${escape(calendarDate(entry.undoneAt))}</span>` : ''}`,
     2: when(entry),
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
@@ -349,7 +349,7 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Model cost</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Not settled yet</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
   const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table insights-deliveries-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
   const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
-  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after an agent last wrote to it. Working days are Monday to Friday${extra}. The model cost covers every attempt, failed ones included, before any Markup. These are figures only: Unfold charges nothing for them.`;
+  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after an agent last wrote to it. Working days are Monday to Friday${extra}. The model cost covers every attempt, failed ones included, before any Markup. These are figures only: Unfold charges nothing for them. Work a person did themselves is listed only when Ploeg spent something on it, such as a review of the pull request.`;
   return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${cards ? `<ul class="insights-delivery-cards">${cards}</ul>` : ''}${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
 }
 

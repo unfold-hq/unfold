@@ -38,6 +38,8 @@ test('every Ploeg state maps to the Agents window status and activity of ADR 002
     assert.equal(mapped.status, status, `Work Item ${id} (${item(id).state})`);
     if (activity) assert.equal(mapped.activity, activity, `Work Item ${id}`);
   }
+  const ownWork = { by: 'anna', name: 'Anna', mine: false, branch: 'own/x', startedAt: '2026-12-30T08:00:00Z', pullRequest: null, reviewWhenOpened: false, reviewRequestedAt: null, handedOverAt: null, canReview: true };
+  assert.equal(workItemActivity({ ...item('204'), ownWork }).status, 'idle', 'a person does it themselves, so it waits on nobody');
   assert.ok(workItemActivity(item('204')).reason?.chip, 'a needs-human stop carries its reason chip');
   assert.ok(workItemActivity(item('206')).reason, 'a stale item carries why');
   assert.equal(workItemActivity({ ...item('201'), state: 'ingested' }).activity, 'Queued for delivery');

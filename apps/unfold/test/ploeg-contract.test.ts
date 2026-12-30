@@ -181,7 +181,7 @@ test('the screen label in the translation table is the one Unfold renders, and e
     }
   }
   for (const entry of sets['work-item-state'].values) {
-    const { current, stopped } = workStages({ state: entry.unfoldOnly ? 'done' : entry.value });
+    const { current, stopped } = workStages({ state: entry.unfoldOnly ? entry.mcp : entry.value });
     const stage = current ? `${stageLabels[current as keyof typeof stageLabels]}${stopped ? ' (stopped)' : ''}` : 'none: finished';
     assert.equal(entry.stage, stage, `${where(sets['work-item-state'], entry.value)}: the table's stage "${entry.stage}" differs from apps/unfold/public/core/stages.js ("${stage}")`);
   }

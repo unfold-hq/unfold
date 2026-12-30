@@ -335,6 +335,173 @@
     {
       "contract": "operator-api",
       "method": "POST",
+      "path": "/api/v1/operator/own-work",
+      "request": {"definition": "ownWorkRequest", "example": {"requestId": "own-work-1", "team": "shop", "target": "shop-web", "title": "Greet the customer on the order page", "branch": "greet-the-customer", "reviewWhenOpened": true}},
+      "response": "ownWorkResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/ownWork", "types": ["object"], "required": true},
+        {"pointer": "/ownWork/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/team", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/state", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/by", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/branch", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/startedAt", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/pullRequest", "types": ["object", "null"], "required": true},
+        {"pointer": "/ownWork/reviewWhenOpened", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/reviewRequestedAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/handedOverAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/canReview", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/target", "types": ["object", "null"], "required": true},
+        {"pointer": "/created", "types": ["boolean"], "required": true},
+        {"pointer": "/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/own-work/pull-request",
+      "request": {"definition": "ownPullRequestRequest", "example": {"number": 57}},
+      "response": "ownWorkResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/ownWork", "types": ["object"], "required": true},
+        {"pointer": "/ownWork/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/team", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/state", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/by", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/branch", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/startedAt", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/pullRequest", "types": ["object", "null"], "required": true},
+        {"pointer": "/ownWork/reviewWhenOpened", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/reviewRequestedAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/handedOverAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/canReview", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/target", "types": ["object", "null"], "required": true},
+        {"pointer": "/created", "types": ["boolean"], "required": true},
+        {"pointer": "/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/own-work/review",
+      "request": {"definition": "ownWorkSpendRequest", "example": {"budgetUsd": 2.5}},
+      "response": "ownWorkResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/ownWork", "types": ["object"], "required": true},
+        {"pointer": "/ownWork/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/team", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/state", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/by", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/branch", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/startedAt", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/pullRequest", "types": ["object", "null"], "required": true},
+        {"pointer": "/ownWork/reviewWhenOpened", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/reviewRequestedAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/handedOverAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/canReview", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/target", "types": ["object", "null"], "required": true},
+        {"pointer": "/created", "types": ["boolean"], "required": true},
+        {"pointer": "/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/own-work/hand-over",
+      "request": {"definition": "ownWorkSpendRequest", "example": {"budgetUsd": 2.5}},
+      "response": "ownWorkResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/ownWork", "types": ["object"], "required": true},
+        {"pointer": "/ownWork/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/team", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/state", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/by", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/branch", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/startedAt", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/pullRequest", "types": ["object", "null"], "required": true},
+        {"pointer": "/ownWork/reviewWhenOpened", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/reviewRequestedAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/handedOverAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/canReview", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/target", "types": ["object", "null"], "required": true},
+        {"pointer": "/created", "types": ["boolean"], "required": true},
+        {"pointer": "/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/own-work/finish",
+      "response": "ownWorkResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/ownWork", "types": ["object"], "required": true},
+        {"pointer": "/ownWork/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/team", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/state", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/by", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/branch", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/startedAt", "types": ["string"], "required": true},
+        {"pointer": "/ownWork/pullRequest", "types": ["object", "null"], "required": true},
+        {"pointer": "/ownWork/reviewWhenOpened", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/reviewRequestedAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/handedOverAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/ownWork/canReview", "types": ["boolean"], "required": true},
+        {"pointer": "/ownWork/target", "types": ["object", "null"], "required": true},
+        {"pointer": "/created", "types": ["boolean"], "required": true},
+        {"pointer": "/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/take",
+      "response": "takeResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/run", "types": ["object"], "required": true},
+        {"pointer": "/run/id", "types": ["string"], "required": true},
+        {"pointer": "/run/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/run/role", "types": ["string"], "required": true},
+        {"pointer": "/run/round", "types": ["integer"], "required": true},
+        {"pointer": "/work", "types": ["object"], "required": true},
+        {"pointer": "/work/branch", "types": ["string"], "required": true},
+        {"pointer": "/work/branchExists", "types": ["boolean"], "required": true},
+        {"pointer": "/work/prompt", "types": ["string"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/hand-in",
+      "request": {"definition": "handInRequest", "example": {"runId": "12", "report": {"outcome": "pr_opened", "summary": "The order page greets the customer."}}},
+      "response": "handInResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/runId", "types": ["string"], "required": true},
+        {"pointer": "/outcome", "types": ["string"], "required": true},
+        {"pointer": "/pullRequest", "types": ["string", "null"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/hand-back",
+      "request": {"definition": "handBackRequest", "example": {"runId": "12", "toAgent": true}},
+      "response": "handBackResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/runId", "types": ["string"], "required": true},
+        {"pointer": "/toAgent", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
       "path": "/api/v1/operator/work-items/{id}/take-over",
       "request": {"definition": "takeOverRequest", "example": {"commandId": "take-over-command-1", "expectedShiftId": "12"}},
       "response": "takeOverResponse",

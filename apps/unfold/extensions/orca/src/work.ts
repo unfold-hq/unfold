@@ -1,10 +1,12 @@
 import { waitingQuestions } from '../shared/public/core/blackboard.js';
+import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
 import { detailReason, passedChecksText, waitingGroup } from '../shared/public/core/reasons.js';
 import { ciState, displayState, outcomeOf, runState, workItemState } from '../shared/public/core/states.js';
 import { handBackOffer, takeControlOffer } from '../shared/public/core/take-over-rules.js';
-import { answerPlan, approvePlan, askedQuestion, handBackPlan, notePlan, rejectPlan, retryPlan, spentOf, stopPlan, takeOverPlan, usd, WorkRefused, type SendChange, type WorkDone } from '../shared/src/work-plans.ts';
-import { repositoryOf, toneOf } from './board.ts';
-import type { ActionKind, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts';
+import { usd } from '../shared/src/action-text.ts';
+import { answerPlan, approvePlan, askedQuestion, giveToAgentPlan, handBackPlan, notePlan, rejectPlan, retryPlan, spentOf, stopPlan, takeOverPlan, WorkRefused, type SendChange, type WorkDone } from '../shared/src/work-plans.ts';
+import { repositoryOf, toneOf, yourTurn } from './board.ts';
+import type { ActionKind, OwnStep, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts';
 
 type Json = Record<string, any>;
 type Viewer = { id: string; role: string } | null;
@@ -27,6 +29,8 @@ function actionsOf(detail: Json, question: WorkQuestion | null, viewer: Viewer):
   const stop = act('stop', 'Stop this work', { tone: 'danger' });
   const held = handBackOffer(detail, viewer);
   const control = takeControlOffer(detail, viewer);
+  const own = ownStepOf(detail, viewer?.id);
+  if (own) return [...(own.mine && own.state === 'taken' ? [act('hand-in', 'Hand in', { primary: true })] : []), ...(own.mine || (own.state === 'waiting' && !own.person) ? [act('give-to-agent', 'Give it to the agent')] : []), stop];
   if (item.state === 'proposed') return [act('approve', 'Approve', { primary: true }), act('reject', 'Reject', { tone: 'danger', text: textField('Why not', 'What makes this not worth doing', true, 1000) })];
   if (held) return [act('hand-back', 'Hand back to the agents', { primary: true, why: held.enabled ? '' : held.reason, text: textField('Note for the agent (optional)', 'What you changed and what is left', false, 4096) }), stop];
   if (question) return [act('answer', 'Answer and go on', { primary: true, text: textField('Your answer', 'What the agent should do', true, 2000) }), stop];
@@ -60,28 +64,28 @@ function branchOf(detail: Json): string {
 }
 
 /** A Work Item as the panel shows it, from its detail and the row Now lists for it. */
-export function workView(detail: Json, listed: Json | undefined, { viewer, page, workspace }: { viewer: Viewer; page: string; workspace: WorkView['workspace'] }): WorkView {
+export function workView(detail: Json, listed: Json | undefined, { viewer, page, workspace, ownStep }: { viewer: Viewer; page: string; workspace: WorkView['workspace']; ownStep: OwnStep | null }): WorkView {
   const { item } = detail;
   const meta = workItemState(displayState(item, detail.events));
   const reason = detailReason(detail) as Json | null;
   const question = questionOf(detail);
   const attempts = (detail.shifts ?? []).length;
   return {
-    id: String(item.id), title: String(item.title || `Work Item ${item.id}`), page, state: reason?.chip ?? meta.label, tone: toneOf(reason?.tone ?? meta.tone), team: String(item.team ?? ''), repository: repositoryOf(item), branch: branchOf(detail),
-    sentence: reason?.sentence ?? meta.description ?? '', next: question ? '' : reason?.fix ?? '', task: clipped(item.descriptionMarkdown || item.description, taskShown), change: clipped(listed?.change, 2000), notDone: clipped(listed?.notDone, 1000),
+    id: String(item.id), title: String(item.title || `Work Item ${item.id}`), page, state: ownStep?.mine ? ownStep.state === 'waiting' ? yourTurn : 'With you' : reason?.chip ?? meta.label, tone: toneOf(reason?.tone ?? meta.tone), team: String(item.team ?? ''), repository: repositoryOf(item), branch: branchOf(detail),
+    sentence: ownStep?.sentence ?? reason?.sentence ?? meta.description ?? '', next: question || ownStep ? '' : reason?.fix ?? '', task: clipped(item.descriptionMarkdown || item.description, taskShown), change: clipped(listed?.change, 2000), notDone: clipped(listed?.notDone, 1000),
     pullRequest: pullRequestOf(item, listed), checks: checksOf(listed?.ci), reviewable: listed ? waitingGroup(listed) === 'review' : item.state === 'awaiting_review',
     spent: detail.demo ? 'Demo: no model is called and nothing is spent' : attempts ? `${usd(spentOf(detail))} spent in ${attempts === 1 ? '1 attempt' : `${attempts} attempts`}` : 'Nothing spent yet',
-    question, moreQuestions: Math.max(0, waitingQuestions(detail).length - 1), runs: runsOf(detail), actions: actionsOf(detail, question, viewer), workspace,
+    question, moreQuestions: Math.max(0, waitingQuestions(detail).length - 1), runs: runsOf(detail), actions: actionsOf(detail, question, viewer), ownStep, workspace,
   };
 }
 
-/** A change a person looks at before it happens. `perform` makes exactly that change. */
-export type Planned = { message: string; confirm: string; perform(send: SendChange, confirmation: string, commandId: string): Promise<WorkDone> };
+/** A change a person looks at before it happens. `firstMessage` is what their own agent is told, if one starts. `perform` makes exactly that change. */
+export type Planned = { message: string; firstMessage?: string; confirm: string; perform(send: SendChange, confirmation: string, commandId: string): Promise<WorkDone> };
 
-const confirms: Record<ActionKind, string> = { approve: 'Approve', reject: 'Reject', answer: 'Send answer', retry: 'Try again', note: 'Leave note', 'take-over': 'Take control', 'hand-back': 'Hand back', stop: 'Stop this work' };
+export const confirms: Record<ActionKind, string> = { approve: 'Approve', reject: 'Reject', answer: 'Send answer', retry: 'Try again', note: 'Leave note', 'take-over': 'Take control', 'hand-back': 'Hand back', 'hand-in': 'Hand in', 'give-to-agent': 'Give it to the agent', stop: 'Stop this work' };
 
-/** The change behind one action, with the text the person agrees to. Throws when the Work Item cannot take it any more. */
-export function planned(detail: Json, kind: ActionKind, text: string, questionId: string): Planned {
+/** The change behind one action, with the text the person agrees to. What is handed in depends on this computer too, so `OwnSteps` plans that. Throws when the Work Item cannot take it any more. */
+export function planned(detail: Json, kind: Exclude<ActionKind, 'hand-in'>, text: string, questionId: string): Planned {
   const demo = Boolean(detail.demo);
   const said = text.trim();
   const needed = (what: string) => { if (!said) throw new WorkRefused('text_missing', what); return said; };
@@ -93,6 +97,7 @@ export function planned(detail: Json, kind: ActionKind, text: string, questionId
       case 'note': return notePlan(detail, needed('Write the note first.'), demo);
       case 'take-over': return takeOverPlan(detail, demo);
       case 'hand-back': return handBackPlan(detail, said, demo);
+      case 'give-to-agent': return giveToAgentPlan(detail, demo);
       case 'stop': return stopPlan(detail, demo);
       case 'answer': {
         const question = askedQuestion(detail, questionId);
