@@ -1,75 +1,35 @@
 import { state, disconnect, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, notify, renderHtml } from '../core/dom.js';
+import { notify, renderHtml } from '../core/dom.js';
 import { failureCallout } from '../core/failure.js';
-import { button, card, disclosure, emptyState, note, page, rows, segmented, skeleton } from '../components/index.js';
-import { attributionLine, linkedSessionPage, sessionRow, sessionTitle } from '../core/linked-sessions.js';
+import { page } from '../components/index.js';
+import { sessionTitle } from '../core/linked-sessions.js';
 import { collisions, collisionsOf, isLiveSession, runningRunsOf } from '../core/collisions.js';
-import { linkedInboxCard } from '../core/linked-inbox.js';
-import { conversationCard, conversationList, mergedConversation } from '../core/linked-conversation.js';
-import { permissionsCard, permissionsChangedEvent } from '../core/linked-permissions.js';
+import { conversationTurns, mergedConversation } from '../core/linked-conversation.js';
+import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { shell } from '../shell.js';
+import { digestPart, minePart, privacyNote } from '../screens/linked-session/mine.js';
+import { linkedMeta, linkedSessionPage, loadingLinked } from '../screens/linked-session/page.js';
+import { briefCheck } from '../screens/linked-session/start.js';
+import { conversationSaid } from '../screens/linked-session/talk.js';
 import { renderSettings } from './settings-page.js';
-import { briefCheck, digestMarkup, handOffMarkup, startWorkItemForm } from '../core/linked-handoff.js';
 
 const sessionPath = /^linked-session\/([A-Za-z0-9_-]{8,128})$/;
-const view = { mode: null, id: null, session: null, sessions: null, error: '', request: 0, titles: {}, clashes: [], suggestions: [], digest: null, window: '7d', options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, conversing: 0 };
-onForget(() => Object.assign(view, { mode: null, id: null, session: null, sessions: null, error: '', request: view.request + 1, titles: {}, clashes: [], suggestions: [], digest: null, window: '7d', options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, conversing: view.conversing + 1 }));
+const turnsShown = 12;
+const unread = () => ({ session: null, error: '', titles: {}, clashes: [], suggestions: [], options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, shown: turnsShown });
+const view = { mode: null, id: null, sessions: null, digest: null, window: '7d', request: 0, conversing: 0, ...unread() };
+onForget(() => Object.assign(view, { mode: null, id: null, sessions: null, digest: null, window: '7d', request: view.request + 1, conversing: view.conversing + 1, ...unread() }));
 const clashItems = 5;
 const conversationEveryMs = 3000;
 
 /** The event other views listen for after a Linked Session gained or lost a Work Item here. */
 export const linkedChangedEvent = 'unfold:linked-sessions-changed';
 
-const workItemsLine = session => session.workItems.length ? `Work Items ${session.workItems.map(entry => entry.id).join(', ')}` : 'Not linked to a Work Item';
-
-function sessionsCard() {
-  const own = body => card({ id: 'linked-mine', title: 'Your agent sessions', subtitle: 'Newest report first.', ...body });
-  if (view.error && !view.sessions) return failureCallout({ title: 'Could not read your agent sessions', failure: view.error });
-  if (!view.sessions) return own({ body: skeleton({ rows: 3 }) });
-  if (!view.sessions.length) return own({ body: emptyState({ icon: 'bot', title: 'No sessions have reported yet', body: 'Connect Claude Code once. Each session you start then shows up here within a second.', actions: button({ label: 'Connect Claude Code', variant: 'primary', href: '#settings/claude-code' }), compact: true }) });
-  return own({ flush: true, body: rows(view.sessions.map(session => sessionRow(session, { facts: [workItemsLine(session), attributionLine(session)] }))) });
-}
-
-function digestCard() {
-  const windows = segmented({ label: 'Period', items: [{ id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }].map(period => ({ ...period, selected: period.id === view.window })), action: 'linked-digest-window' });
-  const body = view.digest?.error ? `<p role="alert">${escape(view.digest.error)}</p>` : view.digest ? digestMarkup(view.digest) : skeleton({ rows: 1 });
-  return card({ id: 'linked-digest', title: 'Your sessions at a glance', subtitle: 'Counted from what your sessions reported; the cost is Claude Code’s own estimate.', actions: windows, body });
-}
-
-const privacy = note({ icon: 'lock', text: 'The plugin sends the session id, title, repository, branch, model, state and commit ids. While you read a session’s conversation here, it passes the prompts, replies and redacted tool lines to you; Unfold stores none of it. Files, tool output and your Claude credentials never leave your machine through it.' });
-
-function sessionContent() {
-  if (view.error && !view.session) return failureCallout({ title: 'Could not read this agent session', failure: view.error });
-  if (!view.session) return card({ body: skeleton({ rows: 6, variant: 'text' }) });
-  const options = { workItems: view.titles, suggestions: view.suggestions, clashes: view.clashes };
-  const inbox = linkedInboxCard(view.session, view.messages, { error: view.messagesError, draft: view.draft.message });
-  if (!view.session.mine) return linkedSessionPage(view.session, { ...options, act: [inbox] });
-  const handOff = handOffMarkup(view.session, view.readiness, { label: 'Let Ploeg finish' });
-  const start = startWorkItemForm(view.session, view.options, view.draft);
-  const hand = card({ id: 'linked-session-start', title: 'Hand to Ploeg', subtitle: 'Ploeg runs it with the Team’s budget, and this session stays linked to it.', body: handOff ? `${handOff}${disclosure({ id: 'linked-start-new', summary: 'Start a new Work Item instead', plain: true, open: Boolean(view.draft.title || view.draft.brief), body: start })}` : start });
-  return linkedSessionPage(view.session, { ...options, act: [permissionsCard(view.session, view.permissions), conversationCard(view.session, view.conversation), inbox, hand] });
-}
-
-function conversationScroll() {
-  const list = document.getElementById('linked-conversation-list');
-  return list ? { top: list.scrollTop, atBottom: list.scrollHeight - list.scrollTop - list.clientHeight < 40 } : null;
-}
-
-function settleConversation(before) {
-  const list = document.getElementById('linked-conversation-list');
-  if (list) list.scrollTop = !before || before.atBottom ? list.scrollHeight : before.top;
-}
-
 function renderLinked() {
-  const before = globalThis.document ? conversationScroll() : null;
-  try { renderPage(); } finally { if (globalThis.document) settleConversation(before); }
-}
-
-function renderPage() {
-  if (view.mode === 'settings') return renderSettings([digestCard(), sessionsCard(), privacy], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
-  const title = view.session ? sessionTitle(view.session) : 'Agent session';
-  renderHtml(shell(page(sessionContent(), { width: 'full' }), { title, subtitle: 'An agent session that runs outside Unfold and reports to it.' }));
+  if (view.mode === 'settings') return renderSettings([digestPart(view), minePart(view), privacyNote], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
+  const { session, error } = view;
+  if (session) return renderHtml(shell(linkedSessionPage(view), { title: sessionTitle(session), meta: linkedMeta(session) }));
+  renderHtml(shell(error ? page(failureCallout({ title: 'Could not read this agent session', failure: error })) : loadingLinked(), { title: 'Agent session', subtitle: 'A session that runs outside Unfold and reports to it.' }));
 }
 
 async function loadSession(id) {
@@ -111,13 +71,17 @@ async function loadMessages(id, request = view.request) {
 }
 
 function showConversation() {
-  const list = document.getElementById('linked-conversation-list');
-  const card = document.getElementById('linked-session-conversation');
-  if (!card || !list || !view.conversation?.reachable) { renderLinked(); return; }
-  const before = conversationScroll();
-  list.innerHTML = conversationList(view.conversation);
-  document.getElementById('linked-conversation-gap')?.remove();
-  settleConversation(before);
+  const said = document.getElementById('linked-conversation');
+  if (!said) { renderLinked(); return; }
+  const folds = new Map([...said.querySelectorAll('details[id]')].map(({ id, open }) => [id, open]));
+  said.innerHTML = conversationSaid(view);
+  for (const fold of said.querySelectorAll('details[id]')) if (folds.has(fold.id)) fold.open = folds.get(fold.id);
+}
+
+function showEarlier() {
+  view.shown += turnsShown;
+  showConversation();
+  if (conversationTurns(view.conversation?.entries ?? []).length > view.shown) document.getElementById('linked-earlier')?.focus();
 }
 
 async function followConversation(id) {
@@ -159,7 +123,7 @@ async function sendMessage(data, form) {
 async function enterLinked(params) {
   disconnect(); state.session = null; state.view = 'linked-sessions';
   view.mode = params.id ? 'session' : 'settings';
-  view.id = params.id ?? null; view.session = null; view.error = ''; view.titles = {}; view.clashes = []; view.suggestions = []; view.options = null; view.readiness = null; view.messages = null; view.messagesError = ''; view.permissions = null; view.draft = {}; view.conversation = null; view.conversing += 1;
+  Object.assign(view, { id: params.id ?? null, conversing: view.conversing + 1, ...unread() });
   renderLinked();
   if (view.mode === 'session') return loadSession(view.id);
   const request = ++view.request;
@@ -262,7 +226,7 @@ export default {
   match: hash => hash === 'settings/agent-sessions' ? {} : (sessionPath.exec(hash) ? { id: sessionPath.exec(hash)[1] } : null),
   enter: enterLinked,
   render: renderLinked,
-  actions: { 'linked-session-unlink': unlink, 'linked-session-copy': copy, 'linked-session-suggest': linkSuggested, 'linked-session-hand-off': handOff, 'linked-digest-window': digestWindow, 'linked-start-done-when': addDoneWhen },
+  actions: { 'linked-session-unlink': unlink, 'linked-session-copy': copy, 'linked-session-suggest': linkSuggested, 'linked-session-hand-off': handOff, 'linked-digest-window': digestWindow, 'linked-start-done-when': addDoneWhen, 'linked-earlier': showEarlier },
   inputs: { '#linked-start-brief': checkBrief, '#linked-start-title': keepDraft('title'), '#linked-session-message': keepDraft('message') },
   changes: { '#linked-start-team': keepDraft('team'), '#linked-start-target': keepDraft('target') },
   forms: { 'linked-session-link': link, 'linked-session-start': startWorkItem, 'linked-session-message': sendMessage },

@@ -90,8 +90,6 @@
 @import url('styles/shell.css') layer(shell);
 @import url('screens/report/report.css') layer(views);
 @import url('screens/card/card.css') layer(views);
-@import url('styles/sessions.css') layer(views);
-@import url('styles/session.css') layer(views);
 @import url('styles/settings.css') layer(views);
 @import url('styles/login.css') layer(views);
 @import url('styles/design.css') layer(views);

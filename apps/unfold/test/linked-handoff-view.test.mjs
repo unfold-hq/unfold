@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { briefCheck, digestMarkup, handOffMarkup, shellQuote, startWorkItemForm, takeOverBrief, takeOverCommand, workCost, workItemBranch } from '../public/core/linked-handoff.js';
+import { shellQuote, takeOverBrief, takeOverCommand, workCost, workItemBranch } from '../public/core/linked-handoff.js';
+import { digestMarkup } from '../public/screens/linked-session/mine.js';
+import { briefCheck, startWorkItemForm } from '../public/screens/linked-session/start.js';
+import { workItemsPart } from '../public/screens/linked-session/work.js';
 import { claudeCodePart } from '../public/screens/work/claude-code.js';
 import { words } from './markup-support.mjs';
 
@@ -70,9 +73,10 @@ test('the digest is a few figures, the start form preselects the session’s rep
   assert.match(drafted, /<option value="bronze" selected>/);
   assert.match(drafted, /<option value="other" selected>/);
   assert.doesNotMatch(drafted, /<option value="order-service" selected>/);
-  const handOff = handOffMarkup(session, { workItems: [{ id: '101', title: 'A', available: true, reason: '' }, { id: '102', title: 'B', available: false, reason: 'Ploeg is working on it now.' }] });
-  assert.match(handOff, /Let Ploeg finish this/);
-  assert.match(handOff, /<button[^>]*title="Ploeg is working on it now\."[^>]*disabled/);
+  const handOver = workItemsPart({ session, titles: {}, readiness: { workItems: [{ id: '101', title: 'A', available: true, reason: '' }, { id: '102', title: 'B', available: false, reason: 'Ploeg is working on it now.' }] } });
+  assert.match(handOver, /101 · A[\s\S]*Let Ploeg finish this[\s\S]*102 · B/);
+  assert.match(words(handOver), /102 · B .*Ploeg cannot finish it now\. Ploeg is working on it now\./, 'the reason is there to read, without pointing at a button');
+  assert.equal(handOver.match(/data-action="linked-session-hand-off"/g).length, 1);
 });
 
 test('the brief check says what an agent would start from and offers a Done when list until the brief names one', () => {

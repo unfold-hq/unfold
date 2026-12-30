@@ -1,9 +1,3 @@
-import { escape } from './dom.js';
-import { icon } from './icons.js';
-import { dateTime } from './format.js';
-import { card, message, messageList, note, row, skeleton } from '../components/index.js';
-import { markdown } from './markdown.js';
-
 /** How many entries the page keeps in memory: older ones drop off the top as new ones arrive. */
 export const conversationKept = 400;
 
@@ -29,30 +23,17 @@ export function mergedConversation(current, read) {
   return { entries: entries.slice(-conversationKept), cursor: read.cursor, truncated: (fresh ? read.truncated : known.truncated) || entries.length > conversationKept, reachable: true, reason: '' };
 }
 
-function entryMessage(entry) {
-  if (entry.kind === 'tool') return row({ lead: icon('terminal'), title: '', textHtml: `<span data-private class="mono">${escape(entry.text)}</span>` });
-  const time = entry.at ? dateTime(entry.at) : '';
-  if (entry.kind === 'prompt') return message({ own: true, who: 'You', time, text: entry.text });
-  return message({ who: 'Claude', time, body: markdown(entry.text, { baseLevel: 4 }) });
-}
-
-/** The messages alone, which the page swaps in place on each refresh so the reader's scroll position holds. */
-export function conversationList(conversation) {
-  if (!conversation?.entries?.length) return '';
-  const older = conversation.truncated ? note({ text: 'Older messages are on the machine that runs the session.' }) : '';
-  return `${older}${messageList(conversation.entries.map(entryMessage))}`;
-}
-
 /**
- * The Conversation card of a Linked Session's page, for its owner only: the prompts, replies and tool calls read live
- * from the machine that runs it, and a plain reason when that machine does not answer. `conversation` is null while
- * the first read is on its way.
+ * The entries as a person reads them: each prompt and reply by itself, and the actions between two of them together.
+ * @returns {({ kind: 'prompt'|'reply', id: string, at?: string, text: string } | { kind: 'tools', id: string, entries: object[] })[]}
  */
-export function conversationCard(session, conversation) {
-  if (!session?.mine) return '';
-  const gap = conversation && !conversation.reachable ? `<div id="linked-conversation-gap" role="status">${note({ text: conversationGaps[conversation.reason] ?? conversationGaps.no_answer })}</div>` : '';
-  const said = conversationList(conversation);
-  const quiet = conversation?.reachable ? note({ text: 'Nothing said yet.' }) : '';
-  const body = !conversation ? skeleton({ rows: 2 }) : `${said ? `<div class="linked-conversation" id="linked-conversation-list" role="log" aria-live="polite" tabindex="0" aria-label="Conversation">${said}</div>` : quiet}${gap}`;
-  return card({ id: 'linked-session-conversation', title: 'Conversation', subtitle: 'Read live from the machine that runs this session. Unfold passes it to you and keeps none of it.', body });
+export function conversationTurns(entries) {
+  const turns = [];
+  for (const entry of entries) {
+    const last = turns.at(-1);
+    if (entry.kind !== 'tool') turns.push(entry);
+    else if (last?.kind === 'tools') last.entries.push(entry);
+    else turns.push({ kind: 'tools', id: entry.id, entries: [entry] });
+  }
+  return turns;
 }

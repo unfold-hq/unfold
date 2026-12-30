@@ -5,7 +5,7 @@ import { LinkedSessions, parseLinkedEvent, type LinkedPloeg } from '../src/linke
 import { foreignTool, parseAgentTrace, type AgentTraceRecord } from '../src/agent-trace.ts';
 import { aiHunksFirst, attributeHunks } from '../src/agent-trace-hunks.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { linkedSessionPage } from '../public/core/linked-sessions.js';
+import { linkedSessionPage } from '../public/screens/linked-session/page.js';
 
 const owner: User = { id: 'u-ryan', name: 'ryan', role: 'operator' };
 const base = 'https://unfold.example.org';
@@ -42,7 +42,7 @@ test('records from any tool are stored, and a commit names the tool when it is n
   for (const [name, sha] of [['cursor', shaB], ['opencode', 'c'.repeat(40)], ['git-ai', 'd'.repeat(40)]]) assert.equal(linked.addTrace(owner, id, record(sha, { tool: { name, version: '1.0.0' } })).stored, true);
   const shown = await linked.view(owner, id, base);
   assert.deepEqual(shown.commits.map(commit => commit.tool ?? null), [null, 'cursor 1.0.0', 'opencode 1.0.0', 'git-ai 1.0.0']);
-  const html = linkedSessionPage(shown, { now: at.getTime() });
+  const html = linkedSessionPage({ session: shown, now: at.getTime() });
   assert.match(html, /<span title="Agent Trace record written by cursor 1\.0\.0, not by Unfold's plugin">recorded by cursor 1\.0\.0<\/span>/);
   assert.doesNotMatch(html, /recorded by claude-code/, 'the plugin’s own records name no tool');
   assert.equal((await linked.tracesFor(owner, shaB))[0].record.tool?.name, 'cursor');

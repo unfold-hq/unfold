@@ -29,35 +29,30 @@ function sameControl(element) {
 }
 
 const openMenus = () => [...document.querySelectorAll('#app [data-menu][open][id]')].map(({ id }) => id);
+const foldsAsLeft = () => [...document.querySelectorAll('#main details[id]:not([data-menu])')].map(({ id, open }) => [id, open]);
 
 /**
- * Replaces #app with `markup`, keeping focus, the menu that stands open, text selection and each evidence panel's scroll position. After a
- * route change (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text. With
- * `keepTyped` it also keeps what a person typed in a form's text area and did not send, for a page that redraws while
- * an agent works; `clearTyped` empties it.
+ * Replaces #app with `markup`, keeping focus, the menu that stands open and text selection. After a route change
+ * (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text. Two options are for a
+ * page that redraws while an agent works: `keepTyped` keeps what a person typed in a form's text area and did not send
+ * (`clearTyped` empties it), and `keepFolds` leaves each fold with an id open or closed as it stood, before the browser
+ * measures the page, so what a person reads stays where it is.
  */
-export function renderHtml(markup, { keepTyped = false } = {}) {
+export function renderHtml(markup, { keepTyped = false, keepFolds = false } = {}) {
   const typed = keepTyped ? typedFields() : [];
   const active = document.activeElement;
   const focused = sameControl(active);
   const menus = openMenus();
+  const folds = keepFolds ? foldsAsLeft() : [];
   const selection = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
-  const oldPanel = $('[role="tabpanel"][data-session-id]:not([hidden])');
-  if (oldPanel && oldPanel.dataset.sessionId === state.session?.id) {
-    state.evidenceScroll[oldPanel.dataset.tab] = { top: oldPanel.scrollTop, atBottom: oldPanel.scrollHeight - oldPanel.scrollTop - oldPanel.clientHeight < 90 };
-  }
   $('#app').innerHTML = markup;
   for (const [id, value] of typed) { const field = document.getElementById(id); if (field) field.value = value; }
+  for (const [id, open] of folds) document.getElementById(id)?.toggleAttribute('open', open);
   for (const id of menus) document.getElementById(id)?.setAttribute('open', '');
   if (focused) {
     const replacement = $(focused);
     replacement?.focus({ preventScroll: true });
     if (selection && replacement?.setSelectionRange) try { replacement.setSelectionRange(...selection); } catch {}
-  }
-  const panel = $('[role="tabpanel"][data-session-id]:not([hidden])');
-  if (panel) {
-    const previous = state.evidenceScroll[panel.dataset.tab];
-    panel.scrollTop = panel.dataset.tab === 'stream' && (!previous || previous.atBottom) ? panel.scrollHeight : previous?.top || 0;
   }
   const heading = state.focusHeading && document.getElementById('page-title');
   if (heading) {

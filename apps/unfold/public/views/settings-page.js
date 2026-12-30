@@ -1,4 +1,4 @@
-import { callout, card, page, skeleton } from '../components/index.js';
+import { callout, page, skeleton } from '../components/index.js';
 import { failureCallout } from '../core/failure.js';
 import { renderHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
@@ -22,5 +22,5 @@ export const forAdministrators = (title, text) => callout({ title, body: `<p>${t
 
 /** What stands on a page whose data is not there: that it loads, or why it did not. */
 export function notReadYet({ error, title, retry }) {
-  return error ? failureCallout({ title, failure: error, action: retry }) : card({ body: `<div aria-busy="true">${skeleton({ rows: 3 })}</div>` });
+  return error ? failureCallout({ title, failure: error, action: retry }) : `<div aria-busy="true">${skeleton({ rows: 3 })}</div>`;
 }

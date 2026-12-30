@@ -5,7 +5,8 @@ import { linkedWaitSentence, waitingLinked } from '../public/core/linked-waiting
 import { alsoRows } from '../public/screens/now/also.js';
 import { nowPage } from '../public/screens/now/page.js';
 import { words } from './markup-support.mjs';
-import { linkedClashMarkup, linkedSessionPage } from '../public/core/linked-sessions.js';
+import { linkedClashMarkup } from '../public/core/linked-sessions.js';
+import { linkedSessionPage } from '../public/screens/linked-session/page.js';
 
 import { workView } from '../public/live/work-view.js';
 import { workInputOf } from '../public/live/work-fixtures.js';
@@ -116,9 +117,9 @@ test('the Work Item page and the session page warn about a collision with links 
   assert.match(card, /href="#linked-session\/gggggggg2">sam’s session: Session gggggggg2</);
   assert.equal(linkedClashMarkup(detail, { sessions: [{ ...linked.sessions[0], state: 'ended' }] }), '');
   const clashes = collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { sessionId: 'gggggggg1' });
-  const page = linkedSessionPage(linked.sessions[0], { now, clashes });
+  const page = linkedSessionPage({ session: linked.sessions[0], now, clashes });
   assert.match(page, /This session, sam’s Claude Code session and Ploeg’s builder Run all work Work Item 184\./);
   assert.doesNotMatch(page, /href="#linked-session\/gggggggg1"/, 'the page does not link to itself');
-  assert.doesNotMatch(linkedSessionPage(linked.sessions[0], { now }), /Another agent works the same thing/);
+  assert.doesNotMatch(linkedSessionPage({ session: linked.sessions[0], now }), /Another agent works the same thing/);
 });
 

@@ -75,7 +75,7 @@ function seldomUsed(detail, model, { shown, viewer }) {
   const has = action => shown.includes(`data-action="${action}"`);
   const cancels = model.canCancel && (canStop(detail) || settledByItsTask(detail)) && !has('cancel') && !has('work-cancel');
   return [
-    workToOpen(detail, { card: model.card }) && !has('work-checkout') ? openInButton(small) : '',
+    model.session?.more ?? '', workToOpen(detail, { card: model.card }) && !has('work-checkout') ? openInButton(small) : '',
     model.agentsWindow && !detail.demo ? agentsWindowButton('work-items', item.id) : '',
     correcting(detail) || has('work-correct-open') ? '' : correctButton(detail, viewer, { ...small, busy: Boolean(model.writeBusy) }), takeControlButton(detail, model),
     button({ label: 'Copy link', icon: 'copy', ...small, action: 'work-copy-link', data: { id: item.id } }),
