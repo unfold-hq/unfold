@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, LOCALES, LOCALE_TAGS, type Locale } from './config.ts';
 export const ROUTES = {
   home: '',
   features: '/features',
+  desktop: '/desktop',
   try: '/try',
   articles: '/articles',
   changes: '/changes',

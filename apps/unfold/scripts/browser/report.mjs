@@ -7,6 +7,7 @@ async function pressReportKey(page) {
 /** Report a problem: open it from the top bar, the palette and !, see private text blurred, point at a control, draw round it with the marker, mark it up, keep a draft, file with Ctrl Enter in the demo, mark up a picture of another app, hand a marked-up screenshot to Start work, photograph a scrolled page where it is scrolled to, with and without reduced motion, and compare the screenshot with the screen pixel by pixel. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
+  await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${base}/#now`);
   await page.waitForFunction(() => document.getElementById('page-title'));
   await page.evaluate(() => localStorage.removeItem('unfold.report.draft'));

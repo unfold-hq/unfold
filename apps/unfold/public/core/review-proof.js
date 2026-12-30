@@ -44,6 +44,7 @@ function mergeRow({ merge, merged, after, fits }) {
   if (merge.key === 'clean' && after) return { ...row, tone: 'attention', answer: 'Another change goes first', evidence: `${merge.title}, but it conflicts with another open change that goes in before it.` };
   if (merge.key === 'clean') return { ...row, tone: 'success', answer: 'Can go in', evidence: `${merge.title}.${fits ? ` ${fits.title}.` : ''}` };
   if (merge.key === 'conflicted') return { ...row, tone: 'attention', answer: 'Cannot go in yet', evidence: `${merge.title}. ${merge.detail}` };
+  if (merge.key === 'offer') return { ...row, tone: 'attention', answer: 'Waits for your choice', evidence: merge.detail };
   if (merge.key === 'draft') return { ...row, tone: 'attention', answer: 'Still a draft', evidence: merge.detail };
   return { ...row, tone: 'neutral', answer: 'Not known', evidence: 'Whether it conflicts with other work was not reported.' };
 }

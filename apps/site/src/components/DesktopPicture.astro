@@ -1,0 +1,40 @@
+---
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).desktop;
+const WIDE = { width: 1240, height: 760 };
+const NARROW = { width: 348, height: 518 };
+---
+
+<figure>
+  {(['light', 'dark'] as const).map((theme) => <picture class={`only-${theme}`}>
+    <source
+      media="(max-width: 40rem)"
+      srcset={`/media/desktop/cockpit-${theme}-narrow.avif`}
+      width={NARROW.width}
+      height={NARROW.height}
+    />
+    <img
+      src={`/media/desktop/cockpit-${theme}.avif`}
+      width={WIDE.width}
+      height={WIDE.height}
+      alt={t.still}
+      loading="lazy"
+      decoding="async"
+    />
+  </picture>)}
+  <figcaption class="caption">{t.proof} <slot /></figcaption>
+</figure>
+
+<style>
+  img {
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+  }
+</style>

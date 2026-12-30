@@ -52,29 +52,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-inline-start: auto;
 }
 
-@media (max-width: 40rem) {
-  .callout:has(> .callout-actions) {
-    flex-wrap: wrap;
-  }
+.callout:has(> .callout-actions) {
+  flex-wrap: wrap;
+}
 
-  .callout:has(> .callout-actions) > .callout-content {
-    flex-basis: calc(100% - var(--icon-md) - var(--space-2-5));
-  }
+.callout:has(> .callout-actions) > .callout-content {
+  flex-basis: min(20rem, 100%);
+}
 
-  .callout:has(> .callout-actions) > .callout-content:first-child {
-    flex-basis: 100%;
-  }
+.callout:has(> .callout-actions) > .callout-icon + .callout-content {
+  flex-basis: min(20rem, calc(100% - var(--icon-md) - var(--space-2-5)));
+}
 
-  .callout > .callout-actions {
-    margin-inline-start: 0;
-  }
-
-  .callout > .callout-icon ~ .callout-actions {
-    margin-inline-start: calc(var(--icon-md) + var(--space-2-5));
-  }
+.callout > .callout-icon ~ .callout-actions {
+  padding-inline-start: calc(var(--icon-md) + var(--space-2-5));
 }
 
 .error-code {

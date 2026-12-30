@@ -39,6 +39,7 @@ function reviewWords(entry, context) {
   const merge = mergeStateView(entry);
   if (listReason(entry)?.code === 'ci_running') return 'The checks still run. Look at it once they pass.';
   if (merge.key === 'conflicted') return `Ready to review, but it cannot be merged yet: it ${merge.title.toLowerCase()}.`;
+  if (merge.key === 'offer') return 'One of several versions. Compare them and choose the one to go on with.';
   if (merge.key === 'draft') return 'Ready to review. It is still a draft, so mark it as ready before you merge it.';
   if (entry.notDone) return `Ready to review, but the agent did not finish everything.${verdictWords(entry, context)}`;
   return `Ready to review.${verdictWords(entry, context)}`;

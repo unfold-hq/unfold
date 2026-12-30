@@ -42,6 +42,15 @@ const rowOf = (html, id) => byId(html, `now-row-w-${id}-row`);
 const opened = (id, data = {}, more = {}) => rowOf(draw(data, { ...more, openRow: `w-${id}` }), id);
 const review = (id, extra = {}) => ({ ...nowData().waiting[0], id, state: 'awaiting_review', title: `Change ${id}`, closeReason: null, latestShift: null, pullRequestUrl: `https://forge.test/acme/shop/pulls/${id}`, ...extra });
 
+test('a version that waits for a choice leads to the comparison, and one whose CI did not pass to its checks', () => {
+  const html = draw({ waiting: [review('784', { awaitsChoice: true }), review('785', { awaitsChoice: true, ci: { state: 'failure', checks: [{ context: 'lint', state: 'failure' }] } }), review('786', { awaitsChoice: false })] });
+  assert.match(byId(html, 'now-choose-784'), /href="#work\/784"/);
+  assert.match(byId(html, 'now-pr-785'), /href="https:\/\/forge\.test\/acme\/shop\/pulls\/785"/, 'failing checks come first');
+  assert.match(byId(html, 'now-pr-786'), /href="https:\/\/forge\.test\/acme\/shop\/pulls\/786"/, 'a chosen version leads to its pull request');
+  assert.doesNotMatch(html, /now-choose-78[56]/);
+  assert.match(opened('784', { waiting: [review('784', { awaitsChoice: true })] }), /id="now-pr-784"[^>]*href="https:\/\/forge\.test\/acme\/shop\/pulls\/784"|href="https:\/\/forge\.test\/acme\/shop\/pulls\/784"[^>]*id="now-pr-784"/, 'the draft itself stays one press away');
+});
+
 test('a pull request whose CI did not pass needs a decision, and running CI stays a review', () => {
   const ci = state => ({ state, checks: [{ context: 'e2e / flux-local', state }, { context: 'lint', state: 'success' }] });
   const html = draw({ waiting: [review('784', { ci: ci('failure') }), review('785', { ci: ci('pending') }), review('786', { ci: ci('success') }), review('787')] });

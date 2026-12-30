@@ -30,6 +30,7 @@ describe('the privacy statement', () => {
       drawing: ['used the drawing', 'de tekening gebruikte'],
       film: ['started the film', 'de film startte'],
       demo: ['opened the demo', 'de demo opende'],
+      download: ['downloaded the app', 'de app downloadde'],
     };
     for (const [index, dict] of [en, nl].entries()) {
       const text = dict.privacy.sections

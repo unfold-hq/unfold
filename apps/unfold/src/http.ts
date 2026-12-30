@@ -1512,6 +1512,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const health = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health$/.exec(path);
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
           const correctionOf = /^\/api\/ploeg\/work-items\/([^/]+)\/correction$/.exec(path);
+          const choiceOf = /^\/api\/ploeg\/work-items\/([^/]+)\/choose$/.exec(path);
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
           const changeProofOf = /^\/api\/ploeg\/work-items\/([^/]+)\/change-proof(?:\/([^/]+)\/([^/]+))?$/.exec(path);
           const wordingOf = /^\/api\/ploeg\/work-items\/([^/]+)\/wording$/.exec(path);
@@ -1614,11 +1615,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               throw error;
             }
           }
-          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
-          if (method === 'GET' && (restart || answered)) fault(405, 'method', 'Restart, leave a note or answer with POST.');
+          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
+          if (method === 'GET' && (restart || answered || choiceOf)) fault(405, 'method', 'Restart, leave a note, answer or choose a version with POST.');
           try {
-            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered)) {
+            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf)) {
               if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot change Ploeg work.');
+              if (choiceOf) {
+                const { commandId } = await body(req);
+                return json(res, 200, sanitize({ choice: await ploeg.chooseVersion(user, choiceOf[1], commandId === undefined ? randomUUID() : text(commandId, 'Command id', 128)) }));
+              }
               if (answered) {
                 const data = await body(req);
                 const commandId = data.commandId === undefined ? randomUUID() : text(data.commandId, 'Command id', 128);
@@ -1717,7 +1722,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             const card = /^\/api\/ploeg\/work-items\/([^/]+)\/card$/.exec(path);
             if (card) return json(res, 200, sanitize(await ploeg.card(user, card[1], fresh)));
             const versions = /^\/api\/ploeg\/work-items\/([^/]+)\/versions$/.exec(path);
-            if (versions) return json(res, 200, sanitize(await workVersions(ploeg, user, versions[1], fresh)));
+            if (versions) return json(res, 200, sanitize(await workVersions(ploeg, user, versions[1], { fresh, nameOf: id => store.getUser(id)?.name })));
             const stream = /^\/api\/ploeg\/work-items\/([^/]+)\/value-stream$/.exec(path);
             if (stream) return json(res, 200, sanitize(await ploeg.valueStream(user, stream[1], fresh)));
             const runLogs = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/logs$/.exec(path);

@@ -15,9 +15,9 @@
   },
   "packageManager": "pnpm@12.16.1",
   "scripts": {
-    "dev": "node scripts/write-releases.ts && astro dev",
-    "build": "node scripts/write-releases.ts && corepack pnpm run demo:build && corepack pnpm run build:pages && corepack pnpm run share-cards",
-    "build:release": "node scripts/check-release-config.ts && node scripts/write-releases.ts --required && corepack pnpm run demo:build && corepack pnpm run build:pages && corepack pnpm run share-cards --required",
+    "dev": "node scripts/write-releases.ts && node scripts/write-desktop-release.ts && astro dev",
+    "build": "node scripts/write-releases.ts && node scripts/write-desktop-release.ts && corepack pnpm run demo:build && corepack pnpm run build:pages && corepack pnpm run share-cards",
+    "build:release": "node scripts/check-release-config.ts && node scripts/write-releases.ts --required && node scripts/write-desktop-release.ts --required && corepack pnpm run demo:build && corepack pnpm run build:pages && corepack pnpm run share-cards --required",
     "build:pages": "astro build && node scripts/validate-csp.ts",
     "share-cards": "node scripts/share-cards.ts",
     "demo:build": "node ../unfold/scripts/record-replay.ts && node scripts/build-demo.mjs",

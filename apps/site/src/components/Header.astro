@@ -32,6 +32,7 @@ const page = (key: RouteKey, label: string) => ({
 });
 const nav = [
   page('features', t.features),
+  page('desktop', t.desktop),
   page('try', t.try),
   page('articles', t.blog),
   { href: SOURCE_URL, label: t.source, current: undefined },
@@ -73,6 +74,8 @@ const nav = [
 
 <style>
   .site-header {
+    --gap-menu: clamp(var(--space-4), 1.8vw, var(--space-5));
+
     position: sticky;
     top: 0;
     z-index: 50;
@@ -83,7 +86,7 @@ const nav = [
   .header-inner {
     display: flex;
     align-items: center;
-    gap: var(--space-5);
+    gap: var(--gap-menu);
     min-height: var(--header-height);
   }
 
@@ -100,7 +103,7 @@ const nav = [
 
   .site-nav ul {
     display: flex;
-    gap: var(--space-5);
+    gap: var(--gap-menu);
     padding: 0;
     list-style: none;
   }
@@ -113,6 +116,7 @@ const nav = [
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     text-decoration: none;
+    white-space: nowrap;
   }
 
   .site-nav a:hover,
@@ -133,6 +137,7 @@ const nav = [
     margin-left: var(--space-3);
     padding: var(--space-2) var(--space-4);
     font-size: var(--text-sm);
+    white-space: nowrap;
   }
 
   .mobile-menu {

@@ -2,7 +2,7 @@ import { escape } from '../core/dom.js';
 import { amountText } from '../core/format.js';
 import { attr, dataAttrs, html, idAttr, present } from './markup.js';
 
-const inputTypes = new Set(['text', 'url', 'email', 'search', 'password', 'number', 'date', 'time', 'datetime-local', 'file', 'color', 'tel']);
+const inputTypes = new Set(['text', 'url', 'email', 'search', 'password', 'number', 'date', 'time', 'datetime-local', 'file', 'color', 'range', 'tel']);
 const unspelled = new Set(['url', 'email', 'password']);
 const fieldWidths = new Set(['xs', 'sm', 'md', 'full']);
 
@@ -32,7 +32,7 @@ function controlMarkup(options, common) {
  * @param {string} options.id
  * @param {string} options.label Escaped.
  * @param {string} [options.name]
- * @param {'text'|'url'|'email'|'search'|'password'|'number'|'date'|'time'|'datetime-local'|'file'|'color'|'tel'|'money'|'select'|'textarea'} [options.type]
+ * @param {'text'|'url'|'email'|'search'|'password'|'number'|'date'|'time'|'datetime-local'|'file'|'color'|'range'|'tel'|'money'|'select'|'textarea'} [options.type]
  * @param {string} [options.currency] The sign before the amount of a `money` field; defaults to `US$`.
  * @param {string|number|string[]} [options.value]
  * @param {string} [options.hint] Escaped.

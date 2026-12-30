@@ -1,13 +1,10 @@
 {
-  "styles/shell.css": 139,
+  "styles/shell.css": 124,
   "styles/sessions.css": 38,
   "styles/session.css": 223,
   "styles/login.css": 1,
-  "styles/palette.css": 60,
   "styles/design.css": 33,
-  "styles/collection.css": 162,
   "styles/effects.css": 22,
-  "styles/designer.css": 31,
   "styles/live.css": 5,
   "styles/agents.css": 148,
   "screens/refine/proposal.css": 41

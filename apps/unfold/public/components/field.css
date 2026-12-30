@@ -88,7 +88,7 @@
   min-width: 0;
 }
 
-.field-line > .button {
+.field-line > :is(.button, output) {
   flex: none;
 }
 
@@ -133,5 +133,15 @@
   color: var(--text);
   font: inherit;
   font-weight: var(--weight-medium);
+}
+
+input[type="color"] {
+  flex: none;
+  width: 2.75rem;
+  height: var(--control-sm);
+  padding: var(--space-0-5);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   cursor: pointer;
 }

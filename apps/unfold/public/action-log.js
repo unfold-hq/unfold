@@ -73,7 +73,7 @@ export function engineRows(events, workItemId) {
 const engineEventsOf = Object.freeze({
   approve: 'work_item.approved', reject: 'work_item.rejected', cancel: 'work_item.withdrawn', requeue: 'work_item.requeued',
   notes: 'operator.note.added', answer: 'question.answered', context: 'context_added',
-  'own-work': 'work_item.own_work_started', 'pull-request': 'work_item.own_pull_request_bound', review: 'work_item.own_review_requested', 'hand-over': 'work_item.own_work_handed_over',
+  'own-work': 'work_item.own_work_started', 'pull-request': 'work_item.own_pull_request_bound', review: 'work_item.own_review_requested', choose: 'work_item.version_chosen', 'hand-over': 'work_item.own_work_handed_over',
 });
 const sameActWithinMs = 30_000;
 

@@ -13,6 +13,7 @@ import { linkButton, quote, trackerTarget } from './parts.js';
 import { ownComputerLine, ownComputerStanding, ownWorkHistory, ownWorkStanding, takeOverHistory, takeOverStanding } from './person.js';
 import { approvedOwnWork, yourTurn } from './review.js';
 import { revertLink, undoOffer } from './undo.js';
+import { choiceHeading } from './versions.js';
 import { waitsFor } from './waiting.js';
 
 /**
@@ -92,7 +93,7 @@ function stoppedFor(detail, reason) {
 function forReview(detail, plan, sendsBack) {
   const failed = plan.hold?.code === 'ci_failed';
   return {
-    head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : 'Ready for your review',
+    head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : detail.item.awaitsChoice ? choiceHeading : 'Ready for your review',
     subHtml: yourTurn(detail, plan, sendsBack), tone: failed ? 'danger' : 'review',
   };
 }

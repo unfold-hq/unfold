@@ -1,7 +1,7 @@
-import { badge, note, section, stack, stateBadge, table } from '../../components/index.js';
+import { badge, button, dialogFrame, factChecks, note, section, stack, stateBadge, table } from '../../components/index.js';
 import { changeRequest } from '../../core/change-request.js';
 import { escape, safeUrl } from '../../core/dom.js';
-import { duration, money, plural } from '../../core/format.js';
+import { dateTime, duration, listed, money, plural } from '../../core/format.js';
 import { ciStates, closeReasonLabel, playStates, workItemState } from '../../core/states.js';
 import { outLink } from './parts.js';
 
@@ -46,6 +46,38 @@ const othersIn = version => version.kept.length ? version.kept.map(({ role, name
 
 const which = (version, { here }) => under(version.workItemId === here ? 'This page' : `<a href="#work/${encodeURIComponent(version.workItemId)}">Open #${escape(version.workItemId)}</a>`, version.onTrial ? 'On trial' : '');
 
+/** What the page of one of several versions says while nobody chose between them. */
+export const choiceHeading = 'Choose the version to go on with';
+
+/** The way from the top of the page to the comparison. */
+export const compareVersionsButton = () => button({ label: 'Compare the versions', icon: 'layers', variant: 'primary', action: 'work-section', data: { id: 'work-versions' } });
+
+const overAlready = new Set(['done', 'withdrawn']);
+const underway = new Set(['ingested', 'queued', 'leased']);
+const agentsCount = count => `${count === 1 ? 'one agent' : `${count} agents`}`;
+
+/**
+ * How many agents built the task and how many still do, in one sentence.
+ * @param {{ state: string }[]} [versions] The versions a Work Item detail names.
+ * @returns {string}
+ */
+export function offeredVersions(versions = []) {
+  const open = versions.filter(version => !overAlready.has(version.state));
+  const busy = open.filter(version => underway.has(version.state)).length;
+  const who = open.length > 1 ? agentsCount(open.length) : 'several agents';
+  const told = `${who[0].toUpperCase()}${who.slice(1)} ${busy ? 'build' : 'built'} this task, each in its own way`;
+  return busy ? `${told}, and ${agentsCount(busy)} still ${busy === 1 ? 'works' : 'work'} on it.` : `${told}.`;
+}
+
+function choice(version) {
+  if (version.chosen && version.state !== 'withdrawn') return under(`Chosen by ${escape(version.chosen.by)}`, dateTime(version.chosen.at));
+  if (version.choosable) return button({ label: 'Go on with this one', size: 'sm', action: 'work-choose-version', data: { id: version.workItemId } });
+  if (!version.pullRequest) return `<span class="subtle">${stopped(version) ? 'It has no pull request' : 'Once it has a pull request'}</span>`;
+  return '<span class="subtle">Not any more</span>';
+}
+
+const asksForChoice = versions => versions.some(version => version.choosable || version.chosen);
+
 const compared = [
   ['Version', which],
   ['Outcome', outcome],
@@ -57,21 +89,35 @@ const compared = [
   ['Agent runs', version => version.runs ? escape(version.runs) : nothing(version)],
   ['Cost', (version, { demo }) => cost(version, demo)],
   ['Also worked on it', othersIn, versions => versions.some(version => version.kept.length)],
+  ['Go on with', choice, asksForChoice],
 ];
 
-function advice(versions) {
-  const chosen = versions.find(merged);
-  if (chosen) return `The version of ${chosen.agent} was merged.`;
-  if (versions.every(version => ['done', 'withdrawn'].includes(version.state))) return 'Each agent built this task by itself.';
-  return `Each agent built this task by itself. Merge the version you want, and Ploeg closes the ${versions.length > 2 ? 'others' : 'other'}.`;
+const others = versions => versions.length > 2 ? 'others' : 'other';
+
+function choiceAdvice(versions, canChoose) {
+  const chosen = versions.find(version => version.chosen && !overAlready.has(version.state));
+  if (chosen) return `This task goes on with the version of ${chosen.agent}.${versions.some(version => version.choosable) ? ' You can choose another one until it is merged.' : ''}`;
+  const open = 'Each agent built this task by itself.';
+  if (canChoose === false) return `${open} Whoever may change this work chooses the one to go on with.`;
+  const ready = versions.filter(version => version.choosable).length, busy = versions.filter(version => underway.has(version.state)).length;
+  if (!ready) return `${open} You choose the one to go on with once a version has a pull request.`;
+  return `${open} Compare them and go on with one; Ploeg closes the ${others(versions)}.${busy ? ` You can choose now, or wait for ${busy === 1 ? 'the one that is' : 'those that are'} still being built.` : ''}`;
+}
+
+function advice({ versions, canChoose = null }) {
+  const merger = versions.find(merged);
+  if (merger && !versions.some(version => version.choosable)) return `The version of ${merger.agent} was merged.`;
+  if (versions.every(version => overAlready.has(version.state)) && !versions.some(version => version.choosable)) return 'Each agent built this task by itself.';
+  if (canChoose !== null) return choiceAdvice(versions, canChoose);
+  return `Each agent built this task by itself. Merge the version you want, and Ploeg closes the ${others(versions)}.`;
 }
 
 const missing = unread => unread ? `${plural(unread, 'more version')} ${unread === 1 ? 'is' : 'are'} not shown. You cannot open ${unread === 1 ? 'it' : 'them'}, or Ploeg did not answer.` : '';
 
 /**
  * The versions of one task side by side: one column for each agent that built it, with what came of it, how long the
- * agents worked and what it cost. Nothing for a task that one agent builds.
- * @param {{ versions: object[], unread: number, demo: boolean }|null} found What `/api/ploeg/work-items/:id/versions` answered.
+ * agents worked and what it cost, and the way to go on with one of them. Nothing for a task that one agent builds.
+ * @param {{ versions: object[], canChoose?: boolean|null, unread: number, demo: boolean }|null} found What `/api/ploeg/work-items/:id/versions` answered.
  * @param {string} id The Work Item this page shows.
  * @returns {string}
  */
@@ -85,5 +131,38 @@ export function versionsPart(found, id) {
     columns: [{ key: 'what', label: '' }, ...versions.map(version => ({ key: version.workItemId, label: version.agent || 'Not started' }))],
     rows: lines.map(([what, cell]) => ({ what: escape(what), ...Object.fromEntries(versions.map(version => [version.workItemId, cell(version, { demo: found.demo, here: String(id) })])) })),
   });
-  return section({ id: 'work-versions', title, description: advice(versions), body: stack([compare, note({ text: missing(found.unread) })]) });
+  return section({ id: 'work-versions', title, description: advice(found), body: stack([compare, note({ text: missing(found.unread) })]) });
+}
+
+/**
+ * The question before a person goes on with one version: what becomes of its pull request, of the other versions and of
+ * the task. Null when that version cannot be chosen any more.
+ * @param {{ versions: object[] }|null} found
+ * @param {string} id The version to go on with.
+ * @returns {string|null}
+ */
+export function chooseVersionDialog(found, id) {
+  const version = found?.versions.find(entry => entry.workItemId === String(id));
+  if (!version?.choosable) return null;
+  const request = changeRequest(version.pullRequest.url, version.pullRequest.number);
+  const rest = found.versions.filter(entry => entry !== version && !overAlready.has(entry.state));
+  const closing = rest.filter(entry => entry.pullRequest), working = rest.filter(entry => underway.has(entry.state));
+  const lines = [
+    `${request.title} ${version.state === 'withdrawn' ? 'opens again and ' : ''}is the one you review and merge.`,
+    closing.length ? `Ploeg closes the ${request.noun}${closing.length > 1 ? 's' : ''} of ${listed(closing.map(entry => entry.agent))}. ${closing.length > 1 ? 'Their branches stay' : 'The branch stays'}.` : '',
+    working.length ? `${listed(working.map(entry => entry.agent || 'The version that has not started'))} ${working.length > 1 ? 'stop' : 'stops'} working on this task.` : '',
+    'What you say about the task from now on goes to this version.',
+    'You can still choose another one until it is merged.',
+  ].filter(Boolean);
+  return dialogFrame({
+    form: 'work-choose-version', data: { id: version.workItemId }, title: `Go on with the version of ${version.agent}?`,
+    body: factChecks(lines.map(text => ({ ok: true, text })), { label: 'What happens' }),
+    actions: [button({ label: 'Not yet', action: 'close-dialog' }), button({ label: 'Go on with this one', variant: 'primary', type: 'submit' })],
+  });
+}
+
+/** What a person reads once Ploeg took the choice, and whether something is left for them to do. */
+export function chosenNotice({ pullRequest }) {
+  const request = changeRequest(pullRequest?.url, pullRequest?.number);
+  return pullRequest?.ready ? { text: `${request.title} is the one to go on with, and it is ready for review.` } : { text: `${request.title} is the one to go on with, but it is still a draft. Mark it as ready ${request.at}.`, problem: true };
 }

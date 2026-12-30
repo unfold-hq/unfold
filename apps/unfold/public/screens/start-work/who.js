@@ -14,7 +14,7 @@ function keeps(agents, builders) {
 function hintOf({ agents, builders, budgetUsd, hint, scope }) {
   const several = takesSeveral(agents);
   if (builders.length > 1) return [
-    versionsCost(builders.length, budgetUsd, money), scope, 'You merge the one you want, and Ploeg closes the others.', keeps(agents, builders),
+    versionsCost(builders.length, budgetUsd, money), scope, 'You choose the one to go on with, and Ploeg closes the others.', keeps(agents, builders),
     several && builders.length === agents.most && agents.most <= agents.choices.length ? `At most ${agents.most} harnesses can build one task.` : '',
   ].filter(Boolean).join(' ');
   return [keeps(agents, builders) || hint, several ? 'Tick more than one to compare them: each builds the whole task.' : ''].filter(Boolean).join(' ');

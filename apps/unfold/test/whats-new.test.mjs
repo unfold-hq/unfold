@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareVersions, opensByItself, unseenReleases, updateNoticeMarkup, whatsNewMarkup } from '../public/core/changelog.js';
+import { compareVersions, opensByItself, unseenReleases } from '../public/core/changelog.js';
+import { updateNoticeMarkup, whatsNewMarkup } from '../public/screens/whats-new/window.js';
 
 const note = (id, type, highlight = false) => ({ id, type, highlight, summary: `Summary of ${id}.`, details: highlight ? `Details of ${id}.` : '' });
 const changelog = {
@@ -35,11 +36,11 @@ test('What’s new opens by itself only for an unread highlight', () => {
 
 test('the dialog marks unread releases New, leaves out releases without notes and newer than the running version, and escapes notes', () => {
   const html = whatsNewMarkup({ ...changelog, releases: [...changelog.releases, { version: '0.4.0-rc.8', date: null, changes: [{ ...note('x', 'fixed'), summary: '<b>bold</b>' }] }] }, '0.4.0-rc.9');
-  assert.equal((html.match(/whats-new-badge/g) ?? []).length, 2);
+  assert.equal((html.match(/>New</g) ?? []).length, 2);
   assert.doesNotMatch(html, /rc\.13|rc\.11/);
   assert.match(html, /Details of big\./);
   assert.match(html, /&lt;b&gt;bold&lt;\/b&gt;/);
-  assert.match(html, /<h4 class="whats-new-type">Fixed<\/h4>/);
+  assert.match(html, /Summary of fix\.[\s\S]*?Fixed/, 'each line says what kind of change it is');
   assert.match(whatsNewMarkup({ version: '0.1.0', releases: [], unreleased: [] }, null), /No release notes yet/);
   assert.match(whatsNewMarkup({ version: '0.1.0', releases: [], unreleased: [note('next', 'added')] }, null), /Not released yet/);
 });

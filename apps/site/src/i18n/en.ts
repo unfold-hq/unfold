@@ -21,6 +21,9 @@ export const en = {
     tryTitle: 'See Unfold work, and try it yourself',
     tryDescription:
       'Watch how an idea becomes a change that you approve. Then try Unfold in your browser or on your own computer, with made-up work and at no cost.',
+    desktopTitle: 'Unfold Desktop, the cockpit of Unfold',
+    desktopDescription:
+      'Your own AI agents and the work you gave away, in one window on your own computer.',
     articlesTitle: 'What our agents taught us',
     articlesDescription:
       'The blog of Unfold: what we counted while building with AI agents, what went wrong and what we think comes next.',
@@ -29,6 +32,7 @@ export const en = {
   },
   nav: {
     features: 'What it does',
+    desktop: 'Desktop',
     try: 'See it work',
     changes: 'What is new',
     blog: 'Blog',
@@ -81,6 +85,11 @@ export const en = {
       ],
       demo: 'See this task in the demo',
       page: 'Read how to give tasks away',
+    },
+    cockpit: {
+      title: 'And this is where you sit.',
+      lede: 'Unfold Desktop is the cockpit. On one side your own agents, at the work you keep. On the other the work you gave away.',
+      page: 'Look inside the cockpit',
     },
     recognise: 'Which line do you know?',
     all: 'Everything Unfold does for you',
@@ -442,7 +451,7 @@ export const en = {
           },
           {
             title: 'Open source',
-            text: 'All of the code is public under Apache-2.0. We keep nothing back.',
+            text: 'All code that runs on your servers is public under Apache-2.0. We keep none of it back.',
           },
         ],
         limit:
@@ -621,7 +630,121 @@ export const en = {
       },
     },
   },
+  desktop: {
+    name: 'Unfold Desktop',
+    reader: 'The cockpit of Unfold, on your own computer',
+    title: 'Six windows open. Where was I?',
+    answer:
+      'Unfold Desktop makes it one window. On one side your own agents, at the work you keep. On the other the work you gave away, and what it needs from you.',
+    points: [
+      {
+        title: 'Your own agents, side by side',
+        text: 'Start Claude Code or Codex on your own subscription. Each task gets its own copy of the code, so they stay out of each other’s way.',
+      },
+      {
+        title: 'Give it away while you think of it',
+        text: 'Type what has to change. Unfold makes a task of it and says what it may cost at most. Nothing runs before you press Start.',
+      },
+      {
+        title: 'Go on where an agent stopped',
+        text: 'Open its branch in the app and finish it yourself, or let your own agent do it.',
+      },
+    ],
+    limit:
+      'The app sends no usage data. Once a day it asks unfoldhq.dev for a newer version. It is free for your own work, but its source is not public, as that of Unfold is. Without an Unfold of your own you can use it for your own agents, and not to give work away.',
+    still:
+      'Unfold Desktop: three tasks for your own agents on the left, a conversation with one of them in the middle, and on the right a task that is ready to give away for at most $5.00.',
+    proof: 'This is Unfold Desktop, with made-up work.',
+    soon: {
+      state: 'You cannot download it yet.',
+      action: 'Tell me when I can',
+      ask: 'Want it on your computer?',
+      lead: 'You cannot download it yet. Leave your email address, and you hear from us as soon as you can.',
+    },
+    now: {
+      action: 'Download the app',
+      ask: 'Got the app? Give a task away.',
+      title: 'Download Unfold Desktop',
+      version: 'Version {version}, {date}. Free for your own work.',
+      button: 'Download for {system}',
+      size: '{size} MB',
+      start: 'The first start',
+      channels: 'Or get it here',
+      check: 'Check your download',
+      checkText: 'The SHA-256 of each file:',
+      need: 'You also need Git, and Claude Code or Codex with a subscription of your own.',
+      systems: {
+        mac: {
+          name: 'Mac',
+          needs: 'With an Apple chip, M1 or newer',
+          steps: [
+            'Open the file and drag the app to Applications.',
+            'Open the app. Your Mac says it cannot check it, because we have not registered it with Apple yet. Choose Done.',
+            'Within an hour, go to System Settings, Privacy & Security. Choose Open Anyway at the bottom.',
+          ],
+        },
+        windows: {
+          name: 'Windows',
+          needs: 'Windows 10 and 11',
+          steps: [
+            'Open the file. If your browser holds it back, choose Keep.',
+            'Windows says it protected your PC, because we have not registered the app with Microsoft yet. Choose More info, and then Run anyway.',
+            'No Run anyway? Then your computer or your employer allows no apps without a signature.',
+          ],
+        },
+        linux: {
+          name: 'Linux',
+          needs: 'x86-64, as an AppImage',
+          steps: [
+            'Make the file executable in its properties, or with chmod +x.',
+            'Open it. There is nothing to install.',
+          ],
+        },
+      },
+    },
+  },
   scenes: {
+    windows: {
+      legend: 'How do you want to see your work?',
+      six: 'Six windows',
+      one: 'One window',
+      before: 'Three of them wait for you. Which ones?',
+      after: 'These three. The rest goes on without you.',
+      you: 'You keep',
+      agents: 'You gave away',
+      list: {
+        refund: {
+          where: 'Terminal',
+          what: 'Refund for half an order',
+          now: 'Asks: the delivery fee too?',
+        },
+        checkout: {
+          where: 'Another terminal',
+          what: 'Sketch the new checkout',
+          now: 'Is thinking',
+        },
+        invoices: {
+          where: 'Another one',
+          what: 'Where do the invoices live?',
+          now: 'Is reading the code',
+        },
+        rounding: {
+          where: 'GitHub',
+          what: 'Round half cents',
+          now: 'Pull request ready',
+        },
+        delivery: {
+          where: 'ClickUp',
+          what: 'Show the delivery window',
+          now: 'Is being built',
+        },
+        export: {
+          where: 'Email',
+          what: 'Export button for orders',
+          now: 'Asks: which format?',
+        },
+      },
+    },
     limit: {
       legend: 'Which work may an agent do?',
       you: 'You',
@@ -1072,7 +1195,7 @@ export const en = {
   },
   privacy: {
     title: 'Privacy statement',
-    version: 'Version of 30 December 2026',
+    version: 'Version of 31 December 2026',
     intro:
       'We keep your email address and what you told us about your work, use them only to write to you about Unfold, and delete them when you say so. We count how often a page is opened, not by whom. This site sets no cookies and does not follow you.',
     sections: [
@@ -1084,7 +1207,7 @@ export const en = {
         title: 'What we store when you sign up',
         items: [
           'Your email address',
-          'What you told us about your work: what you tapped on the home page, the page for your kind of work that you came from, or your answer to the question after you signed up',
+          'What you told us about your work: what you tapped on the home page, the page you came from when it is about your kind of work or about the app, or your answer to the question after you signed up',
           'The language of the page you used',
           'The version of this statement you agreed to',
           'When you signed up',
@@ -1100,7 +1223,7 @@ export const en = {
         items: [
           'How often a page is opened',
           'The well-known site somebody came from, such as LinkedIn or Google. We call every other one “another site”',
-          'How often somebody on a page used the drawing, gave work away, started the film or opened the demo',
+          'How often somebody on a page used the drawing, gave work away, started the film, opened the demo or downloaded the app',
         ],
         text: 'These are separate totals per day, to see whether the site does its job. We store nothing we could recognise you by and do not connect the pages you open. If your browser asks not to be tracked, with Global Privacy Control or Do Not Track, we do not count you.',
       },

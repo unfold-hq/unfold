@@ -39,7 +39,7 @@ function reviewWords(item, facts) {
   const merge = mergeStateView(item);
   const number = merge.number ?? fact?.pullRequestNumber ?? null;
   const pull = number === null ? '' : changeRequest(item.pullRequest?.url, number).short;
-  return joined([pull, { conflicted: 'conflicts with its base branch', draft: 'still a draft' }[merge.key], verdictWords(fact, item)]);
+  return joined([pull, { conflicted: 'conflicts with its base branch', offer: 'choose a version', draft: 'still a draft' }[merge.key], verdictWords(fact, item)]);
 }
 
 function waitWords(item) {

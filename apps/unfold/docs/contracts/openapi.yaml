@@ -8862,20 +8862,76 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{versions, unread, demo, fetchedAt}`'
+          description: '`{versions, canChoose, unread, demo, fetchedAt}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [versions, unread, demo, fetchedAt]
+                required: [versions, canChoose, unread, demo, fetchedAt]
                 properties:
                   versions: { type: array, items: { $ref: '#/components/schemas/WorkVersion' } }
+                  canChoose: { type: [boolean, 'null'], description: 'Whether the reader may choose the version to go on with. Null when the connected Ploeg takes no choice, so that a merge decides.' }
                   unread: { type: integer, minimum: 0, description: 'How many versions the person cannot open, or Ploeg did not answer about.' }
                   demo: { type: boolean }
                   fetchedAt: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/choose:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: chooseVersion
+      summary: 'Go on with one version of a task that several agents built'
+      description: 'The path names the version (Ploeg ADR-0233). Its pull request becomes ready for review, and is opened again when it was closed for another choice. The task goes along with it, and Ploeg stops the other versions and closes their pull requests. Another version can be chosen until one is merged. The same `commandId` replays the answer. 409 `nothing_to_choose`, `version_without_pull_request`, `version_merged`, `version_taken_back`, `choice_replaced` or `command_conflict`; 501 `ploeg_choice_unsupported` for an older Ploeg; 502 `version_not_opened` when the forge keeps the pull request closed, and then nothing changed.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                commandId: { type: string, minLength: 1, maxLength: 128, description: 'Left out, Unfold makes one.' }
+      responses:
+        '200':
+          description: '`{choice}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [choice]
+                properties:
+                  choice:
+                    type: object
+                    required: [workItemId, state, insteadOf, pullRequest, commandId, replayed]
+                    properties:
+                      workItemId: { type: string }
+                      state: { type: string }
+                      insteadOf: { type: [string, 'null'], description: 'The version people went on with before; null when it was this one.' }
+                      pullRequest:
+                        type: object
+                        required: [url, number, ready]
+                        properties:
+                          url: { type: string }
+                          number: { type: [integer, 'null'] }
+                          ready: { type: boolean, description: 'False while the forge still shows it as a draft, so a person marks it as ready there.' }
+                      commandId: { type: string }
+                      replayed: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/card:
@@ -13441,13 +13497,13 @@ components:
         workItemId: { type: string, description: 'The Work Item it became, or empty while it waits.' }
     WorkVersion:
       type: object
-      required: [workItemId, agent, onTrial, state, closeReason, kept, startedAt, workSeconds, rounds, runs, costUsd, settled, pullRequest]
+      required: [workItemId, agent, onTrial, state, closeReason, kept, startedAt, workSeconds, rounds, runs, costUsd, settled, pullRequest, chosen, choosable]
       properties:
         workItemId: { type: string }
         agent: { type: string, description: 'What people call the agent that built it, with its harness when somebody made it, or empty before its first Run.' }
         onTrial: { type: boolean, description: 'Whether the trial of an agent made this version, and not a person who asked for it.' }
         state: { type: string }
-        closeReason: { type: [string, 'null'], description: 'Why its latest attempt closed.' }
+        closeReason: { type: [string, 'null'], description: 'Why its latest attempt closed, or why Ploeg withdrew it.' }
         kept: { type: array, items: { type: object, required: [role, name], properties: { role: { type: string }, name: { type: string } } }, description: 'The Roles that worked with another agent.' }
         startedAt: { type: [string, 'null'], format: date-time }
         workSeconds: { type: integer, minimum: 0, description: 'How long its Runs worked together, up to now for one that still runs.' }
@@ -13466,6 +13522,12 @@ components:
             files: { type: [integer, 'null'] }
             additions: { type: [integer, 'null'] }
             deletions: { type: [integer, 'null'] }
+        chosen:
+          type: [object, 'null']
+          description: 'Who chose this version to go on with, by name, and when. Null when nobody did.'
+          required: [at, by]
+          properties: { at: { type: string, format: date-time }, by: { type: string } }
+        choosable: { type: boolean, description: 'Whether the reader can choose it now: it has a pull request, and nothing was merged.' }
     StartedWorkItem:
       type: object
       required: [workItem]

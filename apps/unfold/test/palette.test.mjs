@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fuzzyMatch, highlight, workItemIndex, workItemFacts, recentFromHash, parseRecent, serializeRecent, rememberRecent, createScope, newestNow, paletteEntries, searchPalette, searchNotice, resultsMarkup, emptyMarkup, noticeMarkup, ticketReference } from '../public/views/palette.js';
+import { newestNow, searchNotice, searchPalette, ticketReference } from '../public/core/search.js';
+import { paletteEntries, workItemFacts, workItemIndex } from '../public/core/search-entries.js';
+import { fuzzyMatch } from '../public/core/search-match.js';
+import { createScope, parseRecent, recentFromHash, rememberRecent, serializeRecent } from '../public/core/search-recent.js';
+import { matched } from '../public/components/index.js';
+import { emptyMarkup, noticeMarkup, resultsMarkup } from '../public/screens/search/results.js';
 
 const source = {
   ploegDetail: { item: { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo' } },
@@ -55,10 +60,10 @@ test('an administrator finds only the connect pages this installation offers', (
 });
 
 test('highlighting escapes every character and marks only the matched ranges', () => {
-  assert.equal(highlight('<img src=x onerror=alert(1)> VAT', [[29, 32]]), '&lt;img src=x onerror=alert(1)&gt; <mark class="palette-mark">VAT</mark>');
-  assert.equal(highlight('a & b "c"', []), 'a &amp; b &quot;c&quot;');
-  assert.equal(highlight('abc', [[1, 2], [0, 1]]), '<mark class="palette-mark">ab</mark>c');
-  assert.equal(highlight('abc', [[2, 9]]), 'abc', 'a range past the end is ignored');
+  assert.equal(matched('<img src=x onerror=alert(1)> VAT', [[29, 32]]), '&lt;img src=x onerror=alert(1)&gt; <mark>VAT</mark>');
+  assert.equal(matched('a & b "c"', []), 'a &amp; b &quot;c&quot;');
+  assert.equal(matched('abc', [[1, 2], [0, 1]]), '<mark>ab</mark>c');
+  assert.equal(matched('abc', [[2, 9]]), 'abc', 'a range past the end is ignored');
 });
 
 test('the Work Item index merges everything the tab loaded, one entry per id, and keeps the first known fields', () => {
@@ -220,7 +225,7 @@ test('typing searches destinations, commands, loaded Work Items and sessions, be
   assert.equal(searchPalette('run-53', entries).some(group => group.id === 'items'), false, 'a hidden Ploeg-internal id is not searchable');
   assert.equal(searchPalette('ru', entries).some(group => group.results.some(result => result.entry.itemId === '106')), false, 'nor is the "by a Run" origin, so "ru" does not find every proposal');
   const origin = resultsMarkup(searchPalette('106 delivery', entries), 0);
-  assert.match(origin, /<span class="palette-fact">#<mark class="palette-mark">106<\/mark><\/span><span class="palette-fact">by a Run on #105<\/span><span class="palette-fact"><mark class="palette-mark">delivery<\/mark><\/span>/, 'marks stay on the right fact around the origin');
+  assert.match(origin, /<span>#<mark>106<\/mark><\/span><span>by a Run on #105<\/span><span><mark>delivery<\/mark><\/span>/, 'marks stay on the right fact around the origin');
 });
 
 test('short queries put pages and commands first, and a recent item never lifts its whole group', () => {
@@ -283,7 +288,7 @@ test('the Work Item search shows loading, and says what failed only when the que
   assert.equal(searchNotice('dark', searchPalette('dark', entries, partial), partial), null);
   const markup = noticeMarkup({ tone: 'danger', text: 'Work Items could not be loaded. <b>', retry: true });
   assert.match(markup, /&lt;b&gt;/);
-  assert.match(markup, /class="button ghost xs"[^>]*data-action="palette-run"[^>]*data-entry="retry-work-items"/);
+  assert.match(markup, /class="button secondary sm"[^>]*data-action="palette-run"[^>]*data-entry="retry-work-items"/);
   assert.doesNotMatch(noticeMarkup({ tone: 'attention', text: 'x', retry: false }), /button/);
   assert.equal(noticeMarkup(null), '');
 });
@@ -293,8 +298,8 @@ test('the listbox markup is one option per result with sequential ids, one selec
   const groups = searchPalette('img', hostile);
   const markup = resultsMarkup(groups, 0);
   assert.doesNotMatch(markup, /<img/);
-  assert.match(markup, /&lt;<mark class="palette-mark">img<\/mark> src=x onerror=alert\(1\)&gt;/);
-  assert.match(markup, /<span class="palette-fact">x&quot;y<\/span>/);
+  assert.match(markup, /&lt;<mark>img<\/mark> src=x onerror=alert\(1\)&gt;/);
+  assert.match(markup, /<span>x&quot;y<\/span>/);
   assert.doesNotMatch(markup, /style=/);
   const all = resultsMarkup(searchPalette('', paletteEntries(context())), 2);
   const optionIds = [...all.matchAll(/id="palette-option-(\d+)"/g)].map(match => Number(match[1]));
@@ -305,10 +310,10 @@ test('the listbox markup is one option per result with sequential ids, one selec
   assert.match(all, /data-entry="refresh"[^>]*data-action="palette-run"/);
   assert.match(all, /role="group" aria-label="Go to"/);
   assert.match(all, /<kbd class="kbd">g<\/kbd><kbd class="kbd">n<\/kbd>/);
-  assert.match(all, /<span class="palette-option-state" data-tone="attention">Needs you<\/span><span class="palette-option-facts"><span class="palette-fact">#108<\/span><span class="palette-fact">DEMO-8<\/span><span class="palette-fact">delivery<\/span><\/span>/, 'a Work Item row shows its state as tinted text before its facts');
+  assert.match(all, /<span class="search-result-state" data-tone="attention">Needs you<\/span><span class="search-result-facts"><span>#108<\/span><span>DEMO-8<\/span><span>delivery<\/span><\/span>/, 'a Work Item row shows its state as tinted text before its facts');
   assert.doesNotMatch(all, /class="badge/, 'no state pill competes with the titles');
   const items = resultsMarkup(searchPalette('vat', paletteEntries(context())), 0);
-  assert.match(items, /<span class="palette-option-state" data-tone="attention">Needs you<\/span>/);
+  assert.match(items, /<span class="search-result-state" data-tone="attention">Needs you<\/span>/);
   assert.doesNotMatch(items, /class="badge/);
   assert.doesNotMatch(resultsMarkup(searchPalette('', paletteEntries(context({ singleKeys: false }))), 0, { singleKeys: false }), /<kbd class="kbd">g<\/kbd>/, 'single-key hints hide when single keys are off');
   const denied = paletteEntries(context({ notifications: 'denied' })).find(entry => entry.id === 'notify');

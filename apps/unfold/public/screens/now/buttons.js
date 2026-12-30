@@ -40,6 +40,8 @@ function sessionButton(entry, { title }, context, lead) {
     : lead({ id: `now-session-${entry.id}`, label: 'Open Sessions', href: '#sessions', ariaLabel: `Open Sessions to find the session that drives “${title}”` });
 }
 
+const choosesVersion = (entry, { pr }, reason) => Boolean(pr) && entry.state === 'awaiting_review' && entry.awaitsChoice === true && reason?.code !== 'ci_failed';
+
 /** The one button that moves a waiting Work Item on, '' when only its page helps. */
 function firstChoice(entry, context, reason, facts) {
   const { title, asked, session, pr, retry, infra } = facts;
@@ -52,6 +54,7 @@ function firstChoice(entry, context, reason, facts) {
   if (session && !asked) return sessionButton(entry, facts, context, lead);
   if (entry.state === 'proposed') return lead({ id: `now-decide-${entry.id}`, label: 'Approve or reject', href: `#proposed?id=${encodeURIComponent(entry.id)}`, ariaLabel: `Approve or reject “${title}” on Proposed` });
   if (entry.state === 'needs_human' && asked) return lead({ id: `now-answer-${entry.id}`, label: 'Answer', href: `#work/${encodeURIComponent(entry.id)}?answer=open`, ariaLabel: `Answer the question on “${title}”` });
+  if (choosesVersion(entry, facts, reason)) return lead({ id: `now-choose-${entry.id}`, label: 'Compare the versions', href: `#work/${encodeURIComponent(entry.id)}`, ariaLabel: `Compare the versions of “${title}” and choose the one to go on with` });
   if (pr && (entry.state === 'awaiting_review' || reason?.code === 'approved_to_merge')) return reason?.code === 'ci_failed'
     ? lead({ id: `now-pr-${entry.id}`, label: 'Failing checks', href: pr, external: true, ariaLabel: `Open the ${noun(facts)} for “${title}” to see why CI did not pass (opens in a new tab)` })
     : lead({ id: `now-pr-${entry.id}`, label: capital(noun(facts)), href: pr, external: true, ariaLabel: `Open the ${noun(facts)} for “${title}” (opens in a new tab)` });
@@ -77,7 +80,7 @@ function otherWays(entry, context, reason, facts) {
   const grafana = infraFault(reason) || infra ? grafanaTeam(entry.team, context.grafanaUrl) : null;
   return [
     retry && infra ? retryButton(entry, title, 'secondary') : '',
-    stopped && pr && pullRequestCodes.has(reason?.code) ? secondary({ id: `now-pr-${entry.id}`, label: `Open ${noun(facts)}`, href: pr, external: true, ariaLabel: `Open the ${noun(facts)} for “${title}” (opens in a new tab)` }) : '',
+    (stopped && pr && pullRequestCodes.has(reason?.code)) || choosesVersion(entry, facts, reason) ? secondary({ id: `now-pr-${entry.id}`, label: `Open ${noun(facts)}`, href: pr, external: true, ariaLabel: `Open the ${noun(facts)} for “${title}” (opens in a new tab)` }) : '',
     stopped && context.canCancel && !session && (live || !heldByTracker(entry)) ? secondary({ id: `now-cancel-${entry.id}`, label: closing ? 'Close Work Item' : 'Cancel', action: 'now-cancel', data: { id: entry.id }, ariaLabel: `${closing ? 'Close' : 'Cancel'} “${title}”: withdraw it from Ploeg` }) : '',
     trackerButton(entry, title, stopped && closing && !live && !session),
     grafana ? secondary({ id: `now-grafana-${entry.id}`, label: 'Grafana', href: grafana, external: true, ariaLabel: `Open Grafana for the ${entry.team} Team (opens in a new tab)` }) : '',

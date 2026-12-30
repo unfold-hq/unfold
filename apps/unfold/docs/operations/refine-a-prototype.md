@@ -161,7 +161,7 @@ With a `checker` set, Unfold first looks up which Stories do what such an answer
 
 An answer that could not be placed, or that asks for what you left out yourself, stays on the list with a line about what is missing. The estimate says that this is not in the amount. The answers that ask for nothing to be built stand folded below, each with the reason.
 
-A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
+A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. That also goes for a part that no Story had at first. A part that the goal cannot do without is left out only by an answer somebody gave, never by a proposal. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 
 A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. You agree with it like any other question, or choose something else and have the Story brought up to date.
 

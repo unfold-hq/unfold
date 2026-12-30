@@ -35,6 +35,14 @@ model {
         }
       }
 
+      choose-version = step 'Choose which version goes on' {
+        description 'When several agents built the task, their pull requests are drafts until a person chooses one. That one becomes ready for review and the others are closed. Another choice is possible until the merge.'
+        metadata {
+          certainty 'implemented'
+          source ['unfold:apps/unfold/src/ploeg.ts#chooseVersion', 'unfold:apps/unfold/public/core/work-versions.js#chooseVersionDialog']
+        }
+      }
+
       merge = step 'Merge the pull request' {
         description 'Only a person does this. There is no merge button in Unfold.'
         metadata {
@@ -169,6 +177,8 @@ model {
   decide.judge.open-now -[uses]-> product.unfold
   developer -[does]-> decide.judge.evidence
   decide.judge.evidence -[uses]-> product.unfold
+  developer -[does]-> decide.judge.choose-version
+  decide.judge.choose-version -[uses]-> product.unfold
   developer -[does]-> decide.judge.merge
   decide.judge.merge -[uses]-> forge
   developer -[does]-> decide.judge.ask-changes
@@ -203,6 +213,9 @@ views {
     }
     developer -> product.unfold 'Read what was checked' {
       notes '[[decide.judge.evidence]]'
+    }
+    developer -> product.unfold 'Choose which version goes on' {
+      notes '[[decide.judge.choose-version]]'
     }
     developer -> forge 'Merge the pull request' {
       notes '[[decide.judge.merge]]'
