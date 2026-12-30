@@ -75,7 +75,7 @@ export const FILM_ROUTE: Record<FilmChapterId, (stage: Stage) => Promise<void>> 
       .first()
       .waitFor();
     await stage.hold(1300);
-    await stage.scrollTo(page.getByRole('heading', { name: /Problem$/ }), 90);
+    await stage.scrollTo(page.getByRole('heading', { name: 'Is it good?' }), 90);
     await stage.hold(2300);
     stage.poster();
     await stage.scrollTo(page.getByRole('heading', { name: 'Look here first' }), 90);

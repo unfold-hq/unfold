@@ -1082,7 +1082,7 @@ export const nl: Dictionary = {
       },
       review: {
         title: 'Lees eerst wat telt',
-        text: 'Je begint bij het probleem en de oplossing. Daarna de riskante delen: een test die verdween, een prijs die veranderde, code over geld.',
+        text: 'Je begint bij de controles, en bij wat je vroeg naast wat je kreeg. Daarna de riskante delen: een test die verdween, een prijs die veranderde, code over geld.',
       },
       results: {
         title: 'Zie wie het het beste doet',

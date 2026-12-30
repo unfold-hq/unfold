@@ -25,15 +25,13 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
   'save-your-limit': { screen: 'agents/team', part: 'li.team-seat >> nth=0' },
   'what-needs-you': {
     screen: 'now',
-    part: 'section.now-waiting:not(.now-course)',
-    until: '.now-group:nth-child(2) ul.now-list > li >> nth=1',
-    narrow: {
-      part: '.now-group:nth-child(2) ul.now-list > li >> nth=1',
-      until: '.now-group:nth-child(2) ul.now-list > li >> nth=2',
-    },
+    part: '#now-row-c-51-row',
+    until: '#now-row-w-105-row',
+    closed: true,
+    narrow: { part: '#now-row-w-111-row', until: '#now-row-w-105-row', closed: true },
   },
-  steer: { screen: 'work/102', part: 'section.work-off-course' },
-  review: { screen: 'work/105', part: '.work-look-first', until: '.work-words', closed: true },
+  steer: { screen: 'work/102', part: '#work-standing' },
+  review: { screen: 'work/105', part: '#work-look-first', until: '#work-words', closed: true },
   budget: {
     screen: 'projects',
     arrange: async (page) => {
@@ -41,8 +39,8 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
       await page.locator('#talk-text').fill(EXAMPLE_REQUEST);
       await page.getByRole('button', { name: 'Send' }).click();
     },
-    part: 'li.talk-turn:has(.talk-offer) >> nth=-1',
-    narrow: { part: '.talk-offer >> nth=-1' },
+    part: '#talk-turns li[id^="answer-"] >> nth=-1',
+    narrow: { part: '#talk-turns li[id^="card-"] >> nth=-1' },
   },
   results: { screen: 'agents/results', part: 'table.results' },
   'switch-models': {
@@ -74,5 +72,11 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
     part: '.part-cards',
     narrow: { part: 'button.part-card >> nth=1', until: 'button.part-card >> nth=3', closed: true },
   },
-  record: { screen: 'work/114', part: 'section.work-delivery' },
+  record: {
+    screen: 'work/114',
+    arrange: async (page) => {
+      await page.locator('#work-delivery > summary').click();
+    },
+    part: '#work-delivery',
+  },
 };
