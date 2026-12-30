@@ -266,13 +266,14 @@
       "group": "Agent and editor surfaces",
       "integration": "Orca plugin",
       "claims": ["extension:orca"],
-      "promise": "Shows what waits for a person beside their own agents in Orca, starts, steers and opens that work, and lets them do a step themselves",
+      "promise": "Shows what waits for a person beside their own agents in Orca, starts, steers and opens that work, and lets them do a step or a whole task themselves",
       "doc": "../../docs/how-to/use-unfold-in-orca.md",
       "tests": [
         { "file": "test/orca-plugin.test.ts", "names": ["every change waits for a yes to its whole text, and Unfold records that text and Orca", "the plugin ships the rules and texts of Unfold, copied and not changed", "Open in Orca in Unfold opens the work here, shows it in the panel and hears why it did not"] },
         { "file": "test/orca-connection.test.ts", "names": [] },
         { "file": "test/orca-workspaces.test.ts", "names": [] },
-        { "file": "test/orca-own-steps.test.ts", "names": ["a step of the person starts their agent in a workspace, and is handed in when the agent is done"] }
+        { "file": "test/orca-own-steps.test.ts", "names": ["a step of the person starts their agent in a workspace, and is handed in when the agent is done"] },
+        { "file": "test/orca-own-work.test.ts", "names": ["a person takes on work agents stopped on, and its branch opens with Unfold following it"] }
       ],
       "runs": [],
       "live": [],

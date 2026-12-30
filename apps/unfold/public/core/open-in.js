@@ -44,15 +44,21 @@ const nextStep = branchExists => branchExists
   ? 'Read the branch and its pull request, then tell me where it stands and what you would do next.'
   : 'Read the code it touches, then tell me how you would do it before you change anything.';
 
+function deliveryOf({ item }) {
+  const own = ownWorkOf(item);
+  if (!own?.mine || own.pullRequest) return '';
+  return `Once I agree, do it on ${own.branch}, push that branch and open a pull request${item.target.baseBranch ? ` against ${item.target.baseBranch}` : ''}. Unfold finds it by its branch.`;
+}
+
 function promptFor(detail, { taskUrl, pullRequest, branchExists }) {
   return [
     `This is Unfold Work Item ${detail.item.id}: ${plainText(detail.item.title, 200)}.`,
     taskUrl && `Task: ${taskUrl}`,
     pullRequest && `Pull request: ${pullRequest.url}`,
-    plainText(detail.item.description, 4000),
+    plainText(detail.item.descriptionMarkdown || detail.item.description, 4000),
     latestReportLine(detail),
     openQuestionsLine(detail),
-    `${informationOnly} ${nextStep(branchExists)}`,
+    [informationOnly, nextStep(branchExists), deliveryOf(detail)].filter(Boolean).join(' '),
   ].filter(Boolean).join('\n\n');
 }
 

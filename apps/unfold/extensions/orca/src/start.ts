@@ -6,18 +6,19 @@ import { placeHere } from '../shared/src/start-place.ts';
 import { startPlan } from '../shared/src/start-plan.ts';
 import { WorkRefused } from '../shared/src/work-plans.ts';
 import type { StartForm, StartInput } from './contract.ts';
+import { ownWorkForm } from './own-work.ts';
 import type { Planned } from './work.ts';
 
 type Json = Record<string, any>;
 
 /** What the person can choose from, with the repository of the workspace they look at filled in. */
-export function startForm(options: Json, repositoriesHere: string[]): StartForm {
+export function startForm(options: Json, repositoriesHere: string[], own: Json | null): StartForm {
   const projects = listedProjects(options as never).map(({ id, name, repositories, team }) => ({ id, name, repositories, team }));
   const repositories = (options.targets as Json[]).map(target => String(target.repository));
   return {
     problem: String(options.message ?? ''),
     projects, repositories, teams: (options.teams as Json[]).map(team => ({ id: String(team.id), agents: ((team.agents?.choices ?? []) as Json[]).map(choice => ({ name: String(choice.name), label: String(choiceName(choice as never)) })) })),
-    suggested: placeHere(options as never, repositoriesHere),
+    suggested: placeHere(options as never, repositoriesHere), own: ownWorkForm(own),
   };
 }
 

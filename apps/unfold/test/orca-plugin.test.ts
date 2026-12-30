@@ -210,7 +210,7 @@ test('work starts from the workspace the person looks at, after a yes to what it
   const form = await ask('start-form');
   assert.deepEqual(form.teams, [{ id: 'delivery', agents: [{ name: 'Own computer', label: 'You, on your own computer' }] }]);
   assert.deepEqual(form.suggested, { repository: 'example/order-service', project: 'cp-00000000000a' });
-  const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.' };
+  const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.', mine: false, target: '', read: false };
   await assert.rejects(ask('start-preview', { ...input, title: ' ' }), /Give the work a title/);
   await assert.rejects(ask('start-preview', { ...input, brief: '' }), /Say what must change/);
   await assert.rejects(ask('start-preview', { ...input, project: '', repository: '' }), /Name/);
@@ -223,12 +223,12 @@ test('work starts from the workspace the person looks at, after a yes to what it
 });
 
 test('an agent that starts on a Work Item\'s branch knows which Work Item it is', async t => {
-  const orca = fakeOrca({ workspaces: [{ id: 'identity:1', projectId: 'p-1', path: '/code/work-item-109', branch: 'refs/heads/agent/demo-9', hostId: 'local' }, { id: 'identity:2', projectId: 'p-1', path: '/code/order-service', branch: 'refs/heads/main', hostId: 'local' }, { id: 'identity:3', projectId: 'p-1', path: '/code/work-item-77', branch: 'refs/heads/agent/long-done', hostId: 'local' }] });
+  const orca = fakeOrca({ workspaces: [{ id: 'identity:1', projectId: 'p-1', path: '/code/work-item-109', branch: 'refs/heads/agent/demo-9', hostId: 'local' }, { id: 'identity:2', projectId: 'p-1', path: '/code/order-service', branch: 'refs/heads/main', hostId: 'local' }, { id: 'identity:3', projectId: 'p-1', path: '/code/work-item-77-2', branch: 'refs/heads/agent/long-done', hostId: 'local' }] });
   await atTheDemo(t, orca);
   const launch = (workspaceId?: string) => orca.hooks.get('agent.launch.before')!({ agent: 'claude', env: { LANG: 'C' }, workspaceId }, event => event);
   assert.deepEqual((await launch('p-1::/code/work-item-109')).env, { LANG: 'C', UNFOLD_WORK_ITEM: '109' });
   assert.deepEqual((await launch('p-1::/code/order-service')).env, { LANG: 'C' });
-  assert.equal((await launch('p-1::/code/work-item-77')).env.UNFOLD_WORK_ITEM, '77', 'work that left the board is known by its folder');
+  assert.equal((await launch('p-1::/code/work-item-77-2')).env.UNFOLD_WORK_ITEM, '77', 'work that left the board is known by its folder');
   assert.deepEqual((await launch()).env, { LANG: 'C' });
 });
 

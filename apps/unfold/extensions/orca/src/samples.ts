@@ -1,4 +1,4 @@
-import type { Board, PanelState, StartForm, WorkView } from './contract.ts'
+import type { Board, PanelState, StartForm, StartInput, WorkView } from './contract.ts'
 
 const server = 'https://unfold.example.com'
 const hour = 3600_000
@@ -31,7 +31,7 @@ export const asking: WorkView = {
     { kind: 'answer', label: 'Answer and go on', tone: 'neutral', primary: true, text: { label: 'Your answer', placeholder: 'What the agent should do', required: true, max: 2000 }, why: '' },
     { kind: 'stop', label: 'Stop this work', tone: 'danger', primary: false, text: null, why: '' },
   ],
-  ownStep: null, workspace: { state: 'can-open', note: 'Opens agent/cart-quantities in a worktree of its own.' },
+  ownStep: null, ownWork: null, workspace: { state: 'can-open', note: 'Opens agent/cart-quantities in a worktree of its own.' },
 }
 
 export const reviewable: WorkView = {
@@ -46,10 +46,24 @@ export const myTurn: WorkView = {
   ownStep: { state: 'waiting', mine: true, sentence: '' }, workspace: { state: 'can-open', note: '' },
 }
 
+export const onIt: WorkView = {
+  ...asking, id: '115', title: 'Show VAT per line on the order confirmation', page: `${server}/#work/115`, state: 'You’re on it', tone: 'accent', branch: 'own/show-vat-per-line', sentence: 'You do this yourself. No agent works on it.', next: 'Push the branch and open a pull request.', question: null, runs: [], spent: 'Nothing spent yet',
+  actions: [
+    { kind: 'own-pull-request', label: 'Name the pull request', tone: 'neutral', primary: false, text: { label: 'Pull request number', placeholder: '57', required: true, max: 12 }, why: '' },
+    { kind: 'own-hand-over', label: 'Let agents finish it', tone: 'neutral', primary: false, text: null, why: '' },
+    { kind: 'own-finish', label: 'It is done', tone: 'neutral', primary: false, text: null, why: '' },
+    asking.actions[1]!,
+  ],
+  ownWork: { mine: true, stage: 'working' }, workspace: { state: 'open', note: 'own/show-vat-per-line is open in Orca.' },
+}
+
 export const startForm: StartForm = {
   problem: '',
   projects: [{ id: 'cp-1', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery' }, { id: 'cp-2', name: 'Shop', repositories: ['example/order-service', 'example/shop'], team: '' }],
   repositories: ['example/order-service', 'example/shop'],
   teams: [{ id: 'delivery', agents: [{ name: 'Claude Code', label: 'Claude Code' }, { name: 'Own computer', label: 'You, on your own computer' }] }, { id: 'research', agents: [] }],
   suggested: { repository: 'example/order-service', project: 'cp-1' },
+  own: { teams: ['delivery', 'research'], team: 'delivery', targets: [{ key: 'orders', repository: 'example/order-service', label: 'example/order-service at main' }, { key: 'shop', repository: 'example/shop', label: 'example/shop at main' }], target: '' },
 }
+
+export const ownDraft: StartInput = { project: '', repository: '', team: '', agent: '', title: 'Round half cents', brief: '', mine: true, target: '', read: false }

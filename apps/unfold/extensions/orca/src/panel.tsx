@@ -1,4 +1,4 @@
-import { atom, Badge, Button, Callout, Card, Collapsible, EmptyState, Heading, IconButton, Input, Link, List, ListItem, Markdown, plugin, RadioGroup, read, RelativeTime, Row, Select, Separator, set, shell, Skeleton, Spinner, Stack, Text, Textarea, update, type OrcaNode, type PanelContext } from 'orca'
+import { atom, Badge, Button, Callout, Card, Checkbox, Collapsible, EmptyState, Heading, IconButton, Input, Link, List, ListItem, Markdown, plugin, RadioGroup, read, RelativeTime, Row, Select, Separator, set, shell, Skeleton, Spinner, Stack, Text, Textarea, update, type OrcaNode, type PanelContext } from 'orca'
 import type { ActionKind, BoardGroup, BoardRow, ConnectionView, OwnStep, PanelState, Preview, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts'
 
 type View = { name: 'board' } | { name: 'work'; id: string } | { name: 'start' }
@@ -7,7 +7,9 @@ type Notice = { tone: 'success' | 'danger'; text: string }
 const noProject = 'none'
 const ownWords = 'own-words'
 const teamsChoice = 'team'
-const emptyStart: StartInput = { project: '', repository: '', team: '', agent: '', title: '', brief: '' }
+const agents = 'agents'
+const myself = 'myself'
+const emptyStart: StartInput = { project: '', repository: '', team: '', agent: '', title: '', brief: '', mine: false, target: '', read: false }
 
 const state = atom<PanelState | null>(null)
 const view = atom<View>('view', { name: 'board' }, { persist: 'plugin' })
@@ -37,6 +39,7 @@ function receive(next: PanelState): void {
   set(state, next)
   if (next.asked && next.asked.at > read(asked)) {
     set(asked, next.asked.at)
+    if (next.asked.started) set(draft, emptyStart)
     show(next.asked.view === 'work' ? { name: 'work', id: next.asked.id } : { name: next.asked.view })
   }
 }
@@ -107,7 +110,15 @@ const ask = (item: WorkView, action: WorkAction) => during('Reading the change',
   set(preview, await plugin.request('preview', { id: item.id, kind: action.kind, text, questionId: item.question?.id ?? '' }, { timeoutMs: 60_000 }))
 })
 
-const askStart = () => during('Reading the start', async () => set(preview, await plugin.request('start-preview', read(draft), { timeoutMs: 60_000 })))
+const startsMine = (offered: StartForm | null, now: StartInput): boolean => Boolean(offered?.own && (now.mine || offered.problem))
+const chosenTarget = (offered: StartForm | null, now: StartInput): string => {
+  const own = offered?.own
+  if (!own) return ''
+  const here = own.targets.find(target => target.repository === (now.repository || offered.suggested.repository))
+  return own.targets.find(target => target.key === now.target)?.key ?? here?.key ?? own.target
+}
+
+const askStart = () => during('Reading the start', async () => set(preview, await plugin.request('start-preview', { ...read(draft), mine: startsMine(read(form), read(draft)), target: chosenTarget(read(form), read(draft)) }, { timeoutMs: 60_000 })))
 
 const confirm = (agreed: Preview) => during(agreed.confirm, async () => {
   const { said, id } = await plugin.request('confirm', { token: agreed.token }, { timeoutMs: 120_000 })
@@ -309,7 +320,7 @@ function BranchCard({ item }: { item: WorkView }) {
   if (standing === 'no-branch') return null
   const reachable = standing === 'open' || standing === 'can-open'
   return (
-    <Card title="The branch">
+    <Card title={item.ownWork?.mine ? 'Your branch' : 'The branch'}>
       <Stack gap="sm">
         {reachable ? (
           <Row gap="sm" wrap>
@@ -407,7 +418,35 @@ function WorkPage() {
 
 function choose(change: Partial<StartInput>): void { update(draft, now => ({ ...now, ...change })) }
 
+function OwnWorkFields({ offered, own }: { offered: StartForm; own: NonNullable<StartForm['own']> }) {
+  const now = read(draft)
+  const target = chosenTarget(offered, now)
+  return (
+    <Stack gap="md">
+      {own.targets.length > 1 ? <Select label="Repository" value={target} placeholder="Choose a repository" options={own.targets.map(entry => ({ value: entry.key, label: entry.label }))} onChange={value => choose({ target: value })} /> : <Text muted size="xs">In {own.targets[0]?.label}.</Text>}
+      {own.teams.length > 1 ? <Select label="Team" value={own.teams.includes(now.team) ? now.team : own.team} options={own.teams.map(name => ({ value: name, label: name }))} onChange={team => choose({ team })} /> : null}
+      <Checkbox label="Have an agent read my pull request when I open it" description="You get its findings as a comment. That uses the Team's budget, and you can also ask for it later." checked={now.read} onChange={checked => choose({ read: checked })} />
+      <Button variant="solid" tone="accent" disabled={Boolean(read(busy)) || !now.title.trim() || !target} onPress={askStart}>Review and take it on</Button>
+      <Busy />
+    </Stack>
+  )
+}
+
 function StartFields({ offered }: { offered: StartForm }) {
+  const now = read(draft)
+  const mine = startsMine(offered, now)
+  return (
+    <Stack gap="md">
+      <Input label="What must be done" placeholder="Show VAT per line on the order confirmation" maxLength={200} value={now.title} onChange={title => choose({ title })} />
+      <Textarea label={mine ? 'Brief (optional)' : 'Brief'} placeholder="What must change, where, and how you will know it works" rows={8} value={now.brief} onChange={brief => choose({ brief })} />
+      {offered.own && !offered.problem ? <RadioGroup label="Who does it" value={mine ? myself : agents} options={[{ value: agents, label: 'Agents', description: 'They build it, test it and open the pull request.' }, { value: myself, label: 'I do', description: 'No agent starts and nothing is spent. You get a branch here, and Unfold follows your pull request.' }]} onChange={value => choose({ mine: value === myself })} /> : null}
+      {offered.own && offered.problem ? <Callout tone="neutral" title="Only work you do yourself">{offered.problem}</Callout> : null}
+      {offered.own && mine ? <OwnWorkFields offered={offered} own={offered.own} /> : <AgentFields offered={offered} />}
+    </Stack>
+  )
+}
+
+function AgentFields({ offered }: { offered: StartForm }) {
   const now = read(draft)
   const project = offered.projects.find(entry => entry.id === now.project)
   const repositories = project ? project.repositories : offered.repositories
@@ -416,8 +455,6 @@ function StartFields({ offered }: { offered: StartForm }) {
   const options = (names: string[]) => names.map(name => ({ value: name, label: name }))
   return (
     <Stack gap="md">
-      <Input label="What must be done" placeholder="Show VAT per line on the order confirmation" maxLength={200} value={now.title} onChange={title => choose({ title })} />
-      <Textarea label="Brief" placeholder="What must change, where, and how you will know it works" rows={8} value={now.brief} onChange={brief => choose({ brief })} />
       {offered.projects.length ? <Select label="Project" value={now.project || noProject} options={[{ value: noProject, label: 'No project' }, ...offered.projects.map(entry => ({ value: entry.id, label: entry.name }))]} onChange={value => choose({ project: value === noProject ? '' : value, repository: '', team: '', agent: '' })} /> : null}
       {repositories.length > 1 ? <Select label="Repository" value={now.repository} placeholder="Choose a repository" options={options(repositories)} onChange={repository => choose({ repository })} /> : null}
       {offered.teams.length > 1 && !project?.team ? <Select label="Team" value={now.team} placeholder="Choose a Team" options={options(offered.teams.map(entry => entry.id))} onChange={value => choose({ team: value, agent: '' })} /> : null}
@@ -436,7 +473,7 @@ function StartPage() {
     <Page>
       <Heading>Start work</Heading>
       <NoticeLine />
-      {agreed ? <ConfirmCard agreed={agreed} /> : !offered ? <Skeleton lines={6} label="Reading what you can start" /> : offered.problem ? <Callout tone="warning" icon="warning" title="You cannot start work yet">{offered.problem}</Callout> : <StartFields offered={offered} />}
+      {agreed ? <ConfirmCard agreed={agreed} /> : !offered ? <Skeleton lines={6} label="Reading what you can start" /> : offered.problem && !offered.own ? <Callout tone="warning" icon="warning" title="You cannot start work yet">{offered.problem}</Callout> : <StartFields offered={offered} />}
     </Page>
   )
 }
