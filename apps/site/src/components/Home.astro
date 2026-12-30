@@ -4,6 +4,7 @@ import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { audienceKey, routePath } from '../i18n/routes.ts';
 import ComesBack from './ComesBack.astro';
+import DesktopPicture from './DesktopPicture.astro';
 import LimitQuestion from './LimitQuestion.astro';
 import MomentLinks from './MomentLinks.astro';
 import SignupForm from './SignupForm.astro';
@@ -24,6 +25,17 @@ const moments = AUDIENCES.map(({ id }) => ({
 <LimitQuestion locale={locale} />
 <SignupForm locale={locale} />
 <ComesBack locale={locale} />
+<section class="section cockpit" aria-labelledby="cockpit-title">
+  <div class="container">
+    <div class="split">
+      <h2 id="cockpit-title">{t.cockpit.title}</h2>
+      <p class="type-lede">{t.cockpit.lede}</p>
+    </div>
+    <DesktopPicture locale={locale}>
+      <a href={routePath('desktop', locale)}>{t.cockpit.page}</a>
+    </DesktopPicture>
+  </div>
+</section>
 <section class="section" aria-labelledby="more-title">
   <div class="container">
     <h2 id="more-title">{t.recognise}</h2>
@@ -37,6 +49,18 @@ const moments = AUDIENCES.map(({ id }) => ({
 
 <style>
   h2 {
+    margin-bottom: var(--space-6);
+  }
+
+  .cockpit {
+    background: var(--bg-sunken);
+  }
+
+  .cockpit :is(h2, p) {
+    margin-block: 0;
+  }
+
+  .cockpit .split {
     margin-bottom: var(--space-6);
   }
 

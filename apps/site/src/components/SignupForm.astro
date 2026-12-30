@@ -12,8 +12,8 @@ import PracticeTask from './PracticeTask.astro';
 interface Props {
   locale: Locale;
   title?: string;
-  lead?: string;
-  submit?: string;
+  lead?: string | undefined;
+  submit?: string | undefined;
   /** The page that says for whom it is, to go along with the address. */
   from?: string | undefined;
 }

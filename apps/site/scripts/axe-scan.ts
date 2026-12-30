@@ -32,7 +32,7 @@ const SCREENS = [
   { name: 'phone, dark', viewport: { width: 320, height: 640 }, colorScheme: 'dark' },
 ] as const;
 
-const DRAWING_ON_A_FEATURE_PAGE = /^\/features\/./;
+const PAGE_WITH_A_DRAWING = /^\/(?:features\/.|for\/.|desktop$)/;
 const ACTIONS_IN_IT = 'main :is([type=radio], [type=checkbox], [data-choice])';
 
 /** Between the two screens, on both sides of the places where the layout changes. */
@@ -105,7 +105,7 @@ const settled = (page: Page): Promise<unknown> =>
     Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
   );
 
-/** Does what a visitor can do with the drawing on a feature page, and scans what each action leaves behind. */
+/** Does what a visitor can do with the drawing on a page, and scans what each action leaves behind. */
 async function problemsAfterActions(page: Page): Promise<string[]> {
   const lines: string[] = [];
   for (const [index, action] of (await page.locator(ACTIONS_IN_IT).all()).entries()) {
@@ -132,7 +132,7 @@ async function scan(context: BrowserContext, name: string, path: string): Promis
       return;
     }
     lines.push(...(await problems(page, 'html')));
-    if (DRAWING_ON_A_FEATURE_PAGE.test(path)) lines.push(...(await problemsAfterActions(page)));
+    if (PAGE_WITH_A_DRAWING.test(path)) lines.push(...(await problemsAfterActions(page)));
     if (name === SCREENS[1].name) lines.push(...(await sidewaysInBetween(page)));
     const sign = lines.length === 0 ? '✓' : lines.some((line) => line.includes('✗')) ? '✗' : '!';
     process.stdout.write([`${sign} ${path} (${name})`, ...lines].join('\n') + '\n');

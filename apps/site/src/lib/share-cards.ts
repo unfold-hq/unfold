@@ -8,7 +8,7 @@ import { shareImagePath, type ShareCard } from './share-image.ts';
 
 /** Every link preview of one language, from the words of the page it belongs to. */
 export async function shareCards(locale: Locale): Promise<ShareCard[]> {
-  const { meta, features, audiences, film, articles, changes } = dictionary(locale);
+  const { meta, features, audiences, desktop, film, articles, changes } = dictionary(locale);
   const card = (key: PageKey, title: string, text: string): ShareCard => ({
     image: shareImagePath(key, locale),
     title,
@@ -17,6 +17,7 @@ export async function shareCards(locale: Locale): Promise<ShareCard[]> {
   return [
     card('home', meta.shareTitle, meta.shareText),
     card('features', features.title, features.lede),
+    card('desktop', desktop.title, meta.desktopDescription),
     card('try', film.title, film.lede),
     card('articles', articles.title, meta.articlesDescription),
     card('changes', changes.title, meta.changesDescription),

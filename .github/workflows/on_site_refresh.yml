@@ -66,6 +66,8 @@ jobs:
             /features
             /nl/features
             /nl/features/save-your-limit
+            /desktop
+            /nl/desktop
             /try
             /nl/try
             /changes

@@ -20,6 +20,9 @@ interface Props {
     points: readonly { title: string; text: string }[];
     limit: string;
     ask: string;
+    /** What the form offers, when that is something else than a first task to give away. */
+    lead?: string;
+    submit?: string;
   };
   also: readonly FeatureId[];
   /** Where the reader came from, when that says for whom the page is; it goes along with their address and the form says so. */
@@ -42,6 +45,7 @@ const { features: t, home } = dictionary(locale);
             <h1 id="moment-title">
               <Sentences text={words.title} />
             </h1>
+            <slot name="action" />
           </div>
           <slot name="scene" />
         </div>
@@ -71,7 +75,15 @@ const { features: t, home } = dictionary(locale);
     </div>
   </section>
 
-  <SignupForm locale={locale} title={words.ask} from={from} />
+  <slot name="more" />
+
+  <SignupForm
+    locale={locale}
+    title={words.ask}
+    lead={words.lead}
+    submit={words.submit}
+    from={from}
+  />
 
   <section class="also section--tight" aria-labelledby="also-title">
     <div class="container">
