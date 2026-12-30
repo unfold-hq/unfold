@@ -1,7 +1,4 @@
-import { escape } from './dom.js';
-import { button } from './ui.js';
 import { plural } from './format.js';
-import { unfitFor, untriedFor } from './agent-steps.js';
 
 /**
  * @typedef {{ id: string, project: string, team: string, role: string, agent: string, tasks: number }} Trial Another
@@ -40,28 +37,6 @@ export function trialWords(trial, step, count) {
   if (trialDone(trial, count)) return [`${name} ${did(step)} ${plural(tasks, 'task')} too.`, said].filter(Boolean).join(' ');
   const far = count?.tasks ? `${name} also ${doing(step)} ${tasks} tasks, ${count.tasks} so far.` : `${name} also ${doing(step)} the next ${tasks} tasks.`;
   return [far, step.writes ? 'You merge the best one.' : 'Its verdict is kept, and does not count.', said].filter(Boolean).join(' ');
-}
-
-const price = step => step.writes ? 'Each of them is a second version, with its own cost.' : 'Each of them costs this step twice.';
-
-/** The trial on a step, with a way to stop it, or to put the agent there once it had its tasks. '' where nobody is tried. */
-export function trialPart({ step, trial }, { results, project, mayEdit, busy }) {
-  if (!trial) return '';
-  const count = countOf(results, trial), done = trialDone(trial, count), { agent } = trial, why = unfitFor(agent, step), data = { role: step.role };
-  const place = done && !why && mayEdit ? button({ label: `Put ${agent.name} here`, size: 'sm', action: 'team-put', data: { ...data, agent: agent.id }, disabled: busy }) : '';
-  const stop = mayEdit && trial.here ? button({ label: done ? 'Close' : 'Stop', size: 'sm', action: 'team-trial-stop', data, disabled: busy, ariaLabel: `${done ? 'Close' : 'Stop'} the trial of ${agent.name}` }) : '';
-  const from = trial.here || !project ? '' : '<p class="meta">Tried in <a href="#agents/team">every project</a>.</p>';
-  return `<div class="team-trial"><p><strong>On trial:</strong> ${escape(why ? `${agent.name} is not tried now. ${why}` : trialWords(trial, step, count))}</p>${done || why ? '' : `<p class="meta">${price(step)}</p>`}${from}${place || stop ? `<div class="team-trial-actions">${place}${stop}</div>` : ''}</div>`;
-}
-
-/**
- * The button that tries the agent a person picked next to who does the step, or why that cannot be. '' where Ploeg cannot
- * do it, or somebody is on trial there. `action` is what the screen calls it.
- */
-export function tryButton({ step, agent, trial }, picked, { action, busy }) {
-  if (!step.trials || trial) return '';
-  const why = untriedFor(picked, step);
-  return why ? `<p class="meta">${escape(why)}</p>` : button({ label: `Try it next to ${agent?.name ?? 'the Team’s own'}`, size: 'sm', variant: 'secondary', action, data: { role: step.role, agent: picked.id }, disabled: busy });
 }
 
 /** What the page says once a trial starts, stops or goes on. */

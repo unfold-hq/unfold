@@ -14,6 +14,10 @@
   min-width: 0;
 }
 
+.form-fields > :empty {
+  display: none;
+}
+
 .form-end {
   display: flex;
   flex-wrap: wrap;

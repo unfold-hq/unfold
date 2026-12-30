@@ -62,6 +62,12 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | The screen before and after, or a recording of it | `pictures`, `film` | a bare `img` or `video` |
 | What a machine printed | `printedText`; many lines with a time each in `logViewer` | a `pre` with colours of your own |
 | Which agent worked when | `laneChart` | a table of start and end times |
+| Which agent somebody means | `agentPair`: the harness and the model, each with its kind; `namedHarness` or `namedModel` for one of them | a name alone, because Claude Code is not a model |
+| What an agent is made of | `agentParts`, with a button in each part a person may change; `agentBuild` for one that worked | a list of settings |
+| Two to eight things that each need some explanation | `pickTiles` with `pickTile`: press one, or drag it to where it goes | `choices` with long texts |
+| Steps of the work, with something to choose in each | `stepFlow` | cards with arrows of your own |
+| A list a person fills in, with the same fields in every line | `rows` with `fieldRow` | a table with inputs |
+| How several things did on several points | `scoreTable` with `score`, and `scorePanel` for the one that is pressed | a heat map |
 | How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |
 | What a model writes down while a person waits | `latestLines` | a spinner |
 | The answer of a long page while a person changes what it depends on | `pinnedBar` | a second header |

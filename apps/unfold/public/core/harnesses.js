@@ -58,9 +58,3 @@ export function agentTruth({ harness, model }) {
 export const harnessMark = key => `<span class="part-mark is-harness" data-maker="${escape(harnessFacts(key).short)}" aria-hidden="true">${escape(harnessFacts(key).short)}</span>`;
 /** The mark of a model: a circle with one letter. */
 export const modelMark = name => `<span class="part-mark is-model" data-maker="${escape(modelFacts(name).family)}" aria-hidden="true">${escape(modelFacts(name).short)}</span>`;
-
-/** The harness and the model of an agent, each named for what it is. */
-export function agentPair({ harness, model }) {
-  const line = (kind, mark, name) => `<span class="agent-pair-line"><span class="agent-pair-kind">${kind}</span>${mark}<span>${escape(name)}</span></span>`;
-  return `<span class="agent-pair">${line('Harness', harnessMark(harness), harnessFacts(harness).name)}${line('Model', modelMark(model), modelFacts(model).name)}</span>`;
-}

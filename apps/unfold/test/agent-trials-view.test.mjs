@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeOf, seatsOf, teamPage } from '../public/core/agent-team.js';
-import { resultsPage } from '../public/core/agent-results.js';
+import { placeOf, seatsOf } from '../public/core/agent-team.js';
+import { resultsPage } from '../public/screens/agents/results.js';
+import { teamPage } from '../public/screens/agents/team.js';
 import { stepPickers } from '../public/screens/start-work/who.js';
 import { trialWords } from '../public/core/agent-trials.js';
 import { setKnownModels } from '../public/core/run-profile.js';
@@ -20,7 +21,7 @@ const results = (...trials) => ({ demo: false, days: 30, fewest: 5, truncated: f
 const answer = steps => ({ demo: false, tenants: [{ tenant: 'default', mayEdit: true, agents: [house, strong, codex] }], steps: steps ?? [step(), review], message: '' });
 const placed = (trials = [], placements = [{ project: '', team: 'delivery', role: 'builder', agent: house.id }], fields = {}) => ({ tenants: [{ tenant: 'default', mayEdit: true, placements, trials, projects: [shop], ...fields }], lists: [] });
 const page = ({ trials, placements, fields, project = '', steps, ...rest } = {}) => teamPage({ answer: answer(steps), placed: placed(trials, placements, fields), results: null, error: '', place: { tenant: '', project, team: '' }, picked: '', said: '', undo: null, busy: false, ...rest });
-const part = html => html.split('<div class="team-trial">')[1]?.split('</li>')[0] ?? '';
+const part = html => html.split('<div data-trial>')[1]?.split('</li>')[0] ?? '';
 const text = html => html.replaceAll(/<[^>]+>/g, ' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll(/\s+/g, ' ').trim();
 
 test('an agent somebody picked can be put on a step or tried next to who does it', () => {

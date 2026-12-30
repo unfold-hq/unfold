@@ -22,7 +22,7 @@ const EXAMPLE_REQUEST = 'Round half-cent totals the same way in the cart and on 
 
 /** Where in Unfold's demo each feature page's picture stands. */
 export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
-  'save-your-limit': { screen: 'agents/team', part: 'li.team-seat >> nth=0' },
+  'save-your-limit': { screen: 'agents/team', part: 'li.step-flow-step >> nth=0' },
   'what-needs-you': {
     screen: 'now',
     part: '#now-row-c-51-row',
@@ -42,16 +42,16 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
     part: '#talk-turns li[id^="answer-"] >> nth=-1',
     narrow: { part: '#talk-turns li[id^="card-"] >> nth=-1' },
   },
-  results: { screen: 'agents/results', part: 'table.results' },
+  results: { screen: 'agents/results', part: 'table.score-table' },
   'switch-models': {
     screen: 'agents/team',
     arrange: async (page) => {
-      await page.locator('li.team-seat').first().waitFor();
-      const agent = page.locator('button.team-agent', { hasText: 'Strong builder' });
+      await page.locator('li.step-flow-step').first().waitFor();
+      const agent = page.locator('button.pick-tile', { hasText: 'Strong builder' });
       if (await agent.isVisible()) await agent.click();
     },
-    part: 'li.team-seat:has(.team-trial-actions)',
-    narrow: { part: 'li.team-seat >> nth=0' },
+    part: 'li.step-flow-step:has([data-action="team-try"])',
+    narrow: { part: 'li.step-flow-step >> nth=0' },
   },
   refine: {
     screen: 'refine/rf-0000000de300',
@@ -69,8 +69,12 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
       await page.locator('#main').getByText('House builder', { exact: true }).first().click();
       await page.getByRole('button', { name: 'Model', exact: true }).click();
     },
-    part: '.part-cards',
-    narrow: { part: 'button.part-card >> nth=1', until: 'button.part-card >> nth=3', closed: true },
+    part: '.pick-tiles',
+    narrow: {
+      part: 'button.pick-tile >> nth=1',
+      until: 'button.pick-tile >> nth=3',
+      closed: true,
+    },
   },
   record: {
     screen: 'work/114',

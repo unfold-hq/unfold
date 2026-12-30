@@ -1,6 +1,4 @@
-import { escape } from './dom.js';
 import { compactDuration, money, plural } from './format.js';
-import { harnessFacts, modelFacts } from './harnesses.js';
 
 /**
  * @typedef {{ tasks: number, right: number | null, waiting: number, seconds: number | null, costUsd: number | null }} Score
@@ -56,11 +54,3 @@ export function scoreWords(score, { before = null, fewest }) {
  * @param {{ harness: string, model: string }} pair
  */
 export const resultFor = (results, agent, pair, role) => [agent ? agentScore(results, agent, role).score : none, pairScore(results, pair, role)].find(score => score.tasks >= results.fewest);
-
-/** How the work on a step goes with who does it now, or '' while nothing can be said. */
-export function standingScore(results, agent, pair, role) {
-  const enough = results && resultFor(results, agent, pair, role), borrowed = enough && enough === pairScore(results, pair, role);
-  if (!enough) return '';
-  const facts = Object.entries(looks).filter(([key]) => known(looks[key].size(enough))).map(([, look]) => `<div><dt>${look.name}</dt><dd>${escape(look.text(enough))}</dd></div>`).join('');
-  return `<dl class="team-seat-score">${facts}</dl>${agent && borrowed ? `<p class="meta">${escape(`This is ${harnessFacts(pair.harness).name} with ${modelFacts(pair.model).name}, whoever used them: ${agent.name} has too few tasks yet.`)}</p>` : ''}`;
-}

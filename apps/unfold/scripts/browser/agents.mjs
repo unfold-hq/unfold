@@ -3,14 +3,14 @@ export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   const agents = page.getByRole('navigation', { name: 'Your agents' });
-  const bench = page.locator('.agent-bench');
+  const bench = page.locator('form[data-form="agent"]'), more = () => bench.getByText('More', { exact: true }).click();
   const parts = page.getByRole('group', { name: 'Parts' });
   const focused = () => page.evaluate(() => document.activeElement?.id);
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#agents`);
   await agents.getByRole('link', { name: /Careful reviewer/ }).waitFor();
   await page.getByText('Opening your workbench').waitFor({ state: 'hidden' });
-  await page.locator('.agent-words').getByText('The program that does the work.').waitFor();
+  await bench.getByText('A harness is the program that does the work.').waitFor();
   assert.ok(await noSidewaysScroll(), 'the page widens at 1440px');
   await screenshot('agents');
 
@@ -26,7 +26,7 @@ export async function run({ app, page, assert, screenshot }) {
   await bench.getByText('Claude Code does the work and Kimi K3 does the thinking.').waitFor();
   await bench.getByText('No Claude model is used.').waitFor();
   await parts.getByRole('button', { name: 'Skills' }).click();
-  await bench.locator('.part-card', { hasText: 'Money and rounding' }).click();
+  await bench.locator('.pick-tile', { hasText: 'Money and rounding' }).click();
   await bench.locator('[data-slot="skills"]').getByText('Money and rounding').waitFor();
   await parts.getByRole('button', { name: 'Rules' }).click();
   await bench.getByLabel('What it must watch for').fill('Watch the cents. <img src=x onerror=alert(1)>');
@@ -45,22 +45,23 @@ export async function run({ app, page, assert, screenshot }) {
   await agents.getByText('Not saved yet').waitFor();
   await bench.getByRole('button', { name: 'Save' }).click();
   await bench.getByText('Saved as version 2. Work that started with version 1 keeps it.').waitFor();
+  await more();
   await bench.getByRole('button', { name: 'Make a copy' }).click();
   await page.waitForFunction(() => document.querySelector('#agent-name')?.value === 'Try builder copy');
 
   await page.getByRole('navigation', { name: 'Agents', exact: true }).getByRole('link', { name: 'Team' }).click();
-  const seat = role => page.locator(`[data-seat="${role}"]`), said = page.locator('.team-said').first();
+  const seat = role => page.locator(`[data-seat="${role}"]`), said = page.locator('[data-said]').first();
   await seat('reviewer').getByText('In every project, unless a project has its own').waitFor();
-  await page.locator('.team-agent', { hasText: 'Try builder' }).click();
+  await page.locator('.pick-tile', { hasText: 'Try builder' }).click();
   await seat('implementer').getByRole('button', { name: 'Put Try builder here' }).click();
   await said.getByText('Try builder does Build in every project, from the next task.').waitFor();
-  await page.locator('.team-warning').getByText('Build and Review use the same model, Kimi K3.').waitFor();
+  await page.locator('.standing').getByText('Build and Review use the same model, Kimi K3.').waitFor();
   assert.ok(await noSidewaysScroll(), 'the Team page widens at 1440px');
   await screenshot('agents-team');
   await page.getByRole('link', { name: 'One project' }).click();
   await page.waitForURL(/#agents\/team\/cp-[0-9a-f]{12}$/);
   await seat('implementer').getByText('The same as in every project').waitFor();
-  await page.dragAndDrop('.team-agent:has-text("Strong builder")', '[data-seat="implementer"]');
+  await page.dragAndDrop('.pick-tile:has-text("Strong builder")', '[data-seat="implementer"]');
   await seat('implementer').getByText(/^Only in /).waitFor();
   await said.getByRole('button', { name: 'Undo' }).click();
   await seat('implementer').getByText('The same as in every project').waitFor();
@@ -79,11 +80,11 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByLabel('Fill it in for me').selectOption({ label: 'Cheapest' });
   await said.getByText('Build and Review stay as they are: no agent has 5 judged tasks with a known cost there yet.').waitFor();
 
-  await page.locator('.team-agent', { hasText: 'Strong builder' }).click();
+  await page.locator('.pick-tile', { hasText: 'Strong builder' }).click();
   await screenshot('agents-team-picked');
   await seat('implementer').getByRole('button', { name: 'Try it next to Try builder' }).click();
   await said.getByText('Strong builder is on trial on Build in every project, from the next task.').waitFor();
-  const trial = seat('implementer').locator('.team-trial');
+  const trial = seat('implementer').locator('[data-trial]');
   await trial.getByText('Strong builder also builds the next 5 tasks. You merge the best one.').waitFor();
   assert.ok(await noSidewaysScroll(), 'a trial widens the Team page at 1440px');
   await screenshot('agents-trial');
@@ -94,7 +95,7 @@ export async function run({ app, page, assert, screenshot }) {
   await said.getByText('Strong builder is on trial again, with the tasks it already had.').waitFor();
   await trial.waitFor();
 
-  const line = index => page.locator('.team-line').nth(index), saidOfLines = page.locator('.team-lines .team-said');
+  const line = index => page.locator('.field-row').nth(index), saidOfLines = page.locator('#team-lines [data-said]');
   assert.deepEqual([await line(0).getByLabel('Label').inputValue(), await line(0).getByLabel('Build', { exact: true }).locator('option:checked').textContent()], ['payments', 'Strong builder']);
   await page.getByRole('button', { name: 'Add a line' }).click();
   assert.equal(await focused(), 'line-1-label', 'a new line does not take the keyboard');
@@ -117,7 +118,7 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('agents-lines');
 
   await page.goto(`${origin}/#agents/results`);
-  const square = name => page.locator('button.result').filter({ hasText: name });
+  const square = name => page.locator('button.score').filter({ hasText: name });
   await square('Strong builder, Build').getByText('Best').waitFor();
   await square('Careful reviewer, Review').getByText('In use').waitFor();
   await square('Strong builder, Build').getByText('On trial').waitFor();
@@ -125,7 +126,7 @@ export async function run({ app, page, assert, screenshot }) {
   await square('Strong builder, Build').getByText('Fastest').waitFor();
   await square('Strong builder, Build').click();
   await page.getByText(/^Right first time in 9 of 10 tasks\. A task typically takes 16 min here\./).waitFor();
-  const barWidths = await page.locator('.result-bar rect').evaluateAll(bars => bars.map(bar => Math.round(100 * bar.getBoundingClientRect().width / bar.ownerSVGElement.getBoundingClientRect().width)));
+  const barWidths = await page.locator('.score-bar rect').evaluateAll(bars => bars.map(bar => Math.round(100 * bar.getBoundingClientRect().width / bar.ownerSVGElement.getBoundingClientRect().width)));
   assert.ok(new Set(barWidths).size > 1, 'the bars of different results are equally long');
   assert.ok(await noSidewaysScroll(), 'the Results page widens at 1440px');
   await screenshot('agents-results');
@@ -181,8 +182,8 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByText(/^Right first time in 9 of 10 tasks\./).waitFor();
   assert.ok(await noSidewaysScroll(), 'the Results page widens at 390px');
   assert.equal(await page.getByRole('button', { name: /^Try it next to/ }).count(), 0, 'a second trial is offered on a step that has one');
-  const [picked, more] = [await square('Strong builder, Build').boundingBox(), await page.locator('.result-more').boundingBox()];
-  assert.ok(picked.y + picked.height <= more.y, 'the panel covers the square it is about');
+  const [picked, panel] = [await square('Strong builder, Build').boundingBox(), await page.locator('.score-panel').boundingBox()];
+  assert.ok(picked.y + picked.height <= panel.y, 'the panel covers the square it is about');
   await screenshot('agents-results-phone');
   await square('Strong builder, Review').click();
   await page.getByRole('button', { name: 'Try it next to Careful reviewer' }).click();
@@ -202,12 +203,13 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await agents.isVisible(), false, 'a phone keeps the list above the agent');
   assert.ok(await noSidewaysScroll(), 'the agent widens at 390px');
   await screenshot('agent-phone');
+  await more();
   await bench.getByRole('button', { name: 'Remove' }).click();
   await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove agent' }).click();
   await page.waitForURL(/#agents$/);
   await agents.getByRole('link', { name: /Try builder/ }).waitFor({ state: 'detached' });
   await page.goto(`${origin}/#agents/team`);
   await seat('implementer').getByText('Nobody chose an agent for this step').waitFor();
-  assert.equal(await page.locator('.team-line').count(), 2, 'removing one agent takes the lines of another away');
+  assert.equal(await page.locator('.field-row').count(), 2, 'removing one agent takes the lines of another away');
   await page.setViewportSize({ width: 1440, height: 1040 });
 }
