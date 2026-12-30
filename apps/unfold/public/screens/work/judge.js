@@ -1,6 +1,7 @@
-import { button, checks, columns, disclosure, factChecks, message, messageList, note, pictures, section, stack } from '../../components/index.js';
+import { button, checks, columns, disclosure, factChecks, message, messageList, note, pictures, row, rows, section, stack } from '../../components/index.js';
+import { contextSize } from '../../core/context-files.js';
 import { escape } from '../../core/dom.js';
-import { timeHtml } from '../../core/format.js';
+import { plural, timeHtml } from '../../core/format.js';
 import { markdown } from '../../core/markdown.js';
 import { undeliveredWork } from '../../core/reasons.js';
 import { accountParts, writerAccount } from '../../core/writer-account.js';
@@ -39,12 +40,23 @@ const askedPictures = ({ id, task }) => pictures((task.files ?? []).filter(file 
   src: pictureUrl(id, file), alt: 'The screenshot this task is about, with the marks drawn on it', caption: 'The agents have this picture too.', opens: 'Open the marked-up screenshot at full size',
 })));
 
+/** The other files people added for the agents, each with who added it and what the agents should take from it. */
+function addedFiles({ files = [], filesError = '' }, now) {
+  if (filesError) return note({ text: `The files people added could not be read. ${filesError}` });
+  const others = files.filter(file => !file.picture);
+  if (!others.length) return '';
+  return section({ id: 'work-files', title: 'Files the agents get', level: 4, body: rows(others.map(file => row({
+    icon: 'file', title: file.name, text: file.note, time: timeHtml(file.addedAt, { now }),
+    meta: [contextSize(file.bytes), file.files > 1 ? plural(file.files, 'file') : '', file.addedBy ? `added by ${file.addedBy}` : '', file.phase === 'while_steering' ? 'came while an agent worked, so the next one read it' : ''].filter(Boolean).map(escape),
+  }))) });
+}
+
 function asked(view, { viewer, unnamed }) {
   const { text, conditions: list } = view.brief;
   const words = text ? prose(text) : note({ text: list.length ? 'The task says only when it is done.' : 'The task has no description. The agents had only its title.' });
   return stack([
     text.length > longTask ? disclosure({ summary: 'Read the whole task', plain: true, id: `work-task-${view.id}`, body: words }) : words,
-    askedPictures(view), conditions(view.brief, unnamed), addedLater(view.task.notes ?? [], { viewer, now: view.live.now }),
+    askedPictures(view), addedFiles(view.task, view.live.now), conditions(view.brief, unnamed), addedLater(view.task.notes ?? [], { viewer, now: view.live.now }),
   ]);
 }
 
@@ -54,6 +66,12 @@ function caveatOf(account, { answered, undelivered }) {
   return `Written by the ${account.role || 'agent'} itself${account.earlierShift ? ' in an earlier attempt' : ''}. Compare it with the change.`;
 }
 
+/** Whether the agent changed nothing and answered the task instead, so its words are what a person has to judge. */
+export function answersTask(detail) {
+  const account = writerAccount(detail);
+  return Boolean(account) && !account.earlierShift && latestShift(detail)?.closeReason === 'nothing_changed';
+}
+
 /** The writer's account: what changed, what was wrong before and the part for developers folded, and whose words they are. */
 function delivered(detail) {
   const account = writerAccount(detail);
@@ -61,7 +79,7 @@ function delivered(detail) {
   const { id } = detail.item;
   const problem = accountParts(account.problem);
   const solution = accountParts(account.solution);
-  const answered = latestShift(detail)?.closeReason === 'nothing_changed' && !account.earlierShift;
+  const answered = answersTask(detail);
   const undelivered = undeliveredWork((detail.runs || []).find(run => String(run.id) === String(account.runId)))?.kind;
   const technical = [problem.developers, solution.developers].filter(Boolean).join('\n\n');
   return section({ title: answered ? 'Answer' : 'Delivered', level: 3, body: stack([
@@ -93,7 +111,7 @@ const proofCheck = ({ key, about, answer, tone, evidence, runId }) => ({
 export function judgePart(view, detail, { proof = [], shown = '', unnamed = null, look = '', findings = '', viewer = null }) {
   const task = asked(view, { viewer, unnamed });
   const done = delivered(detail);
-  return section({ id: 'work-proof', title: !proof.length ? 'The task' : view.live.landed ? 'What went in' : 'Is it good?', body: stack([
+  return section({ id: 'work-proof', title: answersTask(detail) ? 'Does this answer it?' : !proof.length ? 'The task' : view.live.landed ? 'What went in' : 'Is it good?', body: stack([
     proof.length ? checks(proof.map(proofCheck), { label: 'What speaks for and against it' }) : '',
     done ? columns([section({ title: 'Asked', level: 3, body: task }), done], { min: 'lg' }) : task,
     shown, look, findings,

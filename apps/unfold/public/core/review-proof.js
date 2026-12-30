@@ -19,8 +19,8 @@ function reviewerRow({ review, merged }) {
   if (review.verdict === 'approve') return { ...row, tone: 'success', answer: 'Approved', evidence: `Another agent read the change.${merged ? '' : ' You still decide.'}` };
   if (review.verdict === 'request_changes') return { ...row, tone: 'attention', answer: 'Asked for changes', evidence: merged ? 'It was merged all the same.' : 'Read what it found before you merge.' };
   if (!review.lastReader) return { ...row, tone: 'neutral', answer: 'None', evidence: 'No other agent read this change.' };
-  if (review.lastReader.outcome === 'no_change_needed') return { ...row, tone: 'neutral', answer: 'Gave no verdict', evidence: left ? 'It wrote down what it found but did not approve or refuse.' : 'It reported that nothing needs to change, but did not approve.' };
-  return { ...row, tone: 'attention', answer: left ? 'Gave no verdict' : 'Did not review it', evidence: left ? 'It wrote down what it found but did not approve or refuse.' : review.lastReader.outcome === 'failed' ? 'The reviewer kept failing, so nobody read this change yet.' : 'The reviewer stopped without a review, so nobody read this change yet.' };
+  if (left) return { ...row, tone: review.lastReader.outcome === 'no_change_needed' ? 'neutral' : 'attention', answer: 'Gave no verdict', evidence: 'It wrote down what it found but did not approve or refuse.' };
+  return { ...row, tone: 'attention', answer: 'Did not review it', evidence: review.lastReader.outcome === 'failed' ? 'The reviewer kept failing, so nobody read this change yet.' : 'The reviewer finished without leaving a review, so nobody read this change yet.' };
 }
 
 function courseRow({ runs }) {

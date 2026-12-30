@@ -108,7 +108,7 @@ function byReason(items, context) {
 
 function teamControl({ teams = [], team, data }) {
   if (data && teams.length < 2) return '';
-  return field({ id: 'ploeg-team', label: 'Team', inline: true, type: 'select', value: team, disabled: !data, options: [{ value: '', label: 'All teams' }, ...(teams.length ? teams : [team].filter(Boolean)).map(name => ({ value: name, label: name }))] });
+  return field({ id: 'ploeg-team', label: 'Team', inline: true, type: 'select', value: team, disabled: !data && !teams.length, options: [{ value: '', label: 'All teams' }, ...(teams.length ? teams : [team].filter(Boolean)).map(name => ({ value: name, label: name }))] });
 }
 
 function laneControl({ data, lane, lanePending }) {

@@ -145,7 +145,7 @@ function sessionPlan(detail, model, reason) {
   const close = session.workItemClosedAt ? '' : button({ label: 'Close this Work Item', icon: 'x-circle', variant: duplicate ? 'secondary' : 'primary', action: 'work-session-close', data: { id: session.id } });
   const sentBack = askedForChanges(session);
   const failure = sentBack ? 'Read the findings above. ' : session.failure?.message ? `${session.failure.message} ` : '';
-  const note = 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.';
+  const note = `A session Ploeg ran cannot start again.${duplicate ? ' Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : ''}`;
   const why = model.session?.decision ? button({ label: sentBack ? 'Read the findings' : 'Why it failed', icon: 'sessions', variant: 'ghost', action: 'work-section', data: { id: 'session-decision' } }) : '';
   const entry = { text: escape(`${failure}Start a new session for the same work, or close this Work Item if you no longer want it.`), actions: [duplicate, close, why].filter(Boolean), note: escape(note) };
   return { entries: [entry], primary: duplicate || close };

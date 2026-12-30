@@ -9,12 +9,9 @@ import { changeRequest } from '../../core/change-request.js';
 import { pullRequestPath, byId, amount, seconds, latestShift, prLink, drivingSession } from './records.js';
 import { linkButton, runJump } from './parts.js';
 
-const instructionFiles = [['AGENTS.md', /\bAGENTS\.md\b/], ['CLAUDE.md', /\bCLAUDE\.md\b/], ['.claude/', /(^|[^\w.])\.claude\//], ['.agents/', /(^|[^\w.])\.agents\//], ['.openhands/', /(^|[^\w.])\.openhands\//], ['.mcp.json', /(^|[^\w.])\.mcp\.json\b/], ['.cursorrules', /(^|[^\w.])\.cursorrules\b/]];
-
 /**
  * The review projection of a Work Item detail: the pull request, the branch, the latest Shift's Runs by Round,
- * the reviewer findings, the latest agent verdict, the Shift's spend and time, and instruction files named in the
- * findings (a text match, not a diff check). `lastReader` is the id and outcome of the latest reviewing Run. A shadow
+ * the reviewer findings, the latest agent verdict and the Shift's spend and time. `lastReader` is the id and outcome of the latest reviewing Run. A shadow
  * reviewer's Run (Ploeg ADR-0096) never gives the verdict, the findings or the last reader, because it never acts. A Run
  * that read the task before anything was built never gives the verdict or the last reader, because it saw no change.
  */
@@ -24,7 +21,6 @@ export function ploegReview(detail) {
   const runs = (shiftRuns.length ? shiftRuns : detail.runs).slice().sort((a, b) => a.round - b.round || byId(a, b));
   const checkpoint = detail.checkpoints.find(entry => entry.prUrl);
   const findings = runs.filter(run => !run.writes && !run.shadow && run.findings.trim()).map(run => ({ runId: run.id, role: run.role, round: run.round, verdict: run.verdict, text: run.findings }));
-  const flagged = instructionFiles.filter(([, pattern]) => findings.some(finding => pattern.test(finding.text))).map(([name]) => name);
   const lastReader = runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && !readBeforeBuild(run, detail)).at(-1) || null;
   const pullRequestUrl = prLink(detail);
   return {
@@ -41,7 +37,6 @@ export function ploegReview(detail) {
     rounds: shift ? shift.round : Math.max(0, ...runs.map(run => run.round || 0)),
     seconds: shift ? seconds(shift.openedAt, shift.closedAt) : null,
     spend: shift ? { authorizedUsd: shift.budgetUsd, reservedUsd: shift.reservedUsd, settledUsd: shift.spentUsd } : null,
-    instructionFiles: flagged,
     truncated: detail.truncated.runs || detail.truncated.shifts || detail.truncated.checkpoints,
   };
 }

@@ -21,7 +21,7 @@ import { alsoOffCourse, correctButton, correctionNotice, takeControlButton } fro
 import { decisionPart, nextStep, withoutPrimary } from './decision.js';
 import { tookPart } from './figures.js';
 import { disagreementsPart, findingsPart } from './findings.js';
-import { judgePart } from './judge.js';
+import { answersTask, judgePart } from './judge.js';
 import { workList } from './list.js';
 import { logPart } from './log.js';
 import { lookFirstPart } from './look.js';
@@ -67,15 +67,16 @@ function contextOf(detail, model) {
   };
 }
 
-function seldomUsed(detail, model, { primary, viewer }) {
+function seldomUsed(detail, model, { shown, viewer }) {
   const { item } = detail;
   const small = { size: 'sm' };
   const grafana = grafanaTeam(item.team, model.grafanaUrl);
-  const cancels = model.canCancel && (canStop(detail) || settledByItsTask(detail)) && !(model.session?.actions ?? '').includes('data-action="cancel"');
+  const has = action => shown.includes(`data-action="${action}"`);
+  const cancels = model.canCancel && (canStop(detail) || settledByItsTask(detail)) && !has('cancel') && !has('work-cancel');
   return [
-    workToOpen(detail, { card: model.card }) && !primary.includes('data-action="work-checkout"') ? openInButton(small) : '',
+    workToOpen(detail, { card: model.card }) && !has('work-checkout') ? openInButton(small) : '',
     model.agentsWindow && !detail.demo ? agentsWindowButton('work-items', item.id) : '',
-    correcting(detail) ? '' : correctButton(detail, viewer, { ...small, busy: Boolean(model.writeBusy) }), takeControlButton(detail, model),
+    correcting(detail) || has('work-correct-open') ? '' : correctButton(detail, viewer, { ...small, busy: Boolean(model.writeBusy) }), takeControlButton(detail, model),
     button({ label: 'Copy link', icon: 'copy', ...small, action: 'work-copy-link', data: { id: item.id } }),
     grafana ? linkButton({ href: grafana, label: 'Grafana', glyph: 'activity', linkOut: 'grafana', ...small }) : '',
     cancels ? button({ label: 'Cancel this work', icon: 'x-circle', variant: 'danger-ghost', ...small, action: 'work-cancel', data: { id: item.id }, busy: Boolean(model.cancelBusy) }) : '',
@@ -85,9 +86,9 @@ function seldomUsed(detail, model, { primary, viewer }) {
 function topPart(detail, model, context) {
   const { primary, reviewing, sendsBack } = context;
   const approve = detail.item.state === 'proposed' && !primary ? button({ label: 'Approve or reject it', icon: 'proposed', variant: 'primary', href: '#proposed' }) : '';
-  return standingPart(standingOf(detail, model, context), {
-    actions: `${primary}${approve}${reviewing && sendsBack ? sendBackButton(detail) : ''}${model.session?.actions ?? ''}`, more: seldomUsed(detail, model, context), notes: historyLines(detail, model),
-  });
+  const facts = standingOf(detail, model, context);
+  const actions = `${primary}${approve}${reviewing && sendsBack ? sendBackButton(detail) : ''}${model.session?.actions ?? ''}`;
+  return standingPart(facts, { actions, more: seldomUsed(detail, model, { ...context, shown: `${actions}${facts.actions ?? ''}` }), notes: historyLines(detail, model) });
 }
 
 /** What a person has to decide, or how to hand back what they took over. '' while the top of the page says it all. */
@@ -117,10 +118,10 @@ function whatHappened(detail, model, { view }) {
   return logPart(view, { runs: detail.runs || [], transcripts: model.runTranscripts, runTone: run => runResult(run, detail), runFacts: id => runs.has(id) ? runFactsPart(runs.get(id), facts) : '', filter: model.logFilter ?? 'all' });
 }
 
-/** Judging comes first when there is something to judge or nothing ran yet; else the question is what happens. */
+/** Judging comes first when there is a change or an answer to judge, or nothing ran yet; else the question is what happens. */
 function middleParts(detail, model, context) {
   const [good, took, log] = [goodPart(detail, model, context), tookPart(context.live, detail, model), whatHappened(detail, model, context)];
-  return context.judged || !context.live.runs.length ? [good, took, log] : [took, log, good];
+  return context.judged || answersTask(detail) || !context.live.runs.length ? [good, took, log] : [took, log, good];
 }
 
 const notices = (detail, model) => [
