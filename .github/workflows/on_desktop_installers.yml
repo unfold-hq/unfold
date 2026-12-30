@@ -88,12 +88,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the cask and install it
+      - name: Install the cask
         run: |
           brew tap-new --no-git unfold-hq/unfold
           mkdir -p "$(brew --repository unfold-hq/unfold)/Casks"
           cp Casks/unfold-desktop.rb "$(brew --repository unfold-hq/unfold)/Casks/"
-          brew style --cask unfold-hq/unfold/unfold-desktop
           brew install --cask unfold-hq/unfold/unfold-desktop
           codesign --verify --deep --strict /Applications/Unfold.app
       - name: Allow the app once, as a person does in System Settings, and start it
@@ -104,6 +103,9 @@ jobs:
         run: |
           brew uninstall --cask unfold-hq/unfold/unfold-desktop
           test ! -e /Applications/Unfold.app
+      - name: Check how the cask is written
+        if: always()
+        run: brew style --cask unfold-hq/unfold/unfold-desktop
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

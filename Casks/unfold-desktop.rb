@@ -15,6 +15,7 @@ cask "unfold-desktop" do
   end
 
   depends_on arch: :arm64
+  depends_on :macos
 
   app "Unfold.app"
 
