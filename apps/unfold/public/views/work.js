@@ -11,7 +11,7 @@ import { money, plural } from '../core/format.js';
 import { singleKeyAllowed, isTyping } from '../core/keys.js';
 import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
-import { enterPloegView, onPloegReload, openPloegDialog } from './ploeg-common.js';
+import { enterPloegView, loadPloegTeams, onPloegReload, openPloegDialog } from './ploeg-common.js';
 import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.js';
 import { transcriptEntryCap } from '../run-transcript.js';
 import { logText } from '../live/work-log.js';
@@ -33,6 +33,7 @@ import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { dictate } from '../core/dictation.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
+import { nextOpenAgent } from '../core/work-agents.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
 import { undoStart } from '../core/undo.js';
 import { linkOwnAccount } from '../core/own-account.js';
@@ -105,6 +106,8 @@ function model() {
     userName: state.bootstrap?.user?.name,
     session: onePage() ? sessionParts(sessionOf(work.detailId)?.id) : null,
     logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
+    openAgent: work.agent?.id === work.detailId ? work.agent.value : null,
+    teamRoles: teamRoles(detail),
     intentMode: work.intent?.id === work.detailId ? work.intent.value : null,
     trackerUrl: state.ploeg?.trackerUrl,
     reviewFacts: Object.fromEntries(work.reviewFacts),
@@ -196,6 +199,7 @@ function renderWork() {
   loadUnreadWording();
   loadUnreadChangeProof();
   loadUnreadTripwire();
+  loadUnreadRoles();
   const list = $('.work-list-pane .work-list');
   if (list && listTop) list.scrollTop = listTop;
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
@@ -232,6 +236,26 @@ function keepLogFilter(element) {
   work.logFilter = { id: work.detailId, value: element.value };
   renderWork();
   document.querySelector(`#app .wp-filter-radio[value="${CSS.escape(element.value)}"]`)?.focus({ preventScroll: true });
+}
+
+/** Opens the build of the agent in the row of steps, or closes it when it was open, and keeps the focus on its block. */
+function showAgent(button) {
+  const { id } = button.dataset;
+  work.agent = { id: work.detailId, value: nextOpenAgent(id, button.getAttribute('aria-expanded') === 'true' ? id : null) };
+  renderWork();
+  document.getElementById(`work-step-${id}`)?.focus({ preventScroll: true });
+  document.getElementById('work-agent')?.scrollIntoView({ block: 'nearest', behavior: motion() });
+}
+
+/** The Roles of the Team that has the open Work Item, as far as they were read. */
+const teamRoles = detail => state.ploegTeams?.find(team => team.id === detail?.item.team)?.roles ?? [];
+
+/** Reads the Teams once an agent waits, because its Team says what it will start with. */
+function loadUnreadRoles() {
+  const detail = state.ploegDetail;
+  if (!detail || detail.demo || detail.item.id !== work.detailId || state.ploegTeams !== null || work.readingTeams || !detail.runs.some(run => run.state === 'pending')) return;
+  work.readingTeams = true;
+  void loadPloegTeams().finally(() => { work.readingTeams = false; renderWork(); });
 }
 
 function keepIntent(element) { work.intent = { id: work.detailId, value: element.value }; }
@@ -1970,6 +1994,7 @@ export default {
     'work-session-close': control => sessionAction(control, 'close-work-item', 'Closed. The Work Item has left Needs you; its session and history stay.'),
     'work-brief': () => toggleBrief(),
     'work-run': jumpToRun,
+    'work-agent': showAgent,
     'work-stream-zoom': zoomStream,
     'work-run-logs-retry': retryRunLogs,
     'work-run-log-level': setLogLevel,
