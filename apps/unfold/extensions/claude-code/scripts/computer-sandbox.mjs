@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -240,10 +240,17 @@ async function pullImage(docker, image, env) {
   }
 }
 
-/** The variables that have Docker ask a registry as nobody. The context is a part of Docker's settings too, so its address goes along. */
-async function signedOut(docker) {
+/**
+ * Gets an image as nobody. Docker looks in the keychain of the computer when its settings name no registry, so these name
+ * one that does not exist. The address of Docker is a part of its settings too, so that goes along.
+ */
+async function pullSignedOut(docker, image) {
   const host = (await docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'])).trim();
-  return { DOCKER_CONFIG: join(tmpdir(), `unfold-signed-out-${randomUUID()}`), ...(host ? { DOCKER_HOST: host } : {}) };
+  const settings = await mkdtemp(join(tmpdir(), 'unfold-signed-out-'));
+  try {
+    await writeFile(join(settings, 'config.json'), JSON.stringify({ auths: { 'signed-out.invalid': {} } }));
+    return await pullImage(docker, image, { DOCKER_CONFIG: settings, ...(host ? { DOCKER_HOST: host } : {}) });
+  } finally { await rm(settings, { recursive: true, force: true }); }
 }
 
 /** Gets an image that is not here yet. A registry refuses a sign-in that ran out also for an image anyone may read. */
@@ -251,7 +258,7 @@ async function fetchImage(docker, image) {
   const here = await docker(['image', 'inspect', '--format', '{{.Architecture}}', image]).catch(error => error.code === 'docker_failed' ? '' : Promise.reject(error));
   if (here) return '';
   try {
-    return await pullImage(docker, image, {}).catch(async error => refusedSignIn(error) ? pullImage(docker, image, await signedOut(docker)) : Promise.reject(error));
+    return await pullImage(docker, image, {}).catch(error => refusedSignIn(error) ? pullSignedOut(docker, image) : Promise.reject(error));
   } catch (error) {
     if (error.code !== 'docker_failed') throw error;
     const name = image.split('@')[0], [host] = name.split('/');

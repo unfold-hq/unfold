@@ -102,7 +102,7 @@ test('a sign-in the registry no longer takes does not stand in the way of an ima
   assert.deepEqual(optionsOf(engine.part('harness').args, '--platform'), ['linux/amd64']);
   const pulls = engine.asked('pull').filter(({ args }) => args.at(-1) === image).map(({ env }) => env);
   assert.deepEqual(pulls.map(({ DOCKER_HOST: host = '' }) => host), ['', 'unix:///Users/ada/.docker/run/docker.sock', 'unix:///Users/ada/.docker/run/docker.sock']);
-  assert.ok(!existsSync(pulls[1]!.DOCKER_CONFIG!), 'nothing of the sign-ins of this computer is in it');
+  assert.ok(pulls[1]!.DOCKER_CONFIG && !existsSync(pulls[1]!.DOCKER_CONFIG), 'the settings made for it are gone again');
   const gone = fakeDocker({ pulls: { [image]: 'error from registry: denied' }, signedOut: { [image]: 'dial tcp: lookup registry.example: i/o timeout' } });
   await assert.rejects(startSandbox({ order: computerOrder(), workItemId, server, docker: gone.docker }), code('image', /i\/o timeout/));
 });

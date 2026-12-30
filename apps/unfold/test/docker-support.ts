@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { SandboxError } from '../extensions/claude-code/scripts/computer-sandbox.mjs';
 
 type Json = Record<string, any>;
@@ -13,6 +14,11 @@ export const ticket = 'ab'.repeat(32);
 export const computerOrder = (session = '0123456789abcdef0123456789abcdef', runId = '51') => ({ run: { id: runId, workItemId: '7', role: 'implementer', round: 1 }, harness: 'openhands', model: 'glm', session: { id: session, ticket, claimBy: '2026-12-30T12:00:00Z' }, pod: computerPod(), relay: '/api/ploeg/computer' });
 
 const valuesOf = (args: string[], option: string) => args.flatMap((word, index) => word === option ? [args[index + 1]!] : []);
+/** Docker reads the computer's keychain when its settings name no registry, also when those settings are missing. */
+const asksAsNobody = ({ DOCKER_CONFIG: settings = '' }: Call['env']) => {
+  const file = join(settings, 'config.json');
+  return Boolean(settings) && existsSync(file) && Object.keys(JSON.parse(readFileSync(file, 'utf8')).auths ?? {}).length > 0;
+};
 const failed = (said: string) => Object.assign(new SandboxError('docker_failed', `Docker: ${said}`), { said });
 
 /**
@@ -39,7 +45,7 @@ export function fakeDocker({ version = '29.5.3', system = 'linux', pulls = {}, s
     info: () => JSON.stringify({ ServerVersion: version, NCPU: 8, MemTotal: 8e9, OSType: system }),
     'image inspect': args => { if (!images.has(args.at(-1)!)) throw failed('No such image'); return 'arm64\n'; },
     'context inspect': () => 'unix:///Users/ada/.docker/run/docker.sock\n',
-    pull: (args, env) => { const image = args.at(-1)!, said = (env.DOCKER_CONFIG ? signedOut : pulls)[image], refusal = args.includes('--platform') && /manifest/.test(said ?? '') ? '' : said; if (refusal) throw failed(refusal); images.add(image); return ''; },
+    pull: (args, env) => { const image = args.at(-1)!, said = (asksAsNobody(env) ? signedOut : pulls)[image], refusal = args.includes('--platform') && /manifest/.test(said ?? '') ? '' : said; if (refusal) throw failed(refusal); images.add(image); return ''; },
     'network create': (args, env) => { make('network', args.at(-1)!, args, env); return ''; },
     'volume create': (args, env) => { make('volume', args.at(-1)!, args, env); return ''; },
     run: () => '',
