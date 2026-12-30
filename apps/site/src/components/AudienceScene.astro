@@ -1,0 +1,26 @@
+---
+import type { AudienceId } from '../data/audiences.ts';
+import type { Locale } from '../i18n/config.ts';
+import InvoicesScene from './scenes/InvoicesScene.astro';
+import QuestionScene from './scenes/QuestionScene.astro';
+import ReplyScene from './scenes/ReplyScene.astro';
+import StatementScene from './scenes/StatementScene.astro';
+import TicketsScene from './scenes/TicketsScene.astro';
+
+interface Props {
+  locale: Locale;
+  id: AudienceId;
+}
+
+const { locale, id } = Astro.props;
+const SCENES = {
+  'agency-owners': InvoicesScene,
+  'software-developers': TicketsScene,
+  'product-owners': QuestionScene,
+  'decision-makers': StatementScene,
+  sales: ReplyScene,
+};
+const Scene = SCENES[id];
+---
+
+<Scene locale={locale} />

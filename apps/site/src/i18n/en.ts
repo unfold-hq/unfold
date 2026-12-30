@@ -82,7 +82,7 @@ export const en = {
       demo: 'See this task in the demo',
       page: 'Read how to give tasks away',
     },
-    recognise: 'What else gets in your way?',
+    recognise: 'Which line do you know?',
     all: 'Everything Unfold does for you',
   },
   examples: {
@@ -481,6 +481,146 @@ export const en = {
       },
     },
   },
+  audiences: {
+    title: 'Who it is for',
+    pages: {
+      'agency-owners': {
+        name: 'Unfold for agencies',
+        short: 'Agency owners',
+        reader: 'For owners of a digital agency',
+        title: 'Done sooner. Billed less.',
+        description:
+          'If you bill by the hour, AI makes your own invoice smaller. Let agents do the routine work and bill each approved task, with the cost per client beside it.',
+        answer:
+          'Bill the task and what you gain stays yours. Agents do the routine work, your people approve it. Unfold keeps track of what every task cost, per client.',
+        points: [
+          {
+            title: 'Know beforehand what it may cost',
+            text: 'You set a budget per attempt and per team. When it is gone, the work stops.',
+          },
+          {
+            title: 'The cost per client',
+            text: 'Every attempt counts, also the ones you turned down. So you know what a task really cost you.',
+          },
+          {
+            title: 'One line per approved task',
+            text: 'Unfold can put it in Simplicate or in a file, at the price you enter. This is new and not tested widely yet.',
+          },
+        ],
+        limit:
+          'How much sooner it is done depends on your work. For now you install Unfold yourself, on your own Kubernetes cluster. A version that we run for you does not exist yet.',
+        ask: 'Which task do you start with?',
+      },
+      'software-developers': {
+        name: 'Unfold for developers',
+        short: 'Developers',
+        reader: 'For developers',
+        title: 'One fun ticket. Four nobody wants.',
+        description:
+          'Keep the ticket you feel like doing and give the rest to AI agents. They come back as pull requests that you read and merge.',
+        answer:
+          'Keep the ticket you feel like doing. The rest goes to agents: one builds it and runs the tests, a second one reviews it. You read the pull request, as you would a colleague’s.',
+        points: [
+          {
+            title: 'Your own limit stays free',
+            text: 'The agents run on a model you choose, apart from your own AI subscription.',
+          },
+          {
+            title: 'You stay in your editor',
+            text: 'See what waits on you in VS Code or Claude Code, and open an agent’s branch from there.',
+          },
+          {
+            title: 'You can always take over',
+            text: 'When it goes wrong, one sentence puts it right. Or you finish it yourself on its branch.',
+          },
+        ],
+        limit:
+          'Not every task works out. Then the work stops and you read why. Merging is always up to you.',
+        ask: 'Which ticket do you give away?',
+      },
+      'product-owners': {
+        name: 'Unfold for product owners',
+        short: 'Product owners',
+        reader: 'For product owners',
+        title: 'Exactly what you wrote. Not what you meant.',
+        description:
+          'Unfold asks the question your ticket leaves open before an AI agent starts. You approve every story.',
+        answer:
+          'An agent builds what it says. So Unfold first asks what is missing. You answer in one line, and that answer goes along to the agents.',
+        points: [
+          {
+            title: 'From an email to a story',
+            text: 'Drag emails, notes and a prototype into Unfold. It writes the stories and shows where each one comes from.',
+          },
+          {
+            title: 'You approve every story',
+            text: 'Without your yes, a story does not go to the agents.',
+          },
+          {
+            title: 'A question halfway, too',
+            text: 'When an agent cannot decide something, it stops and asks you.',
+          },
+        ],
+        limit:
+          'Unfold does not find every question that is missing. And writing stories is new, and used on few real projects so far.',
+        ask: 'Which question is missing in your ticket?',
+      },
+      'decision-makers': {
+        name: 'Unfold for decision makers',
+        short: 'Decision makers',
+        reader: 'For whoever decides about AI',
+        title: 'The AI bill is in. What did you get for it?',
+        description:
+          'Unfold puts the cost of AI agents beside the task: what it cost, whether it got done and who approved it.',
+        answer:
+          'Unfold puts the cost beside the task. You see what it cost, whether it got done and who approved it. Then you decide on numbers from your own work.',
+        points: [
+          {
+            title: 'A maximum beforehand',
+            text: 'Per attempt, and per team for a day, week or month. When it is gone, the work stops.',
+          },
+          {
+            title: 'A name with every yes',
+            text: 'Unfold records who gave a task away, which agent wrote the code and who merged it.',
+          },
+          {
+            title: 'Nothing ties you down',
+            text: 'Unfold is open source and runs on your own servers, with the models you choose.',
+          },
+        ],
+        limit:
+          'Unfold only counts the work that goes through Unfold. The separate AI subscriptions of your people are not in it. Whether it pays for itself, your own work has to show.',
+        ask: 'Want to know what it brings in?',
+      },
+      sales: {
+        name: 'Unfold for sales',
+        short: 'Sales',
+        reader: 'For sales and account managers',
+        title: '“You use AI, don’t you? Then it can be cheaper.”',
+        description:
+          'An answer for clients who ask for a discount because you use AI: a price per task, and a person who approves every task.',
+        answer:
+          'Just say yes. Agents do the routine work, a person approves every task, and you can show who that was. Then you talk about the work and not about hours.',
+        points: [
+          {
+            title: 'Show who said yes',
+            text: 'Every task says who gave it away, which agent built it and who approved it.',
+          },
+          {
+            title: 'An update without code',
+            text: 'Unfold lists for your client what is done and what waits, without prices or code. You read it and send it yourself.',
+          },
+          {
+            title: '“Where does our code go?”',
+            text: 'That question comes too. The answer: to your own servers, and to the model you choose.',
+          },
+        ],
+        limit:
+          'Unfold writes no quotes and sends nothing to your client. What you ask for a task is up to you.',
+        ask: 'Want to see it for yourself first?',
+      },
+    },
+  },
   scenes: {
     limit: {
       legend: 'Which work may an agent do?',
@@ -649,6 +789,121 @@ export const en = {
       broken: 'That shows.',
       which: 'The record no longer matches its own seal, and Unfold tells which one it is.',
     },
+    invoices: {
+      question: 'How long does this task take now?',
+      hours: '{hours} hours',
+      hourly: 'Invoice by the hour',
+      fixed: 'Invoice by the task',
+      task: 'Client can cancel an order',
+      hour: '1 hour',
+      one: '1 task',
+      approved: 'Approved by Sanne',
+      total: 'Total',
+      less: '{amount} less, for the same work.',
+    },
+    tickets: {
+      column: 'Assigned to you',
+      question: 'Which one do you keep?',
+      before: 'Tap one. The rest goes away.',
+      after: 'One for you. The rest comes back.',
+      yours: 'Yours',
+      since: {
+        design: 'since yesterday',
+        bug: 'since July',
+        update: 'since March',
+        tests: 'since the last release',
+        export: 'since summer',
+      },
+      list: {
+        design: 'Link with the warehouse',
+        bug: 'Error when the cart is empty',
+        update: 'Update the date library',
+        tests: 'Tests for the discount rules',
+        export: 'Export button for orders',
+      },
+      ready: 'Pull request ready',
+      asks: 'Asks: which format?',
+    },
+    question: {
+      wrote: 'What it said',
+      story: 'Customers can cancel an order.',
+      missing: 'A line is missing here.',
+      asks: 'And if the parcel has already left?',
+      gets: 'What your customer gets',
+      order: 'Order 2041',
+      state: 'On its way',
+      before: { button: 'Cancel', result: 'Cancelled. Your parcel arrives tomorrow.' },
+      choices: {
+        back: {
+          choice: 'Get it back',
+          rule: 'When the parcel is on its way, it comes back to us.',
+          button: 'Cancel',
+          result: 'Cancelled. The courier brings it back.',
+        },
+        late: {
+          choice: 'Too late',
+          rule: 'When the parcel is on its way, cancelling is no longer possible.',
+          button: 'Track your parcel',
+          result: 'You can cancel until your parcel leaves us.',
+        },
+        return: {
+          choice: 'A return',
+          rule: 'When the parcel is on its way, it becomes a return.',
+          button: 'Start a return',
+          result: 'Started. The label is in your email.',
+        },
+      },
+    },
+    statement: {
+      title: 'AI in November',
+      total: 'Total',
+      question: 'How do you want to see it?',
+      suppliers: {
+        choice: 'Who got it?',
+        lines: { first: 'Supplier A', second: 'Supplier B', third: 'Supplier C' },
+        got: 'Usage',
+        verdict: 'And what did it bring in?',
+      },
+      results: {
+        choice: 'What did I get?',
+        lines: { shop: 'Web shop', portal: 'Client portal', nothing: 'Stopped or turned down' },
+        got: {
+          shop: '{tasks} tasks merged',
+          portal: '{tasks} tasks merged',
+          nothing: '{tasks} tasks',
+        },
+        verdict: '{tasks} tasks done. {nothing} came to nothing.',
+      },
+    },
+    reply: {
+      client: 'Your client',
+      you: 'You',
+      question: 'What do you answer?',
+      before: 'Pick an answer and see what your client says.',
+      choices: {
+        deny: {
+          says: 'No, we do everything ourselves.',
+          back: 'Really? Your developer said otherwise yesterday.',
+          verdict: 'Now it is about trust.',
+        },
+        discount: {
+          says: 'All right, ten percent off.',
+          back: 'Good. And next year again?',
+          verdict: 'Now it is about a discount every year.',
+        },
+        show: {
+          says: 'We do. That is why you pay per task, and a person approves every one.',
+          back: 'Can I see who?',
+          verdict: 'Now it is about the work.',
+        },
+      },
+      proof: {
+        label: 'What you show',
+        task: 'Cancel an order',
+        built: 'Built and reviewed by agents',
+        approved: 'Approved by Sanne, 14:05',
+      },
+    },
   },
   merge: {
     task: 'Give returning customers 10% off',
@@ -777,6 +1032,7 @@ export const en = {
     title: ['One task.', 'One minute.', 'Gone.'],
     lead: 'Start with a practice task, in your browser. You answer one question from the agent and decide on the result.',
     email: 'Your email address',
+    from: 'We send along that you came from the page “{page}”.',
     picked: 'We send this along with your address:',
     interest: 'One question: what would you give an agent first?',
     interests: ['Fix bugs', 'Write tests', 'Do updates', 'Build features', 'Something else'],
@@ -825,7 +1081,7 @@ export const en = {
         title: 'What we store when you sign up',
         items: [
           'Your email address',
-          'What you told us about your work: what you tapped on the home page, or your answer to the question after you signed up',
+          'What you told us about your work: what you tapped on the home page, the page for your kind of work that you came from, or your answer to the question after you signed up',
           'The language of the page you used',
           'The version of this statement you agreed to',
           'When you signed up',
@@ -841,7 +1097,7 @@ export const en = {
         items: [
           'How often a page is opened',
           'The well-known site somebody came from, such as LinkedIn or Google. We call every other one “another site”',
-          'How often somebody gave work away on the home page, started the film or opened the demo',
+          'How often somebody on a page used the drawing, gave work away, started the film or opened the demo',
         ],
         text: 'These are separate totals per day, to see whether the site does its job. We store nothing we could recognise you by and do not connect the pages you open. If your browser asks not to be tracked, with Global Privacy Control or Do Not Track, we do not count you.',
       },

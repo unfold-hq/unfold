@@ -1,0 +1,13 @@
+---
+import AudiencePage from '../../../components/AudiencePage.astro';
+import { AUDIENCES, type AudienceId } from '../../../data/audiences.ts';
+
+export const getStaticPaths = () =>
+  AUDIENCES.map(({ id }) => ({ params: { slug: id }, props: { id } }));
+
+interface Props {
+  id: AudienceId;
+}
+---
+
+<AudiencePage locale="nl" id={Astro.props.id} />

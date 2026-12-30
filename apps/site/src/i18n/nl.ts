@@ -84,7 +84,7 @@ export const nl: Dictionary = {
       demo: 'Bekijk deze taak in de demo',
       page: 'Lees hoe je taken weggeeft',
     },
-    recognise: 'Waar loop je nog meer tegenaan?',
+    recognise: 'Welke zin ken jij?',
     all: 'Alles wat Unfold voor je doet',
   },
   examples: {
@@ -484,6 +484,145 @@ export const nl: Dictionary = {
       },
     },
   },
+  audiences: {
+    title: 'Voor wie',
+    pages: {
+      'agency-owners': {
+        name: 'Unfold voor bureaus',
+        short: 'Bureaueigenaren',
+        reader: 'Voor eigenaren van een digitaal bureau',
+        title: 'Sneller klaar. Kleinere factuur.',
+        description:
+          'Reken je per uur, dan maakt AI je eigen factuur kleiner. Laat agents het routinewerk doen en reken per goedgekeurde taak, met de kosten per klant erbij.',
+        answer:
+          'Reken per taak, dan houd jij wat je wint. Agents doen het routinewerk, jouw mensen keuren het goed. Unfold houdt per klant bij wat elke taak kostte.',
+        points: [
+          {
+            title: 'Vooraf weten wat het mag kosten',
+            text: 'Je zet een budget per poging en per team. Is het op, dan stopt het werk.',
+          },
+          {
+            title: 'Kosten per klant',
+            text: 'Elke poging telt mee, ook als je hem afkeurde. Zo weet je wat een taak je echt kostte.',
+          },
+          {
+            title: 'Eén regel per goedgekeurde taak',
+            text: 'Unfold kan hem klaarzetten in Simplicate of als bestand, tegen de prijs die jij invult. Dit is nieuw en nog niet breed getest.',
+          },
+        ],
+        limit:
+          'Hoeveel sneller het gaat, hangt af van je werk. Je installeert Unfold nu zelf, op je eigen Kubernetes-cluster. Een versie die wij voor je draaien bestaat nog niet.',
+        ask: 'Met welke taak begin je?',
+      },
+      'software-developers': {
+        name: 'Unfold voor developers',
+        short: 'Developers',
+        reader: 'Voor developers',
+        title: 'Eén leuk ticket. Vier die niemand wil.',
+        description:
+          'Houd het ticket waar je zin in hebt en geef de rest aan AI-agents. Ze komen terug als pull requests die jij leest en merget.',
+        answer:
+          'Houd het ticket waar je zin in hebt. De rest gaat naar agents: één bouwt het en draait de tests, een tweede kijkt het na. Jij leest de pull request, net als die van een collega.',
+        points: [
+          {
+            title: 'Je eigen limiet blijft vrij',
+            text: 'De agents draaien op een model dat jij kiest, los van je eigen AI-abonnement.',
+          },
+          {
+            title: 'Je blijft in je editor',
+            text: 'Zie in VS Code of Claude Code wat op jou wacht, en open daar de branch van een agent.',
+          },
+          {
+            title: 'Overnemen kan altijd',
+            text: 'Gaat het mis, dan stuur je bij met één zin. Of je maakt het zelf af op zijn branch.',
+          },
+        ],
+        limit: 'Niet elke taak lukt. Dan stopt het werk en lees je waarom. Mergen doe jij, altijd.',
+        ask: 'Welk ticket geef je weg?',
+      },
+      'product-owners': {
+        name: 'Unfold voor product owners',
+        short: 'Product owners',
+        reader: 'Voor product owners',
+        title: 'Precies wat er stond. Niet wat je bedoelde.',
+        description:
+          'Unfold stelt de vraag die in je ticket ontbreekt voordat een AI-agent begint. Jij keurt elke story goed.',
+        answer:
+          'Een agent bouwt wat er staat. Daarom vraagt Unfold eerst wat er mist. Jij antwoordt in één regel, en dat antwoord gaat mee naar de agents.',
+        points: [
+          {
+            title: 'Van mail naar story',
+            text: 'Sleep mails, notities en een prototype naar Unfold. Het schrijft de stories en laat zien waar elke vandaan komt.',
+          },
+          {
+            title: 'Jij keurt elke story goed',
+            text: 'Zonder jouw ja gaat een story niet naar de agents.',
+          },
+          {
+            title: 'Ook halverwege een vraag',
+            text: 'Kan een agent iets niet beslissen, dan stopt hij en vraagt het aan jou.',
+          },
+        ],
+        limit:
+          'Unfold vindt niet elke vraag die ontbreekt. En het schrijven van stories is nieuw en nog op weinig echte projecten gebruikt.',
+        ask: 'Welke vraag mist er in jouw ticket?',
+      },
+      'decision-makers': {
+        name: 'Unfold voor beslissers',
+        short: 'Beslissers',
+        reader: 'Voor wie over AI beslist',
+        title: 'De AI-rekening is binnen. Wat kreeg je ervoor?',
+        description:
+          'Unfold zet de kosten van AI-agents naast de taak: wat die kostte, of hij af kwam en wie hem goedkeurde.',
+        answer:
+          'Unfold zet de kosten naast de taak. Je ziet wat die kostte, of hij af kwam en wie hem goedkeurde. Dan beslis je op cijfers uit je eigen werk.',
+        points: [
+          {
+            title: 'Een maximum vooraf',
+            text: 'Per poging, en per team voor een dag, week of maand. Is het op, dan stopt het werk.',
+          },
+          {
+            title: 'Een naam bij elk ja',
+            text: 'Unfold legt vast wie een taak weggaf, welke agent de code schreef en wie het mergede.',
+          },
+          {
+            title: 'Je zit nergens aan vast',
+            text: 'Unfold is open source en draait op je eigen servers, met de modellen die jij kiest.',
+          },
+        ],
+        limit:
+          'Unfold telt alleen het werk dat via Unfold loopt. De losse AI-abonnementen van je mensen staan er niet in. Of het zich terugverdient, moet je eigen werk laten zien.',
+        ask: 'Wil je weten wat het oplevert?',
+      },
+      sales: {
+        name: 'Unfold voor sales',
+        short: 'Sales',
+        reader: 'Voor sales en accountmanagers',
+        title: '“Jullie gebruiken toch AI? Dan kan het goedkoper.”',
+        description:
+          'Een antwoord voor klanten die korting vragen omdat je AI gebruikt: een prijs per taak, en een mens die elke taak goedkeurt.',
+        answer:
+          'Zeg gewoon ja. Agents doen het routinewerk, een mens keurt elke taak goed, en jij kunt laten zien wie dat was. Dan praat je over het werk en niet over uren.',
+        points: [
+          {
+            title: 'Laat zien wie ja zei',
+            text: 'Bij elke taak staat wie hem weggaf, welke agent hem bouwde en wie hem goedkeurde.',
+          },
+          {
+            title: 'Een update zonder code',
+            text: 'Unfold zet voor je klant op een rij wat af is en wat wacht, zonder prijzen of code. Jij leest het en stuurt het zelf.',
+          },
+          {
+            title: '“Waar gaat onze code heen?”',
+            text: 'Die vraag komt ook. Het antwoord: naar je eigen servers, en naar het model dat jullie kiezen.',
+          },
+        ],
+        limit:
+          'Unfold schrijft geen offertes en stuurt niets naar je klant. Wat je voor een taak vraagt, bepaal je zelf.',
+        ask: 'Wil je het eerst zelf zien?',
+      },
+    },
+  },
   scenes: {
     limit: {
       legend: 'Welk werk mag een agent doen?',
@@ -652,6 +791,121 @@ export const nl: Dictionary = {
       broken: 'Dat valt op.',
       which: 'De regel past niet meer bij zijn eigen zegel. Unfold zegt welke het is.',
     },
+    invoices: {
+      question: 'Hoeveel uur kost deze taak nog?',
+      hours: '{hours} uur',
+      hourly: 'Factuur per uur',
+      fixed: 'Factuur per taak',
+      task: 'Klant kan bestelling annuleren',
+      hour: '1 uur',
+      one: '1 taak',
+      approved: 'Goedgekeurd door Sanne',
+      total: 'Totaal',
+      less: '{amount} minder, voor hetzelfde werk.',
+    },
+    tickets: {
+      column: 'Toegewezen aan jou',
+      question: 'Welke houd je zelf?',
+      before: 'Tik er een aan. De rest gaat weg.',
+      after: 'Eén voor jou. De rest komt terug.',
+      yours: 'Van jou',
+      since: {
+        design: 'sinds gisteren',
+        bug: 'sinds juli',
+        update: 'sinds maart',
+        tests: 'sinds de vorige release',
+        export: 'sinds de zomer',
+      },
+      list: {
+        design: 'Koppeling met het magazijn',
+        bug: 'Foutmelding bij een lege winkelwagen',
+        update: 'Datumbibliotheek updaten',
+        tests: 'Tests voor de kortingsregels',
+        export: 'Exportknop bij bestellingen',
+      },
+      ready: 'Pull request klaar',
+      asks: 'Vraagt: welk formaat?',
+    },
+    question: {
+      wrote: 'Wat er stond',
+      story: 'Klanten kunnen een bestelling annuleren.',
+      missing: 'Hier mist een regel.',
+      asks: 'En als het pakket al onderweg is?',
+      gets: 'Wat je klant krijgt',
+      order: 'Bestelling 2041',
+      state: 'Onderweg',
+      before: { button: 'Annuleren', result: 'Geannuleerd. Je pakket komt morgen.' },
+      choices: {
+        back: {
+          choice: 'Gaat terug',
+          rule: 'Is het pakket onderweg, dan gaat het terug naar ons.',
+          button: 'Annuleren',
+          result: 'Geannuleerd. De bezorger neemt het mee terug.',
+        },
+        late: {
+          choice: 'Te laat',
+          rule: 'Is het pakket onderweg, dan kan annuleren niet meer.',
+          button: 'Volg je pakket',
+          result: 'Annuleren kan tot je pakket de deur uit gaat.',
+        },
+        return: {
+          choice: 'Retour',
+          rule: 'Is het pakket onderweg, dan wordt het een retour.',
+          button: 'Retour aanmelden',
+          result: 'Aangemeld. Het retourlabel zit in je mail.',
+        },
+      },
+    },
+    statement: {
+      title: 'AI in november',
+      total: 'Totaal',
+      question: 'Hoe wil je het zien?',
+      suppliers: {
+        choice: 'Wie kreeg het?',
+        lines: { first: 'Leverancier A', second: 'Leverancier B', third: 'Leverancier C' },
+        got: 'Verbruik',
+        verdict: 'En wat leverde het op?',
+      },
+      results: {
+        choice: 'Wat kreeg ik?',
+        lines: { shop: 'Webshop', portal: 'Klantportaal', nothing: 'Gestopt of afgekeurd' },
+        got: {
+          shop: '{tasks} taken gemerged',
+          portal: '{tasks} taken gemerged',
+          nothing: '{tasks} taken',
+        },
+        verdict: '{tasks} taken af. {nothing} leverde niets op.',
+      },
+    },
+    reply: {
+      client: 'Je klant',
+      you: 'Jij',
+      question: 'Wat antwoord jij?',
+      before: 'Kies een antwoord en zie wat je klant terugzegt.',
+      choices: {
+        deny: {
+          says: 'Nee hoor, wij doen alles zelf.',
+          back: 'Echt? Jullie developer zei gisteren iets anders.',
+          verdict: 'Nu gaat het over vertrouwen.',
+        },
+        discount: {
+          says: 'Oké, tien procent eraf.',
+          back: 'Mooi. En volgend jaar weer?',
+          verdict: 'Nu gaat het elk jaar over korting.',
+        },
+        show: {
+          says: 'Klopt. Daarom betaal je per taak, en keurt een mens elke taak goed.',
+          back: 'Kan ik zien wie?',
+          verdict: 'Nu gaat het over het werk.',
+        },
+      },
+      proof: {
+        label: 'Wat je laat zien',
+        task: 'Bestelling annuleren',
+        built: 'Gebouwd en nagekeken door agents',
+        approved: 'Goedgekeurd door Sanne, 14:05',
+      },
+    },
   },
   merge: {
     task: 'Geef vaste klanten 10% korting',
@@ -781,6 +1035,7 @@ export const nl: Dictionary = {
     title: ['Eén taak.', 'Eén minuut.', 'Weg.'],
     lead: 'Begin met een oefentaak, in je browser. Je beantwoordt één vraag van de agent en beslist over het resultaat.',
     email: 'Je e-mailadres',
+    from: 'We sturen mee dat je van de pagina “{page}” komt.',
     picked: 'Dit sturen we mee met je adres:',
     interest: 'Eén vraag: wat zou je als eerste aan een agent geven?',
     interests: [
@@ -835,7 +1090,7 @@ export const nl: Dictionary = {
         title: 'Wat we bewaren als je je aanmeldt',
         items: [
           'Je e-mailadres',
-          'Wat je over je werk vertelde: wat je aantikte op de startpagina, of je antwoord op de vraag na je aanmelding',
+          'Wat je over je werk vertelde: wat je aantikte op de startpagina, de pagina voor jouw soort werk waar je vandaan kwam, of je antwoord op de vraag na je aanmelding',
           'De taal van de pagina die je gebruikte',
           'De versie van deze verklaring waarmee je instemde',
           'Wanneer je je aanmeldde',
@@ -851,7 +1106,7 @@ export const nl: Dictionary = {
         items: [
           'Hoe vaak een pagina is geopend',
           'Via welke bekende site iemand binnenkwam, zoals LinkedIn of Google. Elke andere heet bij ons “een andere site”',
-          'Hoe vaak iemand op de startpagina werk weggaf, de film startte of de demo opende',
+          'Hoe vaak iemand op een pagina de tekening gebruikte, werk weggaf, de film startte of de demo opende',
         ],
         text: 'Dit zijn losse totalen per dag, om te zien of de site doet wat hij moet doen. We bewaren niets waaraan we je kunnen herkennen en leggen geen verband tussen de pagina’s die je opent. Vraagt je browser om je niet te volgen, met Global Privacy Control of Do Not Track, dan tellen we je niet mee.',
       },

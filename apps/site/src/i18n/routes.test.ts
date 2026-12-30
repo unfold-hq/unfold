@@ -1,7 +1,14 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 
-import { alternatesFor, articleKey, featureKey, routePath, sectionOf } from './routes.ts';
+import {
+  alternatesFor,
+  articleKey,
+  audienceKey,
+  featureKey,
+  routePath,
+  sectionOf,
+} from './routes.ts';
 
 describe('routes', () => {
   test('English lives at the root and Dutch under /nl', () => {
@@ -27,6 +34,12 @@ describe('routes', () => {
     assert.equal(sectionOf('try'), 'try');
     assert.equal(sectionOf(articleKey('some-article')), 'articles');
     assert.equal(sectionOf(featureKey('steer')), 'features');
+    assert.equal(sectionOf(audienceKey('sales')), 'home');
+  });
+
+  test('a page for one audience lives under /for in both locales', () => {
+    assert.equal(routePath(audienceKey('sales'), 'en'), '/for/sales');
+    assert.equal(routePath(audienceKey('sales'), 'nl'), '/nl/for/sales');
   });
 
   test('an article lives under /articles at the same path in both locales', () => {
