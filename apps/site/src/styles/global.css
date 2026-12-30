@@ -195,6 +195,10 @@ li {
   color: var(--fg-muted);
 }
 
+:where(h1, h2, .type-display, .type-title) + :where(.lede, .type-lede) {
+  margin-top: var(--space-title);
+}
+
 .reader {
   color: var(--fg-muted);
   font-stretch: var(--stretch-label);

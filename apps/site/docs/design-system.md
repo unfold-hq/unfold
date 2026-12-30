@@ -37,6 +37,7 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 | `section`             | A section of a page, 56 to 112 px above and below                     |
 | `section--tight`      | A section that belongs to its neighbours, 40 to 72 px                 |
 | `page-top`            | The space above the title of a page                                   |
+| `--space-title`       | Between a title and its `lede`, 18 to 26 px; that pair has it already |
 | `container`           | The page's width, at most 80 rem                                      |
 | `split`               | Two halves. Every page has one middle axis, and this is it            |
 | `thirds`              | Three equal columns                                                   |

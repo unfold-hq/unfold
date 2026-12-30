@@ -54,6 +54,7 @@
   --space-section: clamp(3.5rem, 2.333rem + 5.185vw, 7rem);
   --space-section-tight: clamp(2.5rem, 1.833rem + 2.963vw, 4.5rem);
   --space-page-top: clamp(2rem, 1.167rem + 3.704vw, 4.5rem);
+  --space-title: clamp(1.125rem, 0.958rem + 0.741vw, 1.625rem);
   --gap-columns: clamp(2rem, 0.5rem + 4.5vw, 5rem);
   --inset: clamp(1.25rem, 1rem + 1.111vw, 2rem);
 
