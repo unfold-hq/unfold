@@ -12,7 +12,7 @@ for (const [file, load] of Object.entries(storyFiles)) {
 test('every story file is a Component Story Format module; live components take a scenario control', async () => {
   for (const [file, load] of Object.entries(storyFiles)) {
     const module = await load();
-    assert.match(module.default.title, /^(Live|Controls|Components)\//, file);
+    assert.match(module.default.title, /^(Live|Controls|Components|Screens)\//, file);
     assert.equal(typeof module.default.render, 'function', file);
     if (module.default.title.startsWith('Live/')) assert.deepEqual(module.default.argTypes.scenario.options, scenarioNames, file);
     assert.ok(storyNames(module).length > 0, file);

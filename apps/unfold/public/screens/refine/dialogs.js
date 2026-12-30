@@ -38,7 +38,7 @@ export const epicForm = epic => sheet({ title: epic ? 'Edit epic' : 'Add an epic
 /** What the offer to the client opens with. Stories name the lines by their place, so an empty one is taken out and the others stay where they are. */
 export function summaryForm({ essence, language }) {
   const lang = { lang: language }, lines = corePoints(essence).map(({ id, what }, place) => area(`summary-${id}`, id, `Line ${place + 1}`, what, 2, 600, { labelHidden: true, attrs: lang }));
-  return sheet({ title: 'Edit the summary', subtitle: 'The proposal for the client opens with it.', form: 'refine-summary', body: [area('summary-purpose', 'purpose', 'What it is for', essence.purpose, 6, 1500, { attrs: lang }), lines.length ? fieldset({ legend: 'What has to work first', hint: 'Empty a line to take it out.', body: stack(lines) }) : ''] });
+  return sheet({ title: 'Edit the summary', subtitle: 'The proposal for the client opens with it.', form: 'refine-summary', body: [area('summary-purpose', 'purpose', 'What it is for', essence.purpose, 6, 1500, { attrs: lang }), lines.length ? fieldset({ id: 'summary-lines', legend: 'What has to work first', hint: 'Empty a line to take it out.', body: stack(lines) }) : ''] });
 }
 
 const around = 1200, longest = 60_000;
