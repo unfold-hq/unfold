@@ -662,7 +662,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   const refiner = refinerSettings(raw.refiner, mode);
   const config: AppConfig = {
     mode, host: process.env.UNFOLD_HOST || raw.host || '127.0.0.1', port: number(process.env.UNFOLD_PORT ?? raw.port, 4080, 0, 65535, 'port'),
-    dataDir, publicDir: resolve(raw.publicDir || `${root}/public`), baseUrl: baseUrl ? configuredUrl(baseUrl, 'baseUrl') : undefined,
+    dataDir, publicDir: resolve(raw.publicDir || `${root}/public`), browserDir: process.env.UNFOLD_BROWSER_DIR ? resolve(process.env.UNFOLD_BROWSER_DIR) : undefined, baseUrl: baseUrl ? configuredUrl(baseUrl, 'baseUrl') : undefined,
     repositories, teams, models, runtime, docker,
     taskSources: validateTaskSources(raw.taskSources, repositories, mode),
     auth: { secureCookies: baseUrl?.startsWith('https://') ?? false, sessionHours: 12, bootstrapName: process.env.UNFOLD_ADMIN_NAME || 'admin', ...raw.auth, bootstrapPassword: process.env.UNFOLD_ADMIN_PASSWORD },
@@ -744,6 +744,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   if (raw.runtime?.briefCheck !== undefined && typeof raw.runtime.briefCheck !== 'boolean') throw new Error('runtime.briefCheck must be true or false');
   config.runtime.briefCheck = raw.runtime?.briefCheck ?? true;
   if (!existsSync(config.publicDir)) throw new Error('Browser application directory is missing');
+  if (config.browserDir && !existsSync(`${config.browserDir}/index.html`)) throw new Error('UNFOLD_BROWSER_DIR holds no index.html; npm run browser:build writes one to dist');
   if (config.taskSources?.some(source => source.ploeg) && !config.execution) throw new Error('Ploeg tracker targets require shared execution configuration');
   config.delivery = validateDeliveryConfig(raw.delivery, config);
   config.reports = reportSettings(raw.reports, config.taskSources, mode);

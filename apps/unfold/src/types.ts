@@ -63,7 +63,7 @@ export type ModelConfig = { id: string; name: string; providerId: string; modelI
 export type KnowledgeSettings = { name: string; url: string; personTokens: PersonTokenSettings; readers: string[]; keepDays: number };
 export type AppConfig = {
   delivery?: DeliveryConfig;
-  mode: 'demo' | 'live'; host: string; port: number; dataDir: string; publicDir: string; baseUrl?: string;
+  mode: 'demo' | 'live'; host: string; port: number; dataDir: string; publicDir: string; browserDir?: string; baseUrl?: string;
   repositories: Repository[]; teams: Team[]; models: ModelConfig[];
   taskSources?: TaskSourceConfig[];
   execution?: { team: string; heartbeatMs?: number };

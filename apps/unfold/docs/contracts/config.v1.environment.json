@@ -6,6 +6,7 @@
     { "name": "UNFOLD_DATA_DIR", "type": "path", "default": ".unfold", "overrides": "dataDir", "description": "Directory for the database, workspaces and candidates." },
     { "name": "UNFOLD_HOST", "type": "string", "default": "127.0.0.1", "overrides": "host", "description": "Address the HTTP server binds." },
     { "name": "UNFOLD_PORT", "type": "integer", "default": "4080", "overrides": "port", "description": "Port the HTTP server listens on." },
+    { "name": "UNFOLD_BROWSER_DIR", "type": "path", "description": "Directory of the built browser application, which the release image sets to /app/dist. Unset, Unfold serves the source files of publicDir one by one, as a checkout does." },
     { "name": "UNFOLD_BASE_URL", "type": "URL", "overrides": "baseUrl", "description": "Public URL people reach Unfold at; https turns on secure cookies and HSTS." },
     { "name": "UNFOLD_ADMIN_NAME", "type": "string", "default": "admin", "description": "Name of the administrator created at first start; auth.bootstrapName wins over it." },
     { "name": "UNFOLD_ADMIN_PASSWORD", "type": "secret", "description": "Password of that administrator, at least 12 characters; creates the account only when it is absent and local sign-in is on." },
