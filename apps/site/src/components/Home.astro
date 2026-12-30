@@ -3,6 +3,7 @@ import { RECOGNISED } from '../data/features.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
+import ComesBack from './ComesBack.astro';
 import FeatureLinks from './FeatureLinks.astro';
 import LimitQuestion from './LimitQuestion.astro';
 import SignupForm from './SignupForm.astro';
@@ -12,16 +13,20 @@ interface Props {
 }
 
 const { locale } = Astro.props;
-const t = dictionary(locale).home;
+const { home: t, nav } = dictionary(locale);
 ---
 
 <LimitQuestion locale={locale} />
 <SignupForm locale={locale} />
+<ComesBack locale={locale} />
 <section class="more" aria-labelledby="more-title">
   <div class="container">
     <h2 id="more-title">{t.recognise}</h2>
     <FeatureLinks locale={locale} ids={RECOGNISED} />
-    <p><a href={routePath('features', locale)}>{t.all}</a></p>
+    <div class="next">
+      <a class="button button--primary" href="#signup">{nav.cta}</a>
+      <a href={routePath('features', locale)}>{t.all}</a>
+    </div>
   </div>
 </section>
 
@@ -35,8 +40,11 @@ const t = dictionary(locale).home;
     font-size: var(--text-2xl);
   }
 
-  p {
-    margin-top: var(--space-5);
-    font-size: var(--text-lg);
+  .next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-5);
+    margin-top: var(--space-6);
   }
 </style>

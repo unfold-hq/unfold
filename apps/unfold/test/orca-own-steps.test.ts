@@ -144,6 +144,7 @@ test('a step given to the agent is not handed in any more', async t => {
 test('a step whose time ran out is let go, and any other refusal is told once and tried again', async t => {
   const { ask, sent, refusals, agentWorks, notices } = await ownStep(t);
   await ask('confirm', { token: (await ask('take', { id })).token });
+  await ask('refresh');
   await agentWorks();
   refusals['hand-in'] = refusal('forge_unavailable', 'Ploeg could not open the pull request.');
   await ask('refresh');
