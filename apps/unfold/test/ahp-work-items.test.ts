@@ -7,7 +7,7 @@ import { money } from '../public/core/format.js';
 import { agentHostAuthority } from '../public/core/agents-window.js';
 import { briefText, isPullRequestBannerPrompt, noAgentMessages, noRunMessages, ploegRunToolName, roundDiagram, sessionArtifactsMetaKey, workItemActivity, workItemArtifacts, workItemBannerReply, workItemChatState, workItemMessageRefusal, workItemRefusals, workItemRunChatState, workItemSessionId, workItemTranscriptActions } from '../src/ahp/work-items.ts';
 import { workItemCommandText } from '../src/ahp/work-item-commands.ts';
-import { messageLimits, unsentAttachmentsNotice } from '../src/ahp/attachments.ts';
+import { workItemNoteLimit, unsentAttachmentsNotice } from '../src/ahp/attachments.ts';
 import { liveRunNotice, podLogsToolName } from '../src/ahp/run-live.ts';
 import { runChatChannel } from '../src/ahp/runs.ts';
 import { condenseTraceback } from '../src/ahp/tracebacks.ts';
@@ -993,7 +993,7 @@ test('a note passes a link on to Ploeg as the person\'s attachment and names a s
   await f.client.rpc('subscribe', { channel: chat });
   const link = { type: 'simple', label: 'https://example.test/invoice-spec', modelRepresentation: 'https://example.test/invoice-spec' };
   const skill = { type: 'resource', label: 'review', displayKind: 'skill', uri: 'file:///Users/someone/.claude/skills/review/SKILL.md' };
-  const oversized = { type: 'simple', label: 'full log', modelRepresentation: 'x'.repeat(messageLimits.workItemNote) };
+  const oversized = { type: 'simple', label: 'full log', modelRepresentation: 'x'.repeat(workItemNoteLimit) };
   const sent = f.dispatch(chat, { type: 'chat/turnStarted', turnId: 'note-link', message: { text: 'Follow the specification.', origin: { kind: 'user' }, attachments: [link, skill, oversized] } });
   assert.equal((await f.answered(sent)).params.rejectionReason, undefined);
   await f.client.until(message => action(message, chat, 'chat/turnComplete') && message.params.action.turnId === 'note-link');

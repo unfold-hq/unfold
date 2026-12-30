@@ -24,7 +24,7 @@ import { WorkItemCommands, openShiftOf, promptClosedActions, promptInputNeeded, 
 import { PloegClient, PloegError, type PloegDetail } from '../ploeg.ts';
 import type { PloegContractGate } from '../ploeg-compatibility.ts';
 import { refusalPlacement, refusalReply } from './refusals.ts';
-import { forwardedMessage, messageLimits } from './attachments.ts';
+import { forwardedMessage, workItemNoteLimit } from './attachments.ts';
 import { editorLink, openElsewherePart, withLeadingPart, type EditorTarget, type EditorWindow } from './editor-window.ts';
 import { ChatSessions, chatChatUri, chatProvider, chatSessionUri } from './chats.ts';
 import type { ChatService } from '../chat/service.ts';
@@ -178,7 +178,7 @@ export class AgentHost {
   private readonly lostSessions = new WeakMap<Client, string[]>();
   /** How long an active client whose last connection closed keeps its place, waiting for its reconnect: 30 seconds, as in VS Code's own host. */
   activeClientGraceMs = 30_000;
-  /** The host's clock for provisional-session expiry; a test replaces it. */
+  /** The host's clock; a test replaces it. */
   clock: () => number = () => Date.now();
   private readonly editorWindows = new Map<string, EditorWindow>();
   private timer?: ReturnType<typeof setInterval>;
@@ -494,7 +494,7 @@ export class AgentHost {
     return `New work starts through Ploeg. ${this.chats.available ? 'Tell the agent Unfold in a chat what you want, or choose' : 'Choose'} Start work in Unfold${page}. The Work Item then shows here.`;
   }
 
-  rootState(user: User, offersSideChats = false): Json {
+  rootState(offersSideChats = false): Json {
     const teams = {
       provider, displayName: 'Unfold teams', description: `Follows the work your Teams do, and ends in a pull request for your review. ${this.startElsewhere()}`,
       models: [{ id: 'unfold-team', name: this.config.mode === 'demo' ? 'Demo team · no model calls' : 'Ploeg team', provider }],
@@ -586,7 +586,7 @@ export class AgentHost {
   }
 
   private snapshot(client: Client, channel: string): Json {
-    if (channel === rootChannel) return { resource: rootChannel, state: this.rootState(client.user, client.offersSideChats), fromSeq: this.serverSeq };
+    if (channel === rootChannel) return { resource: rootChannel, state: this.rootState(client.offersSideChats), fromSeq: this.serverSeq };
     if (client.terminals?.has(channel)) return { resource: channel, state: clientTerminalState(client.clientId ?? client.id, client.terminals.get(channel)), fromSeq: this.serverSeq };
     const parsed = parseTerminalChannel(channel) ? undefined : parseChannel(channel);
     throw parsed && !parsed.run ? new RpcError(codes.sessionNotFound, noSuchSession) : new RpcError(codes.notFound, 'Unknown channel');
@@ -1186,7 +1186,7 @@ export class AgentHost {
     const user = client.user;
     const own = (viewer: Client) => viewer.user.id === user.id;
     const opening = { text, origin: 'user' as const };
-    const forwarded = forwardedMessage(action.message, text, repositoriesDirectory, messageLimits.workItemNote);
+    const forwarded = forwardedMessage(action.message, text, repositoriesDirectory, workItemNoteLimit);
     const { prompt, replaced } = this.workItemCommands.ask(user, found.entry, 'requeue', { ...(queued ? {} : { ownTurnId: action.turnId }), opening, unsentAttachments: forwarded.unsent }, forwarded.text);
     if (queued) { this.echo(client, channel, action, origin, own); this.broadcast(channel, { type: 'chat/pendingMessageRemoved', kind: action.kind, id: action.id }, undefined, own); }
     if (replaced) this.publishPromptDismissed(user, replaced);
@@ -1217,7 +1217,7 @@ export class AgentHost {
     if ('refused' in message) return message.refused;
     const { text, queued } = message;
     const turnId = queued ? `${entry.publicId}-note-${randomUUID()}` : String(action.turnId);
-    const forwarded = forwardedMessage(action.message, text, repositoriesDirectory, messageLimits.workItemNote);
+    const forwarded = forwardedMessage(action.message, text, repositoriesDirectory, workItemNoteLimit);
     let reply: string;
     try { reply = (await this.workItemCommands.note(user, entry, forwarded.text, turnId, openShiftOf(projected), forwarded.unsent)).reply; }
     catch (error) {

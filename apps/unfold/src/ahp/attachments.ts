@@ -44,8 +44,8 @@ export function unsentAttachments(message: unknown, repositoriesDirectory: strin
   }).map(nameOf);
 }
 
-/** The most characters of message text Unfold accepts: an instruction or first message of a session, and a Work Item note. */
-export const messageLimits = { session: 20000, workItemNote: 4096 } as const;
+/** The most characters of message text Ploeg takes as a note on a Work Item. */
+export const workItemNoteLimit = 4096;
 
 function passedOn(attachment: Json): attachment is Json & { modelRepresentation: string } {
   if (attachment.type !== 'simple' || typeof attachment.modelRepresentation !== 'string' || !attachment.modelRepresentation.trim()) return false;
