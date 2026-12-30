@@ -127,8 +127,6 @@ const perPage = {
   activity: ['follow', 'notify', 'costs'],
   insights: ['costs', 'follow', 'notify'],
   status: ['not-started', 'stopped', 'report'],
-  sessions: ['editor', 'follow', 'costs'],
-  session: ['editor', 'follow', 'costs'],
   settings: ['notify', 'editor', 'connect'],
   reports: ['reports', 'report', 'start-work'],
   work: ['stopped', 'review', 'follow'],
@@ -137,7 +135,6 @@ const perPage = {
 const beforeAnyWork = ['connect', 'live-code', 'costs'];
 const beforeFirstTask = ['give-task', 'start-work', 'live-code'];
 const connecting = /^settings\/connect/;
-const ownTools = ['settings', 'sessions', 'session'];
 
 const urgent = facts => [
   facts.questions.length && 'answer',
@@ -151,7 +148,7 @@ const urgent = facts => [
 function likely(path, facts) {
   const page = path.split('/')[0];
   if (facts.item) return { about: 'About this Work Item', ids: perSituation[facts.item.situation] };
-  if (facts.firstStep && !ownTools.includes(page)) return { about: 'For you now', ids: facts.firstStep.stage === 'task' ? beforeFirstTask : beforeAnyWork };
+  if (facts.firstStep && page !== 'settings') return { about: 'For you now', ids: facts.firstStep.stage === 'task' ? beforeFirstTask : beforeAnyWork };
   if (connecting.test(path)) return { about: 'On this page', ids: beforeAnyWork };
   if (Object.hasOwn(perPage, page)) return { about: 'On this page', ids: perPage[page] };
   const moving = facts.working.length || facts.queued.length;

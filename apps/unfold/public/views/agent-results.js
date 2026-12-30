@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
 import { placeAfter, placedWords, placeOf, seatsOf } from '../core/agent-team.js';
@@ -48,7 +48,7 @@ async function load({ everything }) {
 const loadAll = () => load({ everything: true });
 
 async function enterResults({ project = '' } = {}) {
-  disconnect();
+  
   Object.assign(state, { session: null, view: 'agent-results' });
   if (project !== view.place.project) Object.assign(view, { results: null, picked: '', said: '', undo: null, place: { ...view.place, project, team: '' } });
   renderResults();

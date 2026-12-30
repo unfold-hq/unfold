@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, escape, notify } from '../core/dom.js';
 import { avatar, badge, button, callout, card, cluster, field, row, rows, stack } from '../components/index.js';
@@ -85,7 +85,7 @@ async function load() {
 }
 
 async function enter() {
-  disconnect(); state.session = null; state.view = 'people';
+  state.view = 'people';
   render();
   if (administers()) await load();
 }

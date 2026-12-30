@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, clearTyped, download, escape, inPlace, notify, renderHtml, updateHtml } from '../core/dom.js';
 import { button, callout, page as pageBody, skeleton } from '../core/ui.js';
@@ -247,7 +247,7 @@ function openStory() {
 }
 
 async function enter({ id = '', step = '', story = '' } = {}) {
-  disconnect(); state.session = null; state.view = 'refine';
+  state.view = 'refine';
   returnedToProject();
   const same = id && id === view.id && view.refinement;
   if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), knowledge: noKnowledge(), ended: '', news: '', followed: false, telling: '' });

@@ -1,4 +1,4 @@
-import { state, disconnect, forgetUserData } from '../core/state.js';
+import { state, forgetUserData } from '../core/state.js';
 import { insight } from '../core/insight.js';
 import { api } from '../core/api.js';
 import { clearBuffers } from '../core/report-capture.js';
@@ -126,7 +126,7 @@ async function signIn(data) {
   catch (error) { invalid = error.status === 401 || error.status === 400; renderLogin(error.message); }
 }
 
-async function signOut() { insight.flush(); await api('/api/logout', { method: 'POST', body: '{}' }); insight.configure(false); state.sessionExpired = false; state.bootstrap = null; disconnect(); forgetUserData(); renderLogin(); }
+async function signOut() { insight.flush(); await api('/api/logout', { method: 'POST', body: '{}' }); insight.configure(false); state.sessionExpired = false; state.bootstrap = null; forgetUserData(); renderLogin(); }
 
 function revealPassword(control) {
   const input = $('#login-password');

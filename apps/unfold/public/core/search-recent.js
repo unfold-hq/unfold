@@ -1,7 +1,7 @@
 import { text } from './search-match.js';
 import { parseHash } from './route.js';
 
-/** The localStorage key of the recently opened Work Items and sessions, newest first, stored per user. */
+/** The localStorage key of the recently opened Work Items, newest first, stored per user. */
 export const recentKey = 'unfold.recent';
 
 const recentLimit = 8;
@@ -9,19 +9,14 @@ const recentLimit = 8;
 /** What an id of a Work Item looks like. */
 export const workItemId = /^[1-9][0-9]{0,19}$/;
 
-/** What an id of a session looks like. */
-export const sessionId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
-
-/** The Work Item (`work/<id>`) or session (`session/<id>`) a hash opens, or null for any other page. */
+/** The Work Item (`work/<id>`) a hash opens, or null for any other page. */
 export function recentFromHash(hash) {
   const { path } = parseHash(hash);
   const item = /^work\/([1-9][0-9]{0,19})$/.exec(path);
-  if (item) return { kind: 'work', id: item[1] };
-  const session = /^session\/(.+)$/.exec(path);
-  return session && sessionId.test(session[1]) ? { kind: 'session', id: session[1] } : null;
+  return item ? { kind: 'work', id: item[1] } : null;
 }
 
-const validRecent = entry => entry && (entry.kind === 'work' ? workItemId.test(entry.id) : entry.kind === 'session' && sessionId.test(entry.id)) && typeof entry.title === 'string' && entry.title.length <= 300 && !Number.isNaN(Date.parse(entry.at));
+const validRecent = entry => entry?.kind === 'work' && workItemId.test(entry.id) && typeof entry.title === 'string' && entry.title.length <= 300 && !Number.isNaN(Date.parse(entry.at));
 
 /**
  * Reads the stored recent list of `user`. A list stored for someone else, a list without an owner and anything
@@ -62,7 +57,7 @@ export function createScope() {
   let away = true;
   const stale = new WeakSet();
   const mark = source => {
-    for (const value of [source?.now?.data, source?.ploegDetail, source?.ploeg, source?.ploegProposed, source?.ploegRuns, source?.ploegFeed, source?.sessions]) {
+    for (const value of [source?.now?.data, source?.ploegDetail, source?.ploeg, source?.ploegProposed, source?.ploegRuns, source?.ploegFeed]) {
       if (value && typeof value === 'object') stale.add(value);
     }
   };

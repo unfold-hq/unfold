@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify, announce } from '../core/dom.js';
 import { count, dateTime, plural, relativeWords } from '../core/format.js';
@@ -266,7 +266,7 @@ function poll() {
 }
 
 async function enter() {
-  disconnect(); state.session = null; state.view = 'admin';
+  state.view = 'admin';
   view.audit = null; view.auditError = null; view.backupFailed = null;
   render();
   if (!administers()) return;

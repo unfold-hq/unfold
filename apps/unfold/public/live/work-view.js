@@ -15,15 +15,13 @@ export const foldGapSeconds = 10 * 60;
 
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
-const initial = name => String(name || '?').trim().split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || '?';
-/** Where a Work Item came from: a tracker task, a person's session or a proposal. */
-export function originOf(detail, session = null) {
+/** Where a Work Item came from: a tracker task, a person in Unfold or a proposal. */
+export function originOf(detail) {
   const item = detail.item;
-  if (session) return { kind: 'unfold', label: `Started in Unfold${session.ownerName ? ` by ${session.ownerName}` : ''}`, by: session.ownerName || '', initials: initial(session.ownerName || 'Unfold'), sessionId: session.id };
-  if (item.parentId || item.followUpOf) return { kind: 'follow-up', label: `Follow-Up of #${item.parentId ?? item.followUpOf}`, by: '', initials: 'F', sessionId: null };
-  if (item.provider === 'manual') return { kind: 'unfold', label: 'Started in Unfold', by: '', initials: 'U', sessionId: null };
+  if (item.parentId || item.followUpOf) return { kind: 'follow-up', label: `Follow-Up of #${item.parentId ?? item.followUpOf}`, by: '', initials: 'F' };
+  if (item.provider === 'manual') return { kind: 'unfold', label: 'Started in Unfold', by: '', initials: 'U' };
   const provider = trackerOf(item.provider)?.label ?? String(item.provider ?? 'Tracker');
-  return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T', sessionId: null };
+  return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T' };
 }
 
 function conditionsOf(brief, proofs) {
@@ -66,7 +64,7 @@ function notesOf(live, detail) {
   return (detail.events ?? []).filter(event => event.action === 'operator.note.added').map(event => ({ kind: 'note', at: toMs(event.at), who: event.actorName || 'Someone', readBy: readerAfter(live, toMs(event.at)) }));
 }
 
-function entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from, session }) {
+function entriesOf(live, { detail, brief, asks, context, linked, origin: from }) {
   const list = [];
   const created = toMs(detail.item.createdAt);
   list.push({ kind: 'brief', at: created, who: from.by || (from.kind === 'unfold' ? 'Someone' : 'The tracker'), text: brief.text, conditions: brief.conditions.length });
@@ -76,12 +74,7 @@ function entriesOf(live, { detail, brief, asks, context, linked, messages, origi
   for (const run of live.runs) if (run.startedAt !== null) list.push({ ...runEntry(run), move: run.state === 'running' && move && run.id === live.followed?.id ? { title: move.title, calls: move.calls.length } : null });
   for (const file of context?.items ?? []) list.push({ kind: 'context', at: toMs(file.addedAt), who: file.addedBy || 'Someone', name: file.name, note: file.note || '', steering: file.phase === 'while_steering' });
   for (const ask of asks?.items ?? []) list.push({ kind: 'ask', at: toMs(ask.createdAt), who: ask.askerName || 'Someone', question: ask.question, answer: ask.status === 'answered' ? ask.answer : '', status: ask.status, fromRecord: ask.source === 'record', costUsd: isAmount(ask.costUsd) ? ask.costUsd : null });
-  for (const message of messages) {
-    const at = toMs(message.at);
-    const flying = live.runs.find(run => run.startedAt !== null && at !== null && run.startedAt <= at && (run.finishedAt === null || run.finishedAt > at)) ?? null;
-    list.push({ kind: 'steer', at, who: message.by || 'You', text: message.text, flying: flying ? { role: flying.role, n: flying.n, attempt: flying.attempt } : null, readBy: readerAfter(live, at) });
-  }
-  list.push(...answersOf(detail), ...session ? [] : notesOf(live, detail));
+  list.push(...answersOf(detail), ...notesOf(live, detail));
   for (const session of linked?.sessions ?? []) list.push({ kind: 'linked', at: toMs(session.lastSeenAt ?? session.startedAt), who: session.ownerName || 'Someone', harness: harnesses[session.harness] ?? String(session.harness ?? 'Agent'), branch: session.branch || '', commits: Array.isArray(session.commits) ? session.commits.length : Number(session.commits) || 0, state: session.state || '', place: attachmentWords(attachSession(session, detail, live.now)) });
   const ordered = burstsOf(list.filter(entry => entry.at !== null).sort((a, b) => a.at - b.at));
   const firstRun = live.runs.find(run => run.startedAt !== null)?.startedAt ?? null;
@@ -104,27 +97,24 @@ function entriesOf(live, { detail, brief, asks, context, linked, messages, origi
 
 /**
  * One view of a Work Item for the Work Item pages: the live model plus everything people did around it. Where the
- * Work Item came from (a session started in Unfold, a tracker task or a Follow-Up), its brief and acceptance
- * conditions, one timeline of the brief, the attempts, the Runs, context, Asks, steering and linked agent sessions
- * with long quiet stretches folded.
+ * Work Item came from (a person in Unfold, a tracker task or a Follow-Up), its brief and acceptance conditions, one
+ * timeline of the brief, the attempts, the Runs, context, Asks, notes and linked agent sessions with long quiet
+ * stretches folded.
  * @param {object} input
  * @param {object} input.live A `liveModel` result.
  * @param {object} input.detail The Ploeg Work Item detail the live model was built from.
  * @param {{ items: object[] }|null} [input.asks] Unfold's Asks about this Work Item.
  * @param {{ items: object[] }|null} [input.context] The context files Ploeg keeps for it.
  * @param {{ sessions: object[] }|null} [input.linked] Agent sessions people linked to it.
- * @param {object[]} [input.sessions] Unfold sessions; the one whose execution names this Work Item is its origin.
- * @param {{ at: string, text: string, by?: string }[]} [input.messages] Steering messages sent to that session.
  * @param {{ condition: number, label: string, state: 'proven'|'claimed'|'running', note?: string }[]} [input.proofs]
  *   Proof for each acceptance condition. Proposed: Ploeg does not report it yet, so the app passes none.
- * @param {boolean} [input.canOperate] Whether the signed-in person may steer and add context; a viewer only reads and asks.
+ * @param {boolean} [input.canOperate] Whether the signed-in person may leave notes and add context; a viewer only reads and asks.
  * @returns {object}
  */
-export function workView({ live, detail, asks = null, context = null, linked = null, sessions = [], messages = [], proofs = [], canOperate = true }) {
-  const session = (sessions ?? []).find(each => String(each.execution?.workItemId ?? '') === String(detail.item.id)) ?? null;
-  const from = originOf(detail, session);
+export function workView({ live, detail, asks = null, context = null, linked = null, proofs = [], canOperate = true }) {
+  const from = originOf(detail);
   const url = safeUrl(detail.item.url);
-  const brief = briefOf(detail.item.descriptionMarkdown ?? detail.item.description ?? session?.objective ?? '');
+  const brief = briefOf(detail.item.descriptionMarkdown ?? detail.item.description ?? '');
   const sentence = liveSentence(live);
   const closed = ['done', 'withdrawn'].includes(live.state);
   return {
@@ -133,15 +123,13 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     title: live.title,
     origin: from,
     task: { url, openLabel: openTaskLabel(detail.item.provider), files: context?.items ?? [], filesError: context?.error ?? '', notes: detail.personNotes ?? [] },
-    session: session ? { id: session.id, status: session.status } : null,
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },
-    entries: entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from, session }),
+    entries: entriesOf(live, { detail, brief, asks, context, linked, origin: from }),
     allowance: asks?.allowance ?? null,
-    canSteer: Boolean(session) && !closed && canOperate,
-    canNote: !session && canOperate && takesNotes(detail.item),
+    canNote: canOperate && takesNotes(detail.item),
     canAddContext: !closed && canOperate,
-    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. What the next one should know goes along when you start it, higher on this page.',
+    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : 'No agent works on this now. What the next one should know goes along when you start it, higher on this page.',
     canAsk: Boolean(asks) && !asks.error,
     closed,
   };

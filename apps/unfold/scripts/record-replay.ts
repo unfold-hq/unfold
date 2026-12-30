@@ -10,59 +10,41 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Server } from 'node:http';
 
 export const replayAnchor = Date.parse('2026-09-30T12:00:00Z');
-export const replayCadenceMs = 1200;
-export const replayFormat = 1;
+export const replayFormat = 2;
 
 const unfold = fileURLToPath(new URL('../', import.meta.url));
 const publicDir = join(unfold, 'public');
 const defaultOut = resolve(unfold, '../site/replay');
 const placeholderData = '/unfold-demo';
-const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Recorded = { status: number; body: Json };
-type Snapshot = { session: Json; permissions: Json };
-type Timeline = { created: Recorded; started: Recorded; events: Json[]; snapshots: Snapshot[]; review?: Recorded };
-type ReviewBranch = { response: Recorded; events: Json[]; snapshots: Snapshot[] };
 export type Recording = {
-  format: number; anchor: string; cadenceMs: number;
+  format: number; anchor: string;
   routes: Record<string, Recorded>;
-  session: { title: string; initialSessions: Json; created: Recorded; started: Recorded; startIndex: number; events: Json[]; snapshots: Snapshot[]; reviews: Record<string, ReviewBranch> };
 };
 
 const realNow = Date.now();
 mock.timers.enable({ apis: ['Date'], now: replayAnchor });
 const { createApplication } = await import('../src/main.ts');
 const { loadConfig } = await import('../src/config.ts');
-const { DemoRuntime } = await import('../src/runtime/demo.ts');
-const { publicSession } = await import('../src/store.ts');
 const { ploegDemoAnchor } = await import('../src/ploeg-demo.ts');
 type Route = { method: string; path: string };
-const { replayKey, notePlaceholder, findRoute, recordedRoutes, timelineRoutes, refusedRoutes } = await import(new URL('../public/replay/routes.js', import.meta.url).href) as {
-  replayKey: (method: string, url: string) => string; notePlaceholder: string; findRoute: (routes: Route[], method: string, pathname: string) => Route | null;
-  recordedRoutes: Route[]; timelineRoutes: Route[]; refusedRoutes: Route[];
+const { replayKey, findRoute, recordedRoutes, answeredRoutes, refusedRoutes } = await import(new URL('../public/replay/routes.js', import.meta.url).href) as {
+  replayKey: (method: string, url: string) => string; findRoute: (routes: Route[], method: string, pathname: string) => Route | null;
+  recordedRoutes: Route[]; answeredRoutes: Route[]; refusedRoutes: Route[];
 };
 const { runStates, runOutcomes } = await import(new URL('../public/core/states.js', import.meta.url).href) as { runStates: Record<string, unknown>; runOutcomes: Record<string, unknown> };
 const { ploegWindows } = await import(new URL('../public/core/insights.js', import.meta.url).href) as { ploegWindows: [string, string][] };
 assert.equal(ploegDemoAnchor, replayAnchor, 'the illustrative Ploeg records must be anchored on the recording clock');
 
-const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-
-async function demoSessionBrief() {
-  const source = await readFile(join(publicDir, 'views/sessions.js'), 'utf8');
-  const literal = /const demoSession = (\{[^\n]*\});/.exec(source);
-  assert(literal, 'public/views/sessions.js no longer declares its demoSession brief');
-  return new Function(`return ${literal[1]}`)() as { title: string; objective: string };
-}
-
-async function startDemo(pace?: () => Promise<void>) {
+async function startDemo() {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-replay-'));
   const previous = process.env.UNFOLD_DATA_DIR;
   process.env.UNFOLD_DATA_DIR = dataDir;
   const config = loadConfig(['--demo']);
   if (previous === undefined) delete process.env.UNFOLD_DATA_DIR; else process.env.UNFOLD_DATA_DIR = previous;
-  const runtime = new DemoRuntime({ dataDir, pace: pace ?? (async () => {}) });
-  const app = await createApplication(config, { runtimes: new Map([['demo', runtime]]) });
+  const app = await createApplication(config);
   await new Promise<void>(done => (app.server as Server).listen(0, '127.0.0.1', done));
   const address = app.server.address();
   assert(address && typeof address === 'object');
@@ -111,7 +93,7 @@ async function recordViews() {
   const query = (entries: Record<string, string | undefined>) => new URLSearchParams(Object.entries(entries).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
   try {
     const bootstrap = (await get('/api/bootstrap')).body as any;
-    for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
+    for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/auth/methods', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
     const teams: string[] = (await get('/api/ploeg/teams')).body && ((await get('/api/ploeg/teams')).body as any).teams;
     for (const team of teams) await get(`/api/ploeg?${query({ team })}`);
     for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); await get(`/api/ploeg/course-alerts?${query({ window })}`); await get(`/api/ploeg/deliveries?${query({ window })}`); }
@@ -179,94 +161,12 @@ async function recordViews() {
     }
     const failed = [...routes].filter(([, value]) => value.status >= 500);
     assert.deepEqual(failed.map(([key]) => key), [], 'the demo answered a recorded view with a server error');
-    const initialSessions = (await get('/api/sessions')).body;
-    routes.delete(replayKey('GET', '/api/sessions'));
-    const sorted = Object.fromEntries([...routes].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, value]) => [key, { status: value.status, body: scrub(value.body, demo.dataPaths) }]));
-    return { routes: sorted, initialSessions, bootstrap };
+    return Object.fromEntries([...routes].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, value]) => [key, { status: value.status, body: scrub(value.body, demo.dataPaths) }]));
   } finally { await demo.close(); }
-}
-
-async function recordTimeline(brief: { title: string; objective: string }, review?: { decision: 'accepted' | 'rejected'; note?: string }): Promise<Timeline> {
-  mock.timers.setTime(replayAnchor);
-  const events: Json[] = [];
-  const snapshots: Snapshot[] = [];
-  let sessionId = '';
-  let paced = 0;
-  let call: Awaited<ReturnType<typeof startDemo>>['call'];
-  const demo = await startDemo(async () => {
-    paced++;
-    const latest = snapshots.at(-1)!;
-    const [session, permissions, history] = await Promise.all([call('GET', `/api/sessions/${sessionId}`), call('GET', `/api/sessions/${sessionId}/permissions`), call('GET', `/api/sessions/${sessionId}/history`)]);
-    assert.deepEqual(session.body, latest.session, 'the recorded session snapshot differs from what the API serves');
-    assert.deepEqual(permissions.body, latest.permissions, 'the recorded permissions differ from what the API serves');
-    assert.deepEqual(history.body, events, 'the recorded events differ from what the API serves');
-  });
-  call = demo.call;
-  const store = demo.app.store;
-  const append = store.appendEvent.bind(store);
-  store.appendEvent = (id, type, actor, data, runId) => {
-    const event = append(id, type, actor, data, runId);
-    events.push(clone(event) as Json);
-    snapshots.push(clone({ session: publicSession(store.getSession(id)!), permissions: store.permissions(id).map(({ nativeId, ...request }) => request) }) as Snapshot);
-    const listed = clone(store.listSessions().map(publicSession));
-    assert.deepEqual(listed, [snapshots.at(-1)!.session], 'the replay keeps exactly one session');
-    mock.timers.tick(replayCadenceMs);
-    return event;
-  };
-  try {
-    const bootstrap = (await call('GET', '/api/bootstrap')).body as any;
-    const created = await call('POST', '/api/sessions', { ...brief, repositoryId: bootstrap.repositories[0].id, teamId: bootstrap.teams[0].id, runtime: 'demo', budgetUsd: Math.min(5, bootstrap.maxBudgetUsd) });
-    assert.equal(created.status, 201, JSON.stringify(created.body));
-    sessionId = (created.body as any).id;
-    const started = await call('POST', `/api/sessions/${sessionId}/start`, {});
-    assert.equal(started.status, 200, JSON.stringify(started.body));
-    const deadline = performance.now() + 60_000;
-    while (!['completed', 'failed', 'cancelled'].includes(((await call('GET', `/api/sessions/${sessionId}`)).body as any).status)) {
-      assert(performance.now() < deadline, 'the demo session did not finish within a minute');
-      await sleep(25);
-    }
-    assert.equal((snapshots.at(-1)!.session as any).status, 'completed', 'the recorded demo session must complete');
-    assert(paced > 0, 'the demo runtime never reached a pace point');
-    const timeline: Timeline = { created, started, events, snapshots };
-    if (review) {
-      timeline.review = await call('POST', `/api/sessions/${sessionId}/review`, { decision: review.decision, ...(review.note ? { note: review.note } : {}) });
-      assert.equal(timeline.review.status, 200, JSON.stringify(timeline.review.body));
-    }
-    return scrubTimeline(timeline, demo.dataPaths);
-  } finally { await demo.close(); }
-}
-
-function scrubTimeline(timeline: Timeline, dataPaths: string[]): Timeline {
-  const ids = new Map<string, string>();
-  const stable = (value: Json): Json => JSON.parse(JSON.stringify(scrub(value, dataPaths)).replace(uuid, found => {
-    if (!ids.has(found)) ids.set(found, `00000000-0000-4000-8000-${String(ids.size + 1).padStart(12, '0')}`);
-    return ids.get(found)!;
-  }));
-  return {
-    created: { status: timeline.created.status, body: stable(timeline.created.body) },
-    started: { status: timeline.started.status, body: stable(timeline.started.body) },
-    events: timeline.events.map(stable),
-    snapshots: timeline.snapshots.map(snapshot => ({ session: stable(snapshot.session), permissions: stable(snapshot.permissions) })),
-    ...(timeline.review ? { review: { status: timeline.review.status, body: stable(timeline.review.body) } } : {}),
-  };
 }
 
 export async function record(): Promise<Recording> {
-  const brief = await demoSessionBrief();
-  const views = await recordViews();
-  const main = await recordTimeline(brief);
-  const startIndex = main.events.findIndex(event => (event as any).type === 'session.started');
-  assert(startIndex > 0, 'the demo timeline has no session.started event');
-  const reviews: Record<string, ReviewBranch> = {};
-  for (const [name, review] of [['accepted', { decision: 'accepted' }], ['accepted-note', { decision: 'accepted', note: notePlaceholder }], ['rejected', { decision: 'rejected', note: notePlaceholder }]] as const) {
-    const branch = await recordTimeline(brief, review);
-    assert.deepEqual(mask(branch.events.slice(0, main.events.length)), mask(main.events), `the ${name} recording diverged from the main timeline before its review`);
-    reviews[name] = { response: branch.review!, events: branch.events.slice(main.events.length), snapshots: branch.snapshots.slice(main.events.length) };
-  }
-  return {
-    format: replayFormat, anchor: new Date(replayAnchor).toISOString(), cadenceMs: replayCadenceMs, routes: views.routes,
-    session: { title: brief.title, initialSessions: views.initialSessions, created: main.created, started: main.started, startIndex, events: main.events, snapshots: main.snapshots, reviews },
-  };
+  return { format: replayFormat, anchor: new Date(replayAnchor).toISOString(), routes: await recordViews() };
 }
 
 const maskedKeys = /^(durationMs|bytes)$/;
@@ -300,16 +200,9 @@ export async function publicHashes(): Promise<Record<string, string>> {
 
 /** The recording as text: one body per line, so a re-recording diffs line by line. */
 export function serialize(recording: Recording): string {
-  const lines = ['{', `"format":${recording.format},"anchor":${JSON.stringify(recording.anchor)},"cadenceMs":${recording.cadenceMs},`, '"routes":{'];
+  const lines = ['{', `"format":${recording.format},"anchor":${JSON.stringify(recording.anchor)},`, '"routes":{'];
   const entries = Object.entries(recording.routes);
   entries.forEach(([key, value], index) => lines.push(`${JSON.stringify(key)}:${JSON.stringify(value)}${index < entries.length - 1 ? ',' : ''}`));
-  lines.push('},', '"session":{');
-  const session = Object.entries(recording.session);
-  session.forEach(([key, value], index) => {
-    const comma = index < session.length - 1 ? ',' : '';
-    if (Array.isArray(value)) lines.push(`${JSON.stringify(key)}:[`, ...value.map((item, at) => `${JSON.stringify(item)}${at < value.length - 1 ? ',' : ''}`), `]${comma}`);
-    else lines.push(`${JSON.stringify(key)}:${JSON.stringify(value)}${comma}`);
-  });
   lines.push('}', '}');
   return `${lines.join('\n')}\n`;
 }
@@ -333,7 +226,7 @@ function literalAt(source: string, index: number): string | null {
 
 /** Every `/api/` path literal in Unfold's browser code that the replay neither answers nor refuses, as `file: path`. */
 export async function unroutedApiPaths(): Promise<string[]> {
-  const routes = [...recordedRoutes, ...timelineRoutes, ...refusedRoutes];
+  const routes = [...recordedRoutes, ...answeredRoutes, ...refusedRoutes];
   const found: string[] = [];
   const sources: string[] = [];
   const walk = async (directory: string) => {
@@ -361,7 +254,7 @@ export async function unroutedApiPaths(): Promise<string[]> {
 
 /** Every route the replay says it answers from the recording while the recording holds no answer for it. */
 export async function unrecordedRoutes(): Promise<string[]> {
-  const { routes } = await recordViews();
+  const routes = await recordViews();
   const recorded = Object.keys(routes).filter(key => key.startsWith('GET ')).map(key => new URL(key.slice(4), 'http://replay.invalid').pathname);
   return recordedRoutes.filter(route => !recorded.some(path => findRoute([route], 'GET', path))).map(({ path }) => path.replaceAll('[^/]+', ':id'));
 }
@@ -388,7 +281,7 @@ async function main() {
   await writeFile(join(out, 'replay.json'), text);
   const manifest = { format: replayFormat, unfoldVersion: version, commit: gitCommit(), recordedAt: new Date(realNow).toISOString().slice(0, 10), anchor: recording.anchor, replay: createHash('sha256').update(text).digest('hex'), files };
   await writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  process.stdout.write(`Recorded ${Object.keys(recording.routes).length} requests and ${recording.session.events.length} session events (${(Buffer.byteLength(text) / 1024).toFixed(0)} KiB) into ${relative(process.cwd(), out) || out}.\n`);
+  process.stdout.write(`Recorded ${Object.keys(recording.routes).length} requests (${(Buffer.byteLength(text) / 1024).toFixed(0)} KiB) into ${relative(process.cwd(), out) || out}.\n`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

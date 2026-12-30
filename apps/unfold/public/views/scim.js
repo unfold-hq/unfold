@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify } from '../core/dom.js';
 import { button, callout, card, chip, cluster, controlRow, copyLine, emptyState, field, form, note, openRow, row, rows, stack } from '../components/index.js';
@@ -77,7 +77,7 @@ async function load() {
 }
 
 async function enter() {
-  disconnect(); state.session = null; state.view = 'scim';
+  state.view = 'scim';
   render();
   if (administers()) await load();
 }

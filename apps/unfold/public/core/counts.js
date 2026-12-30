@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import { api } from './api.js';
 import { live } from './live.js';
-import { sessionNeedsYou, stoppedWorkIds } from './states.js';
+import { stoppedWorkIds } from './states.js';
 import { waitingGroup } from './reasons.js';
 import { loadSnoozes, sortOut } from './snoozes.js';
 import { answeredAlerts, offCourseRuns } from './off-course.js';
@@ -9,7 +9,7 @@ import { answeredAlerts, offCourseRuns } from './off-course.js';
 const listeners = new Set();
 
 /** Counts that are not known: every value is null, never zero. */
-export const unknownCounts = Object.freeze({ waiting: null, review: null, needsYou: null, proposed: null, refused: null, offCourse: null, running: null, sessions: null });
+export const unknownCounts = Object.freeze({ waiting: null, review: null, needsYou: null, proposed: null, refused: null, offCourse: null, running: null });
 
 /**
  * Derives the navigation counts from a `GET /api/ploeg/now` response: what waits on you in total and per state,
@@ -42,9 +42,6 @@ export function projectsWaiting(input, snoozes = state.nowSnoozes, now = Date.no
   return waits;
 }
 
-/** Counts the sessions that wait on a person, or null without a session list. */
-export function sessionsNeedingYou(sessions) { return Array.isArray(sessions) ? sessions.filter(sessionNeedsYou).length : null; }
-
 /**
  * Describes the Ploeg connection from a `GET /api/ploeg/now` response or the error it failed with:
  * `demo`, `connected`, `partial` (some groups failed), `unconfigured`, `no-access`, `credential`
@@ -70,7 +67,7 @@ export function onCountsChange(listener) { listeners.add(listener); return () =>
  * known stopped Work Items and response.
  */
 export function applyNowCounts(data, error = null) {
-  state.counts = { ...(data ? countsFromNow(data) : unknownCounts), sessions: sessionsNeedingYou(state.sessions), reports: state.reportDesk?.waiting ?? null };
+  state.counts = { ...(data ? countsFromNow(data) : unknownCounts), reports: state.reportDesk?.waiting ?? null };
   if (data) { state.stoppedWork = stoppedWorkIds(data); state.latestNow = data; }
   state.ploegStatus = ploegStatusFrom(data, error);
   for (const listener of listeners) { try { listener(data, error); } catch {} }

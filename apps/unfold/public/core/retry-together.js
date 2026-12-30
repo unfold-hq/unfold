@@ -2,15 +2,15 @@ import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { plural } from './format.js';
 import { button, callout } from './ui.js';
-import { listReason, retryable, sessionDriven, sharedCause } from './reasons.js';
+import { listReason, retryable, sharedCause } from './reasons.js';
 
 const namedTitles = 5;
 const longestWaitSeconds = 60;
 const titleOf = entry => entry.title || `Work Item ${entry.id}`;
 
-/** The Work Items of a reason group that a person may start again from Unfold: not one that waits for an answer, nor one an Unfold session drives. */
+/** The Work Items of a reason group that a person may start again from Unfold: not one that waits for an answer, nor one a session left behind. */
 export function startsAgain(items, { demo = false } = {}) {
-  return items.filter(item => !item.question?.text && !sessionDriven(item) && retryable(listReason(item, { demo })));
+  return items.filter(item => !item.question?.text && retryable(listReason(item, { demo })));
 }
 
 /**

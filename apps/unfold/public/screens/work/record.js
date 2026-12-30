@@ -73,7 +73,7 @@ function technicalPart(detail, model) {
   const { item } = detail;
   const shift = latestShift(detail);
   const branches = [...new Set((detail.checkpoints || []).map(entry => entry.branch).filter(Boolean))];
-  const routed = item.target ? `${escape(item.target.forge)} · ${escape(repoName(item.target))} → ${escape(item.target.baseBranch)}` : item.provider === 'manual' ? 'Registered in a Unfold session' : 'Not routed';
+  const routed = item.target ? `${escape(item.target.forge)} · ${escape(repoName(item.target))} → ${escape(item.target.baseBranch)}` : item.provider === 'manual' ? 'Started in Unfold' : 'Not routed';
   return kept(model, { id: 'work-tech', title: 'Execution details', note: 'Ids, branch, attempts and times', body: dl([
     ['Work Item', code(item.id)],
     ['Tracker', `${escape(trackerName(item.provider) || item.provider || '—')} · ${code(item.externalId || '—')}`],
@@ -112,17 +112,10 @@ function deliveryPart(detail, model) {
   ]) });
 }
 
-function evidenceFold({ item }, session) {
-  if (!session?.evidence) return '';
-  return section({ id: `work-session-${item.id}`, title: session.evidenceLabel || 'Evidence', level: 3, fold: true, note: 'What the session kept', body: session.evidence });
-}
-
-const settingsFold = ({ item }, session) => session?.side ? section({ id: `work-session-side-${item.id}`, title: 'Budget and settings of the session', level: 3, fold: true, body: session.side }) : '';
-
 /** What Ploeg and Unfold keep of a Work Item beside the page itself, each part one line until a person opens it. */
 export function recordPart(detail, model) {
   return section({ id: 'work-record', title: 'On record', body: [
-    evidenceFold(detail, model.session), settingsFold(detail, model.session), claudeCodePart(detail, model), allFigures(detail, model), streamPart(detail, model), deliveryPart(detail, model),
+    claudeCodePart(detail, model), allFigures(detail, model), streamPart(detail, model), deliveryPart(detail, model),
     linkedSessionsPart(detail, model.linkedSessions, { now: model.now, canChange: model.userRole !== undefined, open: Boolean(model.openSections?.has('work-linked-sessions')) }),
     actionsPart(detail, model), activityPart(detail, model), technicalPart(detail, model),
   ] });

@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify } from '../core/dom.js';
 import { button, callout, card, cluster, copyLine, disclosure, guidedSteps, note, stack } from '../components/index.js';
@@ -33,7 +33,7 @@ function connectBody() {
 
 function content() {
   if (view.error || view.agentHost === undefined) return notReadYet({ error: view.error, title: 'Could not read how VS Code connects', retry: 'editors-retry' });
-  if (state.bootstrap?.user?.role === 'viewer') return callout({ title: 'An operator account connects VS Code', body: '<p>Viewers can inspect sessions here in the browser. Ask an administrator for operator access to work from VS Code’s Agents window.</p>' });
+  if (state.bootstrap?.user?.role === 'viewer') return callout({ title: 'An operator account connects VS Code', body: '<p>Viewers can follow the work here in the browser. Ask an administrator for operator access to work from VS Code’s Agents window.</p>' });
   return card({ id: 'vscode-connect', title: 'Connect VS Code', subtitle: 'You approve the sign-in once in your browser. You sign it out again under Connections.', body: connectBody() });
 }
 
@@ -42,7 +42,7 @@ function renderEditors() {
 }
 
 async function enterEditors() {
-  disconnect(); state.session = null; state.view = 'editors';
+  state.view = 'editors';
   view.error = null;
   renderEditors();
   try { view.agentHost = await api('/api/agent-host'); }

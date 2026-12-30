@@ -1,4 +1,3 @@
-import { escape } from '../core/dom.js';
 import { activityMeta } from '../core/activity.js';
 import { changeRequest } from '../core/change-request.js';
 import { compactCount, duration, money, notReported, time } from '../core/format.js';

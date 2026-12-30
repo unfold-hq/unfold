@@ -140,11 +140,6 @@ export function canStop(detail) {
  */
 export const settledByItsTask = detail => waitsOnAPerson.has(detail.item.state) && heldByTracker(detail.item) && !canStop(detail);
 
-/** The session that drives this Work Item, newest first, from the sessions Unfold runs for the person. */
-export function drivingSession(detail, sessions) {
-  return (sessions || []).filter(session => String(session.execution?.workItemId ?? '') === String(detail.item.id)).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] || null;
-}
-
 export function betweenRuns(detail) {
   return detail.item.state === 'leased' && detail.runs.length > 0 && detail.runs.every(run => run.state === 'finished');
 }

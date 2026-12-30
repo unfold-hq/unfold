@@ -1,4 +1,4 @@
-import { state, onForget, disconnect as closeStream } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, notify } from '../core/dom.js';
 import { focusOn } from '../core/focus.js';
@@ -68,7 +68,7 @@ async function load() {
 async function enter({ kind }) {
   cancelApproval();
   Object.assign(view, freshForge(kind));
-  closeStream(); state.session = null; state.view = 'connect-forge';
+  state.view = 'connect-forge';
   if (returnedFromForge()) return;
   render();
   await load();

@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify, announce } from '../core/dom.js';
 import { badge, button, callout, card, controlRow, dl, emptyState, field, fieldset, form, note, openRow, row, rows, segmented, stack, timeAt, toggle } from '../components/index.js';
@@ -104,7 +104,7 @@ async function loadAdmin() {
 }
 
 async function enterLabs() {
-  disconnect(); state.session = null; state.view = 'labs';
+  state.view = 'labs';
   view.error = null; view.adminError = null;
   renderLabs();
   const [labs] = await Promise.allSettled([api('/api/flags'), loadAdmin()]);

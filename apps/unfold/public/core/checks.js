@@ -1,4 +1,4 @@
-import { tripwireCheckLabel, tripwireChecks } from './tripwire.js';
+import { tripwireCheckLabel } from './tripwire.js';
 import { workKindMeta, workKinds } from './work-kind.js';
 
 /**

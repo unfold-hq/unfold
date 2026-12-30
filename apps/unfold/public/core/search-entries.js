@@ -1,7 +1,7 @@
-import { sessionStatus, workItemState, workItemStates } from './states.js';
+import { workItemState, workItemStates } from './states.js';
 import { guideQuestion } from './guides.js';
 import { list, text } from './search-match.js';
-import { sessionId, workItemId } from './search-recent.js';
+import { workItemId } from './search-recent.js';
 
 const internalRef = /^run-[0-9]+(?:-[0-9]+)?$/i;
 
@@ -73,7 +73,6 @@ const pages = [
   { id: 'tasks', label: 'Tasks', icon: 'tasks', keys: ['g', 't'], keywords: 'tracker import vikunja clickup issues tickets' },
   { id: 'reports', label: 'Reports', icon: 'flag', keywords: 'feedback problems screenshots marker answer administrator', count: 'reports', tone: 'attention', describe: n => `${n} waiting for an answer`, reports: true },
   { id: 'take-on', label: 'Take on', icon: 'check-circle', keywords: 'approve hand back stop cancel phone proposals running queued taken over' },
-  { id: 'sessions', label: 'Sessions', icon: 'sessions', keys: ['g', 's'], keywords: 'workbench teams interactive', count: 'sessions', tone: 'attention', describe: n => `${n} need you`, sessions: true },
 ];
 const lanes = [
   { hash: 'work?lane=needs_human', label: 'Needs you', icon: 'alert', keywords: 'blocked stuck attention escalated human', count: 'needsYou', tone: 'attention', describe: n => `${n} need you` },
@@ -118,32 +117,27 @@ function workItemEntry(item, fields) {
 }
 
 /**
- * Every palette entry for `context`: the recent Work Items and sessions, destinations (pages, Work lanes and
- * settings), commands, the loaded Work Items and the sessions. Each entry has an `id`, a `group`, a `label` and
- * what it does: a `hash` to open, a `run` command, or a shared chrome `action` (shortcuts, new session, sign
- * out). Work Items and sessions carry their state as `standing` and their identifying `facts`; `primary`
+ * Every palette entry for `context`: the recent Work Items, destinations (pages, Work lanes and
+ * settings), commands and the loaded Work Items. Each entry has an `id`, a `group`, a `label` and
+ * what it does: a `hash` to open, a `run` command, or a shared chrome `action` (shortcuts, sign
+ * out). Work Items carry their state as `standing` and their identifying `facts`; `primary`
  * entries make up the palette before anything is typed.
  */
 export function paletteEntries(context) {
-  const { counts = {}, items = [], sessions = [], recent = [] } = context;
+  const { counts = {}, items = [], recent = [] } = context;
   const entries = [];
   const recentIds = new Set(recent.map(entry => `${entry.kind}:${entry.id}`));
   const byId = new Map(items.map(item => [item.id, item]));
-  const sessionById = new Map(sessions.map(session => [String(session.id), session]));
   for (const entry of recent) {
     if (context.current && context.current.kind === entry.kind && context.current.id === entry.id) continue;
     if (entry.kind === 'work') {
       const item = byId.get(entry.id);
       if (item) { entries.push(workItemEntry({ ...item, title: item.title || entry.title }, { id: `recent-work-${entry.id}`, group: 'recent', primary: true, time: entry.at })); continue; }
       entries.push({ id: `recent-work-${entry.id}`, group: 'recent', primary: true, label: entry.title || `Work Item #${entry.id}`, facts: entry.title ? [`#${entry.id}`] : [], meta: entry.title ? `#${entry.id}` : '', icon: 'work', time: entry.at, hash: `work/${entry.id}`, run: 'go' });
-    } else if (context.sessionsShown) {
-      const session = sessionById.get(entry.id);
-      if (!session && !entry.title) continue;
-      entries.push({ id: `recent-session-${entry.id}`, group: 'recent', primary: true, label: text(session?.title) || entry.title, facts: ['Session'], meta: 'Session', standing: session ? sessionStatus(session) : null, icon: session ? sessionStatus(session).glyph : 'sessions', tone: session ? sessionStatus(session).tone : undefined, time: entry.at, hash: `session/${entry.id}`, run: 'go' });
     }
   }
   for (const page of pages) {
-    if (page.sessions && !context.sessionsShown || page.reports && !context.reportsShown) continue;
+    if (page.reports && !context.reportsShown) continue;
     entries.push({ id: `go-${page.id}`, group: 'go', primary: true, label: page.label, keywords: page.keywords, icon: page.icon, keys: page.keys, single: true, count: counted(page, counts), hash: page.id, run: 'go' });
   }
   for (const lane of lanes) entries.push({ id: `go-${lane.hash}`, group: 'go', label: lane.label, parent: 'Work', keywords: lane.keywords, icon: lane.icon, tone: lane.tone, count: counted(lane, counts), hash: lane.hash, run: 'go' });
@@ -154,7 +148,6 @@ export function paletteEntries(context) {
   entries.push({ id: 'live', group: 'commands', primary: true, label: context.paused ? 'Resume auto-refresh' : 'Pause auto-refresh', keywords: 'live updates refresh automatically polling', icon: context.paused ? 'play' : 'pause', run: 'live', restore: true });
   entries.push({ id: 'refresh', group: 'commands', primary: true, label: 'Refresh this page', keywords: 'reload update fetch again', icon: 'refresh', run: 'refresh', restore: true });
   if (context.canStartWork) entries.push({ id: 'start-work', group: 'commands', primary: true, label: 'Start work', keywords: 'new task idea ticket brief agent team create', icon: 'plus', action: 'start-work', restore: true });
-  if (context.canCreate) entries.push({ id: 'new-session', group: 'commands', primary: true, label: 'New session', keywords: 'create start team objective', icon: 'plus', action: 'new', keys: context.view === 'sessions' ? ['n'] : null, single: true, restore: true });
   entries.push({ id: 'shortcuts', group: 'commands', primary: true, label: 'Show keyboard shortcuts', keywords: 'keys help hotkeys', icon: 'keyboard', action: 'shortcuts-open', keys: ['?'], single: true, restore: true });
   entries.push({ id: 'report', group: 'commands', label: 'Report a problem', keywords: 'bug issue feedback broken wrong missing screenshot picture marker draw mark up file', icon: 'flag', action: 'report-open' });
   entries.push({ id: 'report-mine', group: 'commands', label: 'Your reports', keywords: 'bug issue feedback status fixed reply follow', icon: 'inbox', action: 'report-mine' });
@@ -167,12 +160,5 @@ export function paletteEntries(context) {
   for (const guide of context.guides ?? []) entries.push({ id: `guide-${guide.id}`, group: 'guides', label: guideQuestion(guide), keywords: guide.keywords, icon: 'help-circle', action: 'help-open', value: guide.id });
   entries.push({ id: 'practice', group: 'commands', label: 'Practice with a made-up task', keywords: 'tutorial tour learn try start help oefenen uitleg', icon: 'play', hash: 'practice', run: 'go' });
   for (const item of items) entries.push(workItemEntry(item, { id: `item-${item.id}`, group: 'items', boost: recentIds.has(`work:${item.id}`) ? 6 : 0 }));
-  if (context.sessionsShown) {
-    for (const session of sessions) {
-      if (!sessionId.test(String(session?.id ?? ''))) continue;
-      const status = sessionStatus(session);
-      entries.push({ id: `session-${session.id}`, group: 'sessions', label: text(session.title) || 'Untitled session', keywords: 'session', standing: status, icon: status.glyph, tone: status.tone, hash: `session/${session.id}`, run: 'go', boost: recentIds.has(`session:${session.id}`) ? 6 : 0 });
-    }
-  }
   return entries;
 }

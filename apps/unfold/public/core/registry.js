@@ -44,7 +44,7 @@
  * and then awaits `load()` of every page, in registry order, whose id still equals `state.view`.
  *
  * Rendering: `render()` draws the view when `state.view` equals its `id`. The view `login` draws while signed
- * out and the view `sessions` draws for an unknown `state.view`.
+ * out, and Now draws for an unknown `state.view`.
  *
  * Events: `actions`, `forms`, `inputs` and `changes` map a name or selector to a handler. Each action and form
  * name belongs to exactly one view, and so does each input or change selector. `keys` are tried in registry

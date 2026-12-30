@@ -44,23 +44,6 @@ export function money(value) {
   return usd(2, 2).format(value);
 }
 
-/** Formats US dollars with up to five decimals, for the `title` of a rounded amount. */
-export function moneyExact(value) {
-  if (!isAmount(value)) return notReported;
-  return usd(2, 5).format(value);
-}
-
-/**
- * Renders an amount as `<span class="num money">`, with the exact value in `title` when rounding hid it.
- * An unknown amount renders as `<span class="num money unknown">Not reported</span>`.
- */
-export function moneyHtml(value) {
-  if (!isAmount(value)) return `<span class="num money unknown">${notReported}</span>`;
-  const text = money(value);
-  const exact = moneyExact(value);
-  return `<span class="num money"${exact === text ? '' : ` title="${html(exact)}"`}>${html(text)}</span>`;
-}
-
 /** Writes an amount for a form field with two decimals and no currency or grouping (`5,00` in nl-NL); a non-number is ''. */
 export function amountText(value) {
   if (!isAmount(value)) return '';

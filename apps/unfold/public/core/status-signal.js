@@ -39,7 +39,7 @@ export function contractBanner(contract) {
   return callout({
     tone: 'danger',
     title: 'Ploeg’s version doesn’t match this Unfold',
-    body: `<p>Managed actions are paused: Unfold sends nothing to Ploeg until the versions match. Your sessions and Unfold’s own pages keep working.</p><p>${escape(contract.message)}</p>`,
+    body: `<p>Managed actions are paused: Unfold sends nothing to Ploeg until the versions match. Unfold’s own pages keep working.</p><p>${escape(contract.message)}</p>`,
     actions: button({ label: 'Open Status', icon: 'monitor', size: 'sm', href: '#status' }),
   });
 }

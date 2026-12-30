@@ -6,7 +6,7 @@ import { relative } from './core/format.js';
 import { live } from './core/live.js';
 import { prefs, applyAppearance } from './core/prefs.js';
 import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
-import { projectsWaiting, sessionsNeedingYou } from './core/counts.js';
+import { projectsWaiting } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
 import { avatar, badge, button, kbd, menu, menuGroups, pageHeader, row, rows, segmented, sideNav, withSideNav } from './core/ui.js';
 import { readsReports } from './core/report-follow.js';
@@ -35,7 +35,6 @@ const groups = [
     { id: 'activity', href: '#activity', glyph: 'activity', label: 'Activity' },
     { id: 'insights', href: '#insights', glyph: 'insights', label: 'Insights' },
     { id: 'status', href: '#status', glyph: 'monitor', label: 'Status', signal: true },
-    { id: 'sessions', href: '#sessions', glyph: 'sessions', label: 'Sessions', count: 'sessions', describe: n => `${n} ${n === 1 ? 'needs' : 'need'} you`, tone: 'attention', when: () => showsSessions() },
   ] },
   { id: 'settings', items: [{ id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
 ];
@@ -46,7 +45,7 @@ const settingsSections = [
   { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
   { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin']], within: [] },
 ];
-const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
+const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
 const groupOf = { settings: 'Settings' };
 const themes = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
 const ploegStates = {
@@ -62,18 +61,9 @@ let lastTitle = 'Unfold';
 
 const area = () => state.view === 'linked-sessions' && globalThis.location?.hash === '#settings/agent-sessions' ? 'settings' : areas[state.view] || state.view;
 
-/** Whether the Sessions area is offered: in demo mode, with shared execution configured, or when sessions exist. */
-export function showsSessions() {
-  return state.bootstrap?.mode === 'demo' || Boolean(state.bootstrap?.sharedExecution) || state.sessions.length > 0 || state.view === 'session' || state.view === 'sessions';
-}
-
 function countValue(key) {
   const value = state.counts?.[key];
   return typeof value === 'number' && value > 0 ? value : null;
-}
-
-function syncSessionCount() {
-  state.counts = { ...state.counts, sessions: sessionsNeedingYou(state.sessions) };
 }
 
 /** The document title for a page: `(<waiting>) <Page> · Unfold`, without the count when it is zero or unknown. */
@@ -182,15 +172,12 @@ function ploegStatus() {
 
 function updatedText() { return live.lastUpdated ? `Updated ${relative(live.lastUpdated)}` : ''; }
 
-function streamState() { return state.view === 'session' && state.session ? (state.online ? 'online' : 'offline') : null; }
-
 function statusFacts() {
   const ploeg = ploegStatus();
-  const stream = streamState();
   const updated = updatedText();
-  const tip = [ploeg.detail, stream === 'online' ? 'The session stream is connected.' : stream === 'offline' ? 'The session stream is reconnecting.' : '', live.paused ? 'Auto-refresh is paused.' : '', updated ? `${updated}.` : ''].filter(Boolean).join(' ');
-  const quiet = stream !== 'offline' && (!state.ploegStatus || ['demo', 'connected'].includes(state.ploegStatus));
-  return { tone: stream === 'offline' ? 'attention' : ploeg.tone, text: stream === 'offline' ? 'Reconnecting…' : ploeg.text, tip, updated, quiet };
+  const tip = [ploeg.detail, live.paused ? 'Auto-refresh is paused.' : '', updated ? `${updated}.` : ''].filter(Boolean).join(' ');
+  const quiet = !state.ploegStatus || ['demo', 'connected'].includes(state.ploegStatus);
+  return { tone: ploeg.tone, text: ploeg.text, tip, updated, quiet };
 }
 
 const liveLabel = () => live.paused ? 'Resume auto-refresh' : 'Pause auto-refresh';
@@ -201,7 +188,7 @@ function liveButton() {
   return `<button class="app-live" type="button" data-action="live-toggle" data-live-toggle data-state="${live.paused ? 'paused' : 'live'}" aria-label="${liveLabel()}" title="${escape(liveTip())}">${liveMarkup()}</button>`;
 }
 
-const demoMark = () => state.bootstrap.mode === 'demo' ? menu({ id: 'app-demo', label: 'Demo', face: badge({ label: 'Demo', style: 'outline' }), groups: [{ items: '<p>The work, the Runs and the amounts here are examples. No model is called and nothing is spent.</p><p>A session you start runs real Git changes and checks. What you change stays in this demo.</p>' }] }) : '';
+const demoMark = () => state.bootstrap.mode === 'demo' ? menu({ id: 'app-demo', label: 'Demo', face: badge({ label: 'Demo', style: 'outline' }), groups: [{ items: '<p>The work, the Runs and the amounts here are examples. No model is called and nothing is spent.</p><p>What you change stays in this demo.</p>' }] }) : '';
 
 function reportLabel() {
   const updates = state.reportUpdates || 0;
@@ -240,7 +227,7 @@ function accountGroups() {
 const accountMenu = () => menu({ id: 'account-menu', label: `Account and theme, ${state.bootstrap.user.name}`, face: avatar({ name: state.bootstrap.user.name }), groups: accountGroups() });
 
 function breadcrumbs(page) {
-  const trail = page.breadcrumbs?.length ? page.breadcrumbs : [...(groupOf[area()] ? [{ label: groupOf[area()] }] : []), ...(state.view === 'session' ? [{ label: 'Sessions', href: '#sessions' }] : []), { label: page.title }];
+  const trail = page.breadcrumbs?.length ? page.breadcrumbs : [...(groupOf[area()] ? [{ label: groupOf[area()] }] : []), { label: page.title }];
   return `<nav class="app-breadcrumbs" aria-label="Breadcrumb"><ol>${trail.map((crumb, index) => `<li>${index === trail.length - 1 ? `<span aria-current="page">${escape(crumb.label)}</span>` : crumb.href ? `<a href="${escape(crumb.href)}">${escape(crumb.label)}</a>` : `<span>${escape(crumb.label)}</span>`}</li>`).join('')}</ol></nav>`;
 }
 
@@ -311,7 +298,6 @@ function options(titleOrOptions, subtitle) {
 export function shell(content, titleOrOptions, subtitle) {
   const page = options(titleOrOptions, subtitle);
   lastTitle = page.documentTitle || page.title;
-  syncSessionCount();
   document.title = documentTitle(lastTitle);
   return `<div class="app-shell" data-area="${escape(area())}">${sidebarMarkup()}<div class="app-body">${topbarMarkup(page)}${contractBannerMarkup()}<main id="main" class="app-main${page.wide ? ' is-wide' : ''}" tabindex="-1">${pageMarkup(page, content)}</main></div>${tabbarMarkup()}</div>`;
 }
@@ -333,12 +319,6 @@ function updateContractBanner() {
   }
 }
 
-/** Folds whether the open session's event stream is connected into the status dot: its tooltip, and "Reconnecting…" when it is not. */
-export function showConnection(online) {
-  state.online = online;
-  updateStatus();
-}
-
 function updateStatus() {
   const facts = statusFacts();
   for (const status of document.querySelectorAll('[data-ploeg-status]')) {
@@ -354,7 +334,6 @@ function updateStatus() {
 /** Brings the counts, the Ploeg status, the live state, the theme buttons and the document title up to date without redrawing the page. */
 export function updateChrome() {
   if (!state.bootstrap) return;
-  syncSessionCount();
   document.title = documentTitle(lastTitle);
   for (const badge of document.querySelectorAll('[data-count-for]')) { const value = countValue(badge.dataset.countFor); badge.textContent = value ?? ''; badge.hidden = !value; }
   for (const description of document.querySelectorAll('[data-count-describe]')) {

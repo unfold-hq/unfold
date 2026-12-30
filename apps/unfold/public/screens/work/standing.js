@@ -124,7 +124,7 @@ export function standingOf(detail, model, { reason = null, plan = null, sendsBac
   const own = ownWorkStanding(detail, { ...model.ownWork, approved: approvedOwnWork(detail) });
   const review = item.state === 'awaiting_review' && plan ? forReview(detail, plan, sendsBack) : null;
   if (own) return review && plan.hold ? { ...own, ...review } : own;
-  if (reason) return { ...stoppedStanding(detail, reason, model.sessions), extra: askedNow(detail, model, reason) };
+  if (reason) return { ...stoppedStanding(detail, reason), extra: askedNow(detail, model, reason) };
   if (review) return review;
   const astray = offCourseStanding(detail, model);
   if (astray) return astray;

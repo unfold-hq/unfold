@@ -1,4 +1,4 @@
-import { state, disconnect } from '../core/state.js';
+import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $ } from '../core/dom.js';
 import { icon } from '../core/icons.js';
@@ -14,7 +14,7 @@ export const ploegFailure = error => ({ message: error.message, code: error.code
 export const ploegVisible = id => Boolean(state.bootstrap) && state.view === id;
 
 /** Makes the Ploeg view `id` current: stops the session stream and polling and forgets the open session. */
-export function enterPloegView(id) { disconnect(); state.session = null; state.view = id; }
+export function enterPloegView(id) { state.view = id; }
 
 /** Reads the Team ids once for the Team filters, then redraws Activity or Runs when neither list is loading. */
 export async function loadPloegTeams() {

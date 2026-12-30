@@ -9,7 +9,6 @@ import { fitsWords, goesAfter } from '../../core/look-first.js';
 import { grafanaTeam } from '../../core/observability.js';
 import { workToOpen } from '../../core/open-in.js';
 import { ownWorkOf } from '../../core/own-work.js';
-import { sessionReason } from '../../core/reasons.js';
 import { reconcileDetail } from '../../core/progress.js';
 import { reviewProof } from '../../core/review-proof.js';
 import { displayState } from '../../core/states.js';
@@ -31,7 +30,6 @@ import { logPart } from './log.js';
 import { lookFirstPart } from './look.js';
 import { goOnButton, linkButton } from './parts.js';
 import { takenOverPart } from './person.js';
-import { sessionsPart } from './session.js';
 import { recordPart } from './record.js';
 import { canStop, prLink, runAttempts, runResult, settledByItsTask, stopped, viewerOf } from './records.js';
 import { awaitsReviewer, canSendBack, mergeStateView, reviewPlan, sendBackButton } from './review.js';
@@ -68,7 +66,7 @@ function contextOf(detail, model) {
   const reviewing = awaitsReviewer(detail);
   return {
     live, landed, reviewing, ...nextStep(detail, model), sendsBack: canSendBack(detail, model), viewer: viewerOf(model), judged: reviewing || landed ? reviewPlan(detail, model.card) : null,
-    view: workView({ live, detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, canOperate: model.canAddContext !== false }),
+    view: workView({ live, detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, canOperate: model.canAddContext !== false }),
   };
 }
 
@@ -79,8 +77,8 @@ function seldomUsed(detail, model, { shown, viewer }) {
   const has = action => shown.includes(`data-action="${action}"`);
   const cancels = model.canCancel && (canStop(detail) || settledByItsTask(detail)) && !has('cancel') && !has('work-cancel');
   return [
-    model.session?.more ?? '', workToOpen(detail, { card: model.card }) && !has('work-checkout') ? goOnButton(small) : '',
-    model.agentsWindow && !detail.demo ? agentsWindowButton('work-items', item.id) : '',
+    workToOpen(detail, { card: model.card }) && !has('work-checkout') ? goOnButton(small) : '',
+    model.agentsWindow && !detail.demo ? agentsWindowButton(item.id) : '',
     correcting(detail) || has('work-correct-open') ? '' : correctButton(detail, viewer, { ...small, busy: Boolean(model.writeBusy) }), takeControlButton(detail, model),
     button({ label: 'Copy link', icon: 'copy', ...small, action: 'work-copy-link', data: { id: item.id } }),
     grafana ? linkButton({ href: grafana, label: 'Grafana', glyph: 'activity', linkOut: 'grafana', ...small }) : '',
@@ -94,7 +92,7 @@ const waitsForAPerson = new Set(['needs_human', 'stale', 'awaiting_review']);
 function offersGoingOn(detail, model, { reason, viewer }) {
   const own = ownWorkOf(detail.item);
   const taken = takeOverOf(detail);
-  if (viewer?.role === 'viewer' || !waitsForAPerson.has(detail.item.state) || sessionReason(reason)) return false;
+  if (viewer?.role === 'viewer' || !waitsForAPerson.has(detail.item.state) || reason?.code === 'session_ended') return false;
   if (own && !own.mine || taken?.state === 'taken_over' && taken.by !== viewer?.id) return false;
   return Boolean(workToOpen(detail, { card: model.card }));
 }
@@ -103,18 +101,15 @@ function topPart(detail, model, context) {
   const { primary, reviewing, sendsBack } = context;
   const approve = detail.item.state === 'proposed' && !primary ? button({ label: 'Approve or reject it', icon: 'proposed', variant: 'primary', href: '#proposed' }) : '';
   const facts = standingOf(detail, model, context);
-  const actions = `${primary}${approve}${reviewing && sendsBack ? sendBackButton(detail) : ''}${offersGoingOn(detail, model, context) && !primary.includes('data-action="work-checkout"') ? goOnButton() : ''}${model.session?.actions ?? ''}`;
+  const actions = `${primary}${approve}${reviewing && sendsBack ? sendBackButton(detail) : ''}${offersGoingOn(detail, model, context) && !primary.includes('data-action="work-checkout"') ? goOnButton() : ''}`;
   return standingPart(detail, facts, { actions, more: seldomUsed(detail, model, { ...context, shown: `${actions}${facts.actions ?? ''}` }), notes: historyLines(detail, model) });
 }
 
 /** What a person has to decide, or how to hand back what they took over. '' while the top of the page says it all. */
 function decisionsPart(detail, model, { reason, plan, viewer }) {
   const taken = model.takeOverResult || (takeOverOf(detail)?.state && !correcting(detail) && !ownWorkOf(detail.item));
-  return stack([
-    model.session?.decision ?? '',
-    taken ? takenOverPart(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null }) : reason ? decisionPart(detail, model, reason, withoutPrimary(plan)) : '',
-    sessionsPart(detail, model.sessions),
-  ], { gap: 'lg' });
+  if (taken) return takenOverPart(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
+  return reason ? decisionPart(detail, model, reason, withoutPrimary(plan)) : '';
 }
 
 function goodPart(detail, model, { view, live, landed, reviewing, sendsBack, judged, viewer }) {
@@ -155,7 +150,7 @@ const notices = (detail, model) => [
  * @returns {string}
  */
 export function detailMarkup(recordedDetail, model) {
-  const detail = reconcileDetail(recordedDetail, model.sessions);
+  const detail = reconcileDetail(recordedDetail);
   const context = contextOf(detail, model);
   const { view, live, viewer } = context;
   return page([

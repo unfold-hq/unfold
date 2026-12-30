@@ -5,7 +5,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, managedExecutionGuide, requirePloegExecution } from '../src/config.ts';
+import { loadConfig, managedExecutionGuide, requirePloeg } from '../src/config.ts';
 import { testTimeout } from './timeframes.ts';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -13,21 +13,21 @@ const ploeg = { url: 'https://ploeg.example', tokenEnv: 'PLOEG_OPERATOR_UNFOLD_T
 const execution = { team: 'delivery' };
 
 test('live mode without Ploeg execution is refused and the error names what to configure', () => {
-  assert.throws(() => requirePloegExecution({ mode: 'live' }), (error: Error) => {
+  assert.throws(() => requirePloeg({ mode: 'live' }), (error: Error) => {
     assert.match(error.message, /standalone live mode is retired/);
     assert.match(error.message, /ploeg\.url, ploeg\.tokenEnv, execution\.team/);
     assert(error.message.includes(managedExecutionGuide));
     return true;
   });
-  assert.throws(() => requirePloegExecution({ mode: 'live', ploeg }), /Configure execution\.team /);
-  assert.throws(() => requirePloegExecution({ mode: 'live', execution }), /Configure ploeg\.url, ploeg\.tokenEnv /);
-  assert.throws(() => requirePloegExecution({ mode: 'live', ploeg: { url: ploeg.url }, execution }), /Configure ploeg\.tokenEnv /);
+  assert.throws(() => requirePloeg({ mode: 'live', ploeg }), /Configure execution\.team /);
+  assert.throws(() => requirePloeg({ mode: 'live', execution }), /Configure ploeg\.url, ploeg\.tokenEnv /);
+  assert.throws(() => requirePloeg({ mode: 'live', ploeg: { url: ploeg.url }, execution }), /Configure ploeg\.tokenEnv /);
 });
 
 test('live mode with Ploeg execution starts, and demo mode never needs Ploeg', () => {
-  assert.doesNotThrow(() => requirePloegExecution({ mode: 'live', ploeg, execution }));
-  assert.doesNotThrow(() => requirePloegExecution({ mode: 'demo' }));
-  assert.doesNotThrow(() => requirePloegExecution({ mode: 'demo', ploeg: { url: ploeg.url, demo: true } }));
+  assert.doesNotThrow(() => requirePloeg({ mode: 'live', ploeg, execution }));
+  assert.doesNotThrow(() => requirePloeg({ mode: 'demo' }));
+  assert.doesNotThrow(() => requirePloeg({ mode: 'demo', ploeg: { url: ploeg.url, demo: true } }));
 });
 
 test('the supplied live examples configure Ploeg execution', async t => {
@@ -42,7 +42,7 @@ test('the supplied live examples configure Ploeg execution', async t => {
   for (const file of ['config/live.example.json', 'ops/local/config.live.example.json', 'config/unified.example.json', 'config/task-sources.example.json']) {
     const config = loadConfig(['--config', join(repositoryRoot, file)]);
     assert.equal(config.mode, 'live', file);
-    assert.doesNotThrow(() => requirePloegExecution(config), file);
+    assert.doesNotThrow(() => requirePloeg(config), file);
   }
 });
 

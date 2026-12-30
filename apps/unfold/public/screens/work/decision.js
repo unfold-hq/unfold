@@ -8,15 +8,14 @@ import { money } from '../../core/format.js';
 import { workToOpen } from '../../core/open-in.js';
 import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
 import { asksItsPerson, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
-import { detailReason, retryable, routingWarning, sessionReason } from '../../core/reasons.js';
-import { askedForChanges } from '../../core/session-outcome.js';
+import { detailReason, retryable, routingWarning } from '../../core/reasons.js';
 import { runFailure, runFailureText } from '../../core/states.js';
 import { heldByTracker, trackerReference } from '../../core/terms.js';
 import { commentsAnswerQuestions, trackerOf, trackerOr } from '../../core/trackers.js';
 import { answersTask, askOnButton, takeAnswerButton } from './answer.js';
 import { goOnButton, linkButton, quote, runJump, trackerTarget } from './parts.js';
 import { answeredPart, questionPart } from './question.js';
-import { drivingSession, latestShift, newestFirst, overlaps, prLink, pullRequestPath, runResult, shiftMeter } from './records.js';
+import { latestShift, newestFirst, overlaps, prLink, pullRequestPath, runResult, shiftMeter } from './records.js';
 import { reviewPlan } from './review.js';
 
 export const logLike = /\n|log tail|exit(?:ed)? (?:with )?(?:status|code)|traceback|stack trace|^\s*[[{$>#]/i;
@@ -71,7 +70,7 @@ function lastReaderRun(detail) {
  */
 export function decisionPlan(detail, model, reason) {
   const item = detail.item;
-  if (sessionReason(reason)) return sessionPlan(detail, model, reason);
+  if (reason.code === 'session_ended') return leftBehindPlan(detail, model, reason);
   if (reason.code === 'nothing_changed') return answeredPlan(detail, model);
   const warning = routingWarning(item);
   const pr = safeUrl(prLink(detail));
@@ -141,27 +140,10 @@ function answeredPlan(detail, model) {
   return { entries: [], primary: `${first}${model.canWrite ? askOnButton(item, { variant: first ? 'secondary' : 'primary' }) : ''}` };
 }
 
-/**
- * The step of a reason about the driving Unfold session. A failed session is acted on here. Ploeg ran it, so it cannot
- * start again (the server refuses with `new_authorization_required`): the person starts a new session for the same work,
- * or closes this Work Item. Duplicate as a new session does that once the session is loaded on this page, where its failure
- * is shown as well. Every other session reason opens the session, whose controls answer, resume or cancel it.
- */
-function sessionPlan(detail, model, reason) {
-  const session = drivingSession(detail, model.sessions);
-  const open = (variant, label) => button({ label, icon: 'sessions', variant, href: session ? `#session/${encodeURIComponent(session.id)}` : '#sessions' });
-  if (reason.code !== 'operator_failed' || session?.status !== 'failed' || !model.canCancel) {
-    const html = open('primary', session ? 'Open the session' : 'Open Sessions');
-    return { entries: [{ text: escape(reason.fix), actions: [html] }], primary: html };
-  }
-  const duplicate = model.session ? button({ label: 'Duplicate as a new session', icon: 'copy', variant: 'primary', action: 'duplicate' }) : '';
-  const close = session.workItemClosedAt ? '' : button({ label: 'Close this Work Item', icon: 'x-circle', variant: duplicate ? 'secondary' : 'primary', action: 'work-session-close', data: { id: session.id } });
-  const sentBack = askedForChanges(session);
-  const failure = sentBack ? 'Read the findings above. ' : session.failure?.message ? `${session.failure.message} ` : '';
-  const note = `A session Ploeg ran cannot start again.${duplicate ? ' Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : ''}`;
-  const why = model.session?.decision ? button({ label: sentBack ? 'Read the findings' : 'Why it failed', icon: 'sessions', variant: 'ghost', action: 'work-section', data: { id: 'session-decision' } }) : '';
-  const entry = { text: escape(`${failure}Start a new session for the same work, or close this Work Item if you no longer want it.`), actions: [duplicate, close, why].filter(Boolean), note: escape(note) };
-  return { entries: [entry], primary: duplicate || close };
+/** What a person can do about work a session of an earlier Unfold left behind: cancel it, because nothing can go on with it. */
+function leftBehindPlan({ item }, model, reason) {
+  const cancel = model.canCancel ? button({ label: 'Cancel this work', icon: 'x-circle', variant: 'primary', action: 'work-cancel', data: { id: item.id }, busy: Boolean(model.cancelBusy) }) : '';
+  return { entries: [{ text: escape(reason.fix), actions: [cancel].filter(Boolean) }], primary: cancel };
 }
 
 function whyAsked(detail, question) {

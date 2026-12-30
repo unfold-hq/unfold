@@ -243,7 +243,7 @@ export function startHelp() {
   addEventListener('resize', placeOffer);
   onCountsChange(draw);
   onStatusSignal(draw);
-  if (['work', 'proposed', 'session'].includes(state.view) && !pageIsEmpty()) offerHelp('new');
+  if (['work', 'proposed'].includes(state.view) && !pageIsEmpty()) offerHelp('new');
 }
 
 async function copyRequest() {

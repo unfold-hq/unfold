@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify, announce } from '../core/dom.js';
 import { button, callout, card, cluster, dl, stack, stat, timeAt } from '../components/index.js';
@@ -55,7 +55,7 @@ function renderRequest() {
 }
 
 async function enterRequest({ code }) {
-  disconnect(); state.session = null; state.view = 'editor-sign-in';
+  state.view = 'editor-sign-in';
   Object.assign(view, { code, request: null, error: '', loading: true });
   renderRequest();
   try { view.request = await api(`/api/editor-requests/${encodeURIComponent(code)}`); }
