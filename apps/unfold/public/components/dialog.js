@@ -10,6 +10,7 @@ import { attr, dataAttrs, html, present } from './markup.js';
  * @param {string} [options.titleId] Defaults to `confirm-title`.
  * @param {string} [options.subtitle] One line under the title; escaped.
  * @param {string} [options.subtitleHtml]
+ * @param {string|string[]} [options.tools] HTML beside the close button, such as the way to another window.
  * @param {string} [options.form] The `data-form` name a view handles; without it the frame is not a form.
  * @param {boolean} [options.answers] The buttons close the dialog themselves and leave their `value` in its `returnValue`, for a question with a yes and a no.
  * @param {string} [options.id]
@@ -22,10 +23,10 @@ import { attr, dataAttrs, html, present } from './markup.js';
  * @param {boolean} [options.closable]
  * @returns {string}
  */
-export function dialogFrame({ title = '', titleId = 'confirm-title', subtitle, subtitleHtml, form, answers = false, id, data, body, actions, note, noteHtml, closeAction = 'close-dialog', closable = true } = {}) {
+export function dialogFrame({ title = '', titleId = 'confirm-title', subtitle, subtitleHtml, tools, form, answers = false, id, data, body, actions, note, noteHtml, closeAction = 'close-dialog', closable = true } = {}) {
   const under = present(subtitleHtml) ? html(subtitleHtml) : escape(subtitle ?? '');
   const quiet = present(noteHtml) ? html(noteHtml) : escape(note ?? '');
   const tag = present(form) || answers ? 'form' : 'div';
   const footer = present(html(actions)) || quiet ? `<footer class="dialog-footer">${quiet ? `<p class="dialog-note">${quiet}</p>` : ''}${html(actions)}</footer>` : '';
-  return `<${tag} class="dialog-frame"${answers ? ' method="dialog"' : ''}${attr('id', id)}${attr('data-form', form)}${dataAttrs(data)}${tag === 'form' ? ' novalidate' : ''}><header class="dialog-header"><div class="dialog-heading"><h2 id="${escape(titleId)}">${escape(title)}</h2>${under ? `<p class="dialog-subtitle">${under}</p>` : ''}</div>${closable ? iconButton({ icon: 'x', label: 'Close', action: closeAction }) : ''}</header><div class="dialog-body">${html(body)}</div>${footer}</${tag}>`;
+  return `<${tag} class="dialog-frame"${answers ? ' method="dialog"' : ''}${attr('id', id)}${attr('data-form', form)}${dataAttrs(data)}${tag === 'form' ? ' novalidate' : ''}><header class="dialog-header"><div class="dialog-heading"><h2 id="${escape(titleId)}">${escape(title)}</h2>${under ? `<p class="dialog-subtitle">${under}</p>` : ''}</div>${html(tools)}${closable ? iconButton({ icon: 'x', label: 'Close', action: closeAction }) : ''}</header><div class="dialog-body">${html(body)}</div>${footer}</${tag}>`;
 }

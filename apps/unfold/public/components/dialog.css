@@ -36,11 +36,22 @@
   align-content: start;
 }
 
+.dialog.full {
+  container: dialog / inline-size;
+  width: min(92rem, 100vw - var(--space-6));
+  height: min(60rem, 100dvh - var(--space-6));
+  max-height: none;
+}
+
 .dialog > :is(form, .dialog-frame) {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: inherit;
   margin: 0;
+}
+
+.dialog.full > :is(form, .dialog-frame) {
+  height: 100%;
 }
 
 .dialog-header {
@@ -87,7 +98,6 @@
 
 .dialog-header > .button {
   flex: none;
-  margin-inline-start: auto;
   margin-top: calc(var(--space-1) * -1);
 }
 

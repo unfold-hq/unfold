@@ -183,7 +183,7 @@ test('the trail keeps the last pages visited without their queries or repeats', 
 });
 
 test('the suggested title is the page name and the first sentence of what happened, and says when something is missing or confusing', async () => {
-  const { suggestTitle } = await import('../public/views/report.js');
+  const { suggestTitle } = await import('../public/core/report-looks.js');
   assert.equal(suggestTitle('Now', 'The count says 9. Only 7 rows show.'), 'Now: The count says 9.');
   assert.equal(suggestTitle('Runs', 'Filter by repository.', 'idea'), 'Missing on Runs: Filter by repository.');
   assert.equal(suggestTitle('Runs', 'Is it still going?', 'confusing'), 'Confusing on Runs: Is it still going?');
@@ -295,28 +295,28 @@ test('a marked-up picture as work says what is expected, where it was seen and w
 });
 
 test('a followed report shows where it stands, the proof and the team’s words as text, and a reply box unless it is being filed', async () => {
-  const { followRow } = await import('../public/views/report.js');
+  const { followRow } = await import('../public/screens/report/follow.js');
   const { stageLooks } = await import('../public/core/report-looks.js');
-  const row = followRow({
+  const line = followRow({
     id: 'r1', title: 'Approve <does> nothing', status: 'filed', url: 'https://forgejo.test/acme/unfold/issues/252', createdAt: '2026-10-12T08:00:00.000Z',
     stage: 'shipped', words: 'Fixed in 0.4.0-rc.75', unread: true, others: 2, joined: false,
     fix: { number: '351', url: 'https://forgejo.test/acme/unfold/pulls/351', merged: true }, release: { tag: '0.4.0-rc.75', url: 'https://forgejo.test/r', live: true },
     comments: [{ author: 'ryangr0', text: '<img src=x onerror=alert(1)>', at: '2026-10-12T09:00:00.000Z', mine: false }],
-  }, { reply: true });
-  assert.match(row, /Fixed in 0\.4\.0-rc\.75/);
-  assert.match(row, /Fixed by <a href="https:\/\/forgejo\.test\/acme\/unfold\/pulls\/351"[^>]*>acme\/unfold#351<\/a>/);
-  assert.match(row, /live in <a [^>]*>0\.4\.0-rc\.75<\/a>/);
-  assert.match(row, /2 other people hit this too/);
-  assert.match(row, /Approve &lt;does&gt; nothing/);
-  assert.doesNotMatch(row, /<img/, 'tracker text is escaped');
-  assert.match(row, /data-action="report-copy-prompt"[^>]*data-prompt="Read the Unfold report “Approve &lt;does&gt; nothing” with the unfold_get_report tool \(id r1\)\./);
-  assert.match(row, /data-form="report-reply"/);
+  });
+  assert.match(line, /Fixed in 0\.4\.0-rc\.75/);
+  assert.match(line, /Fixed by <a href="https:\/\/forgejo\.test\/acme\/unfold\/pulls\/351"[^>]*>acme\/unfold#351<\/a>/);
+  assert.match(line, /live in <a [^>]*>0\.4\.0-rc\.75<\/a>/);
+  assert.match(line, /2 other people hit this too/);
+  assert.match(line, /Approve &lt;does&gt; nothing/);
+  assert.doesNotMatch(line, /<img/, 'tracker text is escaped');
+  assert.match(line, /data-action="report-copy-prompt"[^>]*data-prompt="Read the Unfold report “Approve &lt;does&gt; nothing” with the unfold_get_report tool \(id r1\)\./);
+  assert.match(line, /data-form="report-reply"/);
+  assert.match(line, /<summary[^>]* data-unread/);
   const filed = { id: 'r4', title: 'A button', status: 'filed', url: 'https://app.clickup.com/t/86c0abc12', createdAt: '2026-12-25T08:00:00.000Z', stage: 'got-it', words: 'Got it', unread: false, others: 0, joined: false, comments: [], here: false, closed: false };
-  assert.match(followRow(filed, { reply: true, startable: true }), /data-action="report-start"/, 'a ticket no agent has yet becomes work, with its picture');
-  assert.doesNotMatch([followRow(filed, { reply: true }), followRow({ ...filed, closed: true }, { reply: true, startable: true }), followRow({ ...filed, work: { id: '7', state: 'queued', ended: false } }, { reply: true, startable: true })].join(''), /report-start/);
-  assert.match(row, /is-new/);
-  assert.doesNotMatch(followRow({ id: 'r2', title: 'Underway', status: 'retrying', createdAt: '2026-10-12T08:00:00.000Z', stage: 'waiting', words: 'Waiting for the tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false }, { reply: true }), /report-reply/, 'nothing to reply on before it is filed');
-  const stayed = followRow({ id: 'r3', title: 'Old one', status: 'filed', url: 'https://earlier.test/acme/shop/issues/9', createdAt: '2026-10-12T08:00:00.000Z', stage: 'got-it', words: 'In the earlier tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false, elsewhere: true }, { reply: true });
+  assert.match(followRow(filed, { startable: true }), /data-action="report-start"/, 'a ticket no agent has yet becomes work, with its picture');
+  assert.doesNotMatch([followRow(filed), followRow({ ...filed, closed: true }, { startable: true }), followRow({ ...filed, work: { id: '7', state: 'queued', ended: false } }, { startable: true })].join(''), /report-start/);
+  assert.doesNotMatch(followRow({ id: 'r2', title: 'Underway', status: 'retrying', createdAt: '2026-10-12T08:00:00.000Z', stage: 'waiting', words: 'Waiting for the tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false }), /report-reply/, 'nothing to reply on before it is filed');
+  const stayed = followRow({ id: 'r3', title: 'Old one', status: 'filed', url: 'https://earlier.test/acme/shop/issues/9', createdAt: '2026-10-12T08:00:00.000Z', stage: 'got-it', words: 'In the earlier tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false, elsewhere: true });
   assert.doesNotMatch(stayed, /report-reply/, 'no box for words that would land on another issue');
   assert.match(stayed, /this one stayed behind\. <a href="https:\/\/earlier\.test\/acme\/shop\/issues\/9"[^>]*>Open it there<\/a>/);
   const stages = ['filing', 'waiting', 'not-filed', 'kept', 'got-it', 'looking', 'needs-info', 'replied', 'fix-coming', 'fix-merged', 'fixed', 'shipped', 'duplicate', 'not-planned', 'closed'];
@@ -324,20 +324,30 @@ test('a followed report shows where it stands, the proof and the team’s words 
 });
 
 test('a report without a tracker says who reads the reply, and once its work ended asks whether it is there now', async () => {
-  const { followRow } = await import('../public/views/report.js');
+  const { followRow } = await import('../public/screens/report/follow.js');
   const kept = { id: 'r3', title: 'A button', status: 'kept', createdAt: '2026-12-25T08:00:00.000Z', stage: 'replied', words: 'Eva answered', unread: true, others: 0, joined: false, here: true, closed: false, comments: [{ author: 'Iris', text: 'Firefox', at: '2026-12-25T09:00:00.000Z', mine: true }] };
-  const open = followRow(kept, { reply: true });
-  assert.match(open, /The administrators of this Unfold read it\./);
-  assert.match(open, /<span class="report-comment-who">You · /);
-  assert.match(open, /No longer needed/);
-  assert.doesNotMatch(open, /report-follow-picture|Open the page/, 'without a picture there is none to show, and nothing is there to look at yet');
-  const ended = followRow({ ...kept, stage: 'fix-merged', words: 'Merged. Is it there now?', work: { id: '7', state: 'done' }, screenshot: true, route: '#work/42' }, { reply: true });
-  assert.match(ended, /class="report-follow-picture is-large" href="\/api\/reports\/r3\/screenshot" target="_blank"/, 'the picture says what it was about');
+  const answered = followRow(kept);
+  assert.match(answered, /The administrators of this Unfold read it\./);
+  assert.match(answered, /<li class="message" data-own><p class="message-from"><span>You<\/span>/);
+  assert.match(answered, /No longer needed/);
+  assert.doesNotMatch(answered, /class="picture"|Open the page/, 'without a picture there is none to show, and nothing is there to look at yet');
+  const ended = followRow({ ...kept, stage: 'fix-merged', words: 'Merged. Is it there now?', work: { id: '7', state: 'done' }, screenshot: true, route: '#work/42' });
+  assert.match(ended, /<a href="\/api\/reports\/r3\/screenshot" target="_blank"/, 'the picture says what it was about');
   assert.match(ended, /href="#work\/42"[^>]*>.*Open the page/, 'and one press goes to the page to look');
   assert.match(ended, /became <a href="#work\/7">Work Item 7<\/a>/);
   assert.match(ended, /data-action="report-settle"[\s\S]*Yes, it is there/);
-  assert.match(ended, /<summary>Not yet<\/summary>/);
-  assert.doesNotMatch(followRow({ ...kept, stage: 'fixed', words: 'Done', closed: true }, { reply: true }), /report-settle/, 'a closed report asks nothing');
+  assert.match(ended, /Is it not there yet\?/);
+  assert.doesNotMatch(followRow({ ...kept, stage: 'fixed', words: 'Done', closed: true }), /report-settle/, 'a closed report asks nothing');
+});
+
+test('Your reports stand on one line each, and only what asks the person something or what a notice led to stands open', async () => {
+  const { followList } = await import('../public/screens/report/follow.js');
+  const base = { status: 'kept', createdAt: '2026-12-25T08:00:00.000Z', unread: false, others: 0, joined: false, here: true, closed: false, comments: [] };
+  const reports = [{ ...base, id: 'r1', title: 'One', stage: 'kept', words: 'Waits for an answer' }, { ...base, id: 'r2', title: 'Two', stage: 'needs-info', words: 'Eva asks something' }, { ...base, id: 'r3', title: 'Three', stage: 'looking', words: 'Seen by Eva' }];
+  const opened = markup => [...markup.matchAll(/<details id="report-follow-(\w+)"[^>]* open>/g)].map(([, id]) => id);
+  assert.deepEqual(opened(followList(reports)), ['r2']);
+  assert.deepEqual(opened(followList(reports, { chosen: 'r3' })), ['r3']);
+  assert.match(followList([]), /You have not reported anything yet/);
 });
 
 test('news about a report is announced once per stage', async () => {
@@ -349,31 +359,35 @@ test('news about a report is announced once per stage', async () => {
 });
 
 test('the Reports page puts who waits longest first and closed reports away, and names people and pages as text', async () => {
-  const { deskMarkup, deskReportMarkup, placeName } = await import('../public/core/report-desk.js');
+  const { placeName } = await import('../public/core/report-desk.js');
   const { alsoRows } = await import('../public/screens/now/also.js');
+  const { reportsPage } = await import('../public/screens/reports/list.js');
+  const { reportPage } = await import('../public/screens/reports/report.js');
   const report = { id: 'a1', title: 'No <b>button</b>', status: 'kept', kind: 'idea', createdAt: '2026-12-25T08:00:00.000Z', reporter: 'Iris', mine: false, happened: '<img src=x onerror=alert(1)>', expected: '', page: { route: '#work/42', marked: ['1. inside article “Claude Code”', '2. <b>heading</b>'] }, screenshot: true, stage: 'kept', words: 'Waits for an answer', waiting: true, waitingSince: '2026-12-25T08:00:00.000Z', notes: [] };
-  const page = deskMarkup({ reports: [report, { ...report, id: 'a2', waiting: false, stage: 'fix-coming', words: 'An agent works on it' }, { ...report, id: 'a3', waiting: false, outcome: 'done', closedAt: '2026-12-25T09:00:00.000Z', stage: 'fixed', words: 'Done' }] });
-  assert.ok(page.indexOf('Waits for an answer') < page.indexOf('Answered or in progress') && page.indexOf('Answered or in progress') < page.indexOf('Closed (1)'));
+  const page = reportsPage({ reports: [report, { ...report, id: 'a2', waiting: false, stage: 'fix-coming', words: 'An agent works on it' }, { ...report, id: 'a3', waiting: false, outcome: 'done', closedAt: '2026-12-25T09:00:00.000Z', stage: 'fixed', words: 'Done' }] });
+  assert.ok(page.indexOf('1 report waits for an answer') < page.indexOf('Answered or in progress') && page.indexOf('Answered or in progress') < page.indexOf('desk-closed'));
   assert.doesNotMatch(page, /<b>button/);
-  assert.match(deskMarkup({ reports: [] }), /When someone presses the flag/);
-  assert.match(deskMarkup({ reports: [], target: 'Forgejo acme/app' }), /only when the tracker keeps refusing it/);
+  assert.match(reportsPage({ reports: [] }), /When someone presses the flag/);
+  assert.match(reportsPage({ reports: [], target: 'Forgejo acme/app' }), /only when the tracker keeps refusing it/);
 
-  const one = deskReportMarkup(report, { canStart: true });
+  const one = reportPage(report, { canStart: true });
   assert.doesNotMatch(one, /<img src=x/);
   assert.match(one, /data-action="desk-start"/);
   assert.match(one, /<a href="#work\/42">Work Item 42<\/a>/);
-  assert.match(one, /<span class="desk-mark">1\. inside article “Claude Code”<\/span><span class="desk-mark">2\. &lt;b&gt;heading&lt;\/b&gt;<\/span>/, 'each mark has a line of its own');
+  assert.match(one, /<div>1\. inside article “Claude Code”<\/div><div>2\. &lt;b&gt;heading&lt;\/b&gt;<\/div>/, 'each mark has a line of its own');
+  assert.match(one, /<h2[^>]*>Iris waits for an answer<\/h2>/, 'the first line says who waits');
+  assert.match(reportPage({ ...report, stage: 'looking', words: 'Seen by Eva' }), /Iris waits for an answer[\s\S]*Seen by Eva\./, 'being seen is no answer yet');
   assert.match(one, /Answer Iris/);
-  assert.match(deskReportMarkup({ ...report, page: { marked: [] } }), /<dt>Page<\/dt><dd>Another app/);
-  assert.doesNotMatch(deskReportMarkup({ ...report, page: { marked: [] }, screenshot: false }), /<dt>Page/);
+  assert.match(reportPage({ ...report, page: { marked: [] } }), /Missing in another app/);
+  assert.doesNotMatch(reportPage({ ...report, page: { marked: [] }, screenshot: false }), /another app/);
   assert.doesNotMatch(one, /desk-file/, 'nothing to send it to');
-  assert.match(deskReportMarkup(report, { target: 'Forgejo acme/app' }), /Send to Forgejo acme\/app/);
-  const linked = deskReportMarkup({ ...report, work: { id: '7', state: 'done', startedBy: 'Eva', fix: { number: '12', url: 'javascript:alert(1)', merged: true } } }, { canStart: true, target: 'Forgejo acme/app' });
+  assert.match(reportPage(report, { target: 'Forgejo acme/app' }), /Send to Forgejo acme\/app/);
+  const linked = reportPage({ ...report, work: { id: '7', state: 'done', startedBy: 'Eva', fix: { number: '12', url: 'javascript:alert(1)', merged: true } } }, { canStart: true, target: 'Forgejo acme/app' });
   assert.doesNotMatch(linked, /desk-start|desk-file|javascript:/);
-  assert.match(deskReportMarkup({ ...report, outcome: 'declined' }), /desk-reopen/);
-  const ticket = deskReportMarkup({ ...report, status: 'filed', url: 'https://app.clickup.com/t/86c0abc12' }, { canStart: true, target: 'ClickUp · List 901' });
-  assert.match(ticket, /data-action="desk-start"[\s\S]*Answers go in the ticket\.[\s\S]*href="https:\/\/app\.clickup\.com\/t\/86c0abc12"/);
-  assert.doesNotMatch(ticket, /desk-answer"|desk-close|desk-file|Waits for an answer/, 'a ticket is answered where it is');
+  assert.match(reportPage({ ...report, outcome: 'declined' }), /desk-reopen/);
+  const ticket = reportPage({ ...report, status: 'filed', url: 'https://app.clickup.com/t/86c0abc12' }, { canStart: true, target: 'ClickUp · List 901' });
+  assert.match(ticket, /Answers go in the ticket[\s\S]*data-action="desk-start"[\s\S]*href="https:\/\/app\.clickup\.com\/t\/86c0abc12"/);
+  assert.doesNotMatch(ticket, /desk-answer"|desk-close|desk-file|waits for an answer/, 'a ticket is answered where it is');
 
   assert.deepEqual(['#now', '#work/42', '#settings/task-setup', '#', '#projects'].map(placeName), ['Now', 'Work Item 42', 'Settings: task setup', 'Now', 'Projects']);
   const onNow = reports => alsoRows({ reports }, { now: Date.parse('2026-12-25T10:00:00Z') });

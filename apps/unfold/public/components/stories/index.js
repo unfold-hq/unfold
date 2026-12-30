@@ -13,6 +13,7 @@ export const componentStories = {
   'agent-build': () => import('./agent-build.stories.js'),
   'evidence': () => import('./evidence.stories.js'),
   'change': () => import('./change.stories.js'),
+  'pictures': () => import('./pictures.stories.js'),
   'data': () => import('./data.stories.js'),
   'printed': () => import('./printed.stories.js'),
   'forms': () => import('./forms.stories.js'),

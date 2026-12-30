@@ -1,9 +1,9 @@
-import { button, changeCount, changedWords, codeChange, film, latestLines, pictures, progressSteps, row, rows, stack } from '../index.js';
+import { button, changeCount, changedWords, codeChange, latestLines, progressSteps, row, rows, stack } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Change and progress', {
   about: 'What a change does, for someone who reads the code and for someone who does not, how far something with a fixed number of parts has come, and the last things a model wrote down.',
-  uses: ['codeChange', 'changeCount', 'changedWords', 'pictures', 'film', 'progressSteps', 'latestLines'],
+  uses: ['codeChange', 'changeCount', 'changedWords', 'progressSteps', 'latestLines'],
 });
 
 const lines = [
@@ -28,9 +28,4 @@ export const WordsAndAmounts = story(() => rows([
   row({ titleHtml: changedWords({ start: 'Your order comes', before: 'tomorrow', after: 'on Tuesday', end: 'before 17:00.' }), meta: ['<code>mail.ts</code>'] }),
   row({ titleHtml: changedWords({ before: 'Call us' }), meta: ['Taken away'] }),
 ], { label: 'What changes', framed: true }));
-export const BeforeAndAfter = story(() => pictures([
-  { src: '/og-image.png', alt: 'The screen before the change', caption: 'Before', opens: 'Open the picture before the change at full size' },
-  { src: '/og-image.png', alt: 'The screen after the change', caption: 'After', opens: 'Open the picture after the change at full size' },
-], { label: 'The screen' }));
-export const Film = story(() => film({ id: 'change-film', src: '', poster: '/og-image.png', label: 'Film of the change. It has no sound; the list below says what it shows.' }));
 export const WhileAModelWorks = story(() => latestLines([words.usual, 'A message to the technician', 'Hours of a day', 'Visits of today'], { label: 'Written down so far' }));
