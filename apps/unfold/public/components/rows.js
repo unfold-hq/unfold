@@ -73,11 +73,12 @@ export function row({ id, title = '', titleHtml, titleId, titleData, level, href
   const sentence = present(textHtml) ? html(textHtml) : escape(text ?? '');
   const facts = [meta].flat().filter(present);
   const opens = present(expand?.action);
-  const moreId = `${id ?? titleId ?? expand?.data?.id ?? 'row'}-more`;
+  const name = id ?? titleId ?? expand?.data?.id;
+  const moreId = `${name ?? 'row'}-more`;
   const shown = open && present(html(more));
   const head = `<div class="row-head">${titleMarkup({ title, titleHtml, titleId, titleData, href, external, action, data, level, check })}${html(badge)}${unread ? '<span class="sr-only">New since your last visit.</span>' : ''}</div>`;
   const main = `<div class="row-main">${head}${sentence ? `<p class="row-text">${sentence}</p>` : ''}${facts.length ? `<p class="row-meta">${facts.map(fact => `<span>${fact}</span>`).join('')}</p>` : ''}${present(html(extra)) ? `<div class="row-extra">${html(extra)}</div>` : ''}</div>`;
-  const arrow = opens ? `<button type="button" class="row-expand" aria-expanded="${open ? 'true' : 'false'}"${shown ? ` aria-controls="${escape(moreId)}"` : ''} aria-label="${escape(expand.label ?? `More about ${title}`)}"${actionAttrs(expand.action, expand.data)}>${draw('chevron-down')}</button>` : '';
+  const arrow = opens ? `<button type="button" class="row-expand"${idAttr(present(name) ? `${name}-expand` : undefined)} aria-expanded="${open ? 'true' : 'false'}"${shown ? ` aria-controls="${escape(moreId)}"` : ''} aria-label="${escape(expand.label ?? `More about ${title}`)}"${actionAttrs(expand.action, expand.data)}>${draw('chevron-down')}</button>` : '';
   const end = `${present(html(time)) ? `<span class="row-time">${html(time)}</span>` : ''}${present(html(controls)) ? `<div class="row-controls">${html(controls)}</div>` : ''}${arrow}`;
   return `<li class="row-item"${idAttr(id)}${toneAttr(tone)}${selected ? ' aria-current="true"' : ''}${unread ? ' data-unread' : ''}${open ? ' data-open' : ''}>${check ? `<span class="row-lead">${toggleInput(check)}</span>` : mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}${main}${end}${shown ? `<div class="row-more" id="${escape(moreId)}">${html(more)}</div>` : ''}</li>`;
 }

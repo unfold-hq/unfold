@@ -1,9 +1,10 @@
-import { actionsCsv, actionsJson, actionsPageMarkup, recordRow } from '../action-log.js';
+import { actionsCsv, actionsJson, exportButtons, recordRow } from '../action-log.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, download, notify, renderHtml } from '../core/dom.js';
 import { buildHash } from '../core/route.js';
 import { dayKey, plural } from '../core/format.js';
+import { actionsPage } from '../screens/activity/actions.js';
 import { shell } from '../shell.js';
 import { listStart } from '../controls/range-filter.js';
 import { editing, enterPloegView, ploegVisible } from './ploeg-common.js';
@@ -22,7 +23,7 @@ const admin = () => user().role === 'admin';
 
 function renderActions() {
   if (!ploegVisible('actions')) return;
-  renderHtml(shell(actionsPageMarkup({ ...page, rangeControl: range?.markup() }, { admin: admin(), userId: user().id, demo: state.bootstrap?.mode === 'demo', now: Date.now() }), { title: 'Activity', subtitle: admin() ? 'What everyone did in Unfold, newest first.' : 'What you did in Unfold, newest first.' }));
+  renderHtml(shell(actionsPage({ ...page, rangeControl: range?.markup() }, { admin: admin(), userId: user().id }), { title: 'Activity', subtitle: admin() ? 'What everyone did in Unfold, newest first.' : 'What you did in Unfold, newest first.', actions: exportButtons({ action: 'actions-export', shown: Boolean(page.records?.length), what: 'every action in this period', collecting: page.collecting }) }));
 }
 
 /** The `GET /api/actions` query for the page's person, outcome, channel and period (ISO times), older than `before` when given. */
@@ -78,7 +79,7 @@ async function loadOlder() {
     announce(`${plural(result.actions.length, 'older action')} shown`);
   } catch (error) {
     if (request !== page.request) return;
-    page.error = `Could not load older actions: ${error.message || 'Unfold did not answer.'}`;
+    page.error = error.message || 'Unfold did not answer.';
   } finally {
     if (request === page.request) { page.loadingOlder = false; renderActions(); }
   }

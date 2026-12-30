@@ -1,4 +1,6 @@
-import { canDecide, insightsWindow, overviewMarkup, ploegWindows } from '../ploeg-activity.js';
+import { canDecide, insightsWindow, ploegWindows } from '../core/insights.js';
+import { openSections } from '../core/folds.js';
+import { insightsPage, windowSwitch } from '../screens/insights/page.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, download, renderHtml } from '../core/dom.js';
@@ -7,14 +9,14 @@ import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
 import { count, plural } from '../core/format.js';
 import { shell } from '../shell.js';
-import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
+import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
 const windows = ploegWindows.map(([id]) => id);
 
 function renderInsights() {
   const view = state.ploegSummary;
-  const actions = refreshButton({ busy: view.loading, shown: Boolean(view.data) || !view.error });
-  renderHtml(shell(overviewMarkup(view, { ...ploegHelpers(), costExport: canDecide(state.bootstrap?.user) }), { title: 'Insights', subtitle: 'Throughput and spend per Team, and where the work stands now.', actions }));
+  const actions = `${windowSwitch(view.window)}${refreshButton({ busy: view.loading, shown: Boolean(view.data) || !view.error })}`;
+  renderHtml(shell(insightsPage({ ...view, open: openSections() }, { mayExport: canDecide(state.bootstrap?.user) }), { title: 'Insights', subtitle: 'What the work brings, what it costs and where it stands.', actions }));
 }
 
 const summaryPath = (view, fresh) => `/api/ploeg/summary?window=${encodeURIComponent(view.window)}${fresh ? '&refresh=1' : ''}`;
