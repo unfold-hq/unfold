@@ -1,0 +1,19 @@
+.thumbnail {
+  display: grid;
+  place-items: center;
+  width: 7.5rem;
+  height: 4.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-subtle);
+  object-fit: cover;
+  object-position: top left;
+}
+
+@media (max-width: 40rem) {
+  .thumbnail {
+    width: 4rem;
+    height: 4rem;
+  }
+}

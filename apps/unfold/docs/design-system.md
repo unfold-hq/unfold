@@ -48,6 +48,8 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | One of a long list | `pickList`, with `pickTrail` for where in the list a person is | a `select` with hundreds of options |
 | Files a person brings | `dropZone` with `filePick` | a bare file input |
 | What a file says | `fileText`, with a `<mark>` around the words somebody points to; `filePicture` | a `pre` with colours of your own |
+| What somebody saw on a screen | `pictures`, each opens at full size; `film`; `thumbnail` at the start of a line | a picture with a frame of your own |
+| A picture to draw on | `markStage` | |
 | The words something rests on | `quotation`, under or beside each other with `quotes` | words in italics without the place where they stand |
 | What changed in a sentence | `textChanges` | the old and the new text under each other |
 | How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |

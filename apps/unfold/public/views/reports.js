@@ -3,9 +3,11 @@ import { api } from '../core/api.js';
 import { $, announce, escape, notify, renderHtml } from '../core/dom.js';
 import { live } from '../core/live.js';
 import { refreshReports } from '../core/report-follow.js';
-import { deskMarkup, deskReportMarkup } from '../core/report-desk.js';
+import { openSections } from '../core/folds.js';
 import { claudeCodePrompt, workBrief, workPicture } from '../core/report-looks.js';
-import { emptyState, skeleton } from '../core/ui.js';
+import { emptyState, page, skeleton } from '../core/ui.js';
+import { reportsPage } from '../screens/reports/list.js';
+import { reportPage } from '../screens/reports/report.js';
 import { shell } from '../shell.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 
@@ -21,15 +23,15 @@ const administrator = () => state.bootstrap?.user?.role === 'admin';
 function render() {
   const report = chosen();
   if (view.id && report) {
-    const markup = deskReportMarkup(report, { canStart: canStartWork(), target: view.target, answer: view.answers[report.id] ?? '', error: view.answerError, busy: view.busy });
+    const markup = reportPage(report, { canStart: canStartWork(), target: view.target, answer: view.answers[report.id] ?? '', error: view.answerError, busy: view.busy });
     const from = { label: report.mine ? 'Your report' : `From ${report.reporter}` };
     return renderHtml(shell(markup, administrator()
       ? { title: report.title, breadcrumbs: [{ label: 'Reports', href: '#reports' }, from], back: { href: '#reports', label: 'Reports' } }
       : { title: report.title, breadcrumbs: [from] }));
   }
-  if (view.id && !administrator()) return renderHtml(shell(view.unknown || view.error ? unreadable() : skeleton({ rows: 4 }), { title: 'Report' }));
+  if (view.id && !administrator()) return renderHtml(shell(page([view.unknown || view.error ? unreadable() : skeleton({ variant: 'list', rows: 4 })]), { title: 'Report' }));
   const missing = view.id && view.unknown ? 'Unfold does not have this report.' : '';
-  renderHtml(shell(deskMarkup({ ...view, error: view.error || missing }), { title: 'Reports', subtitle: 'What people marked on a screen, and what they expect there.' }));
+  renderHtml(shell(reportsPage({ ...view, error: view.error || missing }, { open: openSections() }), { title: 'Reports', subtitle: 'What people marked on a screen, and what they expect there.' }));
 }
 
 const unreadable = () => emptyState({ icon: 'flag', title: view.unknown ? 'You cannot open this report' : 'Unfold could not read the report', body: `<p>${view.unknown ? 'Only the person who made it and the administrators of this Unfold can. What it says is in the ticket too.' : escape(view.error)}</p>` });

@@ -2,10 +2,11 @@
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const dialog = page.getByRole('dialog', { name: 'Report a problem' });
-  const canvas = dialog.locator('[data-report-canvas] canvas');
+  const sent = page.getByRole('dialog', { name: /^Thanks/ });
+  const canvas = dialog.locator('[data-mark-frame] canvas');
   const size = page.viewportSize();
   const whole = () => page.evaluate(() => {
-    const stage = document.querySelector('#report-dialog [data-report-canvas]').getBoundingClientRect();
+    const stage = document.querySelector('#report-dialog [data-mark-frame]').getBoundingClientRect();
     const view = document.querySelector('#report-dialog canvas');
     const shown = view.getBoundingClientRect();
     return { inside: shown.top >= stage.top && shown.bottom <= stage.bottom && shown.left >= stage.left && shown.right <= stage.right, height: Math.round(shown.height), ratio: Math.abs(shown.width / shown.height - view.width / view.height) < 0.02 };
@@ -48,15 +49,15 @@ export async function run({ page, app, assert, screenshot }) {
   const many = Array.from({ length: 5 }, (_, at) => ({ id: `6f0c1c1e-0000-4000-8000-00000000000${at}`, title: 'Approve does nothing on the delivery gate', status: 'kept', createdAt: new Date().toISOString(), stage: 'kept', words: 'Waits for an administrator', unread: false, others: 0, joined: false, here: true, closed: false, screenshot: false, comments: [{ author: 'Iris', text: 'It happens on every gate, also after I sign in again.', at: new Date().toISOString(), mine: true }] }));
   await page.route('**/api/reports', route => route.request().method() === 'GET' ? route.fulfill({ json: { reports: many, updates: 0 } }) : route.fulfill({ status: 201, json: { id: '6f0c1c1e-0000-4000-8000-000000000009', status: 'kept', message: 'The administrators of this Unfold see it.' } }));
   await dialog.getByRole('button', { name: 'File report' }).click();
-  await dialog.locator('.report-recent').waitFor();
+  await sent.locator('#report-recent').waitFor();
   const seen = await page.evaluate(() => {
     const at = selector => document.querySelector(`#report-dialog ${selector}`).getBoundingClientRect();
-    return { top: at('.report-outcome h3').top > at('.dialog-header').bottom, bottom: at('.dialog-footer').bottom <= innerHeight };
+    return { top: at('.dialog-header').top >= 0, bottom: at('.dialog-footer').bottom <= innerHeight };
   });
   assert.deepEqual(seen, { top: true, bottom: true }, 'the thanks and the way out are both on the phone, also with many earlier reports');
   await page.unroute('**/api/reports');
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await dialog.waitFor({ state: 'hidden' });
+  await sent.getByRole('button', { name: 'Done' }).click();
+  await sent.waitFor({ state: 'hidden' });
   await page.locator('.app-topbar').getByRole('button', { name: 'Report a problem' }).click();
   await canvas.waitFor({ timeout: 15000 });
   await dialog.getByRole('button', { name: 'Next' }).click();
@@ -112,13 +113,13 @@ export async function run({ page, app, assert, screenshot }) {
   assert((await whole()).inside, 'a tall picture is whole at desktop width');
   await screenshot('report-tall-picture');
   await dialog.getByRole('button', { name: 'File report' }).click();
-  await dialog.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
+  await sent.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
   const { context } = JSON.parse(app.store.db.prepare('SELECT body FROM reports ORDER BY created_at DESC LIMIT 1').get().body);
   const kept = await page.evaluate(async () => { const { reports } = await fetch('/api/reports').then(answer => answer.json()); return fetch(`/api/reports/${reports[0].id}`).then(answer => answer.json()); });
   assert(kept.report.screenshot.length <= 5_000_000, `a phone full of photographs still reaches an AI client: ${kept.report.screenshot.length} characters`);
   assert.deepEqual(Object.keys(context).sort(), ['browser', 'locale', 'viewport'], 'the page they happened to be on is not sent with a picture of another app');
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await dialog.waitFor({ state: 'hidden' });
+  await sent.getByRole('button', { name: 'Done' }).click();
+  await sent.waitFor({ state: 'hidden' });
   await page.evaluate(async () => { for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister(); });
   await page.setViewportSize(size);
 }
