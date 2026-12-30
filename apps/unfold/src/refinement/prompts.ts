@@ -75,10 +75,12 @@ function cutAt(text: unknown, runsOn: RegExp): [string, string] {
   const said = typeof text === 'string' ? text : '', found = runsOn.exec(said);
   return [said.slice(0, found?.index).replace(/[\s,.;]+$/, ''), found ? said.slice(found.index + found[0].length).trim() : ''];
 }
+/** What a text says, or nothing when it holds no letter and no number, like the ">" a model leaves of a place it did not fill. */
+const saidIn = (text: unknown): unknown => typeof text === 'string' && !/[\p{L}\d]/u.test(text) ? '' : text;
 /** The role, the want and the reason as the model wrote them, whatever the language, each without what it repeats of the next one. */
 export function placesIn(entry: Record<string, unknown>): { role: string; want: string; soThat: unknown } {
   const at = everyFront.findIndex(([, want]) => want in entry);
-  const [role, want, soThat] = (everyFront[at] ?? ['role', 'want', 'soThat']).map(name => entry[name]);
+  const [role, want, soThat] = (everyFront[at] ?? ['role', 'want', 'soThat']).map(name => saidIn(entry[name]));
   const runsOn = everyRunOn[Math.max(0, at)], [wanted, reason] = cutAt(want, runsOn.want);
   return { role: cutAt(role, runsOn.role)[0], want: wanted, soThat: soThat || reason };
 }

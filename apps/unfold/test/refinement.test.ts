@@ -2614,6 +2614,25 @@ test('a model writes the parts of a Story under the words in front of them, and 
   assert.match(model.asked.find(({ name }) => name === 'stories')!.system, /- Als, wil_ik and zodat are the three parts of one sentence, "Als \.\.\. wil ik \.\.\., zodat \.\.\."/);
 });
 
+test('a Story whose sentence the model left empty is asked for again', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  let times = 0;
+  model.answers.stories = async asked => {
+    const { stories } = await plannerAnswers.stories(asked) as { stories: Record<string, unknown>[] };
+    times += 1;
+    return times > 1 ? { stories } : { stories: stories.map((entry, index) => index ? entry : { ...entry, role: '>', want: '>', soThat: '>' }) };
+  };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.filter(({ role, want, soThat }) => [role, want, soThat].includes('>')), []);
+  assert(stories.every(({ written, want }) => written && want));
+});
+
 test('a Story reads as one sentence when the model repeats its own words', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map((entry, index) => ({ ...entry, role: 'Als planner', want: index ? 'wil ik graag de lijst zien' : 'ik de lijst zie', soThat: 'zodat niemand wacht' })) }; };
