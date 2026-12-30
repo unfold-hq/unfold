@@ -133,10 +133,11 @@ export function decisionPlan(detail, model, reason) {
  * What a person can do about an answer in place of a change, all of it at the top of the page: take it, which finishes
  * the work, or say what it misses. A Ploeg that cannot finish work on an answer leaves the first to the tracker.
  */
-function answeredPlan({ item }, model) {
+function answeredPlan(detail, model) {
+  const { item } = detail;
   const tracker = heldByTracker(item) ? trackerTarget(item, model) : {};
   const takes = model.canWrite && item.awaitsAnswerTaken === true;
-  const first = takes ? takeAnswerButton(item, { busy: Boolean(model.writeBusy) }) : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: 'primary', linkOut: 'tracker' }) : '';
+  const first = takes ? takeAnswerButton(detail, { busy: Boolean(model.writeBusy) }) : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: 'primary', linkOut: 'tracker' }) : '';
   return { entries: [], primary: `${first}${model.canWrite ? askOnButton(item, { variant: first ? 'secondary' : 'primary' }) : ''}` };
 }
 

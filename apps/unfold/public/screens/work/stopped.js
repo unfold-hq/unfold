@@ -2,8 +2,7 @@ import { escape } from '../../core/dom.js';
 import { answeredNotResumed, waitingQuestion } from '../../core/blackboard.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../../core/session-outcome.js';
 import { runFailure } from '../../core/states.js';
-import { heldByTracker } from '../../core/terms.js';
-import { trackerOr } from '../../core/trackers.js';
+import { answersTask } from './answer.js';
 import { questionTitle } from './question.js';
 import { drivingSession } from './records.js';
 
@@ -68,9 +67,12 @@ function why(detail, reason, sessions) {
   return sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(drivingSession(detail, sessions))}` : reason.sentence;
 }
 
-function answerStanding({ item }, reason, tone) {
-  const task = item.awaitsAnswerTaken && heldByTracker(item) ? ` Then the task in ${trackerOr(item.provider)} is finished too.` : '';
-  return { head: stoppedHead(reason), tone, subHtml: escape(`It changed nothing, so there is no pull request. Does this settle the task?${task}`) };
+function answerStanding(detail, reason, tone) {
+  const answered = answersTask(detail);
+  return {
+    head: answered ? stoppedHead(reason) : 'The agent changed nothing', tone,
+    subHtml: answered ? 'It changed nothing, so there is no pull request. Does this settle the task?' : 'There is no pull request. What it reported stands below. Does that settle the task?',
+  };
 }
 
 /**

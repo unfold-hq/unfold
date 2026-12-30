@@ -32,7 +32,7 @@ function drawnRest({ id, summary, items }) {
 
 function drawnInside({ label, items = [], rest, note, data }) {
   const about = present(note) || !items.length && !rest?.items.length ? quiet(note ?? 'None') : '';
-  return `<div class="agent-build-inside"${dataAttrs(data)}>${present(label) ? `<span class="agent-build-inside-label">${escape(label)}</span>` : ''}${about}${items.length ? chips(items) : ''}${rest?.items.length ? drawnRest(rest) : ''}</div>`;
+  return `<div class="agent-build-inside"${dataAttrs(data)}>${present(label) ? `<span class="agent-build-inside-label">${escape(label)}</span>` : ''}<div class="agent-build-held">${about}${items.length ? chips(items) : ''}${rest?.items.length ? drawnRest(rest) : ''}</div></div>`;
 }
 
 function machine({ runsOn, ownHardware } = {}) {

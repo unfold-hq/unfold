@@ -54,16 +54,18 @@ function reverted(detail) {
   return { head: 'Reverted', tone: 'neutral', subHtml: `The pull request was merged, and ${revertLink(detail)} took the change out again. ${escape(`Nothing is needed if it should stay out. To have it done differently, ${again}.`)}` };
 }
 
+const answerTaken = detail => eventOf(detail, 'work_item.done')?.detail?.reason === 'answer taken';
+
 function answered(detail, model) {
   const event = eventOf(detail, 'work_item.done');
-  const taken = event?.detail?.reason === 'answer taken';
-  const who = taken ? actorName(event.actor, { userId: model.userId, personName: event.actorName }) : '';
-  return { head: 'Answered', tone: 'success', subHtml: `${escape(taken ? `${who} took the answer.` : 'The task is finished.')} The code did not change.` };
+  const answers = answersTask(detail);
+  const who = answerTaken(detail) ? actorName(event.actor, { userId: model.userId, personName: event.actorName }) : '';
+  return { head: answers ? 'Answered' : 'Done', tone: 'success', subHtml: escape(`${who ? `${who} ${answers ? 'took the answer' : 'finished it'}.` : 'The task is finished.'} The code did not change.`) };
 }
 
 function finished(detail, model) {
   const { item } = detail;
-  if (answersTask(detail)) return answered(detail, model);
+  if (answersTask(detail) || answerTaken(detail)) return answered(detail, model);
   const reason = latestShift(detail)?.closeReason;
   const merged = eventOf(detail, 'work_item.done')?.detail?.reason === 'pull request merged';
   const how = merged ? 'The pull request was merged.' : reason ? `${closeReasonLabel(reason)}.` : finishedByItsPerson(item) ? `${whoDoesIt(item.ownWork)} finished this Work Item.` : 'Ploeg finished this Work Item.';

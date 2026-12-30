@@ -1,5 +1,7 @@
 import { button, disclosure, note, section, stack } from '../../components/index.js';
 import { markdown } from '../../core/markdown.js';
+import { heldByTracker } from '../../core/terms.js';
+import { trackerOr } from '../../core/trackers.js';
 import { accountParts, writerAccount } from '../../core/writer-account.js';
 import { latestShift } from './records.js';
 
@@ -48,8 +50,14 @@ export function answerPart(detail) {
   ]) });
 }
 
-/** The button that finishes a Work Item on the answer its agent gave. */
-export const takeAnswerButton = (item, { busy = false } = {}) => button({ label: 'This answers it', icon: 'check', variant: 'primary', action: 'work-take-answer', data: { id: item.id }, busy });
+/** The button that finishes a Work Item an agent changed nothing for, on its answer or on what it reported. */
+export const takeAnswerButton = (detail, { busy = false } = {}) => button({ label: answersTask(detail) ? 'This answers it' : 'This settles it', icon: 'check', variant: 'primary', action: 'work-take-answer', data: { id: detail.item.id }, busy });
+
+/** What a person reads once Ploeg finished the work on their word: whether the task in its tracker is finished too. */
+export function answerTakenNotice(item, { taskDone, replayed }) {
+  if (taskDone) return `Finished, and so is the task in ${trackerOr(item.provider)}.`;
+  return heldByTracker(item) && !replayed ? `Finished. Ploeg left the task in ${trackerOr(item.provider)} open, so finish it there.` : 'Finished.';
+}
 
 /** The button that sends the agents back with what the answer misses. */
 export const askOnButton = (item, { variant = 'secondary' } = {}) => button({ label: 'Say what is missing', icon: 'send', variant, action: 'work-retry', data: { id: item.id } });

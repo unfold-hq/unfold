@@ -19,7 +19,7 @@ import { buildHash, keepInAddress } from '../core/route.js';
 import { live } from '../core/live.js';
 import { takeOverCommand } from '../core/linked-handoff.js';
 import { offersOwnWork } from '../core/own-work.js';
-import { answersTask } from '../screens/work/answer.js';
+import { answersTask, answerTakenNotice } from '../screens/work/answer.js';
 import { itemPace, moves, restingPace, spendPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
 import { money, plural } from '../core/format.js';
@@ -1424,7 +1424,7 @@ function openAnswer(filled = null) {
   const budget = detail.shifts?.[0]?.budgetUsd ?? detail.item.latestShift?.budgetUsd;
   const dialog = openPloegDialog(answerDialogMarkup(detail, questions, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), budget: typeof budget === 'number' && budget > 0 ? money(budget) : '', resume: resumeOffer(detail), filled }));
   dialog.querySelector('#work-answer-text-0')?.focus();
-  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-own"], [data-action="work-answer-open"]')?.focus(); }, { once: true });
+  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-own"]')?.focus(); }, { once: true });
 }
 
 function focusQuestion() {
@@ -1613,7 +1613,7 @@ async function takeAnswer() {
   let problem = null;
   try {
     const { answerTaken } = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/take-answer`, { method: 'POST', body: '{}' });
-    notify(answerTaken.taskDone ? 'Finished, and so is the task in its tracker.' : 'Finished.');
+    notify(answerTakenNotice(detail.item, answerTaken));
   } catch (error) { problem = error; } finally { work.writeBusy = false; }
   if (problem) notify(problem.message, true);
   if (!visible() || work.detailId !== id) return;
@@ -2002,7 +2002,6 @@ export default {
     'work-log-download': downloadLog,
     fold: rememberFold,
     'work-context-add': () => openContext(),
-    'work-answer-open': () => { if (!focusQuestion()) openAnswer(); },
     'work-answer-own': () => openAnswer(),
     'work-answer-use': useAnswer,
     'work-choose': chooseAnswer,

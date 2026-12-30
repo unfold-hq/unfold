@@ -1,4 +1,4 @@
-import { button, callout, cluster, copyLine, dialogFrame, dl, note, section, stack } from '../../components/index.js';
+import { button, callout, cluster, copyLine, dialogFrame, disclosure, dl, note, section, stack } from '../../components/index.js';
 import { escape } from '../../core/dom.js';
 import { openInApps, openingNews, terminalCommands } from '../../core/open-in.js';
 import { ownWorkButton } from './person.js';
@@ -7,7 +7,7 @@ const commandPart = ({ purpose, command }) => stack([`<p>${escape(purpose)}</p>`
 
 function linksPart(app, work, { origin, claudeCommand }) {
   const buttons = app.links(work, origin).map(({ label, href }) => button({ label, icon: 'external', href, opensApp: true }));
-  const command = app.id === 'claude-code' && claudeCommand ? commandPart({ purpose: `Or run this in your clone of ${work.repository.slug}:`, command: claudeCommand }) : '';
+  const command = app.id === 'claude-code' && claudeCommand ? disclosure({ summary: 'Copy a command instead', plain: true, id: 'open-in-claude-command', body: commandPart({ purpose: `In your clone of ${work.repository.slug}:`, command: claudeCommand }) }) : '';
   return stack([stack([cluster(buttons), note({ text: app.needs(work) })], { gap: 'xs' }), command]);
 }
 
