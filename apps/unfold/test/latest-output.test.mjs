@@ -7,23 +7,26 @@ const call = (seq, extra) => ({ seq, at: at(seq), kind: 'tool_call', toolCallId:
 const said = (seq, text) => ({ seq, at: at(seq), kind: 'message', text });
 const byId = (...calls) => new Map(calls.map(entry => [entry.toolCallId, entry]));
 
-test('the last output is the command an agent runs, the file it touched or the last line it wrote', () => {
-  const command = call(3, { title: 'Run the tests', toolKind: 'execute', input: 'npm test\n--silent' });
-  assert.deepEqual(latestOutput([said(1, 'I look first.'), command], byId(command)), { at: at(3), what: 'npm test' });
+test('the last output is what an agent does, in the words of its list, or the last line it wrote', () => {
+  const command = call(3, { title: 'bash', toolKind: 'execute', input: 'npm test\n--silent' });
+  assert.deepEqual(latestOutput([said(1, 'I look first.'), command], byId(command)), { at: at(3), what: 'Running tests: npm test' });
   const edit = call(4, { title: 'Edit src/cart.ts', toolKind: 'edit', input: '{"path":"src/cart.ts"}' });
-  assert.deepEqual(latestOutput([edit], byId(edit)), { at: at(4), what: 'Edit src/cart.ts' });
+  assert.deepEqual(latestOutput([edit], byId(edit)), { at: at(4), what: 'Changing src/cart.ts' });
   assert.deepEqual(latestOutput([said(5, 'Done reading.\n\n## Now I write the check\n```')]), { at: at(5), what: 'Now I write the check' });
 });
 
-test('a call the agent is still writing reads in words instead of as the name of its tool', () => {
+test('a call the agent is still writing says what it is about to do', () => {
   const pending = (title, toolKind) => { const entry = call(3, { title, toolKind, input: toolKind === 'execute' ? '{"cwd":"/work/shop"}' : '{}' }); return latestOutput([entry], byId(entry)).what; };
-  assert.deepEqual([pending('read', 'read'), pending('write', 'edit'), pending('bash', 'execute')], ['Reading a file', 'Writing a file', 'Running a command']);
-  assert.deepEqual([pending('src/cart.js', 'read'), pending('Makefile', 'read')], ['src/cart.js', 'Makefile']);
+  assert.deepEqual([pending('read', 'read'), pending('write', 'edit'), pending('bash', 'execute'), pending('grep', 'search'), pending('webfetch', 'fetch')], ['Reading a file', 'Writing a file', 'Running a command', 'Looking in the code', 'Opening a web page']);
+  assert.deepEqual([pending('src/cart.js', 'read'), pending('Makefile', 'read')], ['Reading src/cart.js', 'Reading Makefile']);
 });
 
-test('output of a call counts as output and keeps the name of that call', () => {
+test('a call with its result is in the past, and one that still prints is not', () => {
   const command = call(3, { toolKind: 'execute', input: 'npm test' });
-  assert.deepEqual(latestOutput([command, { seq: 9, at: at(9), kind: 'tool_output', toolCallId: 'call-3', text: 'ok 1' }], byId(command)), { at: at(9), what: 'npm test' });
+  const output = status => ({ seq: 9, at: at(9), kind: 'tool_output', toolCallId: 'call-3', text: 'ok 1', ...(status ? { status } : {}) });
+  assert.deepEqual(latestOutput([command, output()], byId(command)), { at: at(9), what: 'Ran tests: npm test' });
+  assert.equal(latestOutput([command, output('in_progress')], byId(command)).what, 'Running tests: npm test');
+  assert.equal(latestOutput([{ ...command, status: 'completed' }], byId({ ...command, status: 'completed' })).what, 'Ran tests: npm test');
   assert.deepEqual(latestOutput([command, { seq: 8, at: at(8), kind: 'thought', text: 'private words' }], byId(command)), { at: at(8), what: 'Thinking' });
 });
 

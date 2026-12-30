@@ -197,6 +197,19 @@ const strongest = list => activityStrength.find(key => list.includes(key)) ?? 'o
 const strongestOf = placed => { const known = placed.filter(([key]) => key !== 'other'); if (!placed.length) return null; const key = known.length ? strongest(known.map(([activity]) => activity)) : 'other'; return placed.find(([activity]) => activity === key); };
 
 /**
+ * The simple commands of a shell command that do something, in order, each with its program, its arguments and the
+ * Activity and rule that place it. What says nothing on its own, such as `cd` or a filter in a pipe, is left out.
+ * @param {string} command
+ * @returns {{ program: string, args: string[], text: string, activity: string, rule: string }[]}
+ */
+export function commandSteps(command) {
+  return shellSegments(command).flatMap(segment => {
+    const placed = segmentActivity(segment);
+    return placed ? [{ ...words(segment.text), text: segment.text, activity: placed[0], rule: placed[1] }] : [];
+  });
+}
+
+/**
  * What one tool call does, from its ACP tool kind when that already says it and otherwise from its command (RFC-0009):
  * the Activity, every Activity the command touched, and the rule that decided, so a person can see why and correct it.
  * Instructions and briefing reads are Orient; a chained command takes its strongest Activity.
