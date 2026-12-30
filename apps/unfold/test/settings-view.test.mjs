@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { failureCallout, failureOf } from '../public/core/failure.js';
+import { staticDemoError } from '../public/replay/routes.js';
 import { settingsNavMarkup } from '../public/shell.js';
 import { auditVerdict, backupVerdict, jobKindName, restoredText, sizeText } from '../public/views/admin.js';
 import { backupsCheck, ploegVersion } from '../public/views/system.js';
@@ -16,6 +17,12 @@ test('a failed read keeps its message and its catalogued code, and its notice of
   const plain = failureCallout({ title: 'Could not check the audit trail', failure: 'No reason <given>' });
   assert.doesNotMatch(plain, /Error code|Try again/, 'a notice without a code or a retry shows neither');
   assert.match(plain, /No reason &lt;given&gt;/);
+});
+
+test('the hosted recording says quietly that a part is not recorded, and offers no second try', () => {
+  const notice = failureCallout({ title: 'Could not read your notifications', failure: failureOf(staticDemoError), action: 'notify-retry' });
+  assert.match(notice, /data-tone="neutral"[\s\S]*Not in this recording[\s\S]*Run mise run demo to try this\./);
+  assert.doesNotMatch(notice, /Could not read|Error code|Try again/);
 });
 
 test('Settings lists every page under the section it belongs to', () => {

@@ -15,6 +15,7 @@ import { state, onForget } from '../core/state.js';
 import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, clearTyped, notify, announce, safeUrl, download } from '../core/dom.js';
+import { failureOf } from '../core/failure.js';
 import { buildHash, keepInAddress } from '../core/route.js';
 import { live } from '../core/live.js';
 import { itemPace, moves, restingPace, spendPace } from '../core/pace.js';
@@ -651,10 +652,10 @@ async function loadActions(id) {
   let data;
   try {
     const result = await api(`/api/actions?${new URLSearchParams({ workItemId: id, limit: '100' })}`);
-    data = { records: result.actions, nextBefore: result.nextBefore ?? null, error: '' };
+    data = { records: result.actions, nextBefore: result.nextBefore ?? null, error: null };
   } catch (error) {
     if (work.actions?.id === id && work.actions.data && !work.actions.data.error) return;
-    data = { records: [], nextBefore: null, error: error.message || 'Unfold could not list the actions.' };
+    data = { records: [], nextBefore: null, error: failureOf(error) };
   }
   if (request !== work.actionsRequest || work.detailId !== id) return;
   const next = signature(data);
