@@ -229,6 +229,7 @@ test('the part shows three points, the rest behind a fold, and escapes what a re
 test('the part says so when nothing stands out, when the files are not known and when only a part was read', () => {
   const part = (data: object) => lookFirstPart({ data: { points: [], files: 4, truncated: false, ...data }, error: null }, { id: '42' });
   assert.match(part({}), /looked at the 4 changed files and at how the agents worked\. Nothing stands out\./);
+  assert.match(lookFirstPart({ data: { points: [], files: 1, truncated: false }, error: null }, { id: '42', byPerson: true }), /looked at the 1 changed file\. Nothing stands out\./, 'no agent worked on a change a person made');
   assert.match(part({ files: null }), /Which files changed is not known yet/);
   assert.match(part({ files: 200, truncated: true }), /read the first 200 changed files of this change, not all of them/);
   assert.equal(lookFirstPart(null, { id: '42' }), '');
