@@ -9,7 +9,7 @@ People start work here, follow it, answer the agents and review what they made. 
 With Docker, start the released image:
 
 ```sh
-docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.436
 ```
 
 From a clone you need Node **26** and a modern browser. `mise install` selects the pinned tools if you use mise.
