@@ -1,0 +1,115 @@
+.menu {
+  position: relative;
+}
+
+.menu > summary {
+  list-style: none;
+}
+
+.menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu > .menu-items {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  z-index: var(--z-popover);
+  display: grid;
+  min-width: 12rem;
+  max-width: min(22rem, 80vw);
+  width: max-content;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-md);
+}
+
+.menu[data-align="end"] > .menu-items {
+  inset-inline-end: 0;
+}
+
+.menu[data-align="start"] > .menu-items {
+  inset-inline-start: 0;
+}
+
+:is(.menu-items, .menu-group) > .button {
+  justify-content: flex-start;
+  width: 100%;
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+  white-space: normal;
+}
+
+:is(.menu-items, .menu-group) > .button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+:is(.menu-items, .menu-group) > .button > .button-label {
+  flex: 1;
+}
+
+:is(.menu-items, .menu-group) > .button > svg.icon {
+  color: var(--text-muted);
+}
+
+.menu-face {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-md);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.menu-face:hover,
+.menu[open] > .menu-face {
+  background: var(--bg-hover);
+}
+
+.menu-group {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.menu-group + .menu-group {
+  margin-block-start: var(--space-1);
+  padding-block-start: var(--space-1);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.menu-group > .segmented {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  width: 100%;
+}
+
+.menu-group > .segmented > * {
+  justify-content: center;
+}
+
+.menu-group > .row-list > .row-item {
+  padding: var(--space-2);
+}
+
+.menu-group > p:not(.menu-heading) {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.menu-heading {
+  margin: 0;
+  padding: var(--space-1) var(--space-2) 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+}

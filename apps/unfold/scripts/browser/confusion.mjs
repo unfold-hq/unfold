@@ -50,7 +50,7 @@ export async function run({ page, app, assert }) {
 
   const deadBefore = named('ui.dead_click').length;
   const rageBefore = named('ui.rage_click').length;
-  const menu = page.locator('.app-user-trigger:visible').first();
+  const menu = page.locator('#account-menu > summary');
   await menu.click();
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');

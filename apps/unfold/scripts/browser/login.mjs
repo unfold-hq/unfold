@@ -55,7 +55,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
   await settingsPage(page, 'Notifications');
   await page.getByRole('heading', { level: 1, name: 'Notifications', exact: true }).waitFor();
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.locator('#account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.getByText('Your session expired', { exact: false }).count(), 0, 'signing out on purpose is not an expired session');
@@ -67,7 +67,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.evaluate(() => { location.hash = 'now'; });
   await signIn();
   await page.getByText('SECRET-A Confidential acquisition', { exact: true }).first().waitFor();
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.locator('#account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   nowAnswer = { status: 503, json: { error: { code: 'ploeg_unavailable', message: 'Ploeg did not answer.' } } };
@@ -76,7 +76,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   assert.equal(await page.getByText('SECRET-A', { exact: false }).count(), 0, 'the next person to sign in saw the previous person’s Now page');
   assert.equal(await page.title(), 'Now · Unfold', 'the previous person’s waiting count stayed in the tab title');
   await page.unroute('**/api/ploeg/now*');
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.locator('#account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
 }

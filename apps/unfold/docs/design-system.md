@@ -26,6 +26,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A list of things that open | `rows` with `row`, or `openRow` when the screen need not know what is open | a grid of cards |
 | What an agent did | `actionList` | a table |
 | Pages that belong together, such as those of Settings | `sideNav` with `withSideNav`; `pageTabs` for two to four | a second menu bar |
+| Actions a person seldom needs | `menu`, with `groups` when it holds several kinds of things | a row of small buttons |
 | Settings | `card({ flush: true })` with `rows` of `switchRow` and `controlRow` | a form with one Save button for loose switches |
 | A question to a person | `field`, `fieldset`, `toggle`, `choices` in a `form` | a hand-written `label` and `input` |
 | Things to do one after the other | `guidedSteps` | a row of numbered cards |
