@@ -1,7 +1,7 @@
 /** Another open pull request that changes a file this one changes too, as merging the two on trial showed. `conflicts` holds the files that need a choice when both go in; empty means that they fit in either order. */
 export type PullRequestBeside = { number: number; url: string; head: string; shared: string[]; conflicts: string[]; goesFirst: boolean };
-/** How a pull request fits beside the others that were open when an agent delivered `headSha` (Ploeg ADR-0226). `untried` counts those nothing is known of. */
-export type PullRequestFit = { headSha: string; checkedAt: string; untried: number; beside: PullRequestBeside[] };
+/** How a pull request fits beside the others that were open when an agent delivered `headSha` (Ploeg ADR-0226). `untried` counts those nothing is known of, and `asked` names those it conflicted with first, for which its agent got a further turn. */
+export type PullRequestFit = { headSha: string; checkedAt: string; untried: number; beside: PullRequestBeside[]; asked?: number[] };
 /** A pull request at its newest commit, with what Ploeg found out about it. */
 export type FittedPullRequest = { number: number; headSha: string | null; fit?: PullRequestFit | null };
 /** Where a pull request stands to another one: they fit in either order, it goes in `after` the other or `before` it, or nobody knows. */

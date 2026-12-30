@@ -549,10 +549,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: [...teamsGiven(config.ploeg, user)], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
   };
   const runJudge = askAuthority && config.litellm?.baseUrl ? new RunJudge(askAuthority, { gatewayUrl: config.litellm.baseUrl, models: config.runHealth?.judgeModels ?? defaultJudgeModels, secrets }) : undefined;
-  const recordWork = (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => {
+  const recordOn = (screen: string) => (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => {
     if (config.productEvents === false) return;
-    try { insight.ingest([{ name, at: new Date().toISOString(), session: '', screen: 'work', ...(/^\d{1,15}$/.test(workItemId) ? { workItemId: Number(workItemId) } : {}), props }], user); } catch { return; }
+    try { insight.ingest([{ name, at: new Date().toISOString(), session: '', screen, ...(/^\d{1,15}$/.test(workItemId) ? { workItemId: Number(workItemId) } : {}), props }], user); } catch { return; }
   };
+  const recordWork = recordOn('work');
   const noticeArrived = (user: User, trigger: string) => {
     if (user.role === 'viewer') return;
     try { insight.ingest([{ name: 'notice.sent', at: new Date().toISOString(), session: '', screen: '', props: { trigger } }], user); } catch { return; }
@@ -632,6 +633,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const comparing = config.refiner?.checker ?? config.refiner;
   const taskOrder = new TaskOrderDesk({
     config, links, projects: projectDesk, enabled: user => flags.enabled('projects.task-order', flagContext(user)), work: (user, since) => ploeg.trackerTasks(user, since),
+    record: (user, name, props) => recordOn('projects')(user, name, '', props),
     lists: project => trackerConnections.sources().filter(source => source.clientProject === project).map(source => ({ id: source.id, name: source.name, provider: trackerConnections.connection(source.connection)?.provider ?? '', project: source.project })),
     ...(comparing ? { reader: { name: config.refiner!.name ?? config.refiner!.model, goesTo: config.refiner!.goesTo ?? '', readChars: config.refiner!.readChars, model: new StructuredModel(comparing) } } : {}),
   });

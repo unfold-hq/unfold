@@ -35,6 +35,8 @@ export type TaskOrderOptions = {
   /** Whether this person may use it. */
   enabled: (user: User) => boolean;
   reader?: { name: string; goesTo: string; readChars: number; model: Pick<StructuredModel, 'ask'> };
+  /** Counts what a person did here, without a name of a task. */
+  record?: (user: User, name: 'task_order.compared' | 'task_order.waits_set', props: Record<string, number>) => void;
   now?: () => Date;
   log?: (line: string) => void;
 };
@@ -141,7 +143,10 @@ export class TaskOrderDesk {
     const check: OrderCheck = { list: list.id, state: 'reading', at: this.at().toISOString(), read: 0, more: false, groups: [], problem: '' };
     this.keep(user, projectId, check);
     void this.compare(user, project, list, opened, check).then(
-      found => Object.assign(check, found, { state: 'done', at: this.at().toISOString() }),
+      found => {
+        Object.assign(check, found, { state: 'done', at: this.at().toISOString() });
+        this.options.record?.(user, 'task_order.compared', { tasks: found.read, groups: found.groups.length });
+      },
       error => { Object.assign(check, { state: 'failed', at: this.at().toISOString(), problem: this.problem(error) }); },
     );
     return this.shown(user, projectId);
@@ -195,6 +200,7 @@ export class TaskOrderDesk {
     if (!group) throw new TaskError(404, 'order_group', 'This proposal is not here any more. Check the order again.');
     if (this.setting.has(group.id)) throw new TaskError(409, 'order_busy', 'These tasks are being put in order right now.');
     this.setting.add(group.id);
+    const already = group.waits.filter(({ set }) => set).length;
     try {
       const { source, board, label } = await this.opened(user, list);
       const started = await this.started(user, project, list.provider);
@@ -208,7 +214,11 @@ export class TaskOrderDesk {
           wait.set = true;
         }
       } catch (error) { throw refused(error, label); }
-    } finally { this.setting.delete(group.id); }
+    } finally {
+      this.setting.delete(group.id);
+      const waits = group.waits.filter(({ set }) => set).length - already;
+      if (waits) this.options.record?.(user, 'task_order.waits_set', { waits });
+    }
     return this.shown(user, projectId);
   }
 }

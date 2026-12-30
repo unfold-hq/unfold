@@ -55,6 +55,8 @@ An event the catalogue does not list is dropped at the server, and so is any pro
 | `notice.opened` | The person opens Unfold through the link in a notice | `trigger` |
 | `practice.started` | The made-up task is handed over | |
 | `practice.finished` | The made-up change is merged | `seconds`, `caught` (bool) |
+| `task_order.compared` | Server side: a person had the open tasks of a List compared | `tasks`, `groups` |
+| `task_order.waits_set` | Server side: a person put tasks after each other in the tracker | `waits` |
 
 `element` is the value of a `data-insight` attribute that the screen sets on its controls, for example `needs-you.row.primary`. Elements without one are reported as `unnamed`, never by their text or CSS path. Every event also carries `work_item_id` and `shift_id` when the screen has them.
 

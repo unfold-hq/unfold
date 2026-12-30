@@ -272,6 +272,12 @@ test('requeues, routing, epics, pull request, comment, deploy and Ask events rea
   assert.deepEqual(read('pull_request.conflicted', { number: 7 }), ['The pull request has a merge conflict', 'Pull request #7']);
   assert.equal(auditEvent({ action: 'pull_request.conflicted' }).tone, 'attention');
   assert.deepEqual(read('pull_request.mergeable', { number: 7 }), ['The merge conflict is resolved', 'Pull request #7']);
+  const tried = reason => { const { label, tone } = auditEvent({ action: 'pull_request.fit_tried', detail: { reason } }); return [label, tone]; };
+  assert.deepEqual(tried('fits'), ['Fits with the other open pull requests', 'success']);
+  assert.deepEqual(tried('fits_after_turn'), ['The agent made its work fit with the other open pull requests', 'success']);
+  assert.deepEqual(tried('conflicts'), ['Conflicts with another open pull request', 'attention']);
+  assert.deepEqual(tried('conflicts_after_turn'), ['Still conflicts with another open pull request', 'attention']);
+  assert.deepEqual(tried('constructor'), ['Merged on trial with the other open pull requests', 'neutral'], 'a result this version does not know');
   assert.deepEqual(read('pull_request.reverted', { pr: 7 }), ['The merged pull request was reverted', 'Pull request #7']);
   assert.deepEqual(read('review.comment_taken_back', { pr: 7 }), ['A comment on the pull request was taken back', 'It was deleted or its thread was resolved, so no agent gets it.']);
   assert.deepEqual(read('run.reselected', { role: 'implementer' }), ['Waiting work moved to the agent and model its Team uses now', 'The ones it waited for are no longer set up for this Team.']);

@@ -119,12 +119,15 @@ export type PloegWindow = '24h' | '7d' | '30d';
 export type PloegWorkCounts = Record<'queued' | 'leased' | 'awaitingReview' | 'needsHuman' | 'proposed' | 'withdrawn' | 'done' | 'stale', number>;
 export type PloegRunCounts = Record<'pending' | 'running' | 'finished' | 'failed' | 'stuck', number>;
 export type PloegSpend = { settledUsd: number; reservedUsd: number };
-export type PloegTeamSummary = { team: string; workItems: PloegWorkCounts; runs: PloegRunCounts; spend: PloegSpend; lastActivityAt: string | null };
+/** What came of merging pull requests on trial with the others open (Ploeg ADR-0226). `tried` counts the deliveries, the next four those that shared a file with another, and `conflictedInReview` how often a delivered one came to conflict with its base branch later. */
+export type PloegFitCounts = Record<'tried' | 'fits' | 'fitsAfterTurn' | 'conflicts' | 'conflictsAfterTurn' | 'conflictedInReview', number>;
+/** `fits` is there when Ploeg counts it. */
+export type PloegTeamSummary = { team: string; workItems: PloegWorkCounts; runs: PloegRunCounts; spend: PloegSpend; lastActivityAt: string | null; fits?: PloegFitCounts };
 /** A Run whose hold Ploeg cannot release; `workItemId` is null for a Run outside any Work Item, such as a chat message (Ploeg ADR-0115). */
 export type PloegUnsettledAccount = { runId: string; workItemId: string | null; team: string; accountState: 'minting' | 'issued' | 'unknown' | 'blocked'; heldUsd: number; since: string };
 /** Finished Runs whose budget hold Ploeg cannot release, oldest first, with their count and held total summed from exactly these rows. */
 export type PloegUnsettled = { count: number; heldUsd: number; accounts: PloegUnsettledAccount[] };
-export type PloegSummary = { demo: boolean; window: PloegWindow; generatedAt: string; teams: PloegTeamSummary[]; totals: { workItems: PloegWorkCounts; runs: PloegRunCounts; spend: PloegSpend }; unsettled: PloegUnsettled | null; unsettledError: { code: string; message: string } | null; fetchedAt: string };
+export type PloegSummary = { demo: boolean; window: PloegWindow; generatedAt: string; teams: PloegTeamSummary[]; totals: { workItems: PloegWorkCounts; runs: PloegRunCounts; spend: PloegSpend; fits?: PloegFitCounts }; unsettled: PloegUnsettled | null; unsettledError: { code: string; message: string } | null; fetchedAt: string };
 export type PloegRunRow = { id: string; workItemId: string; workItemTitle: string; externalRef: string; team: string; role: string; round: number; writes: boolean; state: string; outcome: string; verdict: string; failureReason: string; startedAt: string | null; finishedAt: string | null; durationSeconds: number | null; authorizedUsd: number | null; settledUsd: number | null; observedUsd: number | null; reservedModels: string[]; usage: { inputTokens: number | null; outputTokens: number | null; models: string[] } | null; insteadOf?: string; shadow?: true } & Pick<PloegRun, 'harness' | 'harnessProfile' | 'harnessVersion' | 'configuredModel' | 'agent'> & PloegAskingRun;
 /** The finished Runs of a period, newest first, as far as `truncated` says all of them were read. */
 export type PloegRunsBetween = { runs: PloegRunRow[]; truncated: boolean };
@@ -456,7 +459,8 @@ function pullRequestBeside(value: unknown): PullRequestBeside {
 }
 function pullRequestFit(value: unknown): PullRequestFit {
   const data = record(value);
-  return { headSha: field(data.headSha, 128), checkedAt: timestamp(data.checkedAt), untried: numeric(data.untried, true), beside: array(data.beside, pullRequestBeside, 50) };
+  const asked = data.asked === undefined || data.asked === null ? [] : array(data.asked, number => numeric(number, true), 20);
+  return { headSha: field(data.headSha, 128), checkedAt: timestamp(data.checkedAt), untried: numeric(data.untried, true), beside: array(data.beside, pullRequestBeside, 50), ...(asked.length ? { asked } : {}) };
 }
 function pullRequest(value: unknown): PloegPullRequest {
   const data = record(value);
@@ -617,6 +621,7 @@ function event(value: unknown): PloegEvent { const data = record(value); return 
 export const ploegWindows: PloegWindow[] = ['24h', '7d', '30d'];
 const workKeys = ['queued', 'leased', 'awaitingReview', 'needsHuman', 'proposed', 'withdrawn', 'done', 'stale'] as const;
 const runKeys = ['pending', 'running', 'finished', 'failed', 'stuck'] as const;
+const fitKeys = ['tried', 'fits', 'fitsAfterTurn', 'conflicts', 'conflictsAfterTurn', 'conflictedInReview'] as const;
 const decisionKinds: PloegDecision[] = ['approve', 'reject', 'cancel'];
 const pageSize = 25;
 /** The rows of an earlier page, larger than the first so that a list reaches the start of a time range in few reads. */
@@ -658,11 +663,12 @@ function token(value: unknown): string { if (value === null || value === undefin
 function counts<K extends string>(value: unknown, keys: readonly K[]): Record<K, number> { const data = record(value); return Object.fromEntries(keys.map(key => [key, numeric(data[key], true)])) as Record<K, number>; }
 function spend(value: unknown): PloegSpend { const data = record(value); return { settledUsd: numeric(data.settledUsd), reservedUsd: numeric(heldUsd(data)) }; }
 function workCounts(value: unknown): Record<typeof workKeys[number], number> { const data = record(value); return counts({ ...data, leased: data.active ?? data.leased }, workKeys); }
-function teamSummary(value: unknown): PloegTeamSummary { const data = record(value); return { team: field(data.team, 100), workItems: workCounts(data.workItems), runs: counts(data.runs, runKeys), spend: spend(data.spend), lastActivityAt: nullable(data.lastActivityAt, timestamp) }; }
+function teamSummary(value: unknown): PloegTeamSummary { const data = record(value); return { team: field(data.team, 100), workItems: workCounts(data.workItems), runs: counts(data.runs, runKeys), spend: spend(data.spend), lastActivityAt: nullable(data.lastActivityAt, timestamp), ...(data.fits === undefined || data.fits === null ? {} : { fits: counts(data.fits, fitKeys) }) }; }
 /** Sums per-team summaries into totals for exactly the teams a caller may see. */
 export function summaryTotals(teams: PloegTeamSummary[]): PloegSummary['totals'] {
-  const add = <K extends string>(keys: readonly K[], pick: (team: PloegTeamSummary) => Record<K, number>) => Object.fromEntries(keys.map(key => [key, teams.reduce((sum, team) => sum + pick(team)[key], 0)])) as Record<K, number>;
-  return { workItems: add(workKeys, team => team.workItems), runs: add(runKeys, team => team.runs), spend: add(['settledUsd', 'reservedUsd'] as const, team => team.spend) };
+  const add = <K extends string>(keys: readonly K[], counted: Record<K, number>[]) => Object.fromEntries(keys.map(key => [key, counted.reduce((sum, entry) => sum + entry[key], 0)])) as Record<K, number>;
+  const fits = teams.flatMap(team => team.fits ?? []);
+  return { workItems: add(workKeys, teams.map(team => team.workItems)), runs: add(runKeys, teams.map(team => team.runs)), spend: add(['settledUsd', 'reservedUsd'] as const, teams.map(team => team.spend)), ...(fits.length ? { fits: add(fitKeys, fits) } : {}) };
 }
 const unsettledStates = ['minting', 'issued', 'unknown', 'blocked'] as const;
 function unsettledAccount(value: unknown): PloegUnsettledAccount {

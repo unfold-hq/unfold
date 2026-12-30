@@ -435,6 +435,12 @@ const premiseChecks = {
   too_big: ['Checked before starting: too big for one go', 'attention', 'alert'],
   skipped: ['The check before starting was skipped', 'neutral', 'circle-dashed'],
 };
+const fitResults = {
+  fits: ['Fits with the other open pull requests', 'success', 'check', 'Ploeg merged them on trial before the review.'],
+  fits_after_turn: ['The agent made its work fit with the other open pull requests', 'success', 'check', 'They conflicted when Ploeg merged them on trial, so it changed its own work.'],
+  conflicts: ['Conflicts with another open pull request', 'attention', 'alert', 'The review says which one goes in first.'],
+  conflicts_after_turn: ['Still conflicts with another open pull request', 'attention', 'alert', 'The agent tried to make its own work fit. The review says which one goes in first.'],
+};
 const outcomeEvents = { pr_opened: 'Opened a pull request', pr_updated: 'Updated the pull request', no_change_needed: 'Reported no change needed', follow_up_created: 'Created follow-up work', issue_updated: 'Updated the tracker item', stuck: 'Reported that it is stuck', yielded: 'Stopped at a safe point for a person', failed: 'Run failed' };
 
 /**
@@ -602,6 +608,7 @@ export function auditEvent(entry) {
     case 'work_item.premise_checked': { const checked = premiseChecks[detail.verdict] ?? ['Checked the task before starting', 'neutral', 'check']; return event(...checked, detail.verdict === 'ask' ? sentence(detail.question) || said : said); }
     case 'pull_request.conflicted': return event('The pull request has a merge conflict', 'attention', 'alert', pullRequestNumber(detail.number));
     case 'pull_request.mergeable': return event('The merge conflict is resolved', 'success', 'check', pullRequestNumber(detail.number));
+    case 'pull_request.fit_tried': return event(...(Object.hasOwn(fitResults, reason) ? fitResults[reason] : ['Merged on trial with the other open pull requests', 'neutral', 'pull-request', said]));
     case 'pull_request.reverted': return event('The merged pull request was reverted', 'attention', 'undo', pullRequestNumber(detail.pr));
     case 'pull_request.closed_for_leak': return event('The pull request was closed after a credential leak', 'severe', 'circle-slash', pullRequestNumber(detail.pull_request));
     case 'pull_request.leak_close_failed': return event('The pull request could not be closed after a credential leak', 'attention', 'alert', [pullRequestNumber(detail.pull_request), sentence(detail.error)].filter(Boolean).join(' · '));

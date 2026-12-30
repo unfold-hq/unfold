@@ -157,6 +157,8 @@ test('what Ploeg found by merging a pull request on trial reaches Now and the Wo
   };
   const parsed = { ...fit, beside: [beside, { number: 6, url: '', head: 'fed654', shared: ['src/order.ts'], conflicts: [], goesFirst: false }] };
   assert.deepEqual(await read({ fit }), [parsed, parsed]);
+  assert.deepEqual(await read({ fit: { ...fit, asked: [4] } }), [{ ...parsed, asked: [4] }, { ...parsed, asked: [4] }], 'and for which ones the agent got a further turn');
+  assert.deepEqual(await read({ fit: { ...fit, asked: [] } }), [parsed, parsed]);
   assert.deepEqual(await read({ fit: null }), [undefined, undefined]);
   assert.deepEqual(await read({}), [undefined, undefined]);
 });
