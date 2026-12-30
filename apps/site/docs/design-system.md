@@ -8,8 +8,8 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 
 | Class or element        | For                                        | Size from phone to desktop | Weight, width |
 | ----------------------- | ------------------------------------------ | -------------------------- | ------------- |
-| `h1`, `type-display`    | The title of a page                        | 42 to 88 px                | 800, 110%     |
-| `h1` in a `split`       | The same, in half a page                   | 42 to 72 px                | 800, 110%     |
+| `h1`, `type-display`    | The title of a page                        | 37 to 88 px                | 800, 110%     |
+| `h1` in a `split`       | The same, in half a page                   | 37 to 72 px                | 800, 110%     |
 | `h2`, `type-title`      | The title of a section                     | 30 to 52 px                | 800, 110%     |
 | `type-statement`        | The one sentence a section is about        | 24 to 34 px                | 600, 104%     |
 | `h3`, `type-heading`    | A heading above text                       | 21 to 26 px                | 700, 106%     |
@@ -70,6 +70,7 @@ A link is text with a red line under it. Red text appears only on hover, so red 
 | `button`                | `button--primary` for what to do next, `button--secondary` beside it                                                                                    |
 | `choices` with `choice` | Picking something: a label around a radio or checkbox and a `span`, or a button with `aria-pressed` and a `span`. 48 px high, ink when chosen           |
 | `panel`, `panel--ink`   | A surface with one border and one radius; the second is a terminal and dark in both themes                                                              |
+| `Still.astro`           | A picture of Unfold in the theme of the page. `only-light` and `only-dark` do the same for anything else that differs per theme                         |
 | `FeaturePage.astro`     | The page of a feature: the moment, the answer on its stage, the details, what is good to know, the form with the page's own question, two other moments |
 | `FeatureLinks.astro`    | Moments as a list of links, on the middle axis                                                                                                          |
 | `SignupForm.astro`      | The form. `title` and `lead` replace the general words                                                                                                  |

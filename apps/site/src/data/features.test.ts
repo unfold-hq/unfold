@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { en } from '../i18n/en.ts';
 import { nl } from '../i18n/nl.ts';
 import { FEATURES, RECOGNISED, proofOf } from './features.ts';
-import { STILLS } from './stills.ts';
+import { STILLS, stillFile, themesOf, type StillId } from './stills.ts';
 
 const root = new URL('../../', import.meta.url);
 const lighthouse = readFileSync(new URL('lighthouserc.json', root), 'utf8');
@@ -39,8 +39,11 @@ test('every guide that a page links to exists', () => {
   }
 });
 
-test('every picture the pages show was taken', () => {
-  for (const [id, { narrow }] of Object.entries(STILLS))
-    for (const file of narrow ? [id, `${id}-narrow`] : [id])
-      assert.ok(existsSync(new URL(`public/media/stills/${file}.webp`, root)), file);
+test('every picture the pages show was taken, in every theme it has', () => {
+  for (const id of Object.keys(STILLS) as StillId[])
+    for (const theme of themesOf(id))
+      for (const size of STILLS[id].narrow ? (['wide', 'narrow'] as const) : (['wide'] as const)) {
+        const file = stillFile(id, theme, size);
+        assert.ok(existsSync(new URL(`public/media/stills/${file}`, root)), file);
+      }
 });
