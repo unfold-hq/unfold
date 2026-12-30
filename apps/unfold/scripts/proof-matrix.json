@@ -238,15 +238,15 @@
       "group": "Agent and editor surfaces",
       "integration": "ACP agent (PhpStorm and other ACP editors)",
       "claims": ["extension:acp-agent"],
-      "promise": "An ACP editor follows, asks about and hands off Unfold work as a chat agent",
+      "promise": "An ACP editor starts, follows, asks about and hands off Unfold work as a chat agent",
       "doc": "../../docs/how-to/use-unfold-from-an-acp-editor.md",
       "tests": [
-        { "file": "test/acp-agent.test.ts", "names": ["an ACP client follows, asks about and watches Unfold work against the demo", "without a credential the agent answers auth_required", "the ACP registry entry matches the registry schema rules and the package"] }
+        { "file": "test/acp-agent.test.ts", "names": ["an ACP client follows, asks about and watches Unfold work against the demo", "without a credential the agent answers auth_required", "/start starts work in the repository the chat has open after a yes to the whole start, and follows it", "a person decides about the followed Work Item from the chat, and only after a yes", "a chat its editor opens again after it stopped the agent goes on with the Work Item it followed", "the ACP registry entry matches the registry schema rules and the package"] }
       ],
       "runs": [],
       "live": [],
-      "desktop": [],
-      "gap": "Never run inside a real ACP editor: the PhpStorm probe could not run, see acp-phpstorm below."
+      "desktop": [{ "probe": "acp-orca" }],
+      "gap": "Run in one real client, a build of Orca's main branch; the PhpStorm probe could not run, see acp-phpstorm below."
     },
     {
       "group": "Agent and editor surfaces",
@@ -483,6 +483,7 @@
   ],
   "probes": {
     "acp-phpstorm": { "title": "PhpStorm with a throwaway config directory, Unfold's ACP agent against the local demo", "result": "not possible on this desktop. The installed PhpStorm is 2025.1.1 without the AI Assistant plugin, which is where a custom ACP agent is added, and a throwaway profile has neither a PhpStorm licence nor a JetBrains AI sign-in. Instead `unfold-acp-agent --url` was started against the demo and driven over stdio by hand: `initialize` answered protocol 1 with the terminal sign-in method, `session/new` offered the Ask and Steer modes, and `/now` listed 9 waiting Work Items under the demo label. That is the same path `acp-agent.test.ts` covers, so the editor side stays unproven", "date": "2026-10-31" },
+    "acp-orca": { "title": "Orca's web client and server, built from its main branch, with Unfold's ACP agent as a custom agent against the local demo", "result": "Orca at commit c3f2cd012. **Test connection** succeeded. `/now` listed 9 waiting Work Items. `/start` in a clone of the example repository, and again with only `/start`, showed the form and then the whole start with its limit; after **Start** the chat followed the Work Item. A stand-in answered that one request, because the demo admits no Work Items. `/approve` asked first although Orca gave agents full access. After an interruption Orca started the agent again and the chat still followed its Work Item. Orca lets only its desktop window change its agents, so the test build had that one check taken out", "date": "2026-12-30" },
     "vscode-extension": { "title": "VS Code with a throwaway user-data-dir and the packaged VSIX", "result": "VS Code 1.143.1 installed `unfold-0.4.0-rc.114.vsix` from `npm run extension:package`. The extension activated on startup and registered its commands, the activity bar showed 7 waiting items from the demo, and the status bar said the Agents window was not connected. GitHub authentication and Copilot Chat were turned off for this run", "date": "2026-10-31" },
     "vscode-agents-window": { "title": "VS Code's Agents window attached to the local demo over AHP", "result": "VS Code 1.143.1 started with `--agents` and a `chat.remoteAgentHosts` entry from `POST /api/agent-host/tokens`. It initialized in 120 ms on AHP 1.0.0, registered the `unfold` and `unfold-chat` agents, and subscribed to automations, sessions, chats and terminals; `GET /api/agent-host` listed it as `vscode-agents-window`. VS Code asked the host for `createResourceWatch`, which Unfold does not implement (-32601), and for folders outside the repositories, which Unfold refuses (-32008). With `chat.agentHost.allowSignedOutWhenUsable` set, the window still started a GitHub sign-in on its own, which went through the desktop's browser", "date": "2026-10-31" }
   },
