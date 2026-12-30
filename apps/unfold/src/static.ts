@@ -71,7 +71,10 @@ export class StaticFiles {
   }
 }
 
-const chosenLanguage = /(?:^|;\s*)unfold_language=([a-z]{2})(?:;|$)/;
+const languageCookie = /(?:^|;\s*)unfold_language=([a-z]{2})(?:;|$)/;
+
+/** The language this browser chose, a code such as `nl`, or undefined when it never did. */
+export const chosenLanguage = (req: IncomingMessage): string | undefined => languageCookie.exec(req.headers.cookie ?? '')?.[1];
 
 /** The entry page of the browser build in the language this browser chose. The build has a page for each language beside the English `index.html`. */
 export class BuiltPage {
@@ -81,7 +84,7 @@ export class BuiltPage {
 
   /** Answers a GET for the page. A language this build does not have opens in English. */
   async serve(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const language = chosenLanguage.exec(req.headers.cookie ?? '')?.[1];
+    const language = chosenLanguage(req);
     const page = language && await stat(join(this.root, `${language}.html`)).then(info => info.isFile(), () => false) ? `${language}.html` : 'index.html';
     await this.files.serve(req, res, page, true, 'Accept-Encoding, Cookie');
   }

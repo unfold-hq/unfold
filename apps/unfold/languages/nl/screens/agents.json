@@ -115,7 +115,6 @@
   "Version {version}: {before}": "Versie {version}: {before}",
   "What it can reach. Press what it needs, or drag it into the drawing.": "Waar hij bij kan. Druk op wat hij nodig heeft, of sleep het in de tekening.",
   "What it knows how to do. Press what it needs, or drag it into the drawing.": "Wat hij kan. Druk op wat hij nodig heeft, of sleep het in de tekening.",
-  "What it must watch for": "Waar hij op moet letten",
   "What it must watch for, and when it stops. These hold for this agent in every Team.": "Waar hij op moet letten, en wanneer hij stopt. Dit geldt voor deze agent in elk Team.",
   "When it gets stuck": "Als hij vastloopt",
   "When it gets stuck, the task waits for you: {name} cannot do this step.": "Loopt hij vast, dan wacht de taak op jou: {name} kan deze stap niet doen.",

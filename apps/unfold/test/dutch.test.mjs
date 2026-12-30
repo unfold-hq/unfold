@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appTexts, arranged, entryFor, languages, misfits, missing, readDictionaries, written } from '../scripts/languages/dictionary.mjs';
+import { everyText, arranged, entryFor, fileOf, languages, misfits, missing, readDictionaries, written } from '../scripts/languages/dictionary.mjs';
 import { rewritePage, rewriteTexts } from '../scripts/languages/texts.mjs';
 
-const texts = appTexts();
+const texts = everyText();
 
 for (const language of languages) {
   const dictionaries = readDictionaries(language);
 
   test(`every text of the app has its words in ${language}`, () => {
-    const left = missing(texts, dictionaries).map(({ path, line, key }) => `public/${path}:${line} ${key}`);
+    const left = missing(texts, dictionaries).map(({ path, line, key }) => `${fileOf(path)}:${line} ${key}`);
     assert.deepEqual(left, [], 'run npm run dutch and fill in the empty words it lists');
   });
 

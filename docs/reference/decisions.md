@@ -421,6 +421,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0114](../../apps/unfold/docs/adrs/0114-the-top-of-a-work-item-holds-the-one-thing-it-is-about.md) | The top of a Work Item holds the one thing it is about | 2026-12-30 | unknown | — |
 | Unfold | [0115](../../apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md) | The collectible cards leave Unfold, and the delivery facts stay | 2026-12-30 | unknown | — |
 | Unfold | [0116](../../apps/unfold/docs/adrs/0116-the-browser-app-is-built-once-for-each-language-from-its-english-source.md) | The browser app is built once for each language from its English source | 2026-12-30 | unknown | — |
+| Unfold | [0117](../../apps/unfold/docs/adrs/0117-the-server-writes-english-and-says-it-again-for-the-browser-that-asks.md) | The server writes English and says it again for the browser that asks | 2026-12-30 | unknown | — |
 
 ## Other statuses
 
