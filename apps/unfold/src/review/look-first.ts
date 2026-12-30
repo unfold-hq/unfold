@@ -1,15 +1,17 @@
+import type { MergeOrder } from './merge-order.ts';
+
 /** One file a change touches, as the forge listed it at the head of the pull request. */
 export type ChangedFile = { path: string; status: string };
 /** What a Run did that a reviewer should know: a problem of its course, with the moment it was at its worst. */
 export type RunRemark = { runId: string; role: string; round: number; problem: string; at: string | null; reason?: string };
 /** One thing to look at before the rest of the diff. `asked` is false when the task does not mention it, and null when that says nothing. */
 export type LookPoint = { kind: string; title: string; detail: string; asked: boolean | null; paths: string[]; files: number; changes: NamedChange[]; runId: string | null; role: string; round: number | null; at: string | null };
-/** Another Work Item's change, as a point names it. */
-export type NamedChange = { workItemId: string; title: string; number: number; /** What its writer says it changed, on one line; agent text. */ says?: string };
+/** Another change, as a point names it. `workItemId` and `title` are empty for a pull request that is no waiting Work Item, which has its `url` instead. */
+export type NamedChange = { workItemId: string; title: string; number: number; /** What its writer says it changed, on one line; agent text. */ says?: string; url?: string };
 /** A change that went into the same branch after the agents finished the one under review, with the files it touched. */
 export type LaterMerge = NamedChange & { files: ChangedFile[] };
-/** Another change that waits for a review and touches some of the same files. */
-export type ChangeBeside = { change: NamedChange; same: string[] };
+/** Another open change in some of the same files, and where this one stands to it. Without an `order` nobody knows whether they fit. */
+export type ChangeBeside = { change: NamedChange; same: string[]; order?: MergeOrder };
 
 /** The questions about paths a repository answers in its own way (`cards.rules.repositories`). `marked` are the paths it calls sensitive itself. */
 export type PathRules = { test(path: string): boolean; doc(path: string): boolean; marked(path: string): boolean };
@@ -116,14 +118,23 @@ function laterPoint(later: LaterMerge[], files: ChangedFile[], rules: PathRules)
     { ...withPaths(same), changes: related.map(entry => entry.change) })];
 }
 
-/** The changes that wait for a review next to this one and touch the same code files: whoever merges one of them decides about the others too. */
-function besidePoint(beside: ChangeBeside[]): LookPoint[] {
-  if (!beside.length) return [];
-  const same = [...new Set(beside.flatMap(entry => entry.same))];
-  const one = beside.length === 1;
-  return [point('same_files', `${plural(beside.length, 'other change waits', 'other changes wait')} for review in the same ${same.length === 1 ? 'file' : 'files'}`,
-    `Merge one, and the ${one ? 'other' : 'others'} may conflict with it or no longer be needed. Decide which goes in first.`,
-    { ...withPaths(same), changes: beside.map(entry => entry.change) })];
+type BesideWords = { kind: string; title: (n: number, files: string) => string; detail: (n: number) => string };
+const others = (n: number, files: string) => `${n === 1 ? 'another change' : `${n} other changes`} in the same ${files}`;
+const capital = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
+const besideWords: Readonly<Record<MergeOrder, BesideWords>> = Object.freeze({
+  after: { kind: 'goes_after', title: (n, files) => `${capital(others(n, files))} ${n === 1 ? 'goes' : 'go'} in first`, detail: n => `${n === 1 ? 'It conflicts' : 'They conflict'} with this one. Merge ${n === 1 ? 'it' : 'them'} first; then this one has to be brought up to date.` },
+  before: { kind: 'goes_before', title: (n, files) => `Merge this before ${others(n, files)}`, detail: n => `${n === 1 ? 'It conflicts' : 'They conflict'} with this one. Once this one is in, the ${n === 1 ? 'other has' : 'others have'} to be brought up to date.` },
+  unknown: { kind: 'same_files', title: (n, files) => `${plural(n, 'other change waits', 'other changes wait')} for review in the same ${files}`, detail: n => `Merge one, and the ${n === 1 ? 'other' : 'others'} may conflict with it or no longer be needed. Decide which goes in first.` },
+  fits: { kind: 'fits_beside', title: (n, files) => `Fits with ${others(n, files)}`, detail: n => `Ploeg merged them on trial: they go in in any order. Check that ${n === 1 ? 'both' : 'they all'} make sense together.` },
+});
+
+/** The open changes beside this one that stand to it as `order` says: whoever merges one of them decides about the others too. */
+function besidePoint(beside: ChangeBeside[], order: MergeOrder): LookPoint[] {
+  const those = beside.filter(entry => (entry.order ?? 'unknown') === order);
+  if (!those.length) return [];
+  const same = [...new Set(those.flatMap(entry => entry.same))];
+  const { kind, title, detail } = besideWords[order];
+  return [point(kind, title(those.length, same.length === 1 ? 'file' : 'files'), detail(those.length), { ...withPaths(same), changes: those.map(entry => entry.change) })];
 }
 
 function placePoints(task: string, files: ChangedFile[], rules: PathRules): LookPoint[] {
@@ -164,12 +175,15 @@ export function lookFirst({ task, files, lines, ci, remarks: runs, rules, later 
     ...(gone.length ? [point('tests_removed', `Removes ${plural(gone.length, 'test file', 'test files')}`, `Check that what ${gone.length === 1 ? 'it' : 'they'} covered is still tested.`, withPaths(gone))] : []),
     ...said.filter(entry => entry.kind !== 'tripwire'),
     ...laterPoint(later, known, rules),
-    ...besidePoint(beside),
+    ...besidePoint(beside, 'after'),
+    ...besidePoint(beside, 'before'),
+    ...besidePoint(beside, 'unknown'),
     ...(bent ? [point('bent_test', 'A test failed and the agent changed the test, not the code', `${bent.reason ? `${bent.reason}. ` : ''}Check that it still asks for the right thing.`, { ...whereSeen(bent), ...withPaths(bentTests) })] : []),
     ...found.filter(entry => entry.asked === false),
     ...(testing ? [testing.problem === 'failing_ship' ? point('tests_failed', 'The agent pushed while its last test run had failed', 'CI did not report a result either. Its account may say why.', whereSeen(testing)) : point('untested', 'The agent pushed without running a test', 'CI did not report a result either.', whereSeen(testing))] : []),
     ...found.filter(entry => entry.asked !== false),
     ...(big ? [point('big', `A big change: ${[lines === null ? '' : plural(lines, 'line', 'lines'), plural(known.length, 'file', 'files')].filter(Boolean).join(' in ')}`, 'Go through it in parts.')] : []),
     ...(files && code.length && !known.some(file => rules.test(file.path)) ? [point('no_tests', 'No test changed with it', 'Ask yourself how you would notice if this broke.')] : []),
+    ...besidePoint(beside, 'fits'),
   ];
 }

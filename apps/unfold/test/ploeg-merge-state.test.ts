@@ -140,12 +140,45 @@ test('changes that wait for a review and touch the same code file name each othe
     detail: async (user: typeof admin, id: string) => { const found = structuredClone(await detail(user, '105')); found.runs = found.runs.map(run => ({ ...run, solution: run.writes ? `Change ${id}.` : '' })); return found; },
   });
   const rows = Object.fromEntries((await client.now(admin)).waiting.map(entry => [entry.id, entry]));
-  assert.deepEqual(rows['901'].sameFiles, [{ workItemId: '902', title: 'Work 902', number: 902 }]);
-  assert.deepEqual(rows['902'].sameFiles, [{ workItemId: '901', title: 'Work 901', number: 901 }]);
+  assert.deepEqual(rows['901'].sameFiles, [{ workItemId: '902', title: 'Work 902', number: 902, order: 'unknown' }]);
+  assert.deepEqual(rows['902'].sameFiles, [{ workItemId: '901', title: 'Work 901', number: 901, order: 'unknown' }]);
   assert.equal(rows['903'].sameFiles, undefined, 'a shared document says nothing');
   const beside = await client.waitingBeside(admin, { item: { ...template, id: '901', target } });
   assert.deepEqual(beside.map(entry => [entry.workItemId, entry.title, entry.number, entry.says]).sort(), ['902', '903', '904', '905'].map(id => [id, `Work ${id}`, Number(id), `Change ${id}.`]), 'every change that waits in the repository, without the Work Item itself');
   assert.deepEqual(await client.waitingBeside(admin, { item: { ...template, id: '901', target: null } }), [], 'work without a repository has nothing beside it');
+});
+
+test('what Ploeg found by merging a pull request on trial reaches Now and the Work Item, and an older Ploeg gives nothing', async t => {
+  const beside = { number: 4, url: 'https://forge.example.invalid/example/order-service/pulls/4', head: 'def456', shared: ['src/order.ts'], conflicts: ['src/order.ts'], goesFirst: true };
+  const fit = { headSha: 'abc123', checkedAt: '2026-10-03T09:00:00Z', untried: 1, beside: [beside, { number: 6, head: 'fed654', shared: ['src/order.ts'] }] };
+  const read = async (pullRequest: object) => {
+    const { client } = await ploegWith(t, { 105: { ...conflicted, mergeState: 'clean', ...pullRequest } });
+    return [(await client.now(admin)).waiting.find(entry => entry.id === '105')!.pullRequest!.fit, (await client.detail(admin, '105')).item.pullRequest!.fit];
+  };
+  const parsed = { ...fit, beside: [beside, { number: 6, url: '', head: 'fed654', shared: ['src/order.ts'], conflicts: [], goesFirst: false }] };
+  assert.deepEqual(await read({ fit }), [parsed, parsed]);
+  assert.deepEqual(await read({ fit: null }), [undefined, undefined]);
+  assert.deepEqual(await read({}), [undefined, undefined]);
+});
+
+test('a row on Now names the order that Ploeg found, from both sides, and a colleague’s pull request by its address', async t => {
+  const { client } = await ploegWith(t, {});
+  const items = client.items.bind(client);
+  const template = (await items(admin, 'delivery', 'awaiting_review', '0')).items[0];
+  const target = { forge: 'gitlab', owner: 'acme', repo: 'shop', baseBranch: 'main' };
+  const address = (number: number) => `https://forge.example.invalid/acme/shop/-/merge_requests/${number}`;
+  const beside = (number: number, conflicts: string[], goesFirst: boolean) => ({ number, url: address(number), head: `head-${number}`, shared: ['src/cart.ts'], conflicts, goesFirst });
+  const fits: Record<string, object | undefined> = { 901: undefined, 902: { headSha: 'head-902', checkedAt: '2026-10-03T09:00:00Z', untried: 0, beside: [beside(12, ['src/cart.ts'], true), beside(901, ['src/cart.ts'], true)] } };
+  const waiting = Object.keys(fits).map(id => ({ ...template, id, title: `Work ${id}`, target, pullRequest: { url: address(Number(id)), number: Number(id), mergeState: 'clean', baseBranch: 'main', headSha: `head-${id}`, checkedAt: null, fit: fits[id] } }));
+  const facts = (id: string) => ({ forge: 'gitlab', owner: 'acme', repo: 'shop', number: Number(id), url: address(Number(id)), state: 'open', baseBranch: 'main', headSha: `head-${id}`, commitStatus: null, changedPaths: { headSha: `head-${id}`, truncated: false, capturedAt: '2026-10-03T09:00:00Z', paths: [{ path: 'src/cart.ts', status: 'modified' }] } });
+  Object.assign(client, {
+    factsSupported: async () => true, workItemFacts: async (id: string) => ({ pullRequests: fits[id] || id === '901' ? [facts(id)] : [] }),
+    items: async (...read: Parameters<typeof items>) => read[1] === 'delivery' && read[2] === 'awaiting_review' ? { ...await items(...read), items: waiting, nextCursor: null } : items(...read),
+  });
+  const rows = Object.fromEntries((await client.now(admin)).waiting.map(entry => [entry.id, entry]));
+  assert.deepEqual(rows['901'].sameFiles, [{ workItemId: '902', title: 'Work 902', number: 902, order: 'before' }]);
+  assert.deepEqual(rows['902'].sameFiles, [{ workItemId: '901', title: 'Work 901', number: 901, order: 'after' }, { workItemId: '', title: '', number: 12, url: address(12), order: 'after' }]);
+  assert.deepEqual((await client.waitingBeside(admin, { item: { ...template, id: '901', target } })).map(({ number, fit }) => [number, fit?.beside.length]), [[902, 2]]);
 });
 
 test('a row says why the agents stopped where the detail knows it, and gives the answer of an agent that changed nothing', async t => {

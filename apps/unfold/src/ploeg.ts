@@ -33,6 +33,7 @@ import { changeLines } from '../public/core/writer-account.js';
 import { budgetAdvice, budgetSentence, needsHigherCap } from '../public/core/budget-wait.js';
 import { onePerPullRequest } from '../public/core/pull-request-rows.js';
 import { pathRulesOf } from './review/path-rules.ts';
+import type { MergeOrder, PullRequestBeside, PullRequestFit } from './review/merge-order.ts';
 import { changesBeside, type WaitingChange } from './review/same-files.ts';
 import type { NamedChange } from './review/look-first.ts';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
@@ -63,8 +64,8 @@ export type PloegClientClaim = { run: { id: string; workItemId: string; shiftId:
 /** Whether a Work Item's pull request merges into its base branch, as Ploeg's review poll last confirmed it (Ploeg ADR-0040). */
 export type PloegMergeState = 'clean' | 'conflicted' | 'unknown';
 /** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. `mergedAt` is there once it merged, and `draft` while the forge lets nobody merge it. */
-/** The pull request Ploeg opened for a Work Item. `agentVerdict` is the verdict of the latest reading Run of its latest Shift, absent when that Run gave none. */
-export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; draft?: true; mergedAt?: string; agentVerdict?: 'approve' | 'request_changes' | 'inconclusive' };
+/** The pull request Ploeg opened for a Work Item. `agentVerdict` is the verdict of the latest reading Run of its latest Shift, absent when that Run gave none. `fit` is there when Ploeg merged it on trial with the other open ones. */
+export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; draft?: true; mergedAt?: string; agentVerdict?: 'approve' | 'request_changes' | 'inconclusive'; fit?: PullRequestFit };
 /** `askedPerson` marks a Run that ended with a question to a person; Ploeg records its outcome as `no_change_needed`. */
 export type PloegAskingRun = { askedPerson?: true };
 export type PloegRun = { id: string; workItemId: string; shiftId: string | null; team: string; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; expiresAt: string | null; outcome: string | null; summary: string; stuckReason: string; links: string[]; findings: string; verdict: string; problem: string; solution: string; failureReason: string | null; authorizedUsd: number; usage: { inputTokens?: number; outputTokens?: number; costUsd?: number; cacheReadInputTokens?: number; models?: string[] } | null; costStatus: PloegCostStatus; keyAlias: string | null; limits?: PloegRunLimits; harness?: string | null; harnessProfile?: string | null; harnessVersion?: string | null; configuredModel?: string; insteadOf?: string; agent?: MadeAgent; equipment?: RunEquipment } & PloegAskingRun & PloegBlackboardRun;
@@ -133,8 +134,10 @@ export type PloegProposedPage = { demo: boolean; items: PloegProposedItem[]; tru
 export type PloegNowShift = Pick<PloegShift, 'round' | 'branch' | 'closeReason' | 'budgetUsd' | 'spentUsd' | 'reservedUsd' | 'closedAt'>;
 /** The combined CI status Ploeg last captured on a pull request's head commit, and each check's state. */
 export type PloegNowCI = { state: string; checks: { context: string; state: string }[] };
+/** Another open change in the same files as a row on Now, and where the row stands to it: they fit, the row goes in after it or before it, or nobody knows. */
+export type PloegNowSameFiles = NamedChange & { order: MergeOrder };
 /** A waiting or active Work Item on Now. `ci` is the CI on its pull request's head, read for the first awaiting_review rows only; absent when not read, null when the forge reported none. */
-export type PloegNowItem = Pick<PloegItem, 'harness' | 'versionOf' | 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck' | 'waitingForClient'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait; queuePlace?: QueuePlace; /** The writer's own account of the change on one line, on the rows whose review Now reads, and its answer on a row it changed nothing for; agent text. */ change?: string; /** What the writer says is missing, on the same rows; agent text. */ notDone?: string; /** The other rows whose open pull request changes one of the same code files. */ sameFiles?: NamedChange[]; /** Why the agents stopped, in one sentence, where the detail says more than the close reason of the row does. */ stopped?: string } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
+export type PloegNowItem = Pick<PloegItem, 'harness' | 'versionOf' | 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck' | 'waitingForClient'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait; queuePlace?: QueuePlace; /** The writer's own account of the change on one line, on the rows whose review Now reads, and its answer on a row it changed nothing for; agent text. */ change?: string; /** What the writer says is missing, on the same rows; agent text. */ notDone?: string; /** The other rows whose open pull request changes one of the same code files. */ sameFiles?: PloegNowSameFiles[]; /** Why the agents stopped, in one sentence, where the detail says more than the close reason of the row does. */ stopped?: string } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
 /** The question a needs_human row on Now waits on: a typed question to a person, or the stuck reason standing in for one. Read from the detail of the first needs_human rows only. */
 export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 /** The latest Round of a waiting row where a shadow reviewer's verdict differs from the acting reviewers', from the Runs Now already lists (no detail read), so an older disagreement is not shown. Run rows carry no Shift, so Rounds of different Shifts count as one. */
@@ -444,13 +447,22 @@ const agentVerdicts = ['approve', 'request_changes', 'inconclusive'] as const;
 /** The values of each enum in Ploeg's operator contract that this client accepts; `test/ploeg-contract.test.ts` checks them against Ploeg's published schema. */
 const findingAnswerStatuses = ['fixed', 'disagree', 'out_of_scope', 'deferred'] as const;
 export const ploegAccepted = Object.freeze({ findingAnswerStatuses, workItemStates: [...states, ...Object.keys(ploegStateAliases)], runStates, runCostStatuses, askStates, askCostStatuses, mergeStates, refusalCodes, refusalCodesAhead });
+function pullRequestBeside(value: unknown): PullRequestBeside {
+  const data = record(value);
+  const paths = (entry: unknown) => entry === undefined ? [] : array(entry, path => field(path, 4096), 20);
+  return { number: numeric(data.number, true), url: data.url === undefined ? '' : link(data.url), head: field(data.head, 128), shared: paths(data.shared), conflicts: paths(data.conflicts), goesFirst: data.goesFirst === true };
+}
+function pullRequestFit(value: unknown): PullRequestFit {
+  const data = record(value);
+  return { headSha: field(data.headSha, 128), checkedAt: timestamp(data.checkedAt), untried: numeric(data.untried, true), beside: array(data.beside, pullRequestBeside, 50) };
+}
 function pullRequest(value: unknown): PloegPullRequest {
   const data = record(value);
   const number = data.number === undefined || data.number === null ? null : numeric(data.number, true);
   if (number === 0) throw invalid();
   const mergeState = data.mergeState === undefined ? null : field(data.mergeState, 32);
   const agentVerdict = agentVerdicts.find(entry => entry === data.agentVerdict);
-  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.draft === true ? { draft: true as const } : {}), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }), ...(agentVerdict ? { agentVerdict } : {}) };
+  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.draft === true ? { draft: true as const } : {}), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }), ...(agentVerdict ? { agentVerdict } : {}), ...(data.fit === undefined || data.fit === null ? {} : { fit: pullRequestFit(data.fit) }) };
 }
 /** The first version of the task a Work Item works on: itself, unless it is another version. */
 export const taskOf = ({ id, versionOf }: Pick<PloegItem, 'id' | 'versionOf'>): string => versionOf ?? id;
@@ -713,7 +725,7 @@ export function nowItem(entry: PloegItem & Partial<Pick<PloegProposedItem, 'sour
   const provenance = { ...(entry.sourceWorkItemId ? { sourceWorkItemId: entry.sourceWorkItemId } : {}), ...(entry.sourceTitle ? { sourceTitle: entry.sourceTitle } : {}), ...(entry.createdKind ? { createdKind: entry.createdKind } : {}), ...(entry.ready !== undefined ? { ready: entry.ready } : {}), ...(entry.harness ? { harness: entry.harness } : {}), ...(entry.versionOf ? { versionOf: entry.versionOf } : {}) };
   return { id: entry.id, team: entry.team, state: entry.state, title: entry.title, url: entry.url, createdAt: entry.createdAt, updatedAt: entry.updatedAt, provider: entry.provider, externalId: entry.externalId, priority: entry.priority, attempts: entry.attempts, infraFailures: entry.infraFailures, target: entry.target ? { ...entry.target } : null, closeReason: shift?.closeReason || null, latestShift: shift ? { round: shift.round, branch: shift.branch, closeReason: shift.closeReason, budgetUsd: shift.budgetUsd, spentUsd: shift.spentUsd, reservedUsd: shift.reservedUsd, closedAt: shift.closedAt } : null, spentUsd: shift?.spentUsd ?? null, pullRequestUrl: '', ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest ? { ...entry.pullRequest } : null }), ...(entry.waitingForClient ? { waitingForClient: { ...entry.waitingForClient } } : {}), ...(entry.waitingFor?.length ? { waitingFor: entry.waitingFor } : {}), ...(entry.premiseCheck ? { premiseCheck: { ...entry.premiseCheck } } : {}), ...provenance };
 }
-const waitingChange = ({ id, title }: Pick<PloegNowItem, 'id' | 'title'>, pullRequest: FactsPullRequest): WaitingChange => ({ workItemId: id, title, number: pullRequest.number, pullRequest });
+const waitingChange = ({ id, title, pullRequest: reported }: Pick<PloegNowItem, 'id' | 'title' | 'pullRequest'>, pullRequest: FactsPullRequest): WaitingChange => ({ workItemId: id, title, number: pullRequest.number, pullRequest, fit: reported?.fit });
 const placeOf = (row: { queuePlace?: QueuePlace }) => row.queuePlace?.place ?? Number.MAX_SAFE_INTEGER;
 const lineOrder = (a: { queuePlace?: QueuePlace }, b: { queuePlace?: QueuePlace }) => placeOf(a) - placeOf(b);
 function presented<T extends PloegItem>(entry: T): T & { descriptionMarkdown: string } { return { ...entry, descriptionMarkdown: descriptionMarkdown(entry.provider, entry.description, entry.url || undefined) }; }
@@ -2178,8 +2190,8 @@ export class PloegClient {
     for (const row of rows) {
       const pullRequest = opened.get(row.id);
       if (!pullRequest) continue;
-      const beside = changesBeside(pullRequest, others(row), pathRulesOf(pullRequest, this.pathSettings));
-      if (beside.length) row.sameFiles = beside.map(({ change: { workItemId, title, number } }) => ({ workItemId, title, number }));
+      const beside = changesBeside(pullRequest, others(row), pathRulesOf(pullRequest, this.pathSettings), row.pullRequest?.fit);
+      if (beside.length) row.sameFiles = beside.map(({ change: { workItemId, title, number, url }, order = 'unknown' }) => ({ workItemId, title, number, ...(url && { url }), order }));
     }
   }
   /** The Work Items of other tasks in the same Team and repository that wait for a review, with their open pull request and what their writer says it changed; the latest changed first, as many as Now reads. */
