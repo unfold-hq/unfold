@@ -1,6 +1,6 @@
 import { escape } from '../../core/dom.js';
 import * as format from '../../core/format.js';
-import { demoNote, note, page, rows, section, skeleton, stack, standing } from '../../components/index.js';
+import { note, page, rows, section, skeleton, stack, standing } from '../../components/index.js';
 import { sortOut } from '../../core/snoozes.js';
 import { answeredAlerts, offCourseRuns } from '../../core/off-course.js';
 import { waitingLinked } from '../../core/linked-waiting.js';
@@ -99,7 +99,6 @@ export function nowPage(input, options = {}, now = Date.now()) {
   const own = ownRows(data.own, context);
   const work = workRows({ running: errors.running ? [] : data.running, active: data.active }, options, context);
   return page([
-    data.demo ? demoNote('Illustrative records · no model calls, no spend') : '',
     staleBanner(state, now),
     standing({ id: headId, head: headline(needYou, { capped: waitingStates.some(name => stateTruncated(data, name)), also: also.length }), sub: errors.running ? 'Unfold cannot tell which agents are at work.' : calmLine(work, needYou === 0) }),
     errors.waiting ? errorState('waiting', 'Could not load what waits on you', errors.waiting) : '',

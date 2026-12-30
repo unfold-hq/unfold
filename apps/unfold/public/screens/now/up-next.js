@@ -1,7 +1,7 @@
 import { escape } from '../../core/dom.js';
 import { count as formatCount, plural } from '../../core/format.js';
-import { button, cluster, demoNote, emptyState, errorCodeNote, note, row, rows, segmented, skeleton, stack } from '../../components/index.js';
-import { trackerOf, trackerOr } from '../../core/trackers.js';
+import { button, cluster, emptyState, errorCodeNote, note, row, rows, segmented, skeleton, stack } from '../../components/index.js';
+import { trackerOr } from '../../core/trackers.js';
 import { anAdministrator } from '../../core/administrators.js';
 import { labelsOf, whyHere, labelledTeam, takeable } from '../../core/start-queue.js';
 
@@ -58,7 +58,6 @@ export function startBody({ queue, sources, error = '', errorCode = '', room, de
   if (!queue) return skeleton({ rows: 3 });
   if (!queue.length) return emptyState({ icon: 'check-circle', compact: true, title: 'Nothing left to start', body: `Every open task is with Ploeg already. Make more work Ready in ${escape(trackerNames(sources))}.`, actions: button({ label: 'Open Tasks', size: 'sm', variant: 'ghost', href: '#tasks', id: 'start-tasks' }) });
   return stack([
-    demo && sources.some(source => trackerOf(source.provider)?.fixture) ? demoNote('Fixture tasks · a hand-off needs a connected tracker and a live Ploeg') : '',
     room?.full ? note({ icon: 'alert', text: 'Decide on what waits first. You can still hand off; the work queues behind your review.' }) : '',
     ...queueParts({ queue, sources, board, all, include }),
   ]);

@@ -50,9 +50,8 @@ function waitWords(item) {
 }
 
 function rowWords(item, reason, { lane, grouped, reviewFacts }) {
-  const state = spansStates(lane) ? workItemState(displayState(item)).label : '';
   return joined([
-    state, grouped ? '' : reason?.chip, item.state === 'awaiting_review' && lane === 'awaiting_review' ? reviewWords(item, reviewFacts) : waitWords(item), routingWarning(item)?.chip,
+    grouped ? '' : reason?.chip, item.state === 'awaiting_review' && lane === 'awaiting_review' ? reviewWords(item, reviewFacts) : waitWords(item), routingWarning(item)?.chip,
     amount(item.infraFailures) && item.infraFailures > 0 && item.state !== 'needs_human' ? plural(item.infraFailures, 'infrastructure failure') : '',
   ]);
 }
@@ -85,6 +84,7 @@ export function workRow(item, context) {
     tone: reason?.tone || state.tone, live: !reason && state.live, icon: reason ? reasonGlyph(reason) : state.glyph,
     badge: urgent ? badge({ ...urgent, size: 'sm' }) : '', text: rowWords(item, reason, context),
     meta: [
+      spansStates(context.lane) ? escape(state.label) : '',
       escape(workItemRef(item)), context.allTeams ? escape(item.team) : '', item.target ? escape(repoName(item.target)) : '', item.harness ? escape(agentName(item.harness)) : '',
       item.latestShift ? `Round ${escape(item.latestShift.round)}` : '', spendWords(item, context.demo),
     ],
