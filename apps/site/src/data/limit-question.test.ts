@@ -4,43 +4,43 @@ import { describe, test } from 'node:test';
 
 import { en } from '../i18n/en.ts';
 import { nl } from '../i18n/nl.ts';
-import { LIMIT_CHOICES, limitResult } from './limit-question.ts';
+import { limitLine, ROUTINE, THINKING } from './limit-question.ts';
+import { TASK_EXAMPLES } from './task-examples.ts';
 
-describe('what somebody can give away', () => {
-  test('nothing tapped shows the general sentence', () => {
-    assert.deepEqual(limitResult([]), { key: 'start', routine: 0, total: 0 });
+const component = readFileSync(
+  new URL('../components/LimitQuestion.astro', import.meta.url),
+  'utf8',
+);
+
+describe('what somebody gives away', () => {
+  test('nothing, one thing, some of it and all of it each have their own line', () => {
+    assert.equal(limitLine(0), 'full');
+    assert.equal(limitLine(1), 'one');
+    assert.equal(limitLine(2), 'some');
+    assert.equal(limitLine(ROUTINE.length - 1), 'some');
+    assert.equal(limitLine(ROUTINE.length), 'all');
   });
 
-  test('a mix counts only the routine work', () => {
-    assert.deepEqual(limitResult(['routine', 'thinking', 'routine']), {
-      key: 'some',
-      routine: 2,
-      total: 3,
-    });
+  test('every piece of work has a name in both languages, under its own kind', () => {
+    for (const { home } of [en, nl]) {
+      assert.deepEqual(Object.keys(home.routine), [...ROUTINE]);
+      assert.deepEqual(Object.keys(home.thinking), [...THINKING]);
+    }
   });
 
-  test('only routine work, once and more than once', () => {
-    assert.equal(limitResult(['routine']).key, 'one');
-    assert.equal(limitResult(['routine', 'routine']).key, 'every');
+  test('the stack has a row for each piece of work', () => {
+    assert.match(component, new RegExp(`--rows: ${ROUTINE.length + THINKING.length};`));
   });
 
-  test('only thinking stays with the person', () => {
-    assert.equal(limitResult(['thinking', 'thinking']).key, 'thinking');
+  test('each sheet of routine work can leave the stack, and there is no rule for one more', () => {
+    for (const [index] of ROUTINE.entries())
+      assert.ok(component.includes(`.sheets li:nth-child(${index + 1}) :checked`));
+    assert.ok(!component.includes(`.sheets li:nth-child(${ROUTINE.length + 1})`));
   });
+});
 
-  test('the bars start with one block for each choice', () => {
-    const component = new URL('../components/LimitQuestion.astro', import.meta.url);
-    assert.match(readFileSync(component, 'utf8'), new RegExp(`--total: ${LIMIT_CHOICES.length};`));
-  });
-
-  test('every choice has a name in both languages, under its own kind', () => {
-    for (const { home } of [en, nl])
-      for (const kind of ['routine', 'thinking'] as const)
-        assert.deepEqual(
-          Object.keys(home[kind]).sort(),
-          LIMIT_CHOICES.filter((choice) => choice.kind === kind)
-            .map(({ id }) => id)
-            .sort(),
-        );
-  });
+test('the task that comes back has one line for each step of the demo', () => {
+  assert.equal(TASK_EXAMPLES[0].id, 'window');
+  for (const { home } of [en, nl])
+    assert.equal(home.story.steps.length, TASK_EXAMPLES[0].actors.length);
 });
