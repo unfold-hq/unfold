@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 
 import {
   firstPublished,
-  headlines,
+  leadAndRest,
   newsPerDay,
   noteParts,
   recentReleases,
@@ -12,7 +12,13 @@ import {
 
 const fragment = (id: string, type = 'added', highlight = false): [string, FragmentLike] => [
   id,
-  { id, type, highlight, summary: `${id} works` },
+  {
+    id,
+    type,
+    highlight,
+    summary: `${id} works`,
+    details: `Open **${id}**\nto see it.\n\nMore about it.`,
+  },
 ];
 
 const fragments = new Map([
@@ -63,14 +69,26 @@ describe('the releases on the site', () => {
     );
   });
 
-  test('the headlines hold every highlight before any other news, newest day first', () => {
+  test('a highlight says in one paragraph what it is, the rest stays one sentence', () => {
+    const [, { news = [] } = {}] = releases;
     assert.deepEqual(
-      headlines(releases, 2).map(({ id, day }) => [id, day]),
+      news.map(({ id, detail }) => [id, detail]),
       [
-        ['teams', '2026-12-29'],
-        ['badge', '2026-12-29'],
+        ['teams', 'Open **teams** to see it.'],
+        ['badge', undefined],
       ],
     );
+  });
+
+  test('a day opens with its highlights, or with its first few additions when it has none', () => {
+    const ids = (news: readonly { id: string }[]) => news.map(({ id }) => id);
+    const [today] = newsPerDay(releases);
+    const split = leadAndRest(today?.news ?? []);
+    assert.deepEqual([ids(split.lead), ids(split.rest)], [['teams'], ['badge', 'films']]);
+
+    const plain = ['a', 'b', 'c', 'd'].map((id) => ({ id, summary: id, highlight: false }));
+    const quiet = leadAndRest(plain);
+    assert.deepEqual([ids(quiet.lead), ids(quiet.rest)], [['a', 'b', 'c'], ['d']]);
   });
 
   test('bold and code in a release note keep their meaning', () => {
@@ -79,6 +97,12 @@ describe('the releases on the site', () => {
       { text: ' starts ', style: 'plain' },
       { text: 'orca', style: 'code' },
       { text: ' for you', style: 'plain' },
+    ]);
+  });
+
+  test('a link in a release note keeps its words, and quotes become curly', () => {
+    assert.deepEqual(noteParts("It's in [the guide](https://example.test/a)"), [
+      { text: 'It’s in the guide', style: 'plain' },
     ]);
   });
 

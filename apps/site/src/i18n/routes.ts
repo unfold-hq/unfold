@@ -4,6 +4,7 @@ import { DEFAULT_LOCALE, LOCALES, LOCALE_TAGS, type Locale } from './config.ts';
 export const ROUTES = {
   home: '',
   features: '/features',
+  try: '/try',
   articles: '/articles',
   changes: '/changes',
   privacy: '/privacy',
@@ -30,6 +31,12 @@ export function featureKey(id: FeatureId): FeatureKey {
 
 function isRouteKey(key: PageKey): key is RouteKey {
   return Object.hasOwn(ROUTES, key);
+}
+
+/** The page in the menu that a page belongs to. */
+export function sectionOf(key: PageKey): RouteKey {
+  if (isRouteKey(key)) return key;
+  return key.startsWith('article:') ? 'articles' : 'features';
 }
 
 function pagePath(key: PageKey): string {

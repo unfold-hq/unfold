@@ -2,6 +2,11 @@
 title: How often parallel pull requests conflict, counted in 618 of ours
 description: One in seven had a merge conflict. Below four changed files there was none, and nearly a third of the conflicts was only in documentation.
 published: 2026-12-30
+moment: what-needs-you
+counted:
+  hit: 85
+  of: 618
+  caption: '85 of 618 pull requests had a merge conflict'
 ---
 
 If you let several AI agents work at the same time, they change the same files. We counted how often that went wrong in December, in our two public projects. Of 618 merged pull requests, nearly all written by agents, 85 had a merge conflict. That is 14%.

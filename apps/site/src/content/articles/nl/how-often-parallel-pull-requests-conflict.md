@@ -2,6 +2,11 @@
 title: Hoe vaak botsen gelijktijdige pull requests? We telden het bij 618 van ons
 description: Eén op de zeven had een mergeconflict. Tot en met drie gewijzigde bestanden geen enkele, en bijna een derde ging alleen over documentatie.
 published: 2026-12-30
+moment: what-needs-you
+counted:
+  hit: 85
+  of: 618
+  caption: '85 van de 618 pull requests hadden een mergeconflict'
 ---
 
 Laat je meerdere AI-agents tegelijk werken, dan wijzigen ze dezelfde bestanden. We telden hoe vaak dat in december misging in onze twee openbare projecten. Van 618 gemergede pull requests, bijna allemaal door agents geschreven, hadden er 85 een mergeconflict. Dat is 14%.

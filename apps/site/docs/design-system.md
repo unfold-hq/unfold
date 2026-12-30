@@ -20,7 +20,7 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 | `type-code`             | Code, in the reader's own monospace        | 0.875 of its surroundings  | 400           |
 
 - Sizes grow with the window between 360 and 1440 px and always contain a `rem` part, so zooming to 200% still enlarges them.
-- The box of an `h1` and an `h2` runs from the top of its capitals to the baseline of its last line. The space you set beside it is the space you see, and a title lines up with the top of the picture next to it.
+- The box of an `h1` and an `h2` runs from the top of its capitals to the baseline of its last line. The space you set beside it is the space you see (a `lede` right under an `h1` brings its own), and a title lines up with the top of the picture next to it.
 - Large letters stand 0.045 em to the left, because the white inside a glyph grows with it. That puts a title's stem exactly above the text below it.
 - `Sentences.astro` starts every sentence of a title on its own line and hangs an opening quotation mark outside the column on wide screens.
 - Running text is at most 38 rem wide, about 66 characters. Titles are balanced over their lines; paragraphs avoid a last line of one word. Dutch text hyphenates long words on a phone.

@@ -3,6 +3,11 @@ title: Your coding agent can read the token of every git command you run
 description: On Linux an agent reads the environment of every program that runs as the same user. Hiding the program that starts it isn't enough.
 published: 2026-10-25
 updated: 2026-12-30
+moment: your-own-servers
+counted:
+  hit: 0
+  of: 7
+  caption: '0 of 7 steps of the attack reached a real token'
 ---
 
 An agent that delivers a pull request needs a token somewhere to push with. We wanted ours never to see that token. Our first solution hid it in the program that starts the agent, and that turned out to leak every two minutes.

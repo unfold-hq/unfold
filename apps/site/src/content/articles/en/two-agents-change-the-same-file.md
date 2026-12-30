@@ -2,6 +2,11 @@
 title: Two agents changed the same file, and warning them did nothing
 description: Told that another agent was changing the same file, ours carried on in 4 of 4 tries. Shown that agent's patch, it adapted in 4 of 4.
 published: 2026-12-30
+moment: hand-off
+counted:
+  hit: 4
+  of: 12
+  caption: '4 of 12 answers adapted, the four that had seen the patch'
 ---
 
 Two agents worked on a small shop at the same time. One built the command `order`, which saves an order. The other built `total`, which says what an order costs. Both needed a file that stores orders, and both started writing `shop/orders.py`.

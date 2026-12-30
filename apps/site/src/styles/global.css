@@ -21,7 +21,7 @@ html {
   text-size-adjust: none;
 }
 
-@media (max-width: 26rem) {
+@media (max-width: 40rem) {
   html {
     scroll-padding-top: 0;
   }
@@ -176,6 +176,10 @@ li {
 
 .lede {
   color: var(--fg-muted);
+}
+
+h1 + .lede {
+  margin-top: var(--space-5);
 }
 
 .reader {

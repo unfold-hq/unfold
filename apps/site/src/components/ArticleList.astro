@@ -1,10 +1,12 @@
 ---
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { articleKey, routePath } from '../i18n/routes.ts';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { articlesIn, slugOf } from '../lib/articles.ts';
+import { articlesIn, cardOf } from '../lib/articles.ts';
 import { isoDay, longDate } from '../lib/dates.ts';
+import { feedPath } from '../lib/feed.ts';
+import CountedFigure from './CountedFigure.astro';
+import SignupForm from './SignupForm.astro';
 
 interface Props {
   locale: Locale;
@@ -12,7 +14,7 @@ interface Props {
 
 const { locale } = Astro.props;
 const { meta, articles: t } = dictionary(locale);
-const articles = await articlesIn(locale);
+const [newest, ...older] = (await articlesIn(locale)).map((article) => cardOf(article, locale));
 ---
 
 <BaseLayout
@@ -21,55 +23,96 @@ const articles = await articlesIn(locale);
   title={meta.articlesTitle}
   description={meta.articlesDescription}
 >
-  <section class="section" aria-labelledby="articles-title">
+  <section class="section page-top" aria-labelledby="articles-title">
     <div class="container">
       <h1 id="articles-title">{t.title}</h1>
       <p class="lede">{t.intro}</p>
-      <ul class="article-list" role="list">
-        {articles.map((article) => <li>
-          <time datetime={isoDay(article.data.published)}>
-            {longDate(article.data.published, locale)}
-          </time>
-          <h2>
-            <a href={routePath(articleKey(slugOf(article)), locale)}>{article.data.title}</a>
-          </h2>
-          <p>{article.data.description}</p>
-        </li>)}
-      </ul>
+      <p class="key caption">{t.blocks}</p>
+      {newest && <article class="post newest split">
+        <CountedFigure counted={newest.counted} opinion={t.opinion} />
+        <div>
+          <h2><a href={newest.path}>{newest.title}</a></h2>
+          <p>{newest.description}</p>
+          <time class="caption" datetime={isoDay(newest.published)}
+            >{longDate(newest.published, locale)}</time
+          >
+        </div>
+      </article>}
+      {older.map((post) => <article class="post rail rail--ruled">
+        <CountedFigure counted={post.counted} opinion={t.opinion} />
+        <div>
+          <h2 class="type-heading"><a href={post.path}>{post.title}</a></h2>
+          <p>{post.description}</p>
+          <time class="caption" datetime={isoDay(post.published)}
+            >{longDate(post.published, locale)}</time
+          >
+        </div>
+      </article>)}
+      <p class="feed"><a href={feedPath(locale)}>{t.feed}</a></p>
     </div>
   </section>
+  <SignupForm locale={locale} title={t.ask} lead={t.lead} />
 </BaseLayout>
 
 <style>
-  .lede {
-    margin-top: var(--space-4);
-  }
-  .article-list {
-    list-style: none;
-    padding: 0;
+  .key {
     margin-top: var(--space-7);
-    border-top: 1px solid var(--border-strong);
   }
-  .article-list li {
-    max-width: none;
-    padding: var(--space-5) 0;
-    border-bottom: 1px solid var(--border);
+
+  .post {
+    position: relative;
   }
-  .article-list time {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+
+  .newest {
+    align-items: start;
+    margin-block: var(--space-3) var(--space-7);
   }
-  .article-list h2 {
-    margin: var(--space-2) 0;
-    font-size: var(--text-xl);
-    max-width: 40ch;
+
+  .rail h2 {
+    max-width: 24em;
+    font-size: var(--text-2xl);
+    letter-spacing: var(--tracking-statement);
   }
-  .article-list h2 a {
-    color: var(--fg);
+
+  h2 a {
     text-decoration: none;
   }
-  .article-list h2 a:hover {
-    color: var(--accent);
+
+  h2 a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .post:hover h2 a {
+    color: var(--fg);
     text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+
+  h2 + p {
+    margin-top: var(--space-3);
+  }
+
+  .newest h2 + p {
+    margin-top: var(--space-5);
+    font-size: var(--text-lg);
+    line-height: var(--leading-lede);
+  }
+
+  time {
+    display: block;
+  }
+
+  .feed {
+    margin-top: var(--space-6);
+  }
+
+  @media (max-width: 56rem) {
+    .rail :global(figure) {
+      max-width: 15rem;
+    }
   }
 </style>

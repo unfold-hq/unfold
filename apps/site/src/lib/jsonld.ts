@@ -11,6 +11,7 @@ export function articleSchema(
   description: string,
   inLanguage: string,
   url: string,
+  image: string,
 ): Record<string, unknown> {
   const organisation = { '@type': 'Organization', name: SITE_NAME, url: `${SITE_URL}/` };
   return {
@@ -19,6 +20,7 @@ export function articleSchema(
     headline: article.headline,
     description,
     inLanguage,
+    image,
     mainEntityOfPage: url,
     datePublished: article.published,
     dateModified: article.updated,
@@ -52,4 +54,19 @@ export function softwareSchema(description: string, inLanguage: string): Record<
       targetProduct: { '@id': `${SITE_URL}/#software` },
     },
   ];
+}
+
+/** The way from the section to this page, which search engines show instead of the address. */
+export function trailSchema(
+  steps: readonly { name: string; url: string }[],
+): Record<string, unknown> {
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: steps.map(({ name, url }, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name,
+      item: url,
+    })),
+  };
 }

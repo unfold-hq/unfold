@@ -1,0 +1,58 @@
+---
+import { BLOCK, blockField, placeOf } from '../lib/blocks.ts';
+
+interface Props {
+  hit: number;
+  of: number;
+  /** Leaves the last place empty. */
+  gap?: boolean;
+}
+
+const { hit, of, gap = false } = Astro.props;
+const places = gap ? of + 1 : of;
+const field = blockField(hit, places);
+const last = placeOf(of, places);
+const inset = 0.4;
+---
+
+<svg
+  class="counted"
+  viewBox={`0 0 ${field.width} ${field.height}`}
+  aria-hidden="true"
+  focusable="false"
+  preserveAspectRatio="xMinYMax meet"
+>
+  <path class="rest" d={field.rest}></path>
+  <path class="hit" d={field.hit}></path>
+  {gap && (
+    <rect
+      class="gap"
+      x={last.x + inset}
+      y={last.y + inset}
+      width={BLOCK - 2 * inset}
+      height={BLOCK - 2 * inset}
+    ></rect>
+  )}
+</svg>
+
+<style>
+  .counted {
+    width: 100%;
+    max-height: 17rem;
+  }
+
+  .hit {
+    fill: var(--fg);
+  }
+
+  .gap {
+    fill: var(--bg);
+    stroke: var(--accent);
+    stroke-width: 0.8;
+    stroke-dasharray: 1.6 1;
+  }
+
+  .rest {
+    fill: color-mix(in oklab, var(--fg) 20%, var(--bg));
+  }
+</style>
