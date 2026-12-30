@@ -1,12 +1,10 @@
 ![Unfold](../../docs/brand/lockup-horizontal.svg)
 
-Developed in [Unfold](../../README.md). Run repository-wide checks from the Unfold root.
+The Unfold application: the browser app, its server, the editor extensions and the Helm chart. Developed in [Unfold](../../README.md); run repository-wide checks from the root.
 
-A self-hosted workbench for people steering remote agent Teams. Bring a task from **Vikunja, ClickUp, Forgejo, GitHub or GitLab**, choose a reusable Team and budget, and supervise the work from a browser or VS Code. Your configured server runs the agents; your workstation remains the place you steer and review them.
+People start work here, follow it, answer the agents and review what they made. [Ploeg](https://github.com/ploeg-hq/ploeg) authorizes, budgets and runs every agent. Unfold runs none itself ([ADR 0118](docs/adrs/0118-the-session-engine-leaves-unfold.md)).
 
-Unfold sits beside [Ploeg](https://github.com/ploeg-hq/ploeg). The tracker owns priorities, Ploeg owns unattended dispatch, and Unfold owns interactive sessions and human intervention. The Ploeg workbench now exposes scoped work, evidence and spending snapshots. An opt-in shared execution path lets Ploeg admit interactive sessions while Unfold provides their workspace and human controls. [Run the unified baseline](../../docs/workflows/managed-execution.md). A completed shared session can now pass through a [canonical candidate, independent Docker checks and candidate-bound approval](docs/contracts/candidate-delivery.md); Ploeg retains the authority and evidence. Live publication remains disabled.
-
-## Try it in ten minutes
+## Try it
 
 With Docker, start the released image:
 
@@ -14,79 +12,43 @@ With Docker, start the released image:
 docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
 ```
 
-From a clone you need Node **26**, Git and a modern browser. `mise install` selects the pinned tools if you use mise. No provider account or Kubernetes cluster is needed for this demonstration. `npm ci --omit=dev` installs the server's runtime dependencies, such as `ws` and `hyparquet-writer`.
+From a clone you need Node **26** and a modern browser. `mise install` selects the pinned tools if you use mise.
 
 ```sh
 npm ci --omit=dev
 npm run demo
 ```
 
-Open **http://127.0.0.1:4080**; it lands on **Now**, marked **Demo** in the status strip. Open **Tasks**: on a wide screen **[Demo fixture] Fix checkout rounding** opens beside the list (on a phone, select it). Keep **Delivery team** and select **Create session**. On the session page select **Start team**, then inspect the diff on **Changes**, the failing baseline, repaired tests and independent review on **Checks**, and download the candidate from **Repository handoff**. You can also start from **Sessions** › **New session** with the **Order service** repository. The [coworker walkthrough](docs/operations/demo.md) is a ten-minute script; the [0.2.0 walkthrough](docs/operations/iteration-0.2.0.md) records that release.
+Open **http://127.0.0.1:4080**; it lands on **Now**. The demo shows made-up Work Items and says so. No agent runs, no model is called and nothing is spent. The [walkthrough](docs/operations/demo.md) is a ten-minute script.
 
-This is an explicitly labeled deterministic demo. It copies an isolated Git fixture, modifies real source and executes real Node tests. It makes **zero AI calls** and records **zero model spend**. It demonstrates the operating workflow, not model quality.
+To see work go through a real Ploeg and PostgreSQL, with a stand-in for the agents, use `mise exec -- npm run demo:unified`. The [local demonstration](../../docs/workflows/local-demo.md) lists what it needs.
 
-To test the shared execution with real Ploeg and PostgreSQL, use `mise exec -- npm run demo:unified`. It builds the Ploeg release this repository pins; the [local shared execution guide](../../docs/workflows/local-demo.md) lists prerequisites and cleanup. The launcher prints a browser URL and prepares a session you can start, pause and supervise.
+## What it does
 
-With the server running, a second terminal can verify the full demonstration:
+- **Projects** hold the brief, files, repositories, List and budget for the work asked for there.
+- **Work starts** from a text, a tracker task, a report with a marked-up screenshot, an editor or a chat app.
+- **A Work Item's page** says where it stands and what a person can do: answer, correct, send back, try again, take over or cancel.
+- **People's own agent sessions**, such as Claude Code, stand beside the work of the Teams and can carry it on.
+- **Editors and assistants**: a [VS Code extension](extensions/vscode/README.md), the Agent Host Protocol for VS Code's Agents window, and an MCP server.
 
-```sh
-npm run smoke
-```
+The [feature list](docs/features.md) has everything with its evidence.
 
-## Current capabilities
+## Run it for real
 
-- One task connection contract for Forgejo issues, GitHub issues, GitLab issues, ClickUp List tasks and Vikunja project tasks. An administrator registers each connection once; browser and editor use the same sources.
-- An explicit task preview and import into a queued session, with source identity and revision retained. Importing a task does not start a model request or change the tracker.
-- Durable sessions and event replay, operator instructions, pause/resume/cancel, and human permission responses.
-- Reusable Teams with one optional writer followed by explicit reviewers, a branch per session, and reviewable evidence.
-- Retained candidate export for supported workspaces, with a manifest, binary-capable Git patch and self-contained snapshot bundle. Export availability and limits are visible; see the [iteration guide](docs/operations/iteration-0.2.0.md).
-- OpenCode server integration and a JSON-lines command bridge for additional harnesses.
-- LiteLLM virtual-key lifecycle and visible accounting states; authorized budget additions are administrator actions.
-- Sandboxes that dial out, an Agent Host Protocol endpoint for VS Code and other clients, warm Kata pools through the Sandbox CRDs, and candidates signed with in-toto provenance and Agent Trace records.
-- Per-session workspace placement: a hardened container on the workbench host, a pod in a Kubernetes workspace namespace, or a plain working directory for trusted development; a browser can supervise a remote server without running agents on the laptop.
+[Self-host Unfold](../../docs/get-started/self-host.md) sets up Unfold with Ploeg. [Live operation](docs/operations/live.md) is the reference for the configuration and the daily work. Models are reached through your own LiteLLM gateway, with API credentials. SQLite requires **one application replica**. Read the [validation matrix](docs/validation.md) for what was actually exercised.
 
-The application uses native Node TypeScript and browser modules, with **one third-party npm runtime dependency**: [`ws`](https://github.com/websockets/ws) for the agent host's WebSocket server ([ADR 0036](docs/adrs/0036-the-agent-host-speaks-websocket-through-ws.md)). Development-only dependencies provide strict type checking. SQLite requires **one application replica**. Live integrations have separate prerequisites and qualification limits; read the [validation matrix](docs/validation.md) before treating them as production-tested.
-
-![Actual 0.2.0 task browser showing a demo task, its source brief and an explicit queued-session import](docs/images/tasks-preview.png)
-
-## Run real agents
-
-Follow [live operation](docs/operations/live.md) to configure a registered repository, LiteLLM gateway and OpenCode runtime on a remote server or Kubernetes. Live mode is the default and requires deliberate setup; it does not silently substitute the demo. A shared pre-existing OpenCode endpoint cannot accept this implementation's per-session managed key safely and is not the managed live path.
-
-On a workstation, enable the Docker backend so agents run in a sandboxed container from the pinned agent image. For a shared team pilot, deploy the workbench in the cluster and use the Kubernetes backend. The local backend shares the server’s OS user and is intended for trusted single-user development ([ADR 0009](docs/adrs/0009-workspace-placement-is-a-session-choice.md)).
-
-The portable model interface is the configured LiteLLM gateway. Use API-backed model credentials for the managed budget path. This release does not turn a personal coding subscription into shared LiteLLM credit.
-
-## Connect your task system and forge
-
-[Task connections](docs/operations/task-connections.md) includes copyable configuration for all five providers. Start with [config/task-sources.example.json](config/task-sources.example.json), retain the connections you use, and supply their tokens to the server through the named environment variables.
-
-Task management and code hosting are independent choices. For example, a Vikunja project can map to a repository hosted on Forgejo, or a ClickUp List can map to GitLab. Repository registration fixes the clone URL and branch; a task cannot choose its own execution endpoint. A source marked for Ploeg remains available for context, while standalone execution is restricted to repositories assigned to Unfold. Shared execution uses an explicit Ploeg registration. [Vikunja and ClickUp binding](docs/contracts/ploeg-tracker-binding.md) adopts an existing unstarted Ploeg Work Item after source, scope and routing checks.
-
-An administrator connects GitHub, GitLab and ClickUp from **Settings › Connections**, once the installation [lets Unfold do so](docs/operations/task-connections.md#connect-github-and-register-repositories). The other providers are connected in the configuration.
+[Task connections](docs/operations/task-connections.md) covers every tracker and forge. An administrator connects GitHub, GitLab and ClickUp from **Settings › Connections**; the others stand in the configuration, with the examples in [config/task-sources.example.json](config/task-sources.example.json).
 
 ## Use it from VS Code
 
-The [desktop extension](extensions/vscode/README.md) adds a native session tree, task import, remote Team controls, a themed work/evidence/activity panel, human decisions and evidence export. Share a selection or file only after previewing its exact destination and content. The configured workbench runs the session's workspace and harness; it may be on your machine or on a remote host.
-
-Use the VSIX included in the chosen release. Install it with **Extensions → … → Install from VSIX**, connect to the demo or your remote HTTPS workbench, and import a task or create a session. To build from source:
+Install the VSIX of the chosen release with **Extensions → … → Install from VSIX** and connect it to your Unfold or the demo. To build it from source:
 
 ```sh
 npm ci --prefix extensions/vscode
 npm run extension:package
 ```
 
-The [validation matrix](docs/validation.md) records actual-server integration, browser webview and package checks. Installation and native behavior in an actual VS Code Extension Host still require desktop qualification. See the [release guide](docs/operations/release.md#extension-distribution) for distribution conditions and the [extension guide](extensions/vscode/README.md#install) for VSIX installation.
-
 ![The extension in VS Code 1.147, photographed by the integration suite against the deterministic demo: Now in the sidebar and a Work Item whose pull request waits for review, with no model calls or spend](docs/images/vscode-session.png)
-
-## Improve Unfold with Unfold
-
-The [0.2.0 iteration](docs/operations/iteration-0.2.0.md) connects task selection to an interactive session and retained review evidence. The earlier [implementation increment](docs/operations/implementation-progress.md) added keyboard evidence navigation, stable reading/draft behavior and actionable failures. Cross-service qualification is recorded in the [real cross-service baseline](../../docs/workflows/managed-execution.md#reproduce-qualification). Ploeg's source lives in [ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg); `apps/ploeg` holds the unpacked contract bundle of the pinned release.
-
-Run the stable service separately from the candidate checkout, register the Unfold repository, and connect the task source that holds its backlog. Preview one bounded task, import it, authorize a small LiteLLM budget and start the Team. Export and independently verify the candidate before a human publishes the proposal and reviews the merge. The [iteration guide](docs/operations/iteration-0.2.0.md) records the 0.2.0 loop; the [self-improvement design](docs/design/self-improvement.md) specifies its planned automation.
-
-Use the [documentation index](docs/index.md) for current guidance. The [design chapter guide](docs/PRODUCT-DESIGN.md) links the September planning baseline and market hypotheses. Those chapters contain proposals and dated gaps; the [architecture](docs/architecture.md) describes current behavior. Universal Ploeg authority and a common local or remote runner remain [open choices](../../docs/landscape/questions.md).
 
 ## Develop and review
 
@@ -100,11 +62,9 @@ helm lint ops/helm/unfold
 helm template unfold ops/helm/unfold
 ```
 
-`npm run check` verifies erasable source syntax, relative source imports, JSON and basic committed-secret hygiene without executing application entrypoints. It is not a security audit. The pull request gate in GitHub Actions makes the checks fatal ([CI](../../docs/operations/ci.md)).
+`npm run check` verifies erasable source syntax, relative source imports, JSON and basic committed-secret hygiene without executing application entrypoints. It is not a security audit. The pull request gate makes the checks fatal ([CI](../../docs/operations/ci.md)).
 
-Releases, images, the chart and the extension ship from one release train in GitHub Actions; see [releases](docs/operations/release.md). Read [architecture](docs/architecture.md), [decisions](docs/adrs/README.md), the [HTTP contract](docs/contracts/api.md) and [source research](docs/research/conventions-and-alternatives.md). The [operator skill](skills/operate-agent-session/SKILL.md) is portable procedure; its [local contract](.agents/contracts/operate-agent-session.md) contains repository facts. Copying it does not install client hooks.
-
-The [GitHub repository](https://github.com/unfold-hq/unfold) is the source home. Release-specific walkthroughs and screenshots retain the version they actually demonstrate.
+The server runs TypeScript on Node without a build and has six npm runtime dependencies ([architecture](docs/architecture.md)). Read the [decisions](docs/adrs/README.md) and the [HTTP contract](docs/contracts/api.md) before changing behavior. Images, chart and extension ship from one release train; see [releases](docs/operations/release.md). The [documentation index](docs/index.md) has the rest, and the [design chapters](docs/PRODUCT-DESIGN.md) keep the September 2026 proposals.
 
 Trunk: `development`. License: [Apache-2.0](LICENSE).
 

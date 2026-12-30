@@ -105,8 +105,6 @@ See [validation](../../apps/unfold/docs/validation.md) for the recorded result. 
 
 ## Planning beyond this baseline
 
-Live publication, agent delegation and broader repair workflows require separate design and qualification. Use the [product questions](../landscape/questions.md) and [research baseline](../../apps/unfold/docs/research/2026-09-10-unified-workbench-baseline.md). This operating procedure does not set implementation priority.
-
 ## Adopt an existing tracker item
 
 The [tracker binding contract](../../apps/unfold/docs/contracts/ploeg-tracker-binding.md) extends the manual path. Register an exact source and Work Target in `taskSources[].ploeg`. The first adapters are Ploeg's configured Vikunja and ClickUp instances. Preview and import show the existing Ploeg item; Start refetches the original owner's tracker access and checks the frozen native revision, scope, routing target and Ploeg row version.

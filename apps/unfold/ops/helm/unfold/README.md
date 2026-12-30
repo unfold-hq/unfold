@@ -277,4 +277,4 @@ Each ExternalSecret owns its Secret (`creationPolicy: Owner`) and keeps it when 
 
 ## Values without effect
 
-Unfold ran agents itself until [app ADR 0117](../../../docs/adrs/0117-the-session-engine-leaves-unfold.md). The chart still takes the values that belonged to that, so an upgrade does not stop on them: `createWorkspaceNamespace`, `delivery`, every value that starts with `workspace`, and `agents.storageClass`. They change nothing, and the install notes list the ones you set. [Upgrades](../../../docs/operations/upgrades.md#after-the-agent-engine-is-gone) says what to remove from the cluster.
+Unfold ran agents itself until [app ADR 0118](../../../docs/adrs/0118-the-session-engine-leaves-unfold.md). The chart still takes the values that belonged to that, so an upgrade does not stop on them: `createWorkspaceNamespace`, `delivery`, every value that starts with `workspace`, and `agents.storageClass`. They change nothing, and the install notes list the ones you set. [Upgrades](../../../docs/operations/upgrades.md#after-the-agent-engine-is-gone) says what to remove from the cluster.

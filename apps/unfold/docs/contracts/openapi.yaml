@@ -4894,7 +4894,7 @@ paths:
       operationId: listSessions
       deprecated: true
       summary: 'An empty list, kept for older clients'
-      description: 'Unfold ran agents in sessions of its own until ADR 0117. This list is always empty now, so an installed VS Code extension from before keeps working. Every other address under `/api/sessions` and `/api/task-imports` answers 410 `sessions_removed`: start work with `POST /api/ploeg/work-items`.'
+      description: 'Unfold ran agents in sessions of its own until ADR 0118. This list is always empty now, so an installed VS Code extension from before keeps working. Every other address under `/api/sessions` and `/api/task-imports` answers 410 `sessions_removed`: start work with `POST /api/ploeg/work-items`.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [] }

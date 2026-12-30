@@ -2,7 +2,7 @@
 
 A statement says why a finding does not count for the release gate. Each one is scoped to one image at one digest, carries a status and a justification from the OpenVEX vocabulary, and is attested onto the image by the signing step. It is a `<name>.openvex.json` file in this directory. Harbor's project allowlist stays empty; a suppression without a statement here does not exist.
 
-**No statement is in force.** Unfold publishes one image, the workbench, and holds it to zero critical and zero high findings in [ops/security/cve-budgets.yaml](../security/cve-budgets.yaml). The statements that existed were for the agent image, which left with Unfold's own engine ([app ADR 0117](../../docs/adrs/0117-the-session-engine-leaves-unfold.md)).
+**No statement is in force.** Unfold publishes one image, the workbench, and holds it to zero critical and zero high findings in [ops/security/cve-budgets.yaml](../security/cve-budgets.yaml). The statements that existed were for the agent image, which left with Unfold's own engine ([app ADR 0118](../../docs/adrs/0118-the-session-engine-leaves-unfold.md)).
 
 ## What the image leaves out
 

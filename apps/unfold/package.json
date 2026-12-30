@@ -28,7 +28,6 @@
     "decider:check": "node scripts/decider-check.ts",
     "store:forget-secrets": "node scripts/store-key.ts forget",
     "mcp": "node scripts/mcp.ts",
-    "smoke": "node scripts/smoke.mjs",
     "ahp:e2e": "node test/sdk-e2e/ahp-e2e.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "node scripts/browser-check.mjs",

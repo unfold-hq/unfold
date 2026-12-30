@@ -225,7 +225,7 @@ const held = (spent, reserved) => number(spent) && number(reserved) && reserved 
 
 const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'start_from_claude_code', 'run_on_own_computer']);
 
-/** Whether a session of an Unfold from before 0.5 ran the Work Item: its latest Shift is on an `operator/` branch, so Ploeg refuses to start it again. */
+/** Whether a session of an earlier Unfold ran the Work Item: its latest Shift is on an `operator/` branch, so Ploeg refuses to start it again. */
 export function sessionDriven(item) {
   return String(item?.latestShift?.branch ?? '').startsWith('operator/');
 }

@@ -22,9 +22,8 @@ const filler = ['something went wrong', 'oops', 'whoops', 'seamless', 'seamlessl
 
 const screens = ['apps/unfold/public', 'apps/unfold/extensions/vscode/src', 'apps/unfold/extensions/vscode/media', 'apps/unfold/extensions/vscode/package.json', 'apps/unfold/src'];
 const pages = ['docs', 'apps/unfold/docs', 'apps/unfold/README.md', 'apps/unfold/extensions/vscode/README.md', 'README.md'];
-const records = /(^|\/)(research|evidence|adr|adrs|openspec|landscape|vendor)(\/|$)|CHANGELOG\.md$|\/iteration-[^/]*\.md$|glossary\.md$|decisions\.md$|docs\/domain\//;
+const records = /(^|\/)(research|evidence|adr|adrs|openspec|vendor)(\/|$)|CHANGELOG\.md$|\/iteration-[^/]*\.md$|glossary\.md$|decisions\.md$|docs\/domain\//;
 const sentenceRecords: Record<string, string> = {
-  'apps/unfold/docs/design/2026-10-10-work-item-progress.md': 'its evidence table quotes what the screens said on 2026-10-10',
 };
 const extension = 'apps/unfold/extensions/vscode';
 const compatibleKeys: Record<string, { reason: string; files: string[] }> = {

@@ -8,7 +8,7 @@ Start with [the documentation index](index.md), [architecture](architecture.md) 
 
 ## Design and research baseline
 
-The design chapters began on 9 September 2026. They mix product proposals, commercial hypotheses and gaps found in the original implementation. Later implementation notes do not revalidate every earlier claim. Check current contracts and source before treating a gap as still open. Local Unfold work must remain usable without Ploeg. The engines remain separate; [open product choices](../../../docs/landscape/questions.md) are tracked explicitly.
+The design chapters began on 9 September 2026. They mix product proposals, commercial hypotheses and gaps found in the original implementation. Later implementation notes do not revalidate every earlier claim. Check current contracts and source before treating a gap as still open. Ploeg runs every agent ([system ADR-0002](../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)).
 
 - [Product and system design](design/00-product-system-design.md)
 - [Self-improvement and dogfooding](design/self-improvement.md)
