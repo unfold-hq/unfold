@@ -138,6 +138,7 @@ export const en = {
     proof: 'This is Unfold, with made-up work.',
     openDemo: 'Open it in the demo',
     guide: 'Read how it works',
+    toKnow: 'Good to know',
     also: 'Also familiar?',
     pages: {
       'save-your-limit': {
@@ -164,6 +165,7 @@ export const en = {
         ],
         limit:
           'The agents do not run on your subscription. You need access to a model, or you run one yourself.',
+        ask: 'Want your limit back?',
         still:
           'Choosing an agent and a model for building and for reviewing, with example numbers.',
       },
@@ -190,6 +192,7 @@ export const en = {
           },
         ],
         limit: 'Not every task works out. Then the work stops and you read why.',
+        ask: 'Want to give that task away?',
         still: 'A task in Unfold: four turns by agents, then your review, then merged.',
       },
       'what-needs-you': {
@@ -215,6 +218,7 @@ export const en = {
           },
         ],
         limit: 'Messages in Slack and on your phone exist too, but we have not tried them widely.',
+        ask: 'Want one list of what waits on you?',
         still: 'The list in Unfold: each piece of work that waits, with the reason beside it.',
       },
       steer: {
@@ -240,6 +244,7 @@ export const en = {
           },
         ],
         limit: 'Unfold only warns. Whether an agent stops is up to you.',
+        ask: 'Want a warning before the sixth time?',
         still: 'The warning in Unfold: the agent runs the same command again and again.',
       },
       review: {
@@ -265,6 +270,7 @@ export const en = {
           },
         ],
         limit: 'These are fixed rules, not a guarantee. The judgement stays yours.',
+        ask: 'Want to know where to look?',
         still:
           'A review in Unfold: a removed test, changed agent instructions and code about money first.',
       },
@@ -292,6 +298,7 @@ export const en = {
         ],
         limit:
           'JetBrains, Zed and Neovim can connect too, but nobody has tried that in a real installation yet.',
+        ask: 'Want to stay in your editor?',
         still: 'Unfold in VS Code: the list of what waits on the left, a task on the right.',
       },
       budget: {
@@ -317,6 +324,7 @@ export const en = {
           },
         ],
         limit: 'The limit covers what the models cost. You pay for your servers yourself.',
+        ask: 'Want to sleep while they work?',
         still: 'Unfold stopped a task because the limit was too low for the next step.',
       },
       results: {
@@ -343,6 +351,7 @@ export const en = {
         ],
         limit:
           'The numbers are about your tasks. They say nothing about how a model does elsewhere.',
+        ask: 'Want numbers of your own?',
         still:
           'Results per agent in Unfold, with example numbers: right first time, time and cost.',
       },
@@ -369,6 +378,7 @@ export const en = {
           },
         ],
         limit: 'Each model needs its own access, and has its own costs. Unfold sells no models.',
+        ask: 'Want to be free to switch?',
         still: 'Three agents with different models side by side, with example numbers.',
       },
       refine: {
@@ -394,6 +404,7 @@ export const en = {
           },
         ],
         limit: 'This part is new and has been used on few real projects.',
+        ask: 'Want that mail turned into tasks?',
         still: 'Stories in Unfold for an example prototype, waiting for approval.',
       },
       'your-own-servers': {
@@ -419,6 +430,7 @@ export const en = {
           },
         ],
         limit: 'You need a Kubernetes cluster. A version that we run for you does not exist yet.',
+        ask: 'Want to keep your code in house?',
         still:
           'Everything inside the line runs on your servers. Only the model may stand outside it, if you choose so.',
       },
@@ -445,6 +457,7 @@ export const en = {
           },
         ],
         limit: 'A record proves who did what. It does not prove that the code is good.',
+        ask: 'Want to have the answer ready?',
         still: 'What agents and people did on a task, with the time of each step.',
       },
     },
@@ -638,7 +651,7 @@ export const en = {
     title: 'Want to give that work away?',
     lead: 'Leave your email address, and we write to you about how to start.',
     email: 'Email address',
-    picked: 'We keep what you tapped with it:',
+    picked: 'We send this along with your address:',
     interest: 'One question: what would you give an agent first?',
     interests: ['Fix bugs', 'Write tests', 'Do updates', 'Build features', 'Something else'],
     honeypot: 'Leave this field empty',
@@ -649,6 +662,8 @@ export const en = {
     consentLink: 'Privacy statement',
     interestSaved: 'Thanks, that helps us.',
     success: 'Thanks, you are on the list.',
+    next: 'Have a look around the demo. Nothing to install.',
+    nextAction: 'Open the demo',
     successText: 'To be removed later, send an email to',
     errors: {
       invalid_email: 'Check the email address; it looks incomplete.',
