@@ -142,14 +142,14 @@ const spoken = { same: '', out: `${t.removed}: `, in: `${t.added}: ` };
     padding: var(--space-2) var(--space-5) 0;
     color: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: calc(var(--text-sm) * 0.875);
+    font-size: var(--text-code-sm);
   }
 
   pre {
     padding-block: var(--space-2) var(--space-3);
     overflow-x: auto;
     font-family: var(--font-mono);
-    font-size: calc(var(--text-sm) * 0.875);
+    font-size: var(--text-code-sm);
     line-height: 1.65;
   }
 
@@ -179,7 +179,7 @@ const spoken = { same: '', out: `${t.removed}: `, in: `${t.added}: ` };
   .merge[data-answer] [data-surprise] {
     background: var(--you);
     color: var(--on-you);
-    font-weight: 700;
+    font-weight: var(--weight-heading);
   }
 
   .verdict:focus {

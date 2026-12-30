@@ -8,8 +8,8 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 
 | Class or element        | For                                        | Size from phone to desktop | Weight, width |
 | ----------------------- | ------------------------------------------ | -------------------------- | ------------- |
-| `h1`, `type-display`    | The title of a page                        | 37 to 88 px                | 800, 110%     |
-| `h1` in a `split`       | The same, in half a page                   | 37 to 72 px                | 800, 110%     |
+| `h1`, `type-display`    | The title of a page                        | 32 to 88 px                | 800, 110%     |
+| `h1` in a `split`       | The same, in half a page                   | 32 to 72 px                | 800, 110%     |
 | `h2`, `type-title`      | The title of a section                     | 30 to 52 px                | 800, 110%     |
 | `type-statement`        | The one sentence a section is about        | 24 to 34 px                | 600, 104%     |
 | `h3`, `type-heading`    | A heading above text                       | 21 to 26 px                | 700, 106%     |
@@ -83,4 +83,5 @@ Motion answers something the reader did or shows the one thing a page is about. 
 ## What keeps it this way
 
 - `src/lib/tokens.test.ts` compares the two dark palettes, and `src/lib/brand.test.ts` refuses a colour outside `brand.css`.
-- `corepack pnpm run validate:a11y` scans every page twice after a build: on a desktop in light, and on a phone of 320 px in dark. It also fails when a page scrolls sideways there.
+- `src/lib/design-system.test.ts` refuses a font size, a weight, a breakpoint or a `--brand-*` colour of a component's own.
+- `corepack pnpm run validate:a11y` scans every page twice after a build: on a desktop in light, and on a phone of 320 px in dark. It also fails when a page scrolls sideways there, or at 390, 768 or 1024 px.
