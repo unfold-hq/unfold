@@ -4,7 +4,7 @@ import { detailReason, passedChecksText, waitingGroup } from '../shared/public/c
 import { ciState, displayState, outcomeOf, runState, workItemState } from '../shared/public/core/states.js';
 import { handBackOffer, takeControlOffer } from '../shared/public/core/take-over-rules.js';
 import { usd } from '../shared/src/action-text.ts';
-import { answerPlan, approvePlan, askedQuestion, handBackPlan, notePlan, rejectPlan, retryPlan, spentOf, stopPlan, takeOverPlan, WorkRefused, type SendChange, type WorkDone } from '../shared/src/work-plans.ts';
+import { answerPlan, approvePlan, askedQuestion, handBackPlan, notePlan, rejectPlan, retryPlan, sendBackPlan, spentOf, stopPlan, takeOverPlan, WorkRefused, type SendChange, type WorkDone } from '../shared/src/work-plans.ts';
 import { repositoryOf, toneOf, yourTurn } from './board.ts';
 import { offerOf, ownActionsOf, ownWorkChange, ownWorkIn, wordsOf } from './own-work.ts';
 import type { ActionKind, OwnStep, WorkAction, WorkQuestion, WorkRun, WorkStep, WorkView } from './contract.ts';
@@ -48,6 +48,7 @@ function actionsOf(detail: Json, question: WorkQuestion | null, viewer: Viewer, 
   if (question) return [act('answer', 'Answer and go on', { primary: true, text: textField('Your answer', 'What the agent should do', true, 2000) }), ...myself, stop];
   if (item.state === 'needs_human' || item.state === 'stale') return [act('retry', 'Try again', { primary: true, text: textField('Note for the agents (optional)', 'What the next attempt must do differently', false, 4096) }), ...myself, stop];
   if (['queued', 'leased', 'active'].includes(item.state)) return [act('note', 'Leave a note', { text: textField('Note for the next Run', 'What the agents should know', true, 4096) }), ...(control ? [act('take-over', 'Take control', { why: control.reason })] : []), ...(ownStep?.state === 'running' ? [act('stop-here', 'Stop it on this computer')] : []), stop];
+  if (item.state === 'awaiting_review') return [act('send-back', 'Send back', { text: textField('What is not right yet', 'What the agents still have to change', true, 4096) }), stop];
   return ['done', 'withdrawn'].includes(item.state) ? [] : [stop];
 }
 
@@ -95,7 +96,7 @@ export function workView(detail: Json, listed: Json | undefined, { viewer, page,
 /** A change a person looks at before it happens. `firstMessage` is what their own agent is told, if one starts. `perform` makes exactly that change. */
 export type Planned = { message: string; firstMessage?: string; confirm: string; perform(send: SendChange, confirmation: string, commandId: string): Promise<WorkDone> };
 
-export const confirms: Record<ActionKind, string> = { approve: 'Approve', reject: 'Reject', answer: 'Send answer', retry: 'Try again', note: 'Leave note', 'take-over': 'Take control', 'hand-back': 'Hand back', 'run-here': 'Run it here', 'stop-here': 'Stop it here', 'to-cluster': 'Run it on the cluster', 'do-myself': 'I’ll do it', 'own-review': 'Have it read', 'own-pull-request': 'Use this one', 'own-hand-over': 'Let agents finish it', 'own-finish': 'It is done', stop: 'Stop this work' };
+export const confirms: Record<ActionKind, string> = { approve: 'Approve', reject: 'Reject', answer: 'Send answer', retry: 'Try again', 'send-back': 'Send back', note: 'Leave note', 'take-over': 'Take control', 'hand-back': 'Hand back', 'run-here': 'Run it here', 'stop-here': 'Stop it here', 'to-cluster': 'Run it on the cluster', 'do-myself': 'I’ll do it', 'own-review': 'Have it read', 'own-pull-request': 'Use this one', 'own-hand-over': 'Let agents finish it', 'own-finish': 'It is done', stop: 'Stop this work' };
 
 /** What depends on this computer too, so `Computer` plans it. */
 export type ComputerKind = 'run-here' | 'stop-here' | 'to-cluster';
@@ -110,6 +111,7 @@ export function planned(detail: Json, kind: Exclude<ActionKind, ComputerKind>, t
       case 'approve': return approvePlan(detail, demo);
       case 'reject': return rejectPlan(detail, needed('Say why, so the proposal does not come back.'), demo);
       case 'retry': return retryPlan(detail, said, demo);
+      case 'send-back': return sendBackPlan(detail, needed('Say what is not right yet.'), demo);
       case 'note': return notePlan(detail, needed('Write the note first.'), demo);
       case 'take-over': return takeOverPlan(detail, demo);
       case 'hand-back': return handBackPlan(detail, said, demo);

@@ -31,6 +31,10 @@ function gatewaySays(base, status, location, parsed) {
   return '';
 }
 
+function parsedJson(text) {
+  try { return text ? JSON.parse(text) : null; } catch { return null; }
+}
+
 /**
  * Unfold's HTTP API as the person behind an editor credential, or behind the session cookie of a password sign-in. Every
  * change carries the mutation header and names this client, so Unfold's action record says where it came from. Error
@@ -56,22 +60,35 @@ export class Unfold {
   post(path, body = {}, confirmation) { return this.call('POST', path, body, confirmation); }
 
   async call(method, path, body, confirmation) {
-    const headers = { accept: 'application/json', 'x-unfold-client': this.client, ...(this.token ? { authorization: `Bearer ${this.token}` } : this.cookie ? { cookie: this.cookie } : {}), ...(body ? { 'content-type': 'application/json', 'x-unfold-request': '1' } : {}), ...(confirmation ? { 'x-unfold-confirmation': confirmation } : {}) };
-    let response;
-    try { response = await this.fetcher(`${this.base}${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs) }); }
+    const response = await this.send(method, path, { accept: 'application/json', ...(body ? { 'content-type': 'application/json', 'x-unfold-request': '1' } : {}), ...(confirmation ? { 'x-unfold-confirmation': confirmation } : {}) }, body);
+    const parsed = parsedJson(await response.text());
+    this.refuse(response, parsed);
+    return parsed;
+  }
+
+  /** What a route that answers with a file gives, such as a picture: its media type and its bytes. */
+  async file(path) {
+    const response = await this.send('GET', path, { accept: '*/*' });
+    if (!response.ok) this.refuse(response, parsedJson(await response.text()));
+    return { type: response.headers.get('content-type') ?? '', bytes: Buffer.from(await response.arrayBuffer()) };
+  }
+
+  async send(method, path, headers, body) {
+    const sent = { ...headers, 'x-unfold-client': this.client, ...(this.token ? { authorization: `Bearer ${this.token}` } : this.cookie ? { cookie: this.cookie } : {}) };
+    try { return await this.fetcher(`${this.base}${path}`, { method, headers: sent, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs) }); }
     catch (error) {
       const name = error?.name;
       throw new UnfoldError(0, 'unreachable', name === 'TimeoutError' || name === 'AbortError' ? `Unfold did not answer within ${Math.round(this.timeoutMs / 1000)} seconds.` : `Unfold is unreachable at ${this.base}.`);
     }
-    const text = await response.text();
-    let parsed = null;
-    try { parsed = text ? JSON.parse(text) : null; } catch {}
+  }
+
+  /** Throws what a person reads when the answer is a refusal, or not Unfold's own. */
+  refuse(response, parsed) {
     const said = parsed?.error?.message ? this.redact(String(parsed.error.message)) : '';
     const gateway = gatewaySays(this.base, response.status, response.headers.get('location'), parsed);
     if (gateway) throw new UnfoldError(response.status, response.status >= 500 ? 'unavailable' : 'not_unfold', gateway);
     if (response.status === 401) throw new UnfoldError(401, 'unauthenticated', this.token || this.cookie ? 'Unfold refused the sign-in: it expired or was signed out. Sign in again.' : 'Unfold needs a sign-in.');
     if (!response.ok) throw new UnfoldError(response.status, String(parsed?.error?.code ?? ''), said || `Unfold answered ${response.status}.`);
-    return parsed;
   }
 
   redact(text) { return [this.token, this.cookie].filter(Boolean).reduce((said, secret) => said.split(secret).join('[redacted]'), text); }

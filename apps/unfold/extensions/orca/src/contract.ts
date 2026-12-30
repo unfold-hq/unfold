@@ -18,7 +18,7 @@ export type Board = { groups: BoardGroup[]; needs: number; review: number; runni
 
 /** What a person can say about work they do themselves from start to end. */
 export type OwnWorkKind = 'do-myself' | 'own-review' | 'own-pull-request' | 'own-hand-over' | 'own-finish';
-export type ActionKind = 'approve' | 'reject' | 'answer' | 'retry' | 'note' | 'take-over' | 'hand-back' | 'run-here' | 'stop-here' | 'to-cluster' | OwnWorkKind | 'stop';
+export type ActionKind = 'approve' | 'reject' | 'answer' | 'retry' | 'send-back' | 'note' | 'take-over' | 'hand-back' | 'run-here' | 'stop-here' | 'to-cluster' | OwnWorkKind | 'stop';
 /** One thing a person can do with a Work Item. `text` describes the field it needs, and `why` says why it is off. */
 export type WorkAction = { kind: ActionKind; label: string; tone: Tone; primary: boolean; text: { label: string; placeholder: string; required: boolean; max: number } | null; why: string };
 /** A question an agent asked, with the answers it offered. */
@@ -111,14 +111,34 @@ export type ProjectHere = { id: string; choices: { id: string; name: string }[];
 
 /** One line of what happened in a Run: what the agent `did` to `text`, what it `said`, what a person `told` it, or a `note` of Unfold. `did` is the verb, empty in the other kinds, and `by` is the person's name, empty for the reader. */
 export type LookLine = { id: string; at: number; kind: 'did' | 'said' | 'told' | 'note'; by: string; did: string; text: string; tone: Tone; running: boolean; lines: { added: number; removed: number } | null };
-/** What becomes of a person's words: the answer to its question, a correction the running agent goes on with, a note for the next Run, or what the next attempt has to do differently. 'later' while the agent still takes in earlier words, and '' where nobody would read them. */
-export type SayTo = 'answer' | 'correct' | 'note' | 'retry' | 'later' | '';
+/** What becomes of a person's words: the answer to its question, a correction the running agent goes on with, a note for the next Run, what the next attempt has to do differently, or what is not right yet in the pull request it goes 'back' to. 'later' while the agent still takes in earlier words, and '' where nobody would read them. */
+export type SayTo = 'answer' | 'correct' | 'note' | 'retry' | 'back' | 'later' | '';
 /** What an agent has in front of it: the `change` it made to a file, as lines that begin with + or -, or the `output` of a command. */
 export type LookScene = { id: string; kind: 'change' | 'output'; title: string; lines: string[]; tone: Tone };
 /** What the agents of a Work Item do now, or did last, for somebody who looks over their shoulder. `now` is what the working agent is at since `since`, and `plan` the step of its own plan. */
 export type WorkLook = Pick<WorkView, 'id' | 'title' | 'page' | 'state' | 'tone' | 'team' | 'sentence' | 'next' | 'change' | 'pullRequest' | 'checks' | 'reviewable' | 'question' | 'spent'> & {
   working: boolean; role: string; since: number; now: string; plan: { number: number; of: number; text: string } | null;
   lines: LookLine[]; scene: LookScene | null; changed: { files: string[]; added: number; removed: number } | null; say: SayTo;
+};
+
+/** A line of a changed place: as it `was`, as it `is` now, or one `around` it that stayed. */
+export type ChangeLine = { kind: 'was' | 'is' | 'around'; text: string };
+/** What led to a changed place, as the agent's own session tells it: what it `said` before it made it, and the words of a person it went on with. `by` is their name, empty for the reader. */
+export type ChangeReason = { said: string; told: { by: string; text: string; at: number } | null };
+/** One changed place of a file. `at` is the first line of it as the file is now, and `cut` counts the lines left out. */
+export type ChangePlace = { id: string; path: string; at: number; lines: ChangeLine[]; cut: number; reason: ChangeReason | null };
+/** A changed file. `was` is its earlier path when it moved, and a `made` one is written by a tool, such as a lockfile, so none of its places are given. */
+export type ChangedFile = { path: string; was: string; state: 'added' | 'removed' | 'moved' | 'changed'; kind: 'code' | 'test' | 'text' | 'made'; added: number; removed: number };
+/** What a reviewer should look at before the rest, with the files it is about. */
+export type LookHere = { title: string; detail: string; paths: string[] };
+/** A condition of the task, with how the agents say it shows (`proof`, and `where` to see it) and what a browser that followed those steps found. `picture` is the name of a picture of it. */
+export type AskedCondition = { text: string; proof: string; where: string; result: 'shown' | 'not_shown' | 'not_tried' | ''; note: string; picture: string };
+/** The pictures of the page before and after the change, by name, made at `commit`. `current` is false once the pull request got a newer commit. */
+export type ChangeShown = { commit: string; before: string; after: string; film: boolean; making: boolean; current: boolean };
+/** A Work Item's change as a person walks through it before it goes in. `project` is the id of the app's project that holds the clone, `into` the branch it goes into and `commit` its newest commit. Files and their places stand in reading order, and `left` counts the places that did not fit. `problem` says why the lines cannot be shown. */
+export type WorkChange = Pick<WorkView, 'id' | 'title' | 'page' | 'repository' | 'branch' | 'change' | 'notDone' | 'pullRequest' | 'checks' | 'reviewable'> & {
+  project: string; into: string; commit: string; files: ChangedFile[]; places: ChangePlace[]; left: number; problem: string;
+  asked: AskedCondition[]; look: LookHere[]; shown: ChangeShown | null; say: SayTo;
 };
 
 /** Every request the panel makes of the worker, by name. */
@@ -150,6 +170,9 @@ export type Requests = {
   'work-look': { input: { id: string }; output: WorkLook };
   /** Says something to the agents of a Work Item, as its `say` tells. `questionId` is the question that was on screen. */
   'work-say': { input: { id: string; text: string; questionId: string }; output: { said: string } };
+  'work-change': { input: { id: string }; output: WorkChange };
+  /** A piece of a picture, from byte `from` on, in base64. `next` is where the following piece starts, 0 after the last one. */
+  'work-picture': { input: { id: string; commit: string; name: string; from: number }; output: { type: string; data: string; next: number } };
   /** Tells every agent of a project something: those at work as a note, and every later one because the project keeps it. `told` are the Work Items that got the note. */
   'project-tell': { input: { id: string; text: string }; output: { said: string; told: string[] } };
   'project-say': { input: { id: string; text: string }; output: ProjectView };

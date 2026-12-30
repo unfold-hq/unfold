@@ -9,13 +9,18 @@ import { longest, type OrcaHost } from './host.ts';
 type Json = Record<string, any>;
 /** Runs a program and answers what it printed. */
 export type Run = (command: string, args: string[], options?: { timeoutMs?: number }) => Promise<string>;
-type Project = { path: string; remotes: { name: string; url: string }[] };
+type Project = { id: string; path: string; remotes: { name: string; url: string }[] };
 /** `launchId` is how a hook names the workspace that Orca lists as `id`. */
-type Workspace = { id: string; launchId: string; path: string; branch: string };
+type Workspace = { id: string; launchId: string; projectId: string; path: string; branch: string };
 type Place = { project?: Project; remote?: string; workspace?: Workspace };
 type Branch = { branch: string; remote: string; path: string };
 /** A workspace that shows a Work Item's branch: what to tell the person, and the name Orca lists it by. */
 export type Opened = { said: string; workspace: string };
+
+/** One file a branch changes, as Git counts it. `was` is its earlier path when it moved, and `text` is false for a file without lines, such as a picture. */
+export type BranchFile = { path: string; was: string; state: 'added' | 'removed' | 'moved' | 'changed'; added: number; removed: number; text: boolean };
+/** What a branch changes against the branch it goes into, read in the person's clone, which is the app's project `project`. */
+export type BranchChange = { project: string; commit: string; files: BranchFile[]; patch(files: readonly BranchFile[]): Promise<string> };
 
 const execute = promisify(execFile);
 const remotesKeptMs = 5 * 60_000;
@@ -29,6 +34,40 @@ const followed: Record<FollowResult, string> = {
   'own-commits': ' It holds commits of your own, so it does not have what the agents pushed since.',
   'own-edits': ' It holds edits you did not commit, so it does not have what the agents pushed since.',
 };
+
+const states: Record<string, BranchFile['state']> = { A: 'added', C: 'added', D: 'removed', R: 'moved' };
+/** The longest list of paths one command gets, which fits every system's limit. */
+const pathsAtOnce = 16_000;
+
+/** Splits files into groups whose names together fit on one command line. */
+function commandsFor(files: readonly BranchFile[]): BranchFile[][] {
+  const groups: BranchFile[][] = [];
+  let length = Infinity;
+  for (const file of files) {
+    const size = file.path.length + file.was.length + 2;
+    if (length + size > pathsAtOnce) { groups.push([]); length = 0; }
+    groups.at(-1)!.push(file);
+    length += size;
+  }
+  return groups;
+}
+
+/** The files Git names with `--name-status -z`, with what `--numstat -z` counted. */
+function branchFiles(named: string, counted: string): BranchFile[] {
+  const counts = new Map<string, { added: number; removed: number; text: boolean }>();
+  const numbers = counted.split('\0');
+  for (let at = 0; at < numbers.length - 1; at += 1) {
+    const [added = '', removed = '', path = ''] = numbers[at]!.split('\t');
+    counts.set(path || numbers[at += 2]!, { added: Number(added) || 0, removed: Number(removed) || 0, text: added !== '-' });
+  }
+  const words = named.split('\0'), files: BranchFile[] = [];
+  for (let at = 0; at < words.length - 1;) {
+    const letter = words[at++]![0]!, first = words[at++]!, second = letter === 'R' || letter === 'C' ? words[at++]! : '';
+    const path = second || first;
+    files.push({ path, was: letter === 'R' ? first : '', state: states[letter] ?? 'changed', ...counts.get(path) ?? { added: 0, removed: 0, text: false } });
+  }
+  return files;
+}
 
 const onThisComputer = (hostId: unknown) => hostId === null || hostId === undefined || hostId === 'local';
 const branchName = (value: unknown) => String(value ?? '').replace(/^refs\/heads\//, '');
@@ -52,6 +91,7 @@ export class Workspaces {
   #orca: OrcaHost;
   #run: Run;
   #command: string;
+  #fetching = new Map<string, Promise<string>>();
   #remotes = new Map<string, { at: number; remotes: Project['remotes'] }>();
 
   constructor(orca: OrcaHost, run: Run = runProgram, command = process.env.ORCA_CLI_COMMAND || 'orca') {
@@ -63,7 +103,7 @@ export class Workspaces {
   /** Every workspace on this computer that has a branch checked out. */
   async list(): Promise<Workspace[]> {
     const { workspaces } = await this.#orca.host.call('workspace.list') as { workspaces: Json[] };
-    return workspaces.filter(entry => entry.branch && onThisComputer(entry.hostId)).map(entry => ({ id: String(entry.id), launchId: `${entry.projectId}::${entry.path}`, path: String(entry.path), branch: branchName(entry.branch) }));
+    return workspaces.filter(entry => entry.branch && onThisComputer(entry.hostId)).map(entry => ({ id: String(entry.id), launchId: `${entry.projectId}::${entry.path}`, projectId: String(entry.projectId), path: String(entry.path), branch: branchName(entry.branch) }));
   }
 
   /** `owner/repo` of every remote of the workspace with this id, to fill in where work starts. */
@@ -108,13 +148,35 @@ export class Workspaces {
     return { said: `${agent ? `Opened ${branch} and started ${agent}.` : `Opened ${branch} in its own worktree.`}${note}`, workspace: name || branch };
   }
 
+  /** What a Work Item's branch changes, from where it left the branch it goes into. Git reads it in the clone, so it needs no account at the forge. */
+  async change({ branch, baseBranch, ...change }: Change): Promise<BranchChange> {
+    if (![branch, baseBranch].every(checkoutableBranch)) throw new WorkRefused('branch_name', baseBranch ? 'This branch has a name that cannot be read safely. Look at its pull request.' : 'Unfold does not know which branch this goes into. Look at its pull request.');
+    const { workspace, project, remote } = await this.#placeOf({ branch, baseBranch, ...change });
+    const path = workspace?.path ?? project?.path;
+    if (!path) throw new WorkRefused('no_project', `Add ${change.repository.slug} to this app as a project to see the lines here.`);
+    await this.#fetch({ branch, remote: remote!, path }, baseBranch);
+    const git = (...args: string[]) => this.#run('git', ['--literal-pathspecs', '-C', path, '-c', 'core.quotePath=false', ...args], { timeoutMs: 60_000 }).catch(error => { throw new WorkRefused('diff_failed', `Git could not compare ${branch} with ${baseBranch}: ${failureOf(error)}`); });
+    const diff = (...args: string[]) => git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--find-renames', ...args);
+    const range = `refs/remotes/${remote}/${baseBranch}...refs/remotes/${remote}/${branch}`;
+    const [commit, named, counted] = await Promise.all([git('rev-parse', `refs/remotes/${remote}/${branch}`), diff('--name-status', '-z', range), diff('--numstat', '-z', range)]);
+    return {
+      project: workspace?.projectId ?? project!.id, commit: commit.trim(), files: branchFiles(named, counted),
+      patch: async files => (await Promise.all(commandsFor(files).map(group => diff('--unified=3', range, '--', ...group.flatMap(({ was, path: now }) => was ? [was, now] : [now]))))).join(''),
+    };
+  }
+
   async #update(at: Branch): Promise<string> {
     await this.#fetch(at);
     return followed[await this.#follow(at)];
   }
 
-  async #fetch({ branch, remote, path }: Branch): Promise<void> {
-    await this.#run('git', ['-C', path, 'fetch', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { timeoutMs: 60_000 }).catch(error => { throw new WorkRefused('fetch_failed', `Git could not fetch ${branch} from ${remote}: ${failureOf(error)}`); });
+  /** Workspaces of one clone share its branches, and git refuses two fetches that write the same one. So they wait for each other. */
+  async #fetch({ branch, remote, path }: Branch, ...along: string[]): Promise<void> {
+    const clone = await this.#run('git', ['-C', path, 'rev-parse', '--path-format=absolute', '--git-common-dir']).then(said => said.trim(), () => path);
+    const fetch = () => this.#run('git', ['-C', path, 'fetch', remote, ...[branch, ...along].map(name => `+refs/heads/${name}:refs/remotes/${remote}/${name}`)], { timeoutMs: 60_000 });
+    const fetched = (this.#fetching.get(clone) ?? Promise.resolve()).then(fetch);
+    this.#fetching.set(clone, fetched.catch(() => ''));
+    await fetched.catch(error => { throw new WorkRefused('fetch_failed', `Git could not fetch ${branch} from ${remote}: ${failureOf(error)}`); });
   }
 
   #follow({ branch, remote, path }: Branch): Promise<FollowResult> {
@@ -173,7 +235,7 @@ export class Workspaces {
 
   async #projects(): Promise<Project[]> {
     const { projects } = await this.#orca.host.call('project.list') as { projects: Json[] };
-    return Promise.all(projects.filter(project => project.kind === 'git' && onThisComputer(project.hostId)).map(async project => ({ path: String(project.path), remotes: await this.#remotesOf(String(project.path)) })));
+    return Promise.all(projects.filter(project => project.kind === 'git' && onThisComputer(project.hostId)).map(async project => ({ id: String(project.id), path: String(project.path), remotes: await this.#remotesOf(String(project.path)) })));
   }
 
   async #remotesOf(path: string): Promise<Project['remotes']> {

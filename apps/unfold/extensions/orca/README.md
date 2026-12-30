@@ -5,13 +5,14 @@ What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in 
 - **See it.** The status bar counts what waits for you. The Unfold panel lists what needs you, what is ready for your review, what is proposed and what runs. Orca notifies you when something starts waiting.
 - **Talk in your project.** Say what should change in plain words, read the piece of work Unfold makes of each wish, and press **Start**. All work of the project stands beside it.
 - **Start it.** Give agents a task from the workspace you are in. Its repository is filled in.
-- **Steer it.** Answer a question, approve, reject, leave a note, take control, hand back, try again or stop. You read the whole change first, and nothing happens before your yes.
+- **Steer it.** Answer a question, approve, reject, send a pull request back with what is not right, leave a note, take control, hand back, try again or stop. You read the whole change first, and nothing happens before your yes.
 - **Work on it.** Open the branch an agent made in a worktree of its own, from here or with **Open in…** in Unfold, with your own agent if you like. Agents you start there report to that Work Item when they have Unfold's plugin.
 - **Run a step on your computer.** The building step you chose for your own computer runs there: the same agent as on the cluster, in closed containers in Docker. The panel shows what it does, and you stop it or give it to the cluster when you like.
 - **Do a whole task yourself.** Say so on work that stopped or in **Start work**. You get a branch in a worktree, and Unfold follows your pull request, has an agent read it when you ask, and closes the work once it is merged.
 - **Work from your tickets, in Unfold Desktop.** Beside the project you selected stand its work, its tickets per List and what every agent reads. A ticket says what it still lacks before agents can start. **I’ll do it** opens its branch with a session on it, **Agents** gives it to a Team, and either way the work stands in the project in Unfold.
 - **Hand your session over, in Unfold Desktop.** What you worked out with your own agent becomes the ticket, and Unfold's agents go on from your branch and pull request. **Bring it back** stops them and gives it to you again.
 - **Follow several agents, in Unfold Desktop.** Point at an agent to see what it does right now, press it to talk to it with your own session beside it, or say something once to all of them.
+- **Walk through a change before it goes in, in Unfold Desktop.** See before and after and what the ticket asked, go past every changed place with the agent's words beside it, and send it back with your remarks or merge it. Several that are ready go in one after another.
 
 You need Orca 1.4.274 or newer and an account at an Unfold. To look around without one, run the demo with `npm run demo` in [`apps/unfold`](https://github.com/unfold-hq/unfold/tree/development/apps/unfold) and connect to `http://localhost:4080`.
 
