@@ -67,8 +67,10 @@ export type StartInput = { project: string; repository: string; team: string; ag
 
 /** A project in the list. */
 export type ProjectRow = { id: string; name: string; waiting: number };
-/** One piece of a project's work, with what it waits for when a person has to do something. */
-export type ProjectWorkRow = { id: string; title: string; waitsFor: string; where: string; at: number };
+/** Who has a piece of work: the reader, a colleague called `name`, or the agents, with where those are in `chip`. */
+export type WorkHolder = { by: 'you' | 'person' | 'agents'; name: string; chip: string; tone: Tone };
+/** One piece of a project's work, with who has it and what it waits for when a person has to do something. */
+export type ProjectWorkRow = { id: string; title: string; holder: WorkHolder; waitsFor: string; where: string; at: number };
 /** The work of a project that needs the same thing, what waits for a person first. */
 export type ProjectWorkGroup = { key: 'waiting' | 'review' | 'working' | 'done'; title: string; tone: Tone; rows: ProjectWorkRow[] };
 /** A change Unfold put ready in the conversation. `text` is the whole of what a person agrees to, and `title` is empty for a change that starts no work. */
@@ -76,8 +78,10 @@ export type ProjectOffer = { kind: 'offer'; id: string; label: string; title: st
 export type ProjectPart = { kind: 'said'; text: string } | { kind: 'problem'; text: string } | { kind: 'news'; id: string; title: string; chip: string; tone: Tone; waitsFor: string } | ProjectOffer;
 /** One message with what came of it, or, with an empty `text`, news about work. `doing` is empty once it was answered. */
 export type ProjectTurn = { id: string; text: string; stopped: boolean; doing: string; parts: ProjectPart[] };
+/** What every agent of a project reads or gets, as a person wrote it down. */
+export type ProjectAbout = { brief: string; repositories: string[]; files: { name: string; bytes: number }[]; team: string };
 /** A project as a person works in it: their conversation, all its work by what it needs, and what every agent there reads. */
-export type ProjectView = { id: string; name: string; page: string; goal: string; notes: string[]; problem: string; groups: ProjectWorkGroup[]; turns: ProjectTurn[]; older: boolean; answering: boolean; mayTalk: boolean };
+export type ProjectView = { id: string; name: string; page: string; goal: string; notes: string[]; problem: string; about: ProjectAbout; groups: ProjectWorkGroup[]; turns: ProjectTurn[]; older: boolean; answering: boolean; mayTalk: boolean };
 
 /** What Unfold says an app should open for a Work Item. `branchExists` is false for a branch the person starts; `slug` is `owner/repo`. */
 export type Change = { workItem: { id: string; title: string; url: string }; repository: { url: string; slug: string }; branch: string; baseBranch: string; branchExists: boolean; pullRequest: { number: number; url: string } | null; prompt: string };
@@ -86,6 +90,22 @@ export type Change = { workItem: { id: string; title: string; url: string }; rep
 export type Asked = { view: 'board' | 'start' | 'work'; id: string; started: boolean; at: number };
 /** Everything the panel shows before a person opens a Work Item. `problem` says what could not be read just now. */
 export type PanelState = { connection: ConnectionView; suggestedServer: string; board: Board | null; projects: ProjectRow[]; problem: string; asked: Asked | null };
+
+/** A ticket, by the connection Unfold reads it with and its own id there. */
+export type TicketRef = { source: string; id: string };
+/** An open ticket of a List. `ready` is the Definition of Ready: `missing` names what agents lack, `unread` is a title only. `taken` says who has it, or null. */
+export type TicketRow = TicketRef & { identifier: string; title: string; url: string; ready: 'ready' | 'missing' | 'unread'; missing: string[]; due: number; at: number; taken: (WorkHolder & { workItemId: string }) | null };
+/** A List of a project. `problem` says why its tickets could not be read. */
+export type TicketList = { id: string; name: string; tracker: string; tickets: TicketRow[]; more: boolean; problem: string };
+/** A ticket a person reads before they do something with it. `conditions` is its Definition of Done, as far as it is a list. */
+export type TicketView = TicketRow & { text: string; facts: { ok: boolean; text: string }[]; conditions: string[]; revision: string };
+/** A Team that can take a ticket, with what it may spend. */
+export type TicketTeam = { id: string; spend: string };
+export type TicketTeams = { teams: TicketTeam[]; problem: string };
+/** A ticket a person does themselves: the Work Item that follows it, '' where nothing is kept, the workspace of its branch, '' when it did not open, and the first message for their agent. */
+export type TakenTicket = { workItemId: string; path: string; said: string; message: string };
+/** The project of Unfold that a project of the app is. `choices` are the projects it can be when Unfold cannot tell. */
+export type ProjectHere = { id: string; choices: { id: string; name: string }[]; repository: string };
 
 /** Every request the panel makes of the worker, by name. */
 export type Requests = {
@@ -103,6 +123,13 @@ export type Requests = {
   'open-workspace': { input: { id: string }; output: { said: string } };
   'agent-preview': { input: { id: string }; output: Preview };
   project: { input: { id: string }; output: ProjectView };
+  show: { input: { id: string }; output: PanelState };
+  'project-here': { input: { path: string; name: string; chosen: string }; output: ProjectHere };
+  'project-tickets': { input: { id: string }; output: { lists: TicketList[] } };
+  ticket: { input: TicketRef; output: TicketView };
+  'ticket-teams': { input: TicketRef & { project: string }; output: TicketTeams };
+  'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };
+  'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string }; output: { said: string; workItemId: string } };
   'project-say': { input: { id: string; text: string }; output: ProjectView };
   'project-stop': { input: { id: string }; output: ProjectView };
   'project-decide': { input: { id: string; offer: string; yes: boolean; agreed: string }; output: ProjectView };

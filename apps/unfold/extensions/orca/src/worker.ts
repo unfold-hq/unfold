@@ -5,13 +5,14 @@ import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/
 import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, projectsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Computer, type Docker, type News } from './computer.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
-import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectView, Requests, StartInput, Tone } from './contract.ts';
+import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectHere, ProjectView, Requests, StartInput, TakenTicket, TicketRef, Tone } from './contract.ts';
 import { fitted, longest, type OrcaHost } from './host.ts';
 import { machineName, Openings } from './openings.ts';
 import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
 import { plannedStart, startForm } from './start.ts';
 import { Steps } from './steps.ts';
+import { giveTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
 import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
@@ -120,6 +121,13 @@ export class UnfoldPlugin {
     handle('open-workspace', async ({ id }) => ({ said: (await this.#openWork(id)).said }));
     handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
     handle('project', ({ id }) => this.#project(id));
+    handle('show', ({ id }) => { this.#asked = { view: id ? 'work' : 'board', id, started: false, at: Date.now() }; this.#publish(); return this.#state(); });
+    handle('project-here', asked => this.#projectHere(asked));
+    handle('project-tickets', async ({ id }) => ({ lists: await readTickets(this.#unfold, id, this.#standing) }));
+    handle('ticket', ref => readTicket(this.#unfold, ref, this.#standing));
+    handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
+    handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
+    handle('ticket-give', ({ project, team, revision, doneWhen, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim() }));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
     handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
     handle('project-decide', async ({ id, offer, yes, agreed }) => { await decideIn(this.#unfold, id, offer, yes, agreed); void this.#lookAgain(); return this.#project(id); });
@@ -257,9 +265,41 @@ export class UnfoldPlugin {
   }
 
   async #project(id: string): Promise<ProjectView> {
-    const project = await readProject(this.#unfold, id);
+    const project = await readProject(this.#unfold, id, this.#standing);
     if (project.answering) void this.#followAnswer(id);
     return project;
+  }
+
+  /** The work the last look at Unfold knows, to say who has a ticket. */
+  get #standing(): { items: Json[]; viewer: string } { return { items: this.#read ? itemsOf(this.#read) : [], viewer: this.#actingAs }; }
+
+  /** The project of Unfold for a clone on this computer: the one the person chose, the only one of its repository, or the one with the same name. */
+  async #projectHere({ path, name: here, chosen }: Requests['project-here']['input']): Promise<ProjectHere> {
+    const [options, repositories] = await Promise.all([this.#options(), this.#workspaces.repositoriesAt(path)]);
+    const projects = (options.projects as Json[]).map(({ id, name, targets }) => ({ id: String(id), name: String(name), targets: targets as string[] }));
+    const target = (options.targets as Json[]).find(({ repository }) => repositories.some(open => open.toLowerCase() === String(repository).toLowerCase()));
+    const holding = target ? projects.filter(({ targets }) => targets.includes(target.key)) : [], choices = holding.length ? holding : projects;
+    const found = projects.find(({ id }) => id === chosen) ?? (holding.length === 1 ? holding[0] : choices.find(({ name }) => name.toLowerCase() === here.toLowerCase()));
+    return { id: found?.id ?? '', choices: choices.map(({ id, name }) => ({ id, name })), repository: String(target?.repository ?? repositories[0] ?? '') };
+  }
+
+  /** Keeps a ticket as the person's own work and opens its branch here. The demo keeps nothing, so there it only reads the ticket. */
+  async #take(ref: TicketRef, project: string): Promise<TakenTicket> {
+    const message = firstMessageOf(await readTicket(this.#unfold, ref, this.#standing)), { view } = this.#connection;
+    if (view.phase === 'ready' && view.demo) return { workItemId: '', path: '', said: 'This is the demo, so Unfold keeps nothing of it.', message };
+    const workItemId = await takeTicket(this.#unfold, ref, project);
+    const looked = this.#lookAgain();
+    const change = await this.#changeOf(workItemId).catch(() => null);
+    const said = await this.#open(change).then(opened => opened.said, error => `Its branch is not open here yet. ${messageOf(error)}`);
+    const path = change ? (await this.#workspaces.list()).find(({ branch }) => branch === change.branch)?.path ?? '' : '';
+    await looked;
+    return { workItemId, path, said, message };
+  }
+
+  async #give(asked: Parameters<typeof giveTicket>[1]): Promise<{ said: string; workItemId: string }> {
+    const given = await giveTicket(this.#unfold, asked);
+    await this.#lookAgain();
+    return given;
   }
 
   /** Shows an open panel how the answer in a project comes along, until it is there. */
@@ -269,7 +309,7 @@ export class UnfoldPlugin {
     try {
       for (let answering = true; answering && !this.#stopped;) {
         await pause(this.#answerEveryMs, undefined, { ref: false });
-        const project = await readProject(this.#unfold, id);
+        const project = await readProject(this.#unfold, id, this.#standing);
         this.#orca.panels.post('project', project);
         answering = project.answering;
       }
