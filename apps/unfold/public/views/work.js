@@ -33,6 +33,7 @@ import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { dictate } from '../core/dictation.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
+import { chooseVersionDialog, chosenNotice } from '../core/work-versions.js';
 import { answerAlerts } from '../core/off-course.js';
 import { nextOpenAgent } from '../core/work-agents.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
@@ -1835,6 +1836,40 @@ async function submitHandBack(data, form) {
   await sendTakeOver(id, 'hand-back', { commandId: crypto.randomUUID(), ...(note ? { note } : {}) }, result => result.demo ? 'This is the demo: nothing restarted.' : `Handed back. Ploeg resumes Round ${result.fromRound} on the same branch.`);
 }
 
+function openChooseVersion(control) {
+  const markup = chooseVersionDialog(work.versions?.id === work.detailId ? work.versions.data : null, control.dataset.id);
+  if (markup) openPloegDialog(markup).querySelector('[type="submit"]')?.focus();
+}
+
+async function submitChooseVersion(_data, form) {
+  const id = form.dataset.id, from = work.detailId;
+  if (!id || work.writeBusy) return;
+  const send = form.querySelector('[type="submit"]');
+  work.writeBusy = true;
+  send.disabled = true;
+  try {
+    const { choice } = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/choose`, { method: 'POST', body: JSON.stringify({ commandId: crypto.randomUUID() }) });
+    const { text, problem = false } = chosenNotice(choice);
+    form.closest('dialog')?.close();
+    notify(text, problem);
+  } catch (error) {
+    form.closest('dialog')?.close();
+    notify(error.message, true);
+    if (visible() && work.detailId === from) await rereadVersions(from);
+    return;
+  } finally {
+    work.writeBusy = false;
+  }
+  if (!visible() || work.detailId !== from) return;
+  if (from !== id) location.hash = `work/${encodeURIComponent(id)}`;
+  else await rereadVersions(from);
+}
+
+async function rereadVersions(id) {
+  await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
+  renderWork();
+}
+
 function traceData() {
   return work.trace?.id === work.detailId ? work.trace.data : null;
 }
@@ -2052,6 +2087,7 @@ export default {
     'work-correct-open': () => openCorrect(),
     dictate,
     'work-take-control': () => openTakeControl(),
+    'work-choose-version': openChooseVersion,
     'work-fire-routine': fireRoutine,
     'work-own-to-cluster': runOnCluster,
     'work-ask-model': askModelAnyway,
@@ -2064,7 +2100,7 @@ export default {
     'trace-dispute': openCrackStep('dispute'),
     'trace-resolve': openCrackStep('resolve'),
   },
-  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
+  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-choose-version': submitChooseVersion, 'work-hand-back': submitHandBack },
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,

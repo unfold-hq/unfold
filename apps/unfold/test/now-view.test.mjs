@@ -49,6 +49,17 @@ test('the Now page lists waiting work in the order Review, Needs you, Proposed, 
   assert.match(html, /href="#work\/103"[^>]*data-now-row/, 'a finished Run opens its Work Item');
 });
 
+test('a version that waits for a choice leads to the comparison, and one whose CI did not pass to its checks', () => {
+  const version = (id, extra) => ({ ...nowData().waiting[0], id, title: `Change ${id}`, closeReason: null, latestShift: null, pullRequestUrl: `https://forge.test/acme/shop/pulls/${id}`, awaitsChoice: true, ...extra });
+  const primaryOf = (html, id) => new RegExp(`now-action-primary"[^>]*><a[^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? '';
+  const html = nowMarkup(view({ data: { ...nowData(), waiting: [version('784'), version('785', { ci: { state: 'failure', checks: [{ context: 'lint', state: 'failure' }] } }), version('786', { awaitsChoice: false })] } }), options, nowAt);
+  assert.match(primaryOf(html, 'now-choose-784'), /href="#work\/784"/);
+  assert.match(html, /id="now-pr-784"[^>]*href="https:\/\/forge\.test\/acme\/shop\/pulls\/784"|href="https:\/\/forge\.test\/acme\/shop\/pulls\/784"[^>]*id="now-pr-784"/, 'the draft itself stays one press away');
+  assert.ok(primaryOf(html, 'now-pr-785'), 'failing checks come first');
+  assert.ok(primaryOf(html, 'now-pr-786'), 'a chosen version leads to its pull request');
+  assert.doesNotMatch(html, /now-choose-78[56]/);
+});
+
 test('a pull request whose CI did not pass is listed under Needs you, not Ready for your review; running CI stays in review', () => {
   const ci = state => ({ state, checks: [{ context: 'e2e / flux-local', state }, { context: 'lint', state: 'success' }] });
   const review = (id, extra) => ({ ...nowData().waiting[0], id, state: 'awaiting_review', title: `Change ${id}`, closeReason: null, latestShift: null, pullRequestUrl: `https://forge.test/acme/shop/pulls/${id}`, ...extra });

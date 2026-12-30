@@ -33,7 +33,7 @@ export function newlyWaiting(previous, items, seen = new Set()) { return items.f
  */
 export function notificationFor(item) {
   const reason = item.state === 'needs_human' ? listReason(item)?.chip : '';
-  const what = item.state === 'awaiting_review' ? 'Ready for your review' : item.state === 'proposed' ? 'Proposed: approve or reject it' : reason ? `Needs you: ${reason}` : 'Needs you';
+  const what = item.state === 'awaiting_review' ? item.awaitsChoice ? 'Choose the version to go on with' : 'Ready for your review' : item.state === 'proposed' ? 'Proposed: approve or reject it' : reason ? `Needs you: ${reason}` : 'Needs you';
   return { title: clip(item.title, 120) || `Work Item #${item.id}`, body: [what, clip(item.team, 60), `#${item.id}`].filter(Boolean).join(' · '), tag: `unfold-waiting-${item.id}`, hash: `work/${item.id}` };
 }
 
