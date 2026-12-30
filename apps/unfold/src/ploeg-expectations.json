@@ -490,6 +490,26 @@
     {
       "contract": "operator-api",
       "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/choose",
+      "request": {"definition": "versionChoiceRequest", "example": {"commandId": "choose-command-1"}},
+      "response": "versionChoiceResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/choice", "types": ["object"], "required": true},
+        {"pointer": "/choice/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/choice/state", "types": ["string"], "required": true},
+        {"pointer": "/choice/insteadOf", "types": ["string", "null"], "required": true},
+        {"pointer": "/choice/pullRequest", "types": ["object"], "required": true},
+        {"pointer": "/choice/pullRequest/url", "types": ["string", "null"], "required": true},
+        {"pointer": "/choice/pullRequest/number", "types": ["integer"], "required": true},
+        {"pointer": "/choice/pullRequest/ready", "types": ["boolean"], "required": true},
+        {"pointer": "/choice/commandId", "types": ["string"], "required": true},
+        {"pointer": "/choice/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
       "path": "/api/v1/operator/work-items/{id}/take-over",
       "request": {"definition": "takeOverRequest", "example": {"commandId": "take-over-command-1", "expectedShiftId": "12"}},
       "response": "takeOverResponse",

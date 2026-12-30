@@ -64,7 +64,7 @@ import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/ur
 import { administrator } from './core/administrators.js';
 import { changeRequest } from './core/change-request.js';
 import { retryTogetherButton } from './core/retry-together.js';
-import { versionsMarkup } from './core/work-versions.js';
+import { choiceHeading, compareVersionsButton, offeredVersions, versionsMarkup } from './core/work-versions.js';
 import { agentName } from './core/agents.js';
 import { stepName } from './core/agent-steps.js';
 import { byTurn, handOverNote } from './core/hand-over.js';
@@ -417,10 +417,10 @@ function spendMini(item, context) {
 
 /**
  * How a Work Item's merge state reads where Unfold offers its pull request for review (Ploeg ADR-0040): `conflicted`
- * in attention tone, a draft that does not conflict as one nobody can merge yet, `clean` as a success with the time Ploeg checked, `unknown` as a neutral "Not checked yet", and a
+ * in attention tone, one of several versions while nobody chose between them (Ploeg ADR-0233), a draft that does not conflict as one nobody can merge yet, `clean` as a success with the time Ploeg checked, `unknown` as a neutral "Not checked yet", and a
  * Ploeg that reported no merge state as "Merge state: not reported". Only `clean` reads as clean. `title` and
  * `detail` are plain text; `number` is the pull request number or null.
- * @returns {{ key: 'conflicted' | 'draft' | 'clean' | 'unknown' | 'unreported', tone: string, glyph: string, title: string, detail: string, number: number | null }}
+ * @returns {{ key: 'conflicted' | 'offer' | 'draft' | 'clean' | 'unknown' | 'unreported', tone: string, glyph: string, title: string, detail: string, number: number | null }}
  */
 export function mergeStateView(item) {
   const pr = item?.pullRequest || null;
@@ -428,6 +428,7 @@ export function mergeStateView(item) {
   const number = Number.isInteger(pr?.number) && pr.number > 0 ? pr.number : null;
   const against = base ? `with ${base}` : 'with its base branch';
   if (pr?.mergeState === 'conflicted') return { key: 'conflicted', tone: 'attention', glyph: 'alert', title: `Conflicts ${against}`, detail: `Merge ${base || 'the base branch'} into the pull request's branch and resolve the conflicts before you review it, or send the work back and ask the agents to resolve them.`, number };
+  if (pr && item.awaitsChoice) return { key: 'offer', tone: 'attention', glyph: 'pull-request', title: 'It waits for your choice', detail: `Several agents built this task. Compare the versions and go on with one of them.${pr.draft ? ' Until then this is a draft that nobody can merge.' : ''}`, number };
   if (pr?.draft) return { key: 'draft', tone: 'attention', glyph: 'pull-request', title: 'It is a draft', detail: 'Nobody can merge it yet. Mark it as ready on the forge once you agree with it.', number };
   if (pr?.mergeState === 'clean') return { key: 'clean', tone: 'success', glyph: 'check-circle', title: `No conflicts ${against}`, detail: pr.checkedAt ? `Ploeg checked ${dateTime(pr.checkedAt)}.` : '', number };
   if (pr?.mergeState === 'unknown') return { key: 'unknown', tone: 'neutral', glyph: 'circle-dashed', title: 'Not checked yet', detail: 'Ploeg has not confirmed whether this pull request merges cleanly.', number };
@@ -438,7 +439,7 @@ function reviewChip(item, facts) {
   const fact = facts?.[item.id]?.updatedAt === item.updatedAt ? facts[item.id] : null;
   const merge = mergeStateView(item);
   const number = merge.number ?? fact?.pullRequestNumber ?? null;
-  const blocked = { conflicted: 'Conflicts', draft: 'Draft' }[merge.key];
+  const blocked = { conflicted: 'Conflicts', offer: 'Choose a version', draft: 'Draft' }[merge.key];
   const chip = blocked ? ui.chip({ label: `${changeRequest(item.pullRequest?.url, number).short} · ${blocked}`, tone: 'attention', icon: merge.glyph, title: `${merge.title}. ${merge.detail}` }) : '';
   return chip + verdictChip(fact, item, chip ? '' : fact?.pullRequestNumber);
 }
@@ -908,11 +909,13 @@ function reviewPlan(detail, card) {
   const pr = safeUrl(review.pullRequestUrl) || safeUrl(play?.url);
   const request = changeRequest(pr, review.pullRequestNumber);
   const label = hold?.code === 'ci_failed' ? 'See why CI did not pass' : hold ? `Follow CI on ${request.name}` : `Open ${request.name}${request.noun === 'merge request' ? ` ${request.at}` : ''}`;
-  const primary = pr ? linkButton({ href: pr, label, glyph: hold?.code === 'ci_failed' ? 'x-circle' : 'pull-request', variant: 'primary', linkOut: 'pr' }) : '';
+  const choosing = detail.item.awaitsChoice === true && hold?.code !== 'ci_failed';
+  const change = pr ? linkButton({ href: pr, label, glyph: hold?.code === 'ci_failed' ? 'x-circle' : 'pull-request', variant: choosing ? 'secondary' : 'primary', linkOut: 'pr' }) : '';
+  const primary = choosing ? compareVersionsButton() : change;
   const reader = leftNoReview(review) ? review.lastReader.id : review.findings.at(-1)?.runId || review.lastReader?.id;
   const readerLabel = leftNoReview(review) ? 'Show what the reviewer did' : review.findings.length ? 'Read the findings' : 'Show the review';
   const findings = reader ? runJump({ id: reader }, readerLabel).replace('button ghost xs', 'button ghost') : '';
-  return { review, play, hold, failing, request, primary, findings, actions: [primary, findings].filter(Boolean) };
+  return { review, play, hold, failing, request, primary, beside: choosing ? change : '', findings, actions: [primary, choosing ? change : '', findings].filter(Boolean) };
 }
 
 /** One muted line for the neutral checks, e.g. "2 not reported: CI, tracker link", so warnings and successes stay visible. */
@@ -939,9 +942,11 @@ function yourTurn(detail, { review, hold, request, primary }, sendsBack) {
   const merge = mergeStateView(detail.item);
   const base = detail.item.pullRequest?.baseBranch || detail.item.target?.baseBranch || 'the branch it goes into';
   const orBack = text => sendsBack ? ` ${text}` : '';
+  if (!hold && merge.key === 'offer') return `${escape(offeredVersions(detail.versions))} Compare them and go on with one; Ploeg closes the others.`;
   if (!primary) return `Ploeg reported no link to the change.${review.branch ? ` Find it by its branch <span class="mono">${escape(review.branch)}</span> and merge it there if it is good.` : ''}`;
-  if (hold?.code === 'ci_failed') return `The checks did not pass, so it is not ready to merge. See what failed${orBack('or send it back with what must change')}.`;
+  if (hold?.code === 'ci_failed') return `The checks did not pass, so it is not ready to merge. See what failed${orBack('or send it back with what must change')}.${detail.item.awaitsChoice ? ' Or go on with another version.' : ''}`;
   if (merge.key === 'conflicted') return `It conflicts with ${escape(base)}, so it cannot be merged yet.${orBack('Send it back and ask the agents to resolve that.')}`;
+  if (hold && merge.key === 'offer') return 'The checks are still running. Once they pass, compare it with the other versions and go on with one of them.';
   if (hold) return `The checks are still running. Once they pass, look at the change and merge it ${escape(request.at)}.`;
   if (merge.key === 'draft') return `It is still a draft. Look at the change, mark it as ready ${escape(request.at)} and merge it there.`;
   return `Look at the change ${escape(request.at)}. Is it good? Press <strong>Merge</strong> there, and this work is done.${orBack('Is it not? Send it back and say what is missing.')}`;
@@ -1738,7 +1743,7 @@ function statusHeadline(detail, reason, plan) {
     const where = review.pullRequestNumber ? plan.request.short : review.branch ? `branch ${review.branch}` : 'the pull request';
     const verdictText = verdict ? verdict.short.toLowerCase() : 'no agent verdict';
     const rounds = review.rounds ? ` after ${plural(review.rounds, 'Round')}` : '';
-    return `${state.heading || state.label} · ${verdictText[0].toUpperCase() + verdictText.slice(1)} ${where}${rounds}`;
+    return `${item.awaitsChoice ? choiceHeading : state.heading || state.label} · ${verdictText[0].toUpperCase() + verdictText.slice(1)} ${where}${rounds}`;
   }
   const running = (detail.runs || []).filter(run => run.state === 'running');
   if (item.state === 'leased' && running.length === 1) {
@@ -1946,7 +1951,7 @@ function clearState(detail, { reason, plan, sendsBack, landed, changeProof }) {
   if (item.state === 'leased' && betweenRuns(detail) && filmBeingMade(changeProof)) return { head: 'Almost ready: the film of the change is being made', sub: 'The agents are done and the checks passed. You are asked to review when the film is ready.', tone: 'live' };
   if (item.state !== 'awaiting_review') return null;
   const failed = plan.hold?.code === 'ci_failed';
-  return { head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : own?.stage === 'open' && item.ownWork.mine ? own.chip : 'Ready for your review', sub: yourTurn(detail, plan, sendsBack), tone: failed ? 'danger' : 'review' };
+  return { head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : own?.stage === 'open' && item.ownWork.mine ? own.chip : item.awaitsChoice ? choiceHeading : 'Ready for your review', sub: yourTurn(detail, plan, sendsBack), tone: failed ? 'danger' : 'review' };
 }
 
 function changeSize(detail, model) {
@@ -2012,7 +2017,7 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
   const shownInBox = reason && reviewing;
   const look = reviewing && !shownInBox ? `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: sendsBack, address: prLink(detail), byPerson: Boolean(ownWorkOf(item)) })}${wordingPart(model.wording, { id: item.id, canSendBack: sendsBack })}` : '';
   const approve = item.state === 'proposed' && !primary ? ui.button({ label: 'Approve or reject it', icon: 'proposed', variant: 'primary', href: '#proposed' }) : '';
-  const actions = `${primary}${approve}${reviewing && !reason && sendsBack ? sendBackButton(detail) : ''}`;
+  const actions = `${primary}${reviewing && !reason ? plan?.beside ?? '' : ''}${approve}${reviewing && !reason && sendsBack ? sendBackButton(detail) : ''}`;
   return clearPage(view, {
     detail, runs: detail.runs || [], card: model.card && String(model.card.workItemId) === item.id ? model.card : null,
     state: clearState(detail, { reason, plan, sendsBack, landed, changeProof: model.changeProof }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer, primary }), alert, decision: `${control}${box}`,

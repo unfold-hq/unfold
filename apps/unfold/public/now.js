@@ -309,7 +309,7 @@ function waitingMeta(entry, context, { reason, warning, grouped }) {
   if (urgent) chips.push(chipMarkup(urgent));
   if (reason && !grouped) chips.push(chipMarkup({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.action}` }));
   const merge = entry.state === 'awaiting_review' ? mergeStateView(entry) : null;
-  const blocked = { conflicted: 'Merge conflict', draft: 'Draft' }[merge?.key];
+  const blocked = { conflicted: 'Merge conflict', offer: 'Choose a version', draft: 'Draft' }[merge?.key];
   if (blocked) chips.push(chipMarkup({ label: blocked, tone: merge.tone, glyph: merge.glyph, title: `${merge.title}. ${merge.detail}` }));
   if (entry.state === 'proposed' && entry.ready === false) chips.push(chipMarkup({ label: 'Needs refinement', tone: 'attention', title: 'Not Ready yet: the brief needs refining before an agent can pick it up.' }));
   if (warning) chips.push(chipMarkup({ label: warning.chip, tone: warning.tone, glyph: warning.glyph, title: warning.sentence, secondary: true }));
@@ -350,6 +350,10 @@ export function waitingButtons(entry, context, reason) {
   let primary = '';
   const more = [];
   if (pr && (entry.state === 'awaiting_review' || reason?.code === 'approved_to_merge')) primary = button({ variant: lead, id: `now-pr-${entry.id}`, label: failedCi ? 'Failing checks' : `${request.noun[0].toUpperCase()}${request.noun.slice(1)}`, icon: failedCi ? 'x-circle' : 'pull-request', size: 'sm', href: pr, external: true, ariaLabel: failedCi ? `Open the ${request.noun} for “${title}” to see why CI did not pass (opens in a new tab)` : `Open the ${request.noun} for “${title}” (opens in a new tab)` });
+  if (pr && entry.state === 'awaiting_review' && entry.awaitsChoice && !failedCi) {
+    more.push(secondary({ id: `now-pr-${entry.id}`, label: `Open ${request.noun}`, icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the ${request.noun} for “${title}” (opens in a new tab)` }));
+    primary = button({ variant: lead, id: `now-choose-${entry.id}`, label: 'Compare the versions', icon: 'layers', size: 'sm', href: `#work/${encodeURIComponent(entry.id)}`, ariaLabel: `Compare the versions of “${title}” and choose the one to go on with` });
+  }
   if (entry.state === 'needs_human' && entry.question?.text) primary = button({ variant: lead, id: `now-answer-${entry.id}`, label: 'Answer', icon: 'send', size: 'sm', href: `#work/${encodeURIComponent(entry.id)}?answer=open`, ariaLabel: `Answer the question on “${title}”` });
   if (entry.state === 'proposed') primary = button({ variant: lead, id: `now-decide-${entry.id}`, label: 'Approve or reject', icon: 'arrow', size: 'sm', href: `#proposed?id=${encodeURIComponent(entry.id)}`, ariaLabel: `Approve or reject “${title}” on Proposed` });
   if (session && !entry.question?.text) {
