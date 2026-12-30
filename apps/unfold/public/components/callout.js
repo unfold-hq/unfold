@@ -21,6 +21,20 @@ export function callout({ tone = 'neutral', icon: glyph, title, body, actions } 
 }
 
 /**
+ * One quiet sentence that a person can do without, such as where a number comes from. Something they must act on is a
+ * `callout`.
+ * @param {object} options
+ * @param {string} [options.text] Escaped.
+ * @param {string} [options.html] The same as markup.
+ * @param {string|null} [options.icon] Glyph name.
+ * @returns {string}
+ */
+export function note({ text, html: markup, icon: glyph } = {}) {
+  const words = present(markup) ? html(markup) : escape(text ?? '');
+  return words ? `<p class="note">${present(glyph) ? icon(glyph) : ''}<span>${words}</span></p>` : '';
+}
+
+/**
  * The error code a failure came with, as a line a person can quote when they ask for help; the code is listed on the
  * error codes page. Empty without a code.
  * @param {string} [code]
