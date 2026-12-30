@@ -78,7 +78,8 @@ Motion answers something the reader did or shows the one thing a page is about. 
 | `Still.astro`           | A picture of Unfold in the theme of the page. `only-light` and `only-dark` do the same for anything else that differs per theme                         |
 | `FeaturePage.astro`     | The page of a feature: the moment, the answer on its stage, the details, what is good to know, the form with the page's own question, two other moments |
 | `FeatureLinks.astro`    | Moments as a list of links, on the middle axis                                                                                                          |
-| `SignupForm.astro`      | The form. `title` and `lead` replace the general words                                                                                                  |
+| `SignupForm.astro`      | The form. `title`, `lead` and `submit` replace the general words, for a page that offers something else                                                 |
+| `PracticeTask.astro`    | The first task somebody gives away, on an ink sheet. It stands in the form after signing up and on `/thanks`                                            |
 
 ## What keeps it this way
 

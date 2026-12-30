@@ -36,7 +36,7 @@ export const nl: Dictionary = {
     blog: 'Blog',
     docs: 'Documentatie',
     source: 'GitHub',
-    cta: 'Houd me op de hoogte',
+    cta: 'Geef een taak weg',
     menu: 'Menu',
   },
   a11y: {
@@ -70,7 +70,6 @@ export const nl: Dictionary = {
       all: 'Alles weg. Nu is er ruimte.',
       keep: 'Denkwerk. Dat houd je zelf.',
     },
-    note: 'Hoeveel het jou scheelt, hangt af van je werk.',
     story: {
       title: 'Zo komt het terug.',
       task: 'Eén verzonnen taak uit onze demo: toon het bezorgmoment bij de bestelling.',
@@ -716,7 +715,8 @@ export const nl: Dictionary = {
   },
   try: {
     title: 'Nu jij',
-    ask: 'Wil je dit voor je eigen werk?',
+    ask: 'Geen eigen cluster?',
+    lead: 'Laat je e-mailadres achter. Zodra het ook zonder kan, hoor je het van ons.',
     browser: {
       title: 'In je browser',
       text: 'Geef een verzonnen taak weg, beantwoord één vraag en beslis over het resultaat. Het duurt ongeveer een minuut.',
@@ -775,11 +775,12 @@ export const nl: Dictionary = {
     feed: 'Of volg het blog via RSS',
     ask: 'Wil je het volgende bericht ook lezen?',
     lead: 'Laat je e-mailadres achter, dan hoor je van ons als er iets nieuws is.',
+    submit: 'Houd me op de hoogte',
   },
   signup: {
-    title: 'Wil je dat werk weggeven?',
-    lead: 'Laat je e-mailadres achter. Je ziet meteen hoe je begint, en we mailen je als er iets nieuws te proberen is.',
-    email: 'E-mailadres',
+    title: ['Eén taak.', 'Eén minuut.', 'Weg.'],
+    lead: 'Begin met een oefentaak, in je browser. Je beantwoordt één vraag van de agent en beslist over het resultaat.',
+    email: 'Je e-mailadres',
     picked: 'Dit sturen we mee met je adres:',
     interest: 'Eén vraag: wat zou je als eerste aan een agent geven?',
     interests: [
@@ -790,14 +791,18 @@ export const nl: Dictionary = {
       'Iets anders',
     ],
     honeypot: 'Laat dit veld leeg',
-    submit: 'Houd me op de hoogte',
+    submit: 'Geef een taak weg',
     sending: 'Versturen…',
-    consent: 'We gebruiken je adres alleen om je over Unfold te mailen. Je kunt altijd stoppen.',
+    consent: 'We mailen je alleen als er iets nieuws is. Je kunt altijd stoppen.',
     consentLink: 'Privacyverklaring',
     interestSaved: 'Dank je, daar hebben we wat aan.',
     success: 'Je staat op de lijst.',
-    next: 'Begin met rondkijken in de demo. Je hoeft niets te installeren.',
-    nextAction: 'Open de demo',
+    practice: {
+      label: 'Je eerste taak',
+      task: 'Geef terugkerende klanten 10% korting',
+      action: 'Geef hem weg',
+      note: 'De taak is verzonnen en in het Engels. Er draait geen agent, dus het kost niets.',
+    },
     successText: 'Wil je later weer van de lijst af, mail dan naar',
     errors: {
       missing_email: 'Vul eerst je e-mailadres in.',
