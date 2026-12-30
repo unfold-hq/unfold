@@ -1,22 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agentsText, attributionLine, linkedSessionPage, linkedSessionsMarkup, linkedStatusLine } from '../public/core/linked-sessions.js';
+import { agentsText, attributionLine, linkedSessionPage, linkedStatusLine } from '../public/core/linked-sessions.js';
+import { linkedSessionsPart } from '../public/screens/work/linked.js';
 import { setupSteps } from '../public/views/claude-code.js';
 
 const now = Date.parse('2026-10-17T10:00:00.000Z');
 const session = { id: 'abcd1234-session', harness: 'claude-code', harnessVersion: '2.1.301', ownerName: 'sam', mine: false, title: '<img src=x onerror=alert(1)>', repository: 'forgejo.example.org:acme/unfold.git', branch: 'feat/vik-2051-login', model: 'claude-opus-5-5', remoteUrl: '', state: 'waiting', waitingFor: 'permission_prompt', startedAt: '2026-10-17T09:00:00.000Z', lastSeenAt: '2026-10-17T09:58:00.000Z', endedAt: null, workItems: [{ id: '184', how: 'branch', linkedAt: '2026-10-17T09:00:00.000Z', linkedBy: 'sam' }], pullRequests: [], commits: [{ sha: 'a'.repeat(40), subject: 'feat: login', at: '2026-10-17T09:30:00.000Z', trailer: true, aiLines: 12, files: 2 }, { sha: 'b'.repeat(40), subject: 'docs', at: '2026-10-17T09:40:00.000Z', trailer: false, aiLines: null, files: null }], aiLines: 12, link: 'https://unfold.example.org/#linked-session/abcd1234-session', resume: 'claude --resume abcd1234-session' };
 
-test('the Work Item card lists linked sessions with their state, owner and AI-written lines, escaped, and shows nothing when none is linked', () => {
-  const html = linkedSessionsMarkup({ item: { id: '184' } }, { sessions: [session] }, { now });
-  assert.match(html, /Agent sessions/);
+test('the Work Item page lists linked sessions with their state, owner and AI-written lines, escaped, and shows nothing when none is linked', () => {
+  const html = linkedSessionsPart({ item: { id: '184' } }, { sessions: [session] }, { now });
+  assert.match(html, /Agent sessions of people/);
   assert.match(html, /Waiting for its person<[\s\S]*asks for a permission/);
   assert.match(html, /12 AI-written lines in 1 commit of 2/);
   assert.match(html, /linked by its branch/);
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch(html, /linked-session-unlink/, 'someone else’s session offers no Unlink');
-  assert.match(linkedSessionsMarkup({ item: { id: '184' } }, { sessions: [{ ...session, mine: true }] }, { now }), /linked-session-unlink/);
-  assert.equal(linkedSessionsMarkup({ item: { id: '184' } }, { sessions: [] }, { now }), '');
-  assert.equal(linkedSessionsMarkup({ item: { id: '184' } }, null, { now }), '');
+  assert.match(linkedSessionsPart({ item: { id: '184' } }, { sessions: [{ ...session, mine: true }] }, { now }), /linked-session-unlink/);
+  assert.equal(linkedSessionsPart({ item: { id: '184' } }, { sessions: [] }, { now }), '');
+  assert.equal(linkedSessionsPart({ item: { id: '184' } }, null, { now }), '');
 });
 
 test('a session page calls the cost an API-price estimate, offers resume only to its owner, and reads with no telemetry', () => {

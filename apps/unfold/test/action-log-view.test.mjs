@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { describeAction, isAction } from '../src/action-records.ts';
 import { actionPhrase } from '../public/controls/action-phrases.js';
-import { actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows, workActionsMarkup } from '../public/action-log.js';
+import { actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows } from '../public/action-log.js';
+import { actionsPart } from '../public/screens/work/actions.js';
 import { actionsQuery, everyAction } from '../public/views/actions.js';
 
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -67,35 +68,33 @@ test('a colleague’s act shows by name, and an act Unfold already recorded is t
   assert.equal(workActionRows([{ ...own, status: 409, outcome: 'refused' }], detail).length, 4, 'a refused try did not cause the event');
 });
 
-test('the Work Item card lists the rows with person, channel, confirmation and outcome, marks engine rows and says what a non-admin sees', () => {
+test('the Work Item page lists the rows with person, channel, confirmation and outcome, marks engine rows and says what a non-admin sees', () => {
   const detail = { item: { id: '106' }, events };
-  const html = workActionsMarkup(detail, { actions: { records, nextBefore: null, error: '' }, userRole: 'operator', userId: 'u-sam', now });
+  const html = actionsPart(detail, { actions: { records, nextBefore: null, error: '' }, userRole: 'operator', userId: 'u-sam', now });
   const words = text(html);
-  assert.match(html, /<h3 class="card-title" id="work-actions-title">Who did what/);
+  assert.match(html, /<h3[^>]* id="work-actions-title">Who did what/);
   assert.match(words, /Approved/);
-  assert.match(words, /From Ploeg/);
+  assert.match(words, /recorded by Ploeg/);
   assert.match(words, /unfold-mcp on ryan-pc-mint \(Claude Code 2\.1\.296\)/);
   assert.match(words, /Confirmed · c-7/);
   assert.match(words, /Refused · 409/);
   assert.match(words, /sam \(you\)/);
-  assert.match(words, /17 Oct 2026 11:30/);
+  assert.match(html, /title="17-10-2026 11:30"/);
   assert.match(words, /You see only your own actions here; an administrator sees everyone’s\./);
   assert.match(html, /data-action="work-actions-export" data-format="csv"/);
   assert.doesNotMatch(html, /style=/);
-  assert.match(text(workActionsMarkup(detail, { actions: { records: [], nextBefore: null, error: '' }, userRole: 'admin', now })), /As an administrator you see everyone’s actions\./);
+  assert.match(text(actionsPart(detail, { actions: { records: [], nextBefore: null, error: '' }, userRole: 'admin', now })), /As an administrator you see everyone’s actions\./);
 });
 
-test('the Work Item card has a loading, an empty, an error and a demo state', () => {
+test('the Work Item page has a loading, an empty and an error state', () => {
   const detail = { item: { id: '7' }, events: [] };
-  assert.match(workActionsMarkup(detail, { actions: null, now }), /aria-busy="true"/);
-  const empty = workActionsMarkup(detail, { actions: { records: [], nextBefore: null, error: '' }, userRole: 'operator', now });
+  assert.match(actionsPart(detail, { actions: null, now }), /aria-busy="true"/);
+  const empty = actionsPart(detail, { actions: { records: [], nextBefore: null, error: '' }, userRole: 'operator', now });
   assert.match(text(empty), /You have not acted on this Work Item yet/);
   assert.doesNotMatch(empty, /work-actions-export/, 'nothing listed, nothing to download');
-  const failed = workActionsMarkup(detail, { actions: { records: [], nextBefore: null, error: 'Unfold did not answer.' }, now });
+  const failed = actionsPart(detail, { actions: { records: [], nextBefore: null, error: 'Unfold did not answer.' }, now });
   assert.match(failed, /role="alert">Unfold did not answer\./);
   assert.match(failed, /data-action="work-actions-retry"/);
-  const demo = workActionsMarkup(detail, { actions: { records: [], nextBefore: null, error: '' }, demoMode: true, now });
-  assert.match(text(demo), /Demo Demo workbench · only what was done here, nothing invented, no model calls, no spend/);
 });
 
 test('the Activity page offers administrators a person picker and everyone outcome and channel filters, and links each row', () => {

@@ -4,15 +4,15 @@ import { test } from 'node:test';
 import { detailMarkup } from '../public/screens/work/detail.js';
 import { reviewProof } from '../public/core/review-proof.js';
 import { earlierAttempts } from '../public/core/work-steps.js';
-import { costWords } from '../public/screens/work/page.js';
 import { logText } from '../public/live/work-log.js';
 import { actionLines } from '../public/core/action-lines.js';
 import { stepRows } from '../public/screens/work/steps.js';
+import { costWords } from '../public/screens/work/figures.js';
+import { byId, elements, words } from './markup-support.mjs';
 
 const day = '2026-09-20';
 const at = clock => `${day}T${clock}:00Z`;
 const now = Date.parse(at('12:00'));
-const words = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const count = (html, pattern) => (html.match(pattern) ?? []).length;
 
 function work({ state = 'awaiting_review', last = {}, item = {} } = {}) {
@@ -31,37 +31,30 @@ function work({ state = 'awaiting_review', last = {}, item = {} } = {}) {
   };
 }
 
-const page = (detail, extra = {}) => detailMarkup(detail, { lane: 'needs_human', team: '', detailId: '50', listHref: '#work', canCancel: true, canWrite: true, sessions: [], userId: 'u1', now, flags: { 'work.clear-page': true }, ...extra });
+const page = (detail, extra = {}) => detailMarkup(detail, { lane: 'needs_human', team: '', detailId: '50', listHref: '#work', canCancel: true, canWrite: true, sessions: [], userId: 'u1', now, ...extra });
 
 test('the page opens with what waits for you and the button that fits, once', () => {
   const html = page(work());
   assert.match(words(html), /Ready for your review .*Open pull request #9/);
   assert.equal(count(html, /href="https:\/\/forge\.test\/acme\/shop\/pulls\/9"[^>]*>[^]*?Open pull request #9/g), 1);
   assert.equal(count(html, /data-action="work-send-back"/g), 1);
-  assert.ok(html.indexOf('Ready for your review') < html.indexOf('wp-steps'));
-  assert.doesNotMatch(html, /lv-fp|step-row|undefined|NaN/, 'neither the flight nor the old row of steps is on it');
+  assert.ok(html.indexOf('Ready for your review') < html.indexOf('class="timed-steps'), 'the agents’ steps follow it');
+  assert.doesNotMatch(words(html), /undefined|NaN/);
 });
 
 test('a viewer reads where it stands and gets no button to send it back', () => {
   assert.doesNotMatch(page(work(), { canWrite: false, canCancel: false }), /work-send-back|work-cancel/);
 });
 
-test('every choice on the page has its own id, so the focus stays on it when the page is drawn again', () => {
-  const choices = page(work()).match(/<input[^>]*type="radio"[^>]*>/g);
-  assert.ok(choices.some(choice => choice.includes('wp-filter-radio')) && choices.some(choice => choice.includes('lv-intent-radio')));
-  const ids = choices.map(choice => / id="([^"]+)"/.exec(choice)?.[1]);
-  assert.ok(ids.every(Boolean), `a choice without an id: ${choices[ids.indexOf(undefined)]}`);
-  assert.equal(new Set(ids).size, ids.length);
-});
-
-test('without the flag the page is the one people know', () => {
-  assert.doesNotMatch(page(work(), { flags: {} }), /class="lv lv-page wp"/);
+test('every button on the page can be told apart, so the focus stays on it when the page is drawn again', () => {
+  const buttons = page(work()).match(/<button[^>]*>/g).map(tag => / id="[^"]+"/.exec(tag)?.[0] ?? (tag.match(/ data-[a-z-]+="[^"]*"/g) ?? []).join(''));
+  assert.deepEqual(buttons.filter((mark, index) => !mark || buttons.indexOf(mark) !== index), []);
 });
 
 test('work that stopped names the reason, offers Try again once and opens the agent that failed', () => {
   const html = page(work({ state: 'needs_human', last: { role: 'builder', writes: true, outcome: '', verdict: '', findings: '', failureReason: 'budget' } }));
   assert.match(words(html), /Stopped: .*Builder: .*The log below shows where\./);
-  assert.match(html, /<details class="wp-run" id="work-run-14" data-log-run="14" open>/);
+  assert.match(html, /<details[^>]* id="work-run-14"[^>]* open>/);
   assert.ok(html.indexOf('id="work-log"') < html.indexOf('id="work-proof"'), 'what happened comes before the task');
 });
 
@@ -86,7 +79,7 @@ test('earlier attempts each get their own row with their own time, counted from 
   assert.deepEqual([first.n, first.id, first.seconds], [1, '6', 31 * 60]);
   assert.deepEqual(first.steps.map(step => step.label), ['Waiting', 'Builder']);
   const rows = stepRows(work(), { now });
-  assert.equal(count(rows, /<ol class="wp-steps"/g), 2);
+  assert.equal(elements(rows, 'ol').length, 2);
   assert.match(words(rows), /Attempt 1 .*Attempt 2 /);
 });
 

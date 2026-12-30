@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergedChange, revertLink, undoOffer, undoStart } from '../public/core/undo.js';
+import { mergedChange, undoStart } from '../public/core/undo.js';
+import { revertLink, undoOffer } from '../public/screens/work/undo.js';
 
 const url = 'https://forge.example/example/webshop/-/merge_requests/4';
 const merged = (item = {}, more = {}) => ({
@@ -20,7 +21,7 @@ test('only a merged change with a number can be undone', () => {
 
 test('the offer names what agents do, and the quicker way for who may merge', () => {
   const html = undoOffer(merged());
-  assert.match(html, /<strong>Wrong after all\?<\/strong> Agents can take this change out again and keep what was merged later\. You review it before it goes in\./);
+  assert.match(html, /Wrong after all\? Agents can take this change out again and keep what was merged later\. You review it before it goes in\./);
   assert.match(html, /<strong>Revert<\/strong> on <a href="https:\/\/forge\.example\/example\/webshop\/-\/merge_requests\/4"[^>]*>pull request #4 in GitLab/);
   assert.match(html, /data-action="work-undo"/);
   const forgejo = undoOffer(merged({ target: { forge: 'forgejo', owner: 'example', repo: 'webshop', baseBranch: 'main' } }));

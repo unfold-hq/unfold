@@ -11,12 +11,17 @@ import { infraLine, lastRunLine } from '../public/screens/now/words.js';
 import { retryHere, waitingButtons } from '../public/screens/now/buttons.js';
 import { listReason, retryCaution } from '../public/core/reasons.js';
 import { countsFromNow } from '../public/core/counts.js';
+import { nowPage } from '../public/screens/now/page.js';
+import { byId as part, words } from './markup-support.mjs';
 
 const task = (id, extra = {}) => ({ provider: 'vikunja', id: String(id), revision: `r${id}`, title: `Task ${id}`, description: 'Make the totals round half up.\n\nAcceptance criteria:\n- the order page shows 2 decimals', url: `https://tracker.test/tasks/${id}`, status: 'open', updatedAt: `2026-10-18T0${id % 9}:00:00Z`, labels: [], ...extra });
 const source = { id: 'unfold', name: 'Unfold board', provider: 'vikunja', repositoryId: 'unfold', executionOwner: 'ploeg', handoff: true };
 const teams = [{ id: 'bronze', assignee: 'bronze', queueDepth: 2, paused: null, roles: ['writer', 'reviewer'] }, { id: 'pewter', assignee: 'pewter', queueDepth: 0, paused: null, roles: ['writer'] }];
 const status = (extra = {}) => ({ available: true, demo: false, handoff: { allowed: true }, teams, assignedTeams: [], workItems: [], fetchedAt: '2026-10-18T12:00:00Z', ...extra });
 const week = { teams: [{ team: 'bronze', runs: { finished: 33, failed: 21, stuck: 4 }, spend: { settledUsd: 1.48, reservedUsd: 0 } }] };
+
+const handOffs = html => html.match(/data-now-row data-action="start-open"/g).length;
+const chosenBoard = board => new RegExp(`data-action="start-board"[^>]*data-id="${board}"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-action="start-board"[^>]*data-id="${board}"`);
 
 test('readiness reads the task alone: a label, a brief and acceptance conditions', () => {
   assert.equal(readiness(task(1)).state, 'check', 'a good brief is not ready until a person labels it so');
@@ -114,23 +119,24 @@ test('Up next lists the first five tasks agents can take in the tracker’s orde
   const held = [{ ...entryOf(task(20, { title: 'Create the hello@ mailbox', labels: [{ name: 'repo/mailboxes' }] }), 'unfold', 20), blocker: 'repo/mailboxes names no repository Ploeg knows' }];
   const queue = [...ready, ...held];
   const html = startBody({ queue, sources: [source], room: roomOf({ waiting: [] }) });
-  assert.equal(html.match(/data-action="start-open"/g).length, startLimit);
-  assert.match(html, /In your tracker’s order · 8 tasks agents can take, all marked ready/);
-  assert.doesNotMatch(html, /Marked ready/, 'a badge every row carries says nothing, so the order line says it once');
+  assert.equal(handOffs(html), startLimit);
+  assert.match(words(html), /^In your tracker’s order, all marked ready\./);
+  assert.doesNotMatch(html, /Marked ready/, 'what every row would say stands once above them');
   assert.match(html, /Tracker order #1[\s\S]*Tracker order #5/);
   assert.doesNotMatch(html, /hello@ mailbox/, 'a task agents cannot take is left out by default');
-  assert.match(html, /id="start-all" data-action="start-all" aria-pressed="false">Show all 8</);
-  assert.match(html, /id="start-include" data-action="start-include" aria-pressed="false">Include tasks agents cannot take \(1\)</);
+  assert.match(html, /data-action="start-all">[^]*?Show all 8</);
+  assert.match(html, /data-action="start-include">[^]*?Include tasks agents cannot take \(1\)</);
   assert.match(html, /data-now-row/, 'Start rows take part in j and k');
   const all = startBody({ queue, sources: [source], room: null, all: true });
-  assert.equal(all.match(/data-action="start-open"/g).length, startLimit + 3);
-  assert.match(all, /aria-pressed="true">Show the first 5</);
+  assert.equal(handOffs(all), startLimit + 3);
+  assert.match(all, /Show the first 5</);
   const included = startBody({ queue, sources: [source], room: null, all: true, include: true });
-  assert.equal(included.match(/data-action="start-open"/g).length, startLimit + 4);
-  assert.match(included, /data-held[\s\S]*hello@ mailbox[\s\S]*data-blocked>repo\/mailboxes names no repository Ploeg knows/);
+  assert.equal(handOffs(included), startLimit + 4);
+  assert.match(words(included), /Create the hello@ mailbox #20 · repo\/mailboxes names no repository Ploeg knows Look/);
+  assert.match(included, /Hide tasks agents cannot take</);
   const mixed = startBody({ queue: [entryOf(task(1, { labels: [{ name: 'ready' }] })), entryOf(task(2), 'unfold', 1)], sources: [source], room: null });
-  assert.match(mixed, /Marked ready/, 'when some rows are not marked ready, the badge tells them apart');
-  assert.doesNotMatch(mixed, /Not marked ready/, 'the usual case carries no badge');
+  assert.match(mixed, /Marked ready/, 'when some rows are not marked ready, the rows tell it');
+  assert.doesNotMatch(mixed, /Not marked ready/, 'the usual case says nothing');
   const none = startBody({ queue: held, sources: [source], room: null });
   assert.match(none, /No task agents can take right now[\s\S]*1 open task needs something first/);
   assert.match(none, /Include tasks agents cannot take \(1\)/);
@@ -143,15 +149,16 @@ test('Up next rows show the board, size and Team label, and Show all adds a boar
     entryOf(task(2), 'infra', 0),
   ];
   const top = startBody({ queue, sources: [source, other], room: null });
-  assert.match(top, /Priority high[\s\S]*Spike[\s\S]*#1[\s\S]*Unfold board[\s\S]*size S[\s\S]*for bronze/);
-  assert.doesNotMatch(top, /data-action="start-board"/, 'the first five carry no board switch');
+  assert.match(top, /#1 · Unfold board · Spike · size S · for bronze · Priority high/);
+  assert.doesNotMatch(top, /start-board/, 'the first five carry no board switch');
   const all = startBody({ queue, sources: [source, other], room: null, all: true });
-  assert.match(all, /data-action="start-board" data-board="" aria-pressed="true">All 2</);
-  assert.match(all, /data-board="infra" aria-pressed="false">Infra Roadmap 1</);
+  assert.match(words(all), /All 2 Unfold board 1 Infra Roadmap 1/);
+  assert.match(all, chosenBoard(''));
   const narrowed = startBody({ queue, sources: [source, other], room: null, all: true, board: 'infra' });
-  assert.equal(narrowed.match(/data-action="start-open"/g).length, 1);
-  assert.equal(startBody({ queue, sources: [source, other], room: null, board: 'infra' }).match(/data-action="start-open"/g).length, 2, 'a chosen board applies only while every task shows');
-  assert.match(startBody({ queue, sources: [source, other], room: null, all: true, board: 'gone' }), /aria-pressed="true">All 2</, 'an unknown board falls back to all');
+  assert.equal(handOffs(narrowed), 1);
+  assert.match(narrowed, chosenBoard('infra'));
+  assert.equal(handOffs(startBody({ queue, sources: [source, other], room: null, board: 'infra' })), 2, 'a chosen board applies only while every task shows');
+  assert.match(startBody({ queue, sources: [source, other], room: null, all: true, board: 'gone' }), chosenBoard(''), 'an unknown board falls back to all');
   assert.equal(labelledTeam(task(1, { labels: [{ name: 'team/pewter' }] })), 'pewter');
 });
 
@@ -167,7 +174,7 @@ test('the sheet shows readiness, each Team with its last 7 days, the terms and o
   assert.match(html, /data-form="start-handoff"/);
   assert.match(html, /Names acceptance conditions/);
   assert.match(html, /id="sheet-team-pewter"[^>]*checked/);
-  assert.match(html, /bronze<\/span><span class="sheet-team-why">last used here/);
+  assert.match(words(html), /bronze last used here · writer, reviewer/);
   assert.match(html, /writer, reviewer/);
   assert.match(html, /58 Runs in 7 d: 21 failed, 4 stuck/);
   assert.match(html, /A branch of acme\/unfold, then a pull request for your review/);
@@ -223,7 +230,7 @@ test('the Try again dialog is one confirmation for Now and the Work Item page', 
   const entry = { id: '7', team: 'bronze', state: 'needs_human', title: 'Stuck one', latestShift: { budgetUsd: 9.2 } };
   assert.match(retryMarkup(entry), /<p>Ploeg starts it over from Round 1 with Team bronze, as a new attempt of the same Work Item\. Its history stays\. A new attempt spends from Team bronze’s budget, up to US\$\s9,20 like the last one\.<\/p><div class="field">/, 'what restarts, what stays and what it costs, with no caution by default');
   const page = retryMarkup(entry, { form: 'work-retry', caution: 'The Run fails again if the cluster still cannot reach the repository’s host.' });
-  assert.match(page, /^<form data-form="work-retry" /, 'the page that opens it names its own submit handler');
+  assert.match(page, /^<form [^>]*data-form="work-retry"/, 'the page that opens it names its own submit handler');
   assert.doesNotMatch(page, /data-form="loop-retry"/);
   assert.match(page, /like the last one\.<\/p><p>The Run fails again if the cluster still cannot reach the repository’s host\.<\/p><div class="field">/, 'the caution is one plain sentence under the cost');
   assert.match(page, /<button type="submit" class="button primary" id="loop-retry-submit">[^]*<span class="button-label">Try again<\/span>/, 'a caution never disables the restart');
@@ -250,31 +257,29 @@ test('every count comes from one place, the same as the Now badge', () => {
   assert.equal(countsFromNow(data, [], Date.parse('2026-10-18T12:00:00Z')).waiting, 2, 'the Now badge counts the same things the page does');
 });
 
-test('a Run Ploeg left running on a stopped Work Item stays out of In flight and says on its row what it holds', () => {
+test('a Run Ploeg left running on a stopped Work Item stays out of At work and says on its row what it holds', () => {
   const at = Date.parse('2026-10-27T08:00:00Z');
   const stopped = { id: '245', team: 'unfold', state: 'needs_human', title: 'README: tests need Node 24', url: '', createdAt: '2026-10-22T06:00:00Z', updatedAt: '2026-10-22T07:00:00Z', provider: 'manual', externalId: 'x', latestShift: { round: 0, branch: '', closeReason: '', budgetUsd: 1, spentUsd: 0, reservedUsd: 0.25, closedAt: null }, pullRequestUrl: '' };
   const leftover = { id: '395', workItemId: '245', workItemTitle: 'README: tests need Node 24', team: 'unfold', role: 'operator', round: 0, state: 'running', startedAt: '2026-10-22T06:07:48Z', finishedAt: null, outcome: '', authorizedUsd: 1, observedUsd: 0.01, reservedModels: [] };
   const working = { ...leftover, id: '400', workItemId: '300', workItemTitle: 'Moving one', role: 'builder', round: 1, startedAt: '2026-10-27T07:50:00Z' };
   const data = { demo: false, teams: ['unfold'], fetchedAt: '2026-10-27T08:00:00Z', errors: {}, waiting: [stopped], refused: [], running: [leftover], active: [], recent: [] };
   const input = { data, error: null, since: '2026-10-27T07:00:00Z', summary: { data: { demo: false, totals: { runs: { finished: 0 }, spend: { settledUsd: 0, reservedUsd: 0.25 } } }, error: null } };
-  const html = nowMarkup(input, {}, at);
-  assert.doesNotMatch(html, /id="now-row-r-395"/, 'the leftover Run is not in flight');
-  assert.match(html, /id="now-row-w-245"[\s\S]*class="now-why now-leftover-run"[\s\S]*Run 395 \(operator, started <time[^>]*>5 d ago<\/time>\) is still marked running: Ploeg did not close it when it stopped this Work Item\. It holds US\$\s0,25 of this Work Item’s budget until the Work Item runs again or is cancelled\./);
-  const both = nowMarkup({ ...input, data: { ...data, running: [leftover, working], active: [{ id: '300', team: 'unfold', state: 'leased', title: 'Moving one', latestShift: { round: 1, reservedUsd: 0.5, closedAt: null } }] } }, {}, at);
-  assert.match(both, /id="now-row-r-400"/, 'a Run on moving work stays in flight');
-  assert.match(both, /US\$\s0,01<\/strong> <span class="meter-of">of US\$\s1,00 · US\$\s0,50 held<\/span>/, 'its row shows what its attempt holds');
-  const blind = nowMarkup({ ...input, data: { ...data, errors: { waiting: 'Ploeg could not be read.' } } }, {}, at);
-  assert.match(blind, /id="now-row-r-395"/, 'without the waiting group no Run is called left over');
+  const html = nowPage(input, { openRow: 'w-245' }, at);
+  assert.equal(part(html, 'now-work'), '', 'the leftover Run is not at work');
+  assert.match(words(part(html, 'now-row-w-245-row')), /Run 395 \(operator, started 5 d ago ?\) is still marked running: Ploeg did not close it when it stopped this Work Item\. It holds US\$\s0,25 of this Work Item’s budget until the Work Item runs again or is cancelled\./);
+  const both = nowPage({ ...input, data: { ...data, running: [leftover, working], active: [{ id: '300', team: 'unfold', state: 'leased', title: 'Moving one', latestShift: { round: 1, reservedUsd: 0.5, closedAt: null } }] } }, {}, at);
+  assert.match(words(part(both, 'now-work')), /^At work Moving one The builder works on it\./, 'a Run on moving work stays');
+  const blind = nowPage({ ...input, data: { ...data, errors: { waiting: 'Ploeg could not be read.' } } }, {}, at);
+  assert.match(words(part(blind, 'now-work')), /README: tests need Node 24/, 'without the waiting group no Run is called left over');
 });
 
-test('a finished reviewer that changed nothing leads with its verdict in Recently finished', () => {
+test('a finished reviewer that changed nothing leads with its verdict under Finished lately', () => {
   const at = Date.parse('2026-10-27T08:00:00Z');
   const reviewer = { id: '457', workItemId: '50', workItemTitle: 'Merged one', team: 'bronze', role: 'reviewer', round: 4, state: 'finished', startedAt: '2026-10-26T14:45:00Z', finishedAt: '2026-10-26T14:51:00Z', outcome: 'no_change_needed', verdict: 'approve' };
   const data = { demo: false, teams: ['bronze'], fetchedAt: '2026-10-27T08:00:00Z', errors: {}, waiting: [], refused: [], running: [], active: [], recent: [reviewer] };
-  const html = nowMarkup({ data, error: null, since: '2026-10-27T07:00:00Z', summary: { data: null, error: null } }, {}, at);
-  const row = html.match(/<li><a class="list-row" href="#work\/50"[\s\S]*?<\/li>/)[0];
-  assert.match(row, /data-tone="success"/);
-  assert.match(row, />Agent approved</);
+  const row = part(nowPage({ data, error: null, summary: { data: null, error: null } }, {}, at), 'now-ended');
+  assert.match(row, /href="#work\/50"/);
+  assert.match(words(row), /Merged one Agent approved\./);
   assert.doesNotMatch(row, /No change needed/);
 });
 
@@ -305,16 +310,16 @@ test('stopped work offers the buttons its reason names, and an infrastructure fa
   const primary = id => read(byId(id)).primary;
   const links = id => read(byId(id)).links;
 
-  assert.match(row('60'), /Last Run: Infrastructure stopped the Run \(builder, Round 1\) · 2 failed Runs lately/);
-  assert.match(row('60'), /<span class="now-why now-wrap now-fail-why" data-private>pod evicted: the node ran out of memory\.<\/span>/, 'one sentence of why it failed, wrapped');
+  assert.match(row('60'), /Last Run: Infrastructure stopped the Run \(builder, Round 1\), 2 failed Runs lately\./);
+  assert.match(row('60'), /<span data-private>pod evicted: the node ran out of memory\.<\/span>/, 'one sentence of why it failed');
   assert.match(primary('60'), /href="#status"[\s\S]*Check Status/, 'infrastructure failures lead with Status');
-  assert.match(links('60'), /class="button ghost sm"[^>]*data-action="loop-retry" data-id="60"/, 'Try again stays, as a secondary button');
+  assert.match(links('60'), /class="button secondary sm"[^>]*data-action="loop-retry" data-id="60"/, 'Try again stays, as a secondary button');
   assert.match(row('60'), /Trying again is likely to fail the same way until the cluster is healthy/);
-  assert.ok(row('60').includes(`<span class="now-why now-wrap now-infra-note">${retryCaution({ code: 'plan_exhausted' }, { infra: true, owner: 'the cluster' })}</span>`), 'the row and the Work Item page’s confirmation share one sentence');
+  assert.ok(words(row('60')).includes(retryCaution({ code: 'plan_exhausted' }, { infra: true, owner: 'the cluster' })), 'the row and the Work Item page’s confirmation share one sentence');
 
-  assert.match(row('61'), /now-fail-why" data-private>exit status 1</);
+  assert.match(row('61'), /data-private>exit status 1</);
   assert.match(primary('61'), /data-action="loop-retry" data-id="61"[\s\S]*Try again/, 'an agent failure leads with Try again');
-  assert.doesNotMatch(row('61'), /now-infra-note|href="#status"/);
+  assert.doesNotMatch(row('61'), /likely to fail the same way|href="#status"/);
   assert.match(links('61'), /data-action="now-cancel" data-id="61"[\s\S]*?>Cancel</, 'an open attempt can be cancelled');
   assert.doesNotMatch(row('60'), /now-cancel/, 'no Cancel where Ploeg has nothing left to withdraw');
 
@@ -352,7 +357,7 @@ test('a List Ploeg reads shows its tasks as startable without judging a brief no
 test('the hand-off sheet of a List Ploeg reads says whom to assign and opens the task there', () => {
   const reason = 'In ClickUp, assign this task to “unfold”.';
   const html = sheetMarkup({ task: task(1, { provider: 'clickup' }), source: bound('active'), repository: 'acme/shop', status: status({ teams: [], handoff: { allowed: false, reason } }) });
-  assert.match(html, /<p class="sheet-none">In ClickUp, assign this task to “unfold”\.<\/p>/);
+  assert.match(html, /In ClickUp, assign this task to “unfold”\./);
   assert.match(html, /<a[^>]*id="sheet-submit"[^>]*href="https:\/\/tracker\.test\/tasks\/1"|<a[^>]*href="https:\/\/tracker\.test\/tasks\/1"[^>]*id="sheet-submit"/);
   assert.match(html, /You assign “unfold” to #1\. Unfold holds no ClickUp token/);
   assert.match(html, /remove “unfold” from the task in ClickUp/);

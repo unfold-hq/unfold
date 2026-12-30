@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tasksFirstRun } from '../public/core/tasks-first-run.js';
+import { tasksFirstRun } from '../public/screens/tasks/first-run.js';
 
 const words = html => html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, '');
 

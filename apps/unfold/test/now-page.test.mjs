@@ -1,9 +1,11 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearNowMarkup, firstRows } from '../public/screens/now/page.js';
+import { nowPage } from '../public/screens/now/page.js';
+import { byId, words } from './markup-support.mjs';
 import { snoozeFingerprint, snoozeKey } from '../public/core/snoozes.js';
 import { loopCounts, shownIds } from '../public/screens/now/reading.js';
+import { firstRows } from '../public/screens/now/rows.js';
 
 const now = Date.parse('2026-12-20T10:00:00Z');
 const ago = minutes => new Date(now - minutes * 60_000).toISOString();
@@ -17,14 +19,14 @@ const finished = (id, workItemId, minutes, outcome = 'pr_opened') => run(id, wor
 const refused = { provider: 'vikunja', externalId: 'VIK-900', title: 'Task 900', team: 'delivery', board: 'Shop', code: 'label_missing', labels: [], allowedLabels: ['repo/shop'], reason: '', refusedAt: ago(30), url: 'https://tracker.test/tasks/900', link: 'task' };
 const data = (extra = {}) => ({ demo: false, teams: ['delivery'], fetchedAt: ago(0), errors: {}, waiting: [], refused: [], active: [], running: [], recent: [], offCourse: [], ...extra });
 const view = (extra, more = {}) => ({ data: data(extra), error: null, summary: { data: null, error: null }, ...more });
-const draw = (extra, options = {}, more = {}) => clearNowMarkup(view(extra, more), { snoozes: [], canCancel: true, retryTogether: true, ...options }, now);
-const rowOf = (html, id) => { const start = html.lastIndexOf('<li class="nc-row"', html.indexOf(`id="${id}"`)); return html.slice(start, html.indexOf('</li>', start)); };
+const draw = (extra, options = {}, more = {}) => nowPage(view(extra, more), { snoozes: [], canCancel: true, retryTogether: true, ...options }, now);
+const rowOf = (html, id) => byId(html, `${id}-row`);
 const titles = html => [...html.matchAll(/data-now-row[^>]*>([^<]+)</g)].map(match => match[1]);
 
 test('the page opens with how many things wait, the number the Now badge shows', () => {
   const waiting = [review(1), stopped(2, 'run_stuck'), item(3, 'proposed')];
   const html = draw({ waiting, refused: [refused] });
-  assert.match(html, /id="now-clear-head">4 things wait for you</);
+  assert.match(html, /id="now-head-title">4 things wait for you</);
   assert.equal(loopCounts(view({ waiting, refused: [refused] })).needYou, 4);
   assert.match(draw({ waiting: [review(1)] }), />1 thing waits for you</);
   assert.match(draw({}), />Nothing waits for you<[\s\S]*No agent is at work\./);
@@ -35,7 +37,7 @@ test('what waits stands in the order a person deals with it, and the rest is cou
   const waiting = [item(1, 'proposed'), stopped(2, 'run_stuck'), review(3), review(4), review(5), review(6), question];
   const html = draw({ waiting, refused: [refused] });
   assert.deepEqual(titles(html), ['Work 9', 'Work 3', 'Work 4', 'Work 5', 'Work 6']);
-  assert.match(html, /Show 3 more: 1 stopped, 1 to approve and 1 could not start/);
+  assert.match(words(html), /Show 3 more 1 stopped, 1 to approve and 1 could not start/);
   const all = draw({ waiting, refused: [refused] }, { showAll: true });
   assert.deepEqual(titles(all), ['Work 9', 'Work 3', 'Work 4', 'Work 5', 'Work 6', 'Work 2', 'Work 1', 'Task 900']);
   assert.match(all, new RegExp(`Show only the first ${firstRows}`));
@@ -73,9 +75,9 @@ test('a row says in one sentence what is needed and keeps the rest behind its ar
   assert.match(rowOf(closed, 'now-row-w-3'), /The checks still run\./);
   assert.match(rowOf(closed, 'now-row-w-4'), /Ready to review\. An agent reviewer approved it\./);
   assert.doesNotMatch(closed, /Adds the total|Open in Vikunja|Round 2/);
-  assert.match(closed, /id="now-open-now-row-w-1"[^>]*aria-expanded="false"/);
+  assert.match(closed, /aria-expanded="false" aria-label="More about “Work 1”"/);
   const open = draw({ waiting }, { openRow: 'w-1' });
-  assert.match(open, /aria-expanded="true" aria-controls="now-row-w-1-more"/);
+  assert.match(open, /aria-expanded="true" aria-controls="now-row-w-1-row-more"/);
   for (const text of ['Adds the total.', 'The e-mail is not written.', 'Open in Vikunja', 'Round 2']) assert(open.includes(text), text);
 });
 
@@ -89,9 +91,10 @@ test('work that stopped on one shared cause is one row that starts all of it aga
   const waiting = [1, 2, 3].map(id => stopped(id, 'shared_budget_spent'));
   const html = draw({ waiting }, { openRow: 's-shared_budget_spent' });
   assert.match(html, />3 things wait for you</);
-  assert.deepEqual(titles(html), ['3 Work Items stopped for the same reason']);
+  assert.deepEqual(titles(html), ['3 Work Items stopped for the same reason', 'Work 1', 'Work 2', 'Work 3']);
+  assert.deepEqual(titles(draw({ waiting })), ['3 Work Items stopped for the same reason'], 'the three stand in the row once it is open');
   assert.match(html, /data-action="retry-together"[^>]*data-ids="1 2 3"/);
-  assert.match(html, /<li><a href="#work\/2">Work 2<\/a><\/li>/);
+  assert.match(html, /href="#work\/2"[^>]*>Work 2</);
 });
 
 test('no amount of money is on the page', () => {
@@ -112,7 +115,7 @@ test('new work waits behind a button during a live refresh, and the count includ
   const waiting = [review(1), review(2)];
   const html = draw({ waiting }, {}, { shown: shownIds(data({ waiting: [waiting[0]] })) });
   assert.match(html, />2 things wait for you</);
-  assert.match(html, /1 new Work Item · Show/);
+  assert.match(html, /Show 1 new Work Item/);
   assert.deepEqual(titles(html), ['Work 1']);
 });
 
@@ -121,9 +124,9 @@ test('what could start next and what ended are folded until the person opens the
   const start = { queue: [{ task, sourceId: 's', position: 0, readiness: { state: 'ready', label: 'Marked ready', tone: 'success', facts: [] }, blocker: '' }], sources: [{ id: 's', name: 'List 901500000001', provider: 'vikunja' }, { id: 't', name: 'Shop', provider: 'vikunja' }], room: { used: 4, size: 4, full: true } };
   const input = { recent: [finished(33, 7, 40)] };
   const closed = draw(input, { start });
-  assert.match(closed, /<details class="nc-fold" id="now-next"><summary data-action="fold" data-id="now-next">/);
+  assert.match(closed, /<details class="section section-fold" id="now-next"><summary data-action="fold" data-id="now-next">/);
   assert.match(closed, /1 task agents can take, once you have decided on what waits/);
-  assert.match(closed, /<details class="nc-fold" id="now-ended">/);
+  assert.match(closed, /<details class="section section-fold" id="now-ended">/);
   assert.doesNotMatch(closed, /List 901500000001/, 'a List known by its number only is not named');
   assert.match(draw(input, { start, sections: new Set(['now-next']) }), /id="now-next" open>/);
   assert.doesNotMatch(draw(input, { start: { ...start, sources: [] } }), /now-next/);
@@ -157,12 +160,13 @@ test('a list Ploeg could not give says so instead of reading as clear', () => {
 
 test('snoozed work leaves the page and its count and stays one click away', () => {
   const waiting = [stopped(2, 'run_stuck'), review(1)];
-  assert.match(draw({ waiting }, { openRow: 'w-2' }), /data-action="now-snooze-menu"/);
+  assert.match(draw({ waiting }, { openRow: 'w-2' }), /<summary[^>]*>[\s\S]*?Snooze[\s\S]*?data-action="now-snooze"/);
   const snoozes = [{ key: snoozeKey(waiting[0], 'work'), fingerprint: snoozeFingerprint(waiting[0], 'work'), kind: 'snooze', untilAt: null }];
   const html = draw({ waiting, recent: [finished(31, 2, 20)] }, { snoozes });
   assert.match(html, />1 thing waits for you</);
-  assert.deepEqual(titles(html), ['Work 1'], 'snoozed work does not come back under Finished lately');
-  assert.match(html, /1 snoozed · Show/);
+  assert.deepEqual(titles(html.replace(byId(html, 'now-snoozed'), '')), ['Work 1'], 'snoozed work does not come back under Finished lately');
+  assert.deepEqual(titles(byId(html, 'now-snoozed')), ['Work 2']);
+  assert.match(words(html), /Put off 1/);
 });
 
 test('titles and agent text are escaped', () => {

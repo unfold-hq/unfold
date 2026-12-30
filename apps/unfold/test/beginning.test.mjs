@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { beginningMarkup } from '../public/screens/now/beginning.js';
+import { words } from './markup-support.mjs';
 
-const words = html => html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const assignStep = { stage: 'task', id: 'cp-1', name: 'Bakery', title: 'Hand over the first task', text: 'Assign a task in Bakery shop to Ploeg.' };
 const task = (id, extra = {}) => ({ id, title: `Task ${id}`, detail: 'Says when it is done', href: `#tasks?task=${id}`, assign: { label: 'Assign in ClickUp', href: `https://app.clickup.com/t/${id}` }, ...extra });
 const primaries = html => [...html.matchAll(/<(?:a|button)[^>]*class="button primary[^"]*"[^>]*id="([^"]+)"/g)].map(([, id]) => id);
 
 test('the first day asks for one step and offers the practice round beside it', () => {
   const page = beginningMarkup(assignStep);
-  assert.match(words(page), /Start here Hand over the first task Assign a task in Bakery shop to Ploeg\. Open the project See how it goes first/);
+  assert.match(words(page), /^Hand over the first task Assign a task in Bakery shop to Ploeg\. Open the project See how it goes first/);
   assert.deepEqual(primaries(page), ['now-begin'], 'one button stands out');
   assert.match(page, /href="#projects\/cp-1"/);
   assert.match(page, /href="#practice"/);
@@ -28,13 +28,13 @@ test('own tasks that suit a first hand-over come with the place to assign them',
 
 test('an installation that reads its tasks from the configuration starts with an own task', () => {
   const page = beginningMarkup({ stage: 'choose' }, { tasks: [task('a1', { assign: null })] });
-  assert.match(words(page), /Hand over the first task .* Good ones to start with: Task a1/);
+  assert.match(words(page), /Hand over the first task .* Good ones to start with Task a1/);
   assert.match(page, /href="#tasks"/);
 });
 
 test('a step of a project names the project and leaves tasks for later', () => {
   const page = beginningMarkup({ ...assignStep, stage: 'project', title: 'Choose the Team', text: 'It does the work.' }, { tasks: [task('a1')] });
-  assert.match(words(page), /Next step for Bakery Choose the Team It does the work\./);
+  assert.match(words(page), /^Choose the Team Next step for Bakery\. It does the work\./);
   assert.doesNotMatch(page, /Task a1/);
 });
 

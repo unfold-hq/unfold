@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentExtent, streamChart, streamExtent, streamLanes, streamStats, streamTicks } from '../public/core/value-stream.js';
+import { agentExtent, streamExtent, streamLanes, streamStats, streamTicks } from '../public/core/value-stream.js';
+import { streamChart } from '../public/screens/work/stream.js';
 
 const now = Date.parse('2026-10-02T16:00:00Z');
 const stream = {
@@ -56,9 +57,9 @@ test('the chart offers the agent zoom only when it helps, links Run bars to thei
   const whole = streamChart({ lanes, stream, now });
   assert.match(whole, /data-action="work-stream-zoom"/);
   assert.match(whole, /data-action="work-run" data-id="12"/);
-  assert.match(whole, /class="stream-now"/);
+  assert.match(whole, /class="lane-now"/);
   assert.match(whole, /Created in the tracker: /);
-  assert.match(whole, /<li>CI shows the latest runs/);
+  assert.match(whole, /<p class="note"><span>CI shows the latest runs/);
   const zoomed = streamChart({ lanes, stream, now, zoom: 'agents' });
   assert.match(zoomed, /aria-pressed="true"[^>]*data-id="agents"|data-id="agents"[^>]*aria-pressed="true"/);
   assert.doesNotMatch(zoomed, /Before Ploeg/);

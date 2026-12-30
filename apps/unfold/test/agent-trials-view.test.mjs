@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeOf, seatsOf, teamPage } from '../public/core/agent-team.js';
 import { resultsPage } from '../public/core/agent-results.js';
-import { startSteps } from '../public/core/start-steps.js';
+import { stepPickers } from '../public/screens/start-work/who.js';
 import { trialWords } from '../public/core/agent-trials.js';
 import { setKnownModels } from '../public/core/run-profile.js';
 
@@ -74,7 +74,7 @@ test('the results show who is on trial and what came of it', () => {
 
 test('the start form says who is tried on this task too, while the usual agent does the step', () => {
   const agents = [house, strong].map(entry => ({ ...entry, targets: ['shop'] })), team = { steps: [step(), review] };
-  const form = fields => startSteps({ team, agents, chosen: [{ role: 'builder', agent: house.id }], target: 'shop', standing: [{ role: 'builder', agent: house.id }], trying: [{ role: 'builder', agent: strong.id, tasks: 5 }, { role: 'reviewer', agent: strong.id, tasks: 5 }], ...fields });
+  const form = fields => stepPickers({ team, agents, chosen: [{ role: 'builder', agent: house.id }], target: 'shop', standing: [{ role: 'builder', agent: house.id }], trying: [{ role: 'builder', agent: strong.id, tasks: 5 }, { role: 'reviewer', agent: strong.id, tasks: 5 }], ...fields });
   assert.match(text(form()), /on trial here\. Until it had its 5 tasks, it does this step of yours too, as a second version with its own cost\./);
   assert.match(text(form()), /it does this step of yours too, and its verdict does not count\./);
   assert.doesNotMatch(text(form({ chosen: [] })), /second version/, 'the person left the step to the Team');

@@ -12,9 +12,10 @@ import { askedSince } from '../src/person-notes.ts';
 import { PloegError, detail as readDetail, type PloegDetail, type PloegQuestion, type PloegSaid } from '../src/ploeg.ts';
 import type { Refinement } from '../src/refinement/types.ts';
 import type { User } from '../src/types.ts';
-import { coordinationSection, tellForm } from '../public/core/coordination-view.js';
+import { coordinationSection } from '../public/core/coordination-view.js';
 import { Auth } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
+import { tellForm } from '../public/screens/projects/together.js';
 
 const ann: User = { id: 'ann', name: 'Ann', role: 'operator' };
 const project = { id: 'cp-000000000001', tenant: 'default', name: 'Exam planner', goal: 'Teachers plan exams.', brief: 'Dates are written as ISO 8601.' } as unknown as ClientProject;

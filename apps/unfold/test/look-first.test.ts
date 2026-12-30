@@ -8,8 +8,9 @@ import { pathRules } from '../src/review/path-rules.ts';
 import type { WaitingChange } from '../src/review/same-files.ts';
 import { LookFirstService, runRemarks, type AlertedCourse, type LookFirstSource } from '../src/review/service.ts';
 import { findDeliveryPublisher } from '../src/delivery-publisher.ts';
-import { laterChanges, laterChangesNote, lookFirstPart } from '../public/core/look-first.js';
+import { laterChanges, laterChangesNote } from '../public/core/look-first.js';
 import { application, request } from './api-support.ts';
+import { lookFirstPart } from '../public/screens/work/look.js';
 
 const modified = (...paths: string[]): ChangedFile[] => paths.map(path => ({ path, status: 'modified' }));
 const remark = (problem: string, extra: Partial<RunRemark> = {}): RunRemark => ({ runId: '7', role: 'implementer', round: 1, problem, at: '2026-12-20T09:00:00Z', ...extra });

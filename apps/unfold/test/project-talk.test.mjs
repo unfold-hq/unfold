@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectTalk, talkButtons, talkKnows, talkTabs, talkTurns, talkWork, waitsHere } from '../public/core/project-talk.js';
+import { projectTalk, talkButtons, talkTabs, talkTurns } from '../public/screens/projects/talk.js';
+import { talkKnows, talkWork } from '../public/screens/projects/beside.js';
+import { waitsHere } from '../public/core/project-work.js';
+import { byId, words } from './markup-support.mjs';
 
 const project = fields => ({ id: 'cp-0123456789ab', name: 'Webshop', goal: '', brief: '', targets: ['shop'], files: [], notes: [], ...fields });
 const work = fields => ({ id: '109', title: 'Refund once', state: 'queued', waitsFor: '', team: 'delivery', repository: 'example/shop', pullRequestUrl: '', startedAt: '2026-12-24T11:00:00Z', startedBy: 'Sam', list: '', agent: '', versionOf: '', ...fields });
@@ -19,9 +22,10 @@ test('an empty conversation asks what should change, and a viewer only reads', (
 
 test('an offer shows what starts, where, what it may cost and what the agents read, with one button to start it', () => {
   const open = shown([turn({ parts: [offer()] })]);
-  assert.match(open, /Gift wrapping[\s\S]*Let people wrap a gift\.[\s\S]*example\/shop · at most \$5\.00 for one attempt[\s\S]*Start it\?[\s\S]*data-action="offer-yes"[^>]*data-offer="of-0123456789ab"[\s\S]*data-action="offer-no"/);
+  assert.equal(words(byId(open, 'card-of-0123456789ab')), 'Gift wrapping example/shop · at most $5.00 for one attempt Let people wrap a gift. Exactly what happens Start it? Start No');
+  assert.match(open, /data-action="offer-yes"[^>]*data-offer="of-0123456789ab"[\s\S]*data-action="offer-no"/);
   assert.doesNotMatch(open, /offer-all/, 'one piece of work needs one button');
-  assert.doesNotMatch(shown([turn({ text: 'Let people wrap a gift.', parts: [offer()] })]).split('talk-offer')[1], /Let people wrap a gift\./, 'words the person just wrote are not repeated');
+  assert.doesNotMatch(shown([turn({ text: 'Let people wrap a gift.', parts: [offer()] })]).split('id="card-')[1], /Let people wrap a gift\./, 'words the person just wrote are not repeated');
   const long = shown([turn({ parts: [offer({ brief: 'x'.repeat(400) })] })]);
   assert.match(long, /What the agents read/);
 });
@@ -53,15 +57,16 @@ test('work stands by what it needs, with what waits for a person first and what 
   const list = [work({ state: 'done', title: 'Old thing' }), work({ id: '1', title: 'Busy thing' }), work({ id: '2', state: 'awaiting_review', title: 'Read me', pullRequestUrl: 'https://git.example.test/pulls/4' }), work({ id: '3', state: 'needs_human', title: 'Stuck thing', waitsFor: 'Paper or box?' })];
   const coordination = { messages: [{ state: 'proposed' }, { state: 'sent' }] };
   const page = talkWork({ detail: detail({}, { work: list }), coordination });
-  assert.match(page, /Waiting on you<span class="num">2<[\s\S]*Stuck thing[\s\S]*Paper or box\?[\s\S]*href="#projects\/cp-0123456789ab\/settings">1 answer between agents[\s\S]*Ready for review[\s\S]*Read me[\s\S]*https:\/\/git\.example\.test\/pulls\/4[\s\S]*Working[\s\S]*Busy thing[\s\S]*Done[\s\S]*Old thing/);
+  assert.match(words(page), /Waiting on you 2 Stuck thing Paper or box\? .*1 answer between agents to look at Ready for review 1 Read me .*Working 1 Busy thing Queued .*Done 1 Old thing/);
+  assert.match(page, /href="#projects\/cp-0123456789ab\/settings"[^>]*>1 answer between agents[\s\S]*https:\/\/git\.example\.test\/pulls\/4/);
   assert.equal(waitsHere(list, coordination), 3);
-  assert.match(talkTabs({ detail: detail({}, { work: list }), coordination, tab: 'work' }), /aria-pressed="true">Work<span class="app-count" data-tone="attention">3</);
+  assert.match(talkTabs({ detail: detail({}, { work: list }), coordination, tab: 'work' }), /aria-pressed="true"[^>]*>Work<span class="count">3</);
 });
 
 test('a row names who started it or its List, the agent of a version, and its repository only among several', () => {
   const page = (fields, rest) => talkWork({ detail: detail(fields, { work: [work(rest)] }) });
-  assert.match(page({}, {}), /Sam · /);
-  assert.match(page({}, { list: 'Sprint 12', startedBy: '' }), /From Sprint 12 · /);
+  assert.match(page({}, {}), /Started by Sam</);
+  assert.match(page({}, { list: 'Sprint 12', startedBy: '' }), /From Sprint 12</);
   assert.match(page({}, { agent: 'claude-code' }), /Claude Code/);
   assert.doesNotMatch(page({}, {}), /example\/shop/);
   assert.match(page({ targets: ['shop', 'orders'] }, {}), /example\/shop/);

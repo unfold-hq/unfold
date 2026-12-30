@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectUpdate } from '../src/project-update.ts';
 import type { PloegDetail } from '../src/ploeg.ts';
-import { updateLanguage, updateSheet, updateText } from '../public/core/project-update.js';
+import { updateLanguage, updateText } from '../public/core/project-update.js';
+import { updateSheet } from '../public/screens/projects/update.js';
 
 const now = '2026-12-25T12:00:00.000Z';
 type Told = { state: string; title?: string; mergedAt?: string; number?: number; revertedBy?: { number: number; mergedAt: string | null }; updatedAt?: string; runs?: object[]; questions?: object[]; premiseCheck?: object; versionOf?: string; ownWork?: object };

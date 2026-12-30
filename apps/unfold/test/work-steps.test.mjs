@@ -161,10 +161,10 @@ test('a step shorter than a second reads as such', () => {
 test('a working agent shows its step, its last output and how long it has been silent', () => {
   const doing = { step: { number: 2, of: 4, text: 'Write <the> function' }, output: { at: at(20), what: 'npm test' } };
   const said = (what, error = null) => agentDoing({ data: { doing: what }, error }, now(32));
-  assert.equal(text(said(doing)), '2 of 4: Write &lt;the&gt; function · npm test 12 s since its last output');
+  assert.equal(text(said(doing)), '2 of 4: Write &lt;the&gt; function · npm test · 12 s since its last output');
   assert.match(said(doing), /data-elapsed-since=/);
   assert.equal(said(doing, { message: 'gone' }), '', 'no clock runs on while Unfold cannot read');
-  assert.equal(text(said({ ...doing, output: { at: at(20), what: 'Starting' } })), '2 of 4: Write &lt;the&gt; function 12 s since its last output', 'an agent with a plan started already');
+  assert.equal(text(said({ ...doing, output: { at: at(20), what: 'Starting' } })), '2 of 4: Write &lt;the&gt; function · 12 s since its last output', 'an agent with a plan started already');
   assert.equal(said({ step: null, output: null }), '');
   assert.equal(agentDoing(null, now(32)), '');
 });

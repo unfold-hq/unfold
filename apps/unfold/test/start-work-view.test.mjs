@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asksRepository, chosenBuilders, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { asksRepository, chosenBuilders, chosenWhere, lateFiles, requestFor, startBody, startedNotice, titleFrom } from '../public/core/start-work.js';
 import { startRequestId } from '../public/core/start-request.js';
 import { actionPhrase } from '../public/controls/action-phrases.js';
+import { startWorkFacts, startWorkFiles, startWorkMarkup } from '../public/screens/start-work/sheet.js';
 
 const options = {
   demo: false, message: '',
@@ -123,7 +124,7 @@ test('several agents can build the same work where Ploeg takes versions, with wh
   assert.match(shown(), /for one attempt of each harness, as Shop sets it/);
   assert.match(shown({ project: '' }), /about 2 times as much|Tick more than one/);
   const full = shown({ agents: ['', 'claude-code', 'acp/opencode'] });
-  assert.match(full, /value="acp\/pi"[^>]* disabled[\s\S]*At most 3 harnesses can build one task\./);
+  assert.match(full, /At most 3 harnesses can build one task\.[\s\S]*value="acp\/pi"[^>]* disabled/);
   assert.deepEqual(ticked(shown({ agents: ['acp/pi'] })), ['acp/pi']);
   assert.match(shown({ agents: ['acp/pi'] }), /Tick more than one to compare them/);
   const body = startBody(draft({ agents: ['claude-code', ''] }), { team: 'delivery', target: 'webshop' }, null, chosenBuilders(offered.teams[0], { agents: ['claude-code', ''] }));

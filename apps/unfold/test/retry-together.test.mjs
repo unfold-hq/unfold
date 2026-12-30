@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { retryTogetherButton, retryTogetherMarkup, retryTogetherNotice, startTogether, startsAgain } from '../public/core/retry-together.js';
 import { listReason } from '../public/core/reasons.js';
-import { clearNowMarkup } from '../public/screens/now/page.js';
+import { nowPage } from '../public/screens/now/page.js';
 
 import { workMarkup } from '../public/screens/work/detail.js';
 
@@ -30,10 +30,8 @@ test('work that a session drives or that waits for an answer is left out', () =>
 test('Now and Work show the button to whoever may restart work, and never to a viewer', () => {
   const data = { demo: false, teams: ['delivery'], waiting: four, active: [], refused: [], running: [], recent: [], errors: {}, fetchedAt: '2026-12-25T09:31:00Z' };
   const at = Date.parse('2026-12-25T09:31:00Z');
-  for (const markup of [nowMarkup, clearNowMarkup]) {
-    assert.deepEqual(idsIn(markup({ data, error: null }, { retryTogether: true }, at)), ['1', '2', '3', '4']);
-    assert.equal(idsIn(markup({ data, error: null }, { retryTogether: false }, at)), undefined);
-  }
+  assert.deepEqual(idsIn(nowPage({ data, error: null }, { retryTogether: true }, at)), ['1', '2', '3', '4']);
+  assert.equal(idsIn(nowPage({ data, error: null }, { retryTogether: false }, at)), undefined);
   const outage = [1, 2].map(id => stopped(id, '', { state: 'stale', infraFailures: 10 }));
   const page = { available: true, demo: false, teams: [{ id: 'delivery' }], allTeams: true, lanes: { needs_human: { items: four, partial: false }, stale: { items: outage, partial: false } } };
   const work = (lane, canWrite) => workMarkup({ data: page, lane, team: '', canWrite, detailId: null });

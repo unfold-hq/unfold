@@ -2,7 +2,7 @@ import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activePloegLane, appendPage, laneBackLabel, mergeOverviews, ploegLanes, refreshOverview, teamOverview } from '../public/screens/work/lanes.js';
-import { cancelDialogMarkup, contextDialogMarkup, contextErrors, contextReach, contextSize } from '../public/screens/work/dialogs.js';
+import { cancelDialogMarkup, contextDialogMarkup, contextReach } from '../public/screens/work/dialogs.js';
 import { cancelSummary } from '../public/screens/work/standing.js';
 import { canStop, linkLabel, runAttempts, runResult, workItemRef } from '../public/screens/work/records.js';
 import { decisionPlan } from '../public/screens/work/decision.js';
@@ -16,6 +16,7 @@ import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';
 import { noCourse } from '../public/core/run-course.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
+import { contextErrors, contextSize } from '../public/core/context-files.js';
 
 const space = '\u00a0';
 const at = '2026-09-20T10:00:00Z';

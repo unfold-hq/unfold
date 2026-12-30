@@ -5,6 +5,7 @@ import { cardView, cardTabs, notCollected, notReported, demoCost, mergeFallback,
 import { defaultSkin, firstPartySkins, requiredSlots, resolveSkin, runtimeVersion, skinBase, validateManifest } from '../public/cards/registry.js';
 import { render, attach } from '../public/cards/skins/unfold-native/skin.js';
 import { detailMarkup } from '../public/screens/work/detail.js';
+import { byId, words } from './markup-support.mjs';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const space = ' ';
@@ -179,17 +180,12 @@ test('the Work Item page reads its figures from the card data but never draws th
   const model = { lane: 'awaiting_review', team: '', detailId: '105', listHref: '#work', canCancel: false, sessions: [], now: Date.now() };
   const html = detailMarkup(detail, { ...model, card: ploegDemo.cards['105'] });
   assert.doesNotMatch(html, /<unfold-card|id="work-card"/, 'no card on the Work Item page');
-  assert.match(html, /<h3 class="work-status-headline" id="work-status-headline">Ready for your review · No verdict PR #5 after 2 Rounds<\/h3>/);
-  assert(html.indexOf('id="work-status"') > html.indexOf('id="ploeg-item-title"') && html.indexOf('id="work-status"') < html.indexOf('id="work-decision"'), 'the status panel heads the detail, above the review box');
-  assert(html.includes('id="work-rounds"'), 'the Runs stay');
-  const box = html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
-  assert.doesNotMatch(box, /<div class="work-receipt">/, 'the status panel already shows the figures');
-  assert.match(box, /The reviewer reported no change needed but gave no verdict\./, 'the verdict check stays visible');
-  assert.doesNotMatch(box, /not reported: CI|No CI result/, 'the forge reported CI, so the box does not say otherwise');
-  assert.match(box, /<li class="work-check" data-tone="attention">[^]*Findings name an instruction file/, 'warnings stay visible');
-  assert.match(box, /<details class="disclosure" id="work-forge-105"><summary><span class="disclosure-summary">What happens when you merge, ask for changes or close it<\/span>/, 'the forge outcomes are a closed disclosure');
-  assert.match(box, /data-action="work-run" data-id="53">Read the findings/, 'the box keeps the findings action');
-  assert.doesNotMatch(box, /Open pull request #5/, 'the status panel carries the primary action, not the box');
+  assert.match(words(byId(html, 'work-standing')), /^Ready for your review .* Open pull request #5/);
+  const proof = words(byId(html, 'work-proof'));
+  assert.match(proof, /Checks All passed These checks ran: test, build, lint\./, 'the card carries what the forge reported about CI');
+  assert.match(proof, /Agent reviewer Gave no verdict It wrote down what it found but did not approve or refuse\./);
+  assert.match(byId(html, 'work-proof'), /data-action="work-run" data-id="53"/, 'its findings are one press away');
+  assert.match(words(byId(html, 'work-figures-change')), /Checks CI passed Change \+48 −12 3 files/);
 });
 
 const now = Date.parse('2026-10-01T12:00:00Z');

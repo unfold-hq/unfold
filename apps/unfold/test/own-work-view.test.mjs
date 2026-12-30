@@ -5,13 +5,15 @@ import { ploegDemo } from '../src/ploeg-demo.ts';
 import { detailMarkup } from '../public/screens/work/detail.js';
 import { auditEvent } from '../public/core/states.js';
 import { branchToGoOnWith, finishedByItsPerson, offersOwnWork, ownWorkOf, ownWorkStage, turnSentence } from '../public/core/own-work.js';
-import { ownWorkBody, ownWorkHandOverMarkup, ownWorkNameMarkup, ownWorkPlace, ownWorkSendable, ownWorkStartMarkup, ownWorkWhere } from '../public/core/own-work-start.js';
-import { ownWorkCard, ownWorkHistory, ownWorkMarkup } from '../public/core/own-work-view.js';
+import { ownWorkBody, ownWorkSendable, ownWorkWhere } from '../public/core/own-work-start.js';
 import { listReason, waitingGroup } from '../public/core/reasons.js';
 import { workSteps } from '../public/core/work-steps.js';
+import { ownWorkHandOverMarkup, ownWorkNameMarkup, ownWorkPlace, ownWorkStartMarkup } from '../public/screens/own-work/dialogs.js';
+import { ownRows } from '../public/screens/now/also.js';
+import { ownWorkHistory, ownWorkStanding } from '../public/screens/work/person.js';
+import { byId, words } from './markup-support.mjs';
 
 const now = Date.parse('2026-12-30T10:00:00Z');
-const words = html => html.replace(/<[^>]+>/g, ' ').replaceAll('&#39;', '’').replace(/\s+/g, ' ');
 const pullRequest = { number: 57, url: 'https://forge.example.org/example/order-service/pulls/57' };
 const own = (fields = {}) => ({ by: 'anna', name: 'Anna <b>', mine: true, branch: 'own/half-<up>', startedAt: '2026-12-30T08:00:00Z', pullRequest: null, reviewWhenOpened: false, reviewRequestedAt: null, handedOverAt: null, canReview: true, ...fields });
 
@@ -36,40 +38,34 @@ test('own work stands in one of four places, and in none once it is done or hand
   assert.equal(finishedByItsPerson(detail('done', { handedOverAt: '2026-12-30T09:00:00Z' }).item), false, 'agents finished it');
 });
 
-test('the panel tells the person what they can ask for in each place, and others only whose work it is', () => {
-  const asked = (stage, fields) => [...ownWorkMarkup(stages[stage](fields)).matchAll(/data-action="(own-work-[a-z-]+)"[^>]*?(?:data-command="([a-z]+)")?[^>]*>/g)].map(match => match[2] ?? match[1]);
-  const buttons = stage => words(ownWorkMarkup(stages[stage]()));
-  assert.match(buttons('working'), /Name the pull request .*Let agents finish it .*It is done/);
-  assert.doesNotMatch(buttons('working'), /Have Ploeg read it/, 'there is nothing to read yet');
-  assert.match(buttons('open'), /Have Ploeg read it .*Use another pull request .*Let agents finish it/);
-  assert.doesNotMatch(buttons('open'), /It is done/, 'merging finishes it');
-  assert.match(buttons('turn'), /Have it read again/);
-  assert.deepEqual(asked('reading'), []);
-  assert.doesNotMatch(words(ownWorkMarkup(stages.open({ canReview: false }))), /Have Ploeg read it/);
-  for (const stage of Object.keys(stages)) {
-    const theirs = ownWorkMarkup(stages[stage]({ mine: false }));
-    assert.doesNotMatch(theirs, /data-action="own-work/);
-    assert.match(theirs, /Work of Anna &lt;b&gt;/);
-    assert.match(theirs, /own\/half-&lt;up&gt;/);
+test('the page tells the person what they can ask for in each place, and others only whose work it is', () => {
+  const ways = shown => { const { actions, more } = ownWorkStanding(shown); return [words(actions), words(more)]; };
+  assert.deepEqual(ways(stages.working()), ['', 'Name the pull request Let agents finish it It is done'], 'there is nothing to read yet');
+  assert.deepEqual(ways(stages.open()), ['Have Ploeg read it', 'Use another pull request Let agents finish it'], 'merging finishes it');
+  assert.deepEqual(ways(stages.reading()), ['', '']);
+  assert.equal(ways(stages.turn())[0], 'Have it read again');
+  assert.equal(ways(stages.open({ canReview: false }))[0], '');
+  for (const make of Object.values(stages)) {
+    const theirs = make({ mine: false });
+    assert.deepEqual(ways(theirs), ['', '']);
+    assert.match(ownWorkStanding(theirs).extra, /own\/half-&lt;up&gt;/);
   }
-  assert.match(ownWorkMarkup(stages.open(), { failure: 'Ploeg is <busy>.' }), /role="alert">Ploeg is &lt;busy&gt;\./);
-  assert.equal(ownWorkMarkup(detail('needs_human', null)), '');
+  assert.equal(ownWorkStanding(stages.working({ mine: false })).head, 'Anna <b> is on it');
+  assert.match(ownWorkStanding(stages.open(), { failure: 'Ploeg is <busy>.' }).extra, /role="alert">Ploeg is &lt;busy&gt;\./);
+  assert.equal(ownWorkStanding(detail('needs_human', null)), null);
 });
 
-test('both pages of the Work Item show the work as the person’s, and offer nothing that steers an agent', () => {
-  for (const flags of [{}, { 'work.clear-page': true }]) {
-    const page = (shown, fields = {}) => detailMarkup(shown, { ...model, flags, ...fields });
-    const offered = page(detail('needs_human', null));
-    assert.match(offered, /data-action="own-work-open"/, 'a Work Item agents stopped on can be taken on');
-    assert.doesNotMatch(page(detail('needs_human', null), { userRole: 'viewer', canWrite: false, canCancel: false, canAddContext: false }), /own-work-open/);
-    const working = page(stages.working());
-    assert.match(working, /Your own work/);
-    assert.match(working, /own\/half-&lt;up&gt;/);
-    assert.doesNotMatch(working, /own-work-open|data-action="work-retry"|data-action="work-correct-open"/);
-    assert.match(page(stages.open()), /data-command="review"/);
-    assert.match(page(stages.open({ mine: false })), /Work of Anna &lt;b&gt;/);
-    assert.match(page(detail('done')), /did this yourself/);
-  }
+test('the Work Item page shows the work as the person’s, and offers nothing that steers an agent', () => {
+  const page = (shown, fields = {}) => detailMarkup(shown, { ...model, ...fields });
+  assert.match(page(detail('needs_human', null)), /data-action="own-work-open"/, 'a Work Item agents stopped on can be taken on');
+  assert.doesNotMatch(page(detail('needs_human', null), { userRole: 'viewer', canWrite: false, canCancel: false, canAddContext: false }), /own-work-open/);
+  const working = page(stages.working());
+  assert.match(words(byId(working, 'work-standing')), /^You’re on it No agent works on this\./);
+  assert.match(byId(working, 'work-standing'), /own\/half-&lt;up&gt;/);
+  assert.doesNotMatch(working, /own-work-open|data-action="work-retry"|data-action="work-correct-open"/);
+  assert.match(page(stages.open()), /data-command="review"/);
+  assert.match(page(stages.open({ mine: false })), /Anna &lt;b&gt;/);
+  assert.match(page(detail('done')), /did this yourself/);
 });
 
 test('a Work Item can be taken on when agents stopped, not while one works, a review waits or somebody has it', () => {
@@ -108,7 +104,7 @@ test('the dialog asks where the work belongs, except for a Work Item, and sends 
 test('the other two dialogs say what happens to the branch', () => {
   assert.match(ownWorkNameMarkup(stages.working().item), /Name the pull request/);
   assert.match(ownWorkNameMarkup(stages.open().item), /Use another pull request/);
-  assert.match(words(ownWorkHandOverMarkup(stages.open().item)), /go on from what you pushed to own\/half-&lt;up&gt; and push to that same branch/);
+  assert.match(words(ownWorkHandOverMarkup(stages.open().item)), /go on from what you pushed to own\/half-<up> and push to that same branch/);
   assert.match(words(ownWorkHandOverMarkup(stages.working().item)), /start on a branch of their own/);
 });
 
@@ -121,13 +117,12 @@ test('a person goes on with the branch an agent delivered on', () => {
   assert.equal(branchToGoOnWith({ item: { ...shown.item, state: 'done' }, runs: shown.runs, shifts: shown.shifts }), '');
 });
 
-test('Now has a card with the work of the reader, the latest first, and lists put it with nobody who waits', () => {
+test('Now lists the work of the reader, the latest first, and lists put it with nobody who waits', () => {
   const row = (id, state, fields) => ({ ...detail(state, fields).item, id, title: `Work ${id}` });
-  const html = ownWorkCard([row('1', 'needs_human', { startedAt: '2026-12-29T08:00:00Z' }), row('2', 'awaiting_review', { pullRequest }), row('3', 'needs_human', { mine: false })], now);
+  const html = ownRows([row('1', 'needs_human', { startedAt: '2026-12-29T08:00:00Z' }), row('2', 'awaiting_review', { pullRequest }), row('3', 'needs_human', { mine: false })], { now }).join('');
   assert.deepEqual([...html.matchAll(/#work\/(\d)/g)].map(match => match[1]), ['2', '1']);
   assert.match(html, /pulls\/57/);
-  assert.equal(ownWorkCard([row('3', 'needs_human', { mine: false })], now), '');
-  assert.equal(ownWorkCard(undefined, now), '');
+  assert.deepEqual([ownRows([row('3', 'needs_human', { mine: false })], { now }), ownRows(undefined, { now })], [[], []]);
   assert.equal(listReason(stages.working().item).code, 'own_working');
   assert.equal(listReason(stages.turn().item).code, 'own_turn');
   assert.notEqual(waitingGroup(stages.open({ mine: false }).item), waitingGroup(stages.turn().item));

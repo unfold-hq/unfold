@@ -7,7 +7,9 @@ import { detailMarkup } from '../public/screens/work/detail.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
 
+import { nowPage } from '../public/screens/now/page.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
+import { byId, words } from './markup-support.mjs';
 
 const now = Date.parse('2026-09-20T12:00:00Z');
 const asked = '2026-09-20T10:00:00Z';
@@ -33,11 +35,11 @@ test('a queued Work Item names the tasks it waits for, and only while it is queu
 
 test('the Work Item page links the task it waits for and never blames the workers', () => {
   const html = page(queued([blocker]));
-  assert.match(html, /Waiting for another task/);
-  assert.match(html, /It starts when this task is done in Vikunja:[\s\S]*?<a href="#work\/41">Collect the &lt;contact&gt; details<\/a>/);
-  assert.match(html, /remove the dependency in the tracker/);
+  assert.match(words(byId(html, 'work-standing')), /Waiting for another task/);
+  assert.match(words(html), /It starts when this task is done in Vikunja\. To start it sooner, remove the dependency there/);
+  assert.match(html, /href="#work\/41">Collect the &lt;contact&gt; details<\/a>/);
   assert.doesNotMatch(html, /worker of the Team is free|No worker has picked this up/);
-  assert.match(page(queued([blocker, second])), /It starts when these tasks are done in Vikunja:/);
+  assert.match(page(queued([blocker, second])), /It starts when these tasks are done in Vikunja\./);
   assert.match(page(queued([])), /No worker has picked this up for 2 h/);
   assert.deepEqual([workerWait(queued([blocker]), now), workerWait(queued([]), now)], [null, 7200]);
 });
@@ -46,7 +48,7 @@ test('the live view and Now say the same', () => {
   assert.deepEqual(live(queued([blocker])), { head: 'Waiting for another task.', sub: 'It starts when “Collect the <contact> details” is done in Vikunja.', tone: 'neutral' });
   assert.equal(live(queued([])).head, 'Waiting for a worker.');
   const { item } = queued([blocker]);
-  const html = nowMarkup({ data: { demo: false, waiting: [], running: [], recent: [], active: [item], errors: {}, fetchedAt: asked }, error: null, loading: false, summary: { data: null, error: null } }, { userName: 'op' }, now);
+  const html = nowPage({ data: { demo: false, waiting: [], running: [], recent: [], active: [item], errors: {}, fetchedAt: asked }, error: null, loading: false, summary: { data: null, error: null } }, {}, now);
   assert.match(html, /Waiting for “Collect the &lt;contact&gt; details”/);
-  assert.doesNotMatch(html, /now-flight-state">Waiting for a worker/);
+  assert.doesNotMatch(words(byId(html, 'now-work')), /starts when a worker/);
 });

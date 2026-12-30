@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canCorrect, correctButton, correctDialogMarkup, correctionLimit, correctionMarkup, correctionProblem } from '../public/core/correction.js';
-import { offCourseBox } from '../public/core/off-course.js';
-import { takeOverMarkup } from '../public/core/take-over.js';
+import { canCorrect, correctionLimit, correctionProblem } from '../public/core/correction.js';
+import { correctButton, correctionNotice, correctionStanding, offCourseStanding } from '../public/screens/work/course.js';
+import { correctDialogMarkup } from '../public/screens/work/dialogs.js';
+import { words } from './markup-support.mjs';
 
 const me = { id: 'ann', role: 'operator' };
 const asked = '2026-12-20T09:11:00.000Z';
@@ -37,34 +38,34 @@ test('the dialog says what happens to the agent and its work, and a correction t
 });
 
 test('the page says how far a correction got until the attempt after it', () => {
-  assert.equal(correctionMarkup(detail(), { viewer: me }), '');
-  const waiting = correctionMarkup(detail(correction()), { viewer: me });
-  assert.match(waiting, /The agent stops to go on with your words/);
-  assert.match(waiting, /Leave the &lt;login&gt; page alone/);
-  assert.match(correctionMarkup(detail(correction()), { viewer: { id: 'bob', role: 'operator' } }), /go on with Ann’s words/);
+  assert.deepEqual([correctionStanding(detail(), me), correctionNotice(detail(), { viewer: me })], [null, '']);
+  const waiting = correctionStanding(detail(correction()), me);
+  assert.equal(waiting.head, 'The agent stops to go on with your words');
+  assert.match(waiting.extra, /Leave the &lt;login&gt; page alone/);
+  assert.equal(correctionStanding(detail(correction()), { id: 'bob', role: 'operator' }).head, 'The agent stops to go on with Ann’s words');
   const sent = correction({ state: 'sent', settledAt: '2026-12-20T09:13:00.000Z', round: 1 });
   const passed = detail(sent, { shifts: [detail().shifts[0], next] });
-  assert.match(correctionMarkup(passed, { viewer: me }), /You corrected the agent at .+ A fresh one went on at .+ from the same branch/);
-  assert.match(correctionMarkup(passed, { viewer: me }), /from the same branch, with:<\/p><blockquote/);
-  const shownWithTheTask = correctionMarkup({ ...passed, personNotes: [{ at: asked, by: 'ann', name: 'Ann', text: sent.note }] }, { viewer: me });
+  assert.equal(correctionStanding(passed, me), null);
+  const said = words(correctionNotice(passed, { viewer: me }));
+  assert.match(said, /^You corrected the agent at .+ A fresh one went on at .+, from the same branch, with: /);
+  assert.match(said, /Leave the <login> page alone/);
+  const shownWithTheTask = words(correctionNotice({ ...passed, personNotes: [{ at: asked, by: 'ann', name: 'Ann', text: sent.note }] }, { viewer: me }));
   assert.match(shownWithTheTask, /from the same branch\. The words stand with the task\./);
-  assert.doesNotMatch(shownWithTheTask, /<blockquote/, 'the same words do not stand on the page twice');
-  assert.equal(correctionMarkup(detail(sent, { shifts: [...passed.shifts, { ...next, id: 's3' }] }), { viewer: me }), '', 'a later attempt has its own story');
+  assert.doesNotMatch(shownWithTheTask, /login/, 'the same words do not stand on the page twice');
+  assert.equal(correctionNotice(detail(sent, { shifts: [...passed.shifts, { ...next, id: 's3' }] }), { viewer: me }), '', 'a later attempt has its own story');
 });
 
 test('a correction that did not arrive says why, and what to do when the agent did stop', () => {
   const failed = correction({ state: 'failed', settledAt: '2026-12-20T09:41:00.000Z', reason: 'The agent did not stop within half an hour.' });
-  const html = correctionMarkup(detail(failed), { viewer: me });
-  assert.match(html, /The correction did not reach the agent/);
-  assert.match(html, /The agent did not stop within half an hour\. Send it again if it still matters\./);
-  assert.match(html, /Send it again<\/span>|Send it again<\/button>/);
+  const said = words(correctionNotice(detail(failed), { viewer: me }));
+  assert.match(said, /^The correction did not reach the agent The agent did not stop within half an hour\. Send it again if it still matters\. .* Send it again$/);
   const parked = detail(failed, { runs: [], takeOver: { state: 'taken_over', by: 'ann' } });
-  assert.match(correctionMarkup(parked, { viewer: me }), /Hand the work back yourself/);
+  assert.match(words(correctionNotice(parked, { viewer: me })), /Hand the work back yourself/);
 });
 
-test('the alert and the take-over panel offer the correction before anything else', () => {
+test('an agent that goes off course can be corrected before anything else, and says nothing more while it stops for the words', () => {
   const alerts = [{ problem: 'repeat', title: 'Runs the same command again and again', ask: 'Look at what the command says.', reason: 'It ran 5 times', since: '2026-12-20T09:05:00Z', endedAt: null }];
-  const box = offCourseBox([{ runId: '7', alerts }], { workItemId: '42', now: Date.parse(asked), correct: '<button>Correct it</button>', actions: ['<button>Take control</button>'] });
-  assert.ok(box.indexOf('Correct it') < box.indexOf('Take control'));
-  assert.match(takeOverMarkup(detail(), { viewer: me, correct: '<button>Correct it</button>' }), /<button>Correct it<\/button>/);
+  const model = { course: { data: { runs: [{ runId: '7', alerts }] } }, now: Date.parse(asked), userId: 'ann', userRole: 'operator' };
+  assert.match(words(offCourseStanding(detail(), model).actions), /^Correct it See what it does$/);
+  assert.equal(offCourseStanding(detail(correction()), model), null);
 });

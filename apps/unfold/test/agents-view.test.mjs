@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { agentBody, agentDraft, agentFits, agentProblems, agentsPage, benchPart, copiedDraft, isChanged, offeredParts, stuckWords, withPart } from '../public/core/agent-bench.js';
 import { agentTruth, harnessFacts, harnessesNotOffered, modelFacts } from '../public/core/harnesses.js';
 import { setKnownModels } from '../public/core/run-profile.js';
-import { buildsAlone, chosenSteps, startSteps } from '../public/core/start-steps.js';
-import { chosenWorkers, requestFor, startBody, startWorkFacts } from '../public/core/start-work.js';
+import { buildsAlone, chosenSteps } from '../public/core/start-steps.js';
+import { stepPickers } from '../public/screens/start-work/who.js';
+import { chosenWorkers, requestFor, startBody } from '../public/core/start-work.js';
 import { statusFacts } from '../public/screens/work/figures.js';
+import { startWorkFacts } from '../public/screens/start-work/sheet.js';
 
 const hostile = '"><img src=x onerror=alert(1)>';
 const known = [{ names: ['glm-5.3-flash'], label: 'GLM-5.3 Flash', runsOn: 'Z.ai', ownHardware: false }, { names: ['qwen3.8-27b'], label: 'Qwen3.8 27B', runsOn: 'the office server', ownHardware: true }, { names: ['fast'], label: 'House model', runsOn: 'Z.ai', ownHardware: false }];
@@ -124,8 +126,8 @@ const draft = fields => ({ brief: 'Round once.', title: 'Round once', project: n
 test('starting work offers every step the agents that can do it, and names the two that share a model', () => {
   setKnownModels(known);
   const shown = startWorkFacts({ options, draft: draft({ steps: { builder: 'ag-1', reviewer: 'ag-2' } }) });
-  assert.match(shown, /Who does each step[\s\S]*Build<span class="start-step-does">changes code[\s\S]*Default: OpenHands with GLM-5\.3 Flash[\s\S]*value="ag-1" selected>House builder: OpenHands with GLM-5\.3 Flash/);
-  assert.match(shown, /Review<span class="start-step-does">only reads[\s\S]*value="ag-2" selected>Reviewer: Claude Code with GLM-5\.3 Flash[\s\S]*Cannot do this step[\s\S]*value="ag-1" disabled/);
+  assert.match(shown, /Who does each step[\s\S]*Build<[\s\S]*Default: OpenHands with GLM-5\.3 Flash[\s\S]*value="ag-1" selected>House builder: OpenHands with GLM-5\.3 Flash[\s\S]*Changes code\./);
+  assert.match(shown, /Review<[\s\S]*value="ag-2" selected>Reviewer: Claude Code with GLM-5\.3 Flash[\s\S]*Cannot do this step[\s\S]*value="ag-1" disabled[\s\S]*Only reads\./);
   assert.match(shown, /House builder does Build and Reviewer does Review\. Build and Review use the same model, GLM-5\.3 Flash\./);
   assert.doesNotMatch(shown, /start-work-agent/, 'an agent that builds leaves no other harness to choose');
   assert.match(startWorkFacts({ options: { ...options, agents: [] }, draft: draft() }), /href="#agents\/new">Make an agent/);
@@ -164,8 +166,8 @@ test('several harnesses each build the task, so only the steps that read take an
   const where = { team: 'delivery', target: 'shop' };
   const several = draft({ agents: ['', 'claude-code'], steps: { builder: 'ag-1', reviewer: 'ag-2' } });
   assert.deepEqual(chosenWorkers(options, several, where, null), { builders: ['', 'claude-code'], steps: [{ role: 'reviewer', agent: 'ag-2', version: 1 }], overrules: false, computerStep: null, runsOn: '' });
-  assert.match(startSteps({ team, agents: offered, chosen: [], target: 'shop', builders: ['', 'claude-code'] }), /Each harness you ticked builds the task itself\.[\s\S]*data-start-step="reviewer"/);
-  assert.match(startSteps({ team, agents: offered, chosen: [], target: 'shop', builders: ['claude-code'] }), /Default: Claude Code with/, 'the default follows the harness of the whole task');
+  assert.match(stepPickers({ team, agents: offered, chosen: [], target: 'shop', builders: ['', 'claude-code'] }), /Build: each harness you ticked does this step itself\.[\s\S]*data-start-step="reviewer"/);
+  assert.match(stepPickers({ team, agents: offered, chosen: [], target: 'shop', builders: ['claude-code'] }), /Default: Claude Code with/, 'the default follows the harness of the whole task');
 });
 
 test('a Work Item says which agent somebody put on a step, and nothing when nobody did', () => {
@@ -173,7 +175,7 @@ test('a Work Item says which agent somebody put on a step, and nothing when nobo
   const detail = roles => ({ demo: false, item: { id: '7', state: 'queued', ...(roles ? { roles } : {}) }, runs: [], shifts: [] });
   const fact = roles => statusFacts(detail(roles), null).find(({ id }) => id === 'agents').facts.find(({ label }) => label === 'Chosen for the steps');
   const shown = fact([{ role: 'builder', harness: 'claude-code', model: 'glm-5.3-flash', agent: { id: 'ag-0123456789ab', version: 2, name: `House ${hostile}` } }, { role: 'reviewer', harness: 'acp/pi', model: null, agent: null }]);
-  assert.match(shown.detailHtml, /Build: <a class="work-inline-link" href="#agents\/ag-0123456789ab">House [\s\S]*\(Claude Code with GLM-5\.3 Flash\)[\s\S]*Review: Pi/);
-  assert.doesNotMatch(shown.detailHtml, /<img/);
+  assert.match(shown.meansHtml, /Build: <a href="#agents\/ag-0123456789ab">House [\s\S]*\(Claude Code with GLM-5\.3 Flash\)[\s\S]*Review: Pi/);
+  assert.doesNotMatch(shown.meansHtml, /<img/);
   assert.equal(fact(), undefined);
 });

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { candidateSteps, crackSteps, stepDialogMarkup, stepOutcome, stepRequest, traceMarkup, traceRules } from '../public/core/attribution.js';
+import { candidateSteps, crackSteps, stepOutcome, stepRequest, traceRules } from '../public/core/attribution.js';
 import { cardView } from '../public/cards/card-model.js';
 import { render as nativeRender } from '../public/cards/skins/unfold-native/skin.js';
 import { faceFacts } from '../public/cards/skins/forge/forge-model.js';
 import { skinHelpers } from '../public/cards/unfold-card.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
+import { stepDialogMarkup, tracePart } from '../public/screens/work/trace.js';
 
 const now = Date.parse('2026-10-01T12:00:00Z');
 const item = (id, title) => ({ workItemId: id, title, externalRef: `VIK-${id}` });
@@ -44,8 +45,8 @@ test('a candidate can be proposed until the bug has three open attributions, and
 
 test('Trace this bug lists candidates and attributions with the steps the viewer may take, and states the rules', () => {
   const trace = { workItemId: '124', demo: false, viewer: viewer('other'), cracks: [crack({ note: '<img src=x onerror=alert(1)>' }), crack({ id: '8', state: 'confirmed', card: item('121', '404s'), confirmedBy: ['fixer', 'second'], confirmedAt: '2026-09-30T10:00:00Z', disputeUntil: '2026-10-07T10:00:00Z' })], candidates: { bug: item('124', 'Postcode with a space'), fixFiles: 3, fixFilesTruncated: false, since: '2025-09-25T10:00:00Z', until: '2026-09-25T10:00:00Z', candidates: [candidate({ card: item('118', 'Validate postcodes'), attribution: 'proposed' }), candidate()] } };
-  const html = traceMarkup(trace, { now });
-  assert.match(html, /<h3 class="card-title" id="work-trace-title">.*Trace this bug<\/h3>/);
+  const html = tracePart(trace, { now });
+  assert.match(html, /<h3[^>]* id="work-trace-title">Trace this bug/);
   assert.match(html, /A link is an inquiry, not a verdict\./);
   for (const rule of traceRules) assert(html.includes(rule.replaceAll('’', '’')), `the rules say: ${rule.slice(0, 40)}`);
   assert.match(html, /Two people confirm/);
@@ -54,18 +55,18 @@ test('Trace this bug lists candidates and attributions with the steps the viewer
   assert.equal((html.match(/data-action="trace-dispute"/g) || []).length, 0, 'someone who is not the steward cannot dispute');
   assert.equal((html.match(/data-action="trace-propose"/g) || []).length, 1, 'only the unattributed candidate can be proposed');
   assert.match(html, /1 file of 3 the fix touched \(33%\)/);
-  assert.match(html, /The owner <span class="trace-person">stew<\/span> can dispute until/);
+  assert.match(html, /The owner <strong>stew<\/strong> can dispute until/);
   assert(!html.includes('<img src=x'), 'notes are escaped');
   assert(!/style="/.test(html), 'no inline styles under the CSP');
-  const steward = traceMarkup({ ...trace, viewer: viewer('stew') }, { now });
+  const steward = tracePart({ ...trace, viewer: viewer('stew') }, { now });
   assert.equal((steward.match(/data-action="trace-dispute"/g) || []).length, 1, 'the steward may dispute the confirmed crack');
   assert.equal((steward.match(/data-action="trace-confirm"/g) || []).length, 0);
-  const reader = traceMarkup({ ...trace, viewer: { login: null, canAct: false, reason: 'Your account has no forge login yet.' } }, { now });
+  const reader = tracePart({ ...trace, viewer: { login: null, canAct: false, reason: 'Your account has no forge login yet.' } }, { now });
   assert.equal((reader.match(/data-action="trace-/g) || []).length, 0, 'someone who may not act gets no step buttons');
   assert.match(reader, /You can read this, not act on it/);
-  assert.match(traceMarkup({ ...trace, demo: true }, { now }), /The actions check Ploeg’s rules and record nothing/);
-  assert.equal(traceMarkup({ ...trace, cracks: [], candidates: { ...trace.candidates, candidates: [] } }, { now }), '', 'a Work Item with nothing to trace shows no panel');
-  const card = traceMarkup({ ...trace, workItemId: '118', candidates: null, cracks: [crack({ state: 'confirmed', confirmedBy: ['fixer', 'second'], disputeUntil: '2026-10-07T10:00:00Z' })], viewer: viewer('stew') }, { now });
+  assert.match(tracePart({ ...trace, demo: true }, { now }), /The actions check Ploeg’s rules and record nothing/);
+  assert.equal(tracePart({ ...trace, cracks: [], candidates: { ...trace.candidates, candidates: [] } }, { now }), '', 'a Work Item with nothing to trace shows no panel');
+  const card = tracePart({ ...trace, workItemId: '118', candidates: null, cracks: [crack({ state: 'confirmed', confirmedBy: ['fixer', 'second'], disputeUntil: '2026-10-07T10:00:00Z' })], viewer: viewer('stew') }, { now });
   assert.match(card, /Bugs traced to this Work Item/);
   assert.match(card, /data-action="trace-dispute"/, 'the steward can dispute from their own card’s page');
 });
@@ -76,7 +77,7 @@ test('the trace panel and its dialogs speak plainly: no trading-card words, whic
   const bug = { workItemId: '124', title: 'Postcode with a space' };
   const cracks = [crack(), crack({ id: '8', state: 'confirmed', confirmedBy: ['fixer', 'second'], confirmedAt: '2026-09-30T10:00:00Z', disputeUntil: '2026-10-07T10:00:00Z', mended: { pr: '31', by: 'stew', bySteward: true } }), crack({ id: '9', state: 'disputed', disputedBy: 'stew', resolvedBy: 'referee', resolution: 'unlinked' }), crack({ id: '10', state: 'evolved', evolvedBy: 'other' })];
   const candidates = { bug: item('124', 'Postcode with a space'), fixFiles: 3, fixFilesTruncated: true, since: '2025-09-25T10:00:00Z', until: '2026-09-25T10:00:00Z', candidates: [candidate({ reverted: true }), candidate({ attribution: 'confirmed' })] };
-  const views = [traceMarkup({ workItemId: '124', demo: true, viewer: viewer('merger'), cracks, candidates }, { now }), traceMarkup({ workItemId: '121', demo: false, viewer: viewer('stew'), cracks: cracks.map(entry => ({ ...entry, card: item('121', '404s') })), candidates: null }, { now }), traceRules.join(' ')];
+  const views = [tracePart({ workItemId: '124', demo: true, viewer: viewer('merger'), cracks, candidates }, { now }), tracePart({ workItemId: '121', demo: false, viewer: viewer('stew'), cracks: cracks.map(entry => ({ ...entry, card: item('121', '404s') })), candidates: null }, { now }), traceRules.join(' ')];
   for (const step of ['confirm', 'dispute', 'resolve']) views.push(stepDialogMarkup(step, crack({ state: step === 'resolve' ? 'disputed' : 'confirmed', disputeReason: 'Not mine' }), { bug }));
   views.push(stepDialogMarkup('propose', candidate({ mergedBy: 'me' }), { bug, viewer: viewer('me') }), stepDialogMarkup('evolved', { card: '121', bug: '124', title: '404s' }, { bug }));
   for (const [state, viewerLogin] of [['proposed', 'stew'], ['proposed', 'fixer'], ['confirmed', 'stew'], ['disputed', 'stew']]) Object.values(crackSteps(crack({ state, disputeUntil: '2026-01-01T00:00:00Z' }), viewer(viewerLogin), { now })).forEach(step => views.push(step.why));
