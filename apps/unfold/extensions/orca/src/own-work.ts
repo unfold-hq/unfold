@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { offersOwnWork, ownWorkOf, ownWorkStage, ownWorkWords } from '../shared/public/core/own-work.js';
+import { offersOwnWork, ownWorkOf, ownWorkRefusal, ownWorkStage, ownWorkWords, pullRequestNumberIn } from '../shared/public/core/own-work.js';
 import { startRequestId } from '../shared/public/core/start-request.js';
 import { quoted } from '../shared/src/action-text.ts';
 import { ownPullRequestPlan, ownWorkPlan, ownWorkStartPlan, WorkRefused, type OwnWorkAction, type WorkPlan } from '../shared/src/work-plans.ts';
@@ -46,9 +46,9 @@ export function ownActionsOf(item: Json, act: Act): WorkAction[] {
 }
 
 function numberIn(text: string): number {
-  const found = /^[#!]?([1-9][0-9]{0,9})$/.exec(text)?.[1] ?? /\/(?:pulls?|merge_requests)\/([1-9][0-9]{0,9})\/?$/.exec(text)?.[1];
-  if (!found) throw new WorkRefused('invalid_pull_request', 'Give the number of the pull request, such as 57.');
-  return Number(found);
+  const number = pullRequestNumberIn(text);
+  if (!number) throw new WorkRefused('invalid_pull_request', ownWorkRefusal('invalid_pull_request'));
+  return number;
 }
 
 /** The change behind one thing a person says about own work. */

@@ -238,10 +238,11 @@
       "group": "Agent and editor surfaces",
       "integration": "ACP agent (PhpStorm and other ACP editors)",
       "claims": ["extension:acp-agent"],
-      "promise": "An ACP editor starts, follows, asks about and hands off Unfold work as a chat agent",
+      "promise": "An ACP editor starts, follows, asks about and hands off Unfold work as a chat agent, and records work a person does themselves",
       "doc": "../../docs/how-to/use-unfold-from-an-acp-editor.md",
       "tests": [
-        { "file": "test/acp-agent.test.ts", "names": ["an ACP client follows, asks about and watches Unfold work against the demo", "without a credential the agent answers auth_required", "/start starts work in the repository the chat has open after a yes to the whole start, and follows it", "a person decides about the followed Work Item from the chat, and only after a yes", "a chat its editor opens again after it stopped the agent goes on with the Work Item it followed", "the ACP registry entry matches the registry schema rules and the package"] }
+        { "file": "test/acp-agent.test.ts", "names": ["an ACP client follows, asks about and watches Unfold work against the demo", "without a credential the agent answers auth_required", "/start starts work in the repository the chat has open after a yes to the whole start, and follows it", "a person decides about the followed Work Item from the chat, and only after a yes", "a chat its editor opens again after it stopped the agent goes on with the Work Item it followed", "the ACP registry entry matches the registry schema rules and the package"] },
+        { "file": "test/acp-own-work.test.ts", "names": ["a person takes on the Work Item the chat follows, and reads how to go on with it", "the person names their pull request, has it read, and gives it to the agents or ends it"] }
       ],
       "runs": [],
       "live": [],

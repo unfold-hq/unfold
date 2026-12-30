@@ -22,7 +22,7 @@ export function spentOf(detail) {
 
 /** The pull request link of a Work Item, or ''. */
 export function pullRequestOf(item) {
-  const url = String(item?.pullRequestUrl || item?.pullRequest?.url || item?.prUrl || '');
+  const url = String(item?.pullRequestUrl || item?.ownWork?.pullRequest?.url || item?.pullRequest?.url || item?.prUrl || '');
   return /^https?:\/\//.test(url) ? url : '';
 }
 
@@ -58,10 +58,16 @@ export function formAnswers(questions, content) {
   return answers.some(list => list.length) ? answers : null;
 }
 
+/** The tracker task `board/42` names, or null for any other text. */
+export function taskReference(text) {
+  const [, source, id] = /^([a-z0-9-]{1,64})[/:#]([A-Za-z0-9_-]{1,128})$/.exec(String(text ?? '').trim()) ?? [];
+  return source ? { source, id } : null;
+}
+
 /** The tracker task and Team a hand-off request names: `<source>/<task> to <team>`, `<source>:<task> <team>` or a bare task id. */
 export function handOffRequest(text) {
   const match = /^(?:task\s+)?(\S+?)\s+(?:to\s+)?(?:team\s+)?([^\s.!?]{1,100})[.!?]?$/i.exec(String(text ?? '').trim());
   if (!match) return null;
-  const named = /^([a-z0-9-]{1,64})[/:#]([A-Za-z0-9_-]{1,128})$/.exec(match[1]) ?? /^()#?([A-Za-z0-9_-]{1,128})$/.exec(match[1]);
-  return named ? { source: named[1], task: named[2], team: match[2] } : null;
+  const named = taskReference(match[1]), bare = /^#?([A-Za-z0-9_-]{1,128})$/.exec(match[1]);
+  return named || bare ? { source: named?.source ?? '', task: named?.id ?? bare[1], team: match[2] } : null;
 }

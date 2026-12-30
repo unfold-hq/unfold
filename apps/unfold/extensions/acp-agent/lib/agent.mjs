@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitingQuestions } from '../shared/public/core/blackboard.js';
 import { cents, usd } from '../shared/src/action-text.js';
+import { ownWorkOf } from '../shared/public/core/own-work.js';
 import { answerPlan, notePlan } from '../shared/src/work-plans.js';
 import { actions } from './actions.mjs';
 import { chatFolder, followedBy, isOwnChat, rememberChat } from './chats.mjs';
 import { RpcError, rpcCodes } from './jsonrpc.mjs';
 import { FeedTranslator, TranscriptTranslator, runPlan, say } from './feed.mjs';
+import { demoKeepsNone, ownNext, ownStartForm, ownStartOf, ownStateOf } from './own-work.mjs';
 import { openRepositories, startAnswers, startForm, startOf, startWords } from './start.mjs';
 import { Unfold, UnfoldError, confirmationFor } from './unfold.mjs';
 import { formAnswers, handOffRequest, pullRequestOf, questionForm, spentOf, workItemOfSession, workSessionId } from './work.mjs';
@@ -43,6 +45,7 @@ const steerable = new Set(['queued', 'running', 'waiting_input', 'paused', 'inte
 const demoSaid = ' This is the illustrative demo: nothing real changed.';
 const money = value => usd(cents(value));
 const clip = (value, max) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > max ? `${text.slice(0, max - 1)}…` : text; };
+const stateOf = item => ownStateOf(item) || (stateWords[item.state] ?? item.state ?? '');
 const quoted = text => `"${clip(text, 160)}"`;
 
 /** The Work Item id or workbench session id an id, `#work/…`, `#session/…` or Unfold link names, or null. */
@@ -53,6 +56,12 @@ export function reference(text) {
   const session = /(?:^|#session\/)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(value);
   if (session) return { kind: 'session', id: session[1].toLowerCase() };
   return null;
+}
+
+/** What Now shows that asks something of the person or is their own work, each Work Item once. */
+function theirsIn(now) {
+  const own = (now?.own ?? []).filter(item => item.ownWork?.mine);
+  return [...new Map([...(now?.waiting ?? []), ...own].map(item => [String(item.id), item])).values()];
 }
 
 /** The command a prompt starts with, and the rest of it. */
@@ -206,7 +215,7 @@ export class UnfoldAgent {
       sessions: items.map(item => ({
         sessionId: workSessionId(item.id),
         cwd,
-        title: clip(`#${item.id} ${stateWords[item.state] ?? item.state ?? ''} · ${item.title || 'Work Item'}`, 160),
+        title: clip(`#${item.id} ${item.own || (stateWords[item.state] ?? item.state ?? '')} · ${item.title || 'Work Item'}`, 160),
         updatedAt: item.updatedAt || null,
         _meta: { unfold: { workItem: item.id, state: item.state, team: item.team, waitsForYou: item.waitsForYou, handedOff: item.handedOff, pullRequestUrl: item.pullRequestUrl || null, link: this.unfold.workItemLink(item.id) } },
       })),
@@ -218,12 +227,13 @@ export class UnfoldAgent {
     const merge = (id, fields) => {
       const key = String(id);
       if (!/^[1-9][0-9]{0,18}$/.test(key)) return;
-      const known = found.get(key) ?? { id: key, title: '', state: '', team: '', updatedAt: '', pullRequestUrl: '', waitsForYou: false, handedOff: false };
+      const known = found.get(key) ?? { id: key, title: '', state: '', own: '', team: '', updatedAt: '', pullRequestUrl: '', waitsForYou: false, handedOff: false };
       for (const [name, value] of Object.entries(fields)) if (value !== undefined && value !== null && value !== '' && value !== false) known[name] = value;
       found.set(key, known);
     };
     const [now, actions] = await Promise.all([this.unfold.get('/api/ploeg/now').catch(() => null), this.unfold.get('/api/actions?outcome=done&limit=200').catch(() => null)]);
-    for (const item of now?.waiting ?? []) merge(item.id, { title: String(item.title ?? ''), state: String(item.state ?? ''), team: String(item.team ?? ''), updatedAt: String(item.updatedAt ?? ''), pullRequestUrl: pullRequestOf(item), waitsForYou: true });
+    const waits = new Set((now?.waiting ?? []).map(item => String(item.id)));
+    for (const item of theirsIn(now)) merge(item.id, { title: String(item.title ?? ''), state: String(item.state ?? ''), own: ownStateOf(item), team: String(item.team ?? ''), updatedAt: String(item.updatedAt ?? ''), pullRequestUrl: pullRequestOf(item), waitsForYou: waits.has(String(item.id)) });
     const tasks = new Map();
     for (const record of Array.isArray(actions?.actions) ? actions.actions : []) {
       const action = String(record?.action ?? '');
@@ -306,9 +316,9 @@ export class UnfoldAgent {
 
   async configOptions(state) {
     let waiting = [];
-    try { waiting = ((await this.unfold.get('/api/ploeg/now')).waiting ?? []).slice(0, 30); } catch {}
+    try { waiting = theirsIn(await this.unfold.get('/api/ploeg/now')).slice(0, 30); } catch {}
     state.waiting = waiting.map(item => String(item.id));
-    const options = [{ value: 'none', name: 'No Work Item yet' }, ...waiting.map(item => ({ value: String(item.id), name: `#${item.id} ${stateWords[item.state] ?? item.state}: ${clip(item.title, 80)}` }))];
+    const options = [{ value: 'none', name: 'No Work Item yet' }, ...waiting.map(item => ({ value: String(item.id), name: `#${item.id} ${stateOf(item)}: ${clip(item.title, 80)}` }))];
     if (state.workItem && !options.some(option => option.value === state.workItem.id)) options.push({ value: state.workItem.id, name: `#${state.workItem.id}: ${clip(state.workItem.title, 80)}` });
     return [{ id: 'work-item', name: 'Work Item', description: 'The Work Item this session follows. Pick one that waits for you, or use /work with any id.', category: 'other', type: 'select', currentValue: state.workItem?.id ?? 'none', options }];
   }
@@ -366,6 +376,7 @@ export class UnfoldAgent {
       return this.bind(state, wanted, true);
     }
     if (command === 'start') return this.start(state, rest, signal);
+    if (command === 'myself' && (rest || !state.workItem)) return this.takeOn(state, rest);
     if (Object.hasOwn(actions, command)) return this.act(state, command, rest, signal);
     if (command === 'handoff') return this.handOff(state, rest);
     const spoken = command ? null : /^hand[\s-]?off\s+(.+\sto\s.+)$/i.exec(rest);
@@ -392,14 +403,18 @@ export class UnfoldAgent {
   async listNow(state, unbound = false) {
     const now = await this.unfold.get('/api/ploeg/now');
     const waiting = now.waiting ?? [];
-    const lines = waiting.slice(0, 20).map(item => `- **#${item.id}** ${stateWords[item.state] ?? item.state} · ${clip(item.team, 40)} · ${quoted(item.title)}`);
+    const waits = new Set(waiting.map(item => String(item.id)));
+    const own = theirsIn(now).filter(item => !waits.has(String(item.id)));
+    const linesOf = items => items.slice(0, 20).map(item => `- **#${item.id}** ${stateOf(item)} · ${clip(item.team, 40)} · ${quoted(item.title)}`);
     this.tell(state, [
       now.demo ? '*Illustrative demo: nothing ran and nothing was spent.*\n' : '',
       waiting.length ? `${waiting.length} Work ${waiting.length === 1 ? 'Item waits' : 'Items wait'} for you:` : 'Nothing waits for you.',
-      ...lines,
+      ...linesOf(waiting),
       waiting.length > 20 ? `- … and ${waiting.length - 20} more in Unfold: ${this.unfold.base}/#now` : '',
+      own.length ? `\nYou do ${own.length === 1 ? 'this' : 'these'} yourself:` : '',
+      ...linesOf(own),
       '',
-      unbound ? 'This session follows no Work Item yet. Pick one with `/work <id>` or the Work Item option, or start new work with `/start`.' : '',
+      unbound ? 'This session follows no Work Item yet. Pick one with `/work <id>` or the Work Item option, or start new work with `/start`, or `/myself` for work you do yourself.' : '',
     ].filter(line => line !== '').join('\n'));
   }
 
@@ -419,7 +434,7 @@ export class UnfoldAgent {
       if (announce) this.tell(state, `Following your workbench session ${quoted(session.title || session.objective)}, now ${String(session.status).replaceAll('_', ' ')}${state.workItem ? `, for Work Item #${state.workItem.id}` : ''}. ${this.unfold.sessionLink(session.id)}\n\nUse \`/watch\` to stream it, \`/steer\` to message its agent${state.workItem ? ' and `/ask` to ask about the Work Item' : ''}.`);
       return;
     }
-    const detail = await this.unfold.get(`/api/ploeg/work-items/${wanted.id}`);
+    const detail = await this.workItemNow(wanted.id);
     state.workItem = this.itemOf(detail, wanted.id);
     state.workbench = await this.workbenchFor(state.workItem.id);
     this.reportUsage(state, spentOf(detail), Boolean(this.me.demo || detail.demo));
@@ -430,6 +445,9 @@ export class UnfoldAgent {
       this.update(state, { sessionUpdate: 'config_option_update', configOptions: await this.configOptions(state) });
     }
   }
+
+  /** A Work Item as it is now, for what a person agrees to. Otherwise Unfold answers from a few seconds ago. */
+  workItemNow(id) { return this.unfold.get(`/api/ploeg/work-items/${id}?refresh=1`); }
 
   itemOf(detail, id) {
     return { id: String(detail.item?.id ?? id), title: String(detail.item?.title ?? ''), state: String(detail.item?.state ?? ''), team: String(detail.item?.team ?? '') };
@@ -448,13 +466,13 @@ export class UnfoldAgent {
     const question = detail.question?.text ?? item.question?.text ?? '';
     return [
       `**Work Item #${item.id}** ${quoted(item.title)}`,
-      `${stateWords[item.state] ?? item.state} · Team ${clip(item.team, 60)} · ${Number(item.attempts) || 0} ${Number(item.attempts) === 1 ? 'attempt' : 'attempts'} · ${detail.demo || this.me.demo ? 'demo, nothing spent' : `${money(spent)} spent`}`,
-      item.pullRequestUrl || item.pullRequest?.url ? `Pull request: ${item.pullRequestUrl || item.pullRequest.url}` : '',
+      `${stateOf(item)} · Team ${clip(item.team, 60)} · ${Number(item.attempts) || 0} ${Number(item.attempts) === 1 ? 'attempt' : 'attempts'} · ${detail.demo || this.me.demo ? 'demo, nothing spent' : `${money(spent)} spent`}`,
+      pullRequestOf(item) ? `Pull request: ${pullRequestOf(item)}` : '',
       question ? `It waits on this question (written by an agent): ${quoted(question)}. Answer it with \`/answer\`.` : '',
       state.workbench ? `Workbench session: ${this.unfold.sessionLink(state.workbench.id)}` : '',
       this.unfold.workItemLink(item.id),
-      '',
-      'Ask about it with a message (Ask mode) or `/ask`; steer it with `/steer`.',
+      ownNext(item) ? `\n${ownNext(item)}` : '',
+      `Ask about it with a message (Ask mode) or \`/ask\`${ownWorkOf(item) ? '' : '; steer it with `/steer`'}.`,
     ].filter(Boolean).join('\n');
   }
 
@@ -534,7 +552,9 @@ export class UnfoldAgent {
       const said = await this.carryOut(state, { ...notePlan(detail, text, demo), title: 'Leave a note for the next Run', allow: 'Leave the note', deny: 'Do not leave it', demo });
       return this.tell(state, said ?? 'No note left: you did not confirm. Nothing was changed.');
     }
-    const why = item.state === 'needs_human' ? 'It waits for a person: answer its question with `/answer`, start it over with `/retry` or stop it with `/stop`.'
+    const own = ownWorkOf(item);
+    const why = own ? `${own.mine ? 'You do' : `${clip(own.name, 80)} does`} it, so there is no agent to steer.`
+      : item.state === 'needs_human' ? 'It waits for a person: answer its question with `/answer`, start it over with `/retry` or stop it with `/stop`.'
       : item.state === 'proposed' ? 'It is a proposal: `/approve` or `/reject` it first.'
       : item.state === 'awaiting_review' ? 'Its pull request waits for review in the forge.'
       : `It is ${stateWords[item.state] ?? item.state}.`;
@@ -634,6 +654,7 @@ export class UnfoldAgent {
         if (!settledStates.has(item.state) && item.state !== 'needs_human') this.tell(state, seen ? `*Work Item #${id} is ${stateWords[item.state] ?? item.state} now.*\n\n` : `*Following Work Item #${id} ${quoted(item.title)}, ${stateWords[item.state] ?? item.state}. Its Runs show as the plan.*\n\n`);
         seen = item.state;
       }
+      if (ownWorkOf(item) && (item.state === 'needs_human' || item.state === 'awaiting_review')) return this.tellOwnWork(state, item);
       if (item.state === 'needs_human') { if (await this.askQuestions(state, detail, signal) !== 'answered') return; }
       else if (settledStates.has(item.state)) return this.settled(state, detail, demo);
       await delay(this.pollMs, undefined, { signal }).catch(() => {});
@@ -669,6 +690,14 @@ export class UnfoldAgent {
     }
   }
 
+  /** Where work stands that a person does themselves, and what they do next. */
+  tellOwnWork(state, item) {
+    const { mine, name } = ownWorkOf(item);
+    const pullRequest = pullRequestOf(item);
+    const next = mine ? ownNext(item) : pullRequest ? `${clip(name, 80)} made this change, no agent did. Review it in the forge.` : 'Nothing is needed from you.';
+    this.tell(state, [`**Work Item #${item.id}** ${quoted(item.title)}: ${stateOf(item)}.${pullRequest ? ` ${pullRequest}` : ''}`, '', next, '', this.unfold.workItemLink(String(item.id))].join('\n'));
+  }
+
   settled(state, detail, demo) {
     const item = detail.item ?? {};
     const id = String(item.id ?? state.workItem.id);
@@ -695,7 +724,7 @@ export class UnfoldAgent {
     const link = this.unfold.workItemLink(String(item.id));
     if (!question) {
       if (waitingQuestions(detail).length) return 'answered';
-      this.tell(state, `Work Item #${item.id} needs you: it stopped and waits for a person. Start it over with \`/retry\` and a note, or stop it with \`/stop\`. ${link}`);
+      this.tell(state, `Work Item #${item.id} needs you: it stopped and waits for a person. Start it over with \`/retry\` and a note, do it yourself with \`/myself\`, or stop it with \`/stop\`. ${link}`);
       return 'unanswered';
     }
     const plan = answerPlan(detail, question, demo);
@@ -817,6 +846,36 @@ export class UnfoldAgent {
     return this.followWorkItem(state, signal);
   }
 
+  /**
+   * `/myself` with words: records work the person does themselves, a tracker task or something new, once they agree to
+   * it, and follows it. No agent starts. The repository of the chat's folder is where it goes unless they name another.
+   */
+  async takeOn(state, text) {
+    if (this.me.demo) return this.tell(state, `${demoKeepsNone} Nothing was changed.`);
+    const [options, open] = await Promise.all([this.unfold.get('/api/ploeg/own-work/options'), openRepositories(state.cwd)]);
+    const words = startWords(text);
+    const titleOfTask = async ({ source, id }) => clip((await this.unfold.get(`/api/task-sources/${source}/tasks/${encodeURIComponent(id)}`)).title, 120);
+    let own = text ? await ownStartOf(options, words, open, titleOfTask) : options.message || 'Write what you do after `/myself`, or follow a Work Item with `/work <id>` first.';
+    if (typeof own === 'string' && !options.message && this.elicitsForms) {
+      const reply = await this.elicit(state, `${text ? `${own} ` : ''}Say what you do yourself. No agent starts on it. You see the whole of it before Unfold keeps it.`, ownStartForm(options, words, open));
+      if (reply?.action !== 'accept') return this.tell(state, 'Nothing was changed.');
+      own = await ownStartOf(options, startAnswers(reply.content), open, titleOfTask);
+    }
+    if (typeof own === 'string') return this.tell(state, `${own} Nothing was changed.${options.message ? '' : ' For example: `/myself in acme/web: Round half cents`.'}`);
+    let kept;
+    const said = await this.carryOut(state, { ...own, title: 'Do it yourself', allow: actions.myself.allow, deny: 'Change nothing', demo: false, done: result => { kept = result; } });
+    if (!said) return this.tell(state, 'You did not confirm. Nothing was changed.');
+    await this.bind(state, { kind: 'work', id: String(kept.workItem.id) }, false);
+    return this.followOwnWork(state);
+  }
+
+  /** Says where the followed Work Item stands after the person changed something about their own work. */
+  async followOwnWork(state) {
+    const { item } = await this.workItemNow(state.workItem.id);
+    state.workItem = this.itemOf({ item }, state.workItem.id);
+    if (ownWorkOf(item)) this.tellOwnWork(state, item);
+  }
+
   /** Does one of {@link actions} to the followed Work Item after the person agrees, and follows it when agents go on with it. */
   async act(state, command, text, signal) {
     const action = actions[command];
@@ -824,12 +883,13 @@ export class UnfoldAgent {
     if (action.needs && !text) return this.tell(state, action.needs);
     if (text.length > 4096) return this.tell(state, 'Write at most 4096 characters. Nothing was changed.');
     const id = state.workItem.id;
-    const detail = await this.unfold.get(`/api/ploeg/work-items/${id}`);
+    const detail = await this.workItemNow(id);
     const demo = Boolean(detail.demo || this.me.demo);
     const said = await this.carryOut(state, { ...action.plan(detail, text, demo), title: `${action.title} Work Item ${id}`, allow: action.allow, deny: 'Change nothing', demo });
     if (!said) return this.tell(state, 'You did not confirm. Nothing was changed.');
-    this.tell(state, `${said}${action.next ? ` ${action.next}` : ''}\n\n`);
+    if (command !== 'myself') this.tell(state, `${said}${action.next ? ` ${action.next}` : ''}\n\n`);
     if (action.goesOn && !demo) return this.followWorkItem(state, signal);
+    if (!demo) return this.followOwnWork(state);
   }
 
   /** Sends one change to Unfold as the person, with the confirmation they gave. */

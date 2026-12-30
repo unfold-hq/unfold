@@ -59,7 +59,7 @@ Choose **Open in…** on the Work Item, then **Open in T3 Code**. T3 Code opens 
 1. Sign in once: `UNFOLD_URL=https://unfold.example.org unfold-acp-agent login`.
 2. In T3 Code, choose **Settings › Providers › Add provider › Set up manually › Run a local command**. The command is `unfold-acp-agent`, or `node` with the path to `bin/unfold-acp-agent.mjs` as its argument.
 3. Add `UNFOLD_URL` under the provider's **Environment variables**.
-4. Start a thread with it and type `/now`, or `/start` with one line that says what should change. `/start` alone gives you a form to fill in.
+4. Start a thread with it and type `/now`, or `/start` with one line that says what should change. `/start` alone gives you a form to fill in. To do the work yourself, type [`/myself`](use-unfold-from-an-acp-editor.md#do-work-yourself).
 
 It asks before everything that spends or changes work, in **Full access** too.
 

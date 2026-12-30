@@ -34,6 +34,7 @@ Chosen option: "**the chat starts and decides work after a yes**", because the p
 4. **The same rules, copied.** The agent uses `src/start-plan.ts` and `src/work-plans.ts`. `scripts/shared-modules.mjs` writes them as JavaScript to `extensions/acp-agent/shared`, as it copies them for the Orca plugin. Node.js reads no TypeScript from an installed package. A test fails when a copy differs.
 5. **No proposal from a chat.** `/propose` is gone. This replaces point 5 of ADR 0058.
 6. **A chat keeps what it follows.** Editors stop an agent between messages and start it again for the same chat. The agent therefore keeps the id of the followed Work Item on the person's machine, and no text.
+7. **Your own work.** `/myself` records that the person does the work themselves ([ADR 0106](0106-a-person-does-a-work-item-themselves-and-it-counts-as-any-other.md)): the followed Work Item, a tracker task or something new. The chat gives the branch and the Git command, and changes nothing in the clone. `/pr`, `/review` and `/done` go on with it, and `/handback` gives it to the agents, as it does after a take-over.
 
 ### Consequences
 
@@ -44,7 +45,7 @@ Chosen option: "**the chat starts and decides work after a yes**", because the p
 
 ### Confirmation
 
-`apps/unfold/test/acp-agent.test.ts` starts work from a clone, from a form and with a named place, refuses without a yes, and approves, rejects and stops a Work Item against a stand-in Unfold. It also stops the agent and opens the chat again. `sharedDrift` in the same file compares the copies.
+`apps/unfold/test/acp-agent.test.ts` starts work from a clone, from a form and with a named place, refuses without a yes, and approves, rejects and stops a Work Item against a stand-in Unfold. It also stops the agent and opens the chat again. `sharedDrift` in the same file compares the copies. `apps/unfold/test/acp-own-work.test.ts` takes on, starts, names, has read, hands over and finishes own work against the real server with a stand-in Ploeg.
 
 ## Pros and Cons of the Options
 
@@ -63,3 +64,4 @@ Chosen option: "**the chat starts and decides work after a yes**", because the p
 The how-to is [Use Unfold from PhpStorm and other ACP editors](../../../../docs/how-to/use-unfold-from-an-acp-editor.md).
 
 * 2026-12-30: Proposed with its implementation.
+* 2026-12-30: Point 7 added with `/myself`.
