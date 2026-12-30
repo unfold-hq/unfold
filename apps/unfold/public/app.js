@@ -13,7 +13,7 @@ import { useNavigation, openPage } from './core/navigation.js';
 import { createRegistry, findRoute } from './core/registry.js';
 import { buildHash, parseHash, redirect } from './core/route.js';
 import { views } from './views/index.js';
-import { loginFailure, renderLogin, takeReturnHash } from './views/login.js';
+import { loginFailure, outOfReach, renderLogin, renderUnreachable, takeReturnHash } from './views/login.js';
 import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, keepMenuInWindow, dismissRailTip } from './shell.js';
 import { refreshCounts, onCountsChange } from './core/counts.js';
 import { refreshStatusSignal, onStatusSignal } from './core/status-signal.js';
@@ -78,6 +78,7 @@ async function route() {
       await openPage(found ? found.view.id : landing);
       for (const page of registry.pages) if (page.load && state.view === page.id) await page.load();
     }
+    if (path && !found) notify('This address opens no page in Unfold. You are on Now.');
     const viewed = screenFields(state.view, path);
     insight.track('screen.viewed', viewed);
     confusion.viewed({ ...viewed, at: performance.now() });
@@ -96,7 +97,11 @@ async function boot() {
   const linkNotice = params.get('linked') ? `${({ gitlab: 'GitLab', clickup: 'ClickUp' })[params.get('linked')] || params.get('linked')} is linked to your account.` : params.get('link_error') ? linkFailure(params.get('link_error')) : '';
   if (linkNotice) history.replaceState(null, '', `${location.pathname}#${(params.get('linked') && projectToReturnTo()) || 'settings/connections'}`);
   try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); setKnownModels(state.bootstrap.knownModels); setAdministrators(state.bootstrap.administrators); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
-  catch (error) { if (!state.bootstrap) renderLogin(error.message.includes('Sign in') ? '' : error.message); else notify(error.message, true); }
+  catch (error) {
+    if (state.bootstrap) notify(error.message, true);
+    else if (outOfReach(error)) renderUnreachable(error);
+    else renderLogin(error.message.includes('Sign in') ? '' : error.message);
+  }
 }
 
 onUnauthorized(() => {

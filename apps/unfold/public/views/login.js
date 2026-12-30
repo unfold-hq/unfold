@@ -5,12 +5,15 @@ import { clearBuffers } from '../core/report-capture.js';
 import { $, escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { boot } from '../core/navigation.js';
-import { brandPanel, button, callout, field, form, note, pageHeader, stack } from '../components/index.js';
+import { brandPanel, button, callout, cluster, field, form, note, pageHeader, stack } from '../components/index.js';
 
 const returnKey = 'unfold.returnTo';
+const firstRetryMs = 5000;
+const longestRetryMs = 30_000;
 
 let accountName = '';
 let invalid = false;
+let retry = { timer: 0, tries: 0 };
 
 const providerFailures = {
   oidc_discovery: 'Unfold cannot reach your identity provider or cannot read its settings.',
@@ -76,6 +79,35 @@ export function formPanel(error) {
   ], { gap: 'lg' });
 }
 
+const door = content => `<main class="signin" id="main" tabindex="-1">${brandPanel({ title: 'Agents do the work. You decide what ships.' })}<div class="signin-form">${content}</div></main>`;
+
+/** Whether Unfold gave no answer to who somebody is, so that asking them to sign in would be wrong. */
+export const outOfReach = ({ status }) => status === 0 || status === 429 || status >= 500;
+
+/** What stands in place of the sign-in page while Unfold does not answer. */
+export function unreachablePanel(reason) {
+  return stack([
+    pageHeader({ title: 'Unfold does not answer' }),
+    `<p role="alert">${escape(reason)}</p>`,
+    cluster(button({ id: 'boot-retry', label: 'Try now', icon: 'refresh', action: 'boot-retry' })),
+    note({ text: 'This page keeps trying and opens by itself. Your work and your sign-in are kept.' }),
+  ], { gap: 'lg' });
+}
+
+function askAgain() {
+  clearTimeout(retry.timer);
+  return boot();
+}
+
+/** Says that Unfold does not answer and tries again by itself, first after five seconds and later every half minute. */
+export function renderUnreachable({ message }) {
+  document.title = 'Unfold does not answer';
+  if ($('#boot-retry') && $('.signin [role="alert"]')?.textContent === message) $('#boot-retry').disabled = false;
+  else $('#app').innerHTML = door(unreachablePanel(message));
+  clearTimeout(retry.timer);
+  retry = { timer: setTimeout(askAgain, Math.min(longestRetryMs, firstRetryMs * 2 ** retry.tries)), tries: retry.tries + 1 };
+}
+
 /** Draws the sign-in page, with single sign-on first when configured, `error` when a sign-in failed and a note when the session expired. */
 export async function renderLogin(error = '') {
   if (!state.authMethods) { try { state.authMethods = await (await fetch('/api/auth/methods', { credentials: 'same-origin' })).json(); } catch { state.authMethods = { local: true, oidc: null }; } }
@@ -83,7 +115,7 @@ export async function renderLogin(error = '') {
   const params = new URLSearchParams(location.search);
   if (params.get('login_error')) { error = error || loginFailure(params.get('login_error')); invalid = false; history.replaceState(null, '', `${location.pathname}${location.hash}`); }
   if (!error) invalid = false;
-  $('#app').innerHTML = `<main class="signin" id="main" tabindex="-1">${brandPanel({ title: 'Agents do the work. You decide what ships.' })}<div class="signin-form">${formPanel(error)}</div></main>`;
+  $('#app').innerHTML = door(formPanel(error));
   const target = invalid || accountName ? $('#login-password') : state.authMethods.oidc ? null : $('#login-name');
   target?.focus({ preventScroll: true });
 }
@@ -117,7 +149,7 @@ function capsLock(event) {
 export default {
   id: 'login',
   render: () => renderLogin(),
-  actions: { logout: signOut, sso: () => rememberReturnHash(), 'login-reveal': revealPassword },
+  actions: { logout: signOut, sso: () => rememberReturnHash(), 'login-reveal': revealPassword, 'boot-retry': control => { control.disabled = true; return askAgain(); } },
   forms: { login: signIn },
   keys: [capsLock],
 };

@@ -80,7 +80,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 The names and values are in [`tokens.css`](../public/styles/tokens.css) and explained in [Browser UI](browser-ui.md#css).
 
 - **Ink and paper** carry the page. `--text` for what something is, `--text-muted` for the sentence about it, `--text-subtle` for when and where.
-- **Baken**, the red of the mark, is for links, focus and the selected tab. It never means that something is wrong.
+- **Baken**, the red of the mark, is for links, focus and the selected tab. It never means that something is wrong, so a field that has the focus is outlined in ink.
 - **A tone says who has to do something.** Set `data-tone`; never pick a colour.
 
 | Tone | Means | The person |

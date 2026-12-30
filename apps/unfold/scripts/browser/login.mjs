@@ -1,6 +1,6 @@
 import { settingsPage } from './navigate.mjs';
 
-/** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, and a sign-out after which the next person never sees the previous person's Now page. */
+/** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, an Unfold that does not answer and then does, and a sign-out after which the next person never sees the previous person's Now page. */
 export async function run({ page, live, password, assert, screenshot }) {
   const signIn = async () => {
     await page.getByRole('textbox', { name: 'Account name' }).fill('browser-operator');
@@ -52,6 +52,14 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.getByText('Your session expired', { exact: true }).waitFor();
   assert.equal(await page.locator('#toast').evaluate(toast => toast.textContent.includes('Cannot read')), false, 'an expired session on Environment showed a script error');
   await signIn();
+  await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
+  await page.route('**/api/bootstrap', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Unfold is starting.' } } }));
+  await page.reload();
+  await page.getByRole('heading', { level: 1, name: 'Unfold does not answer', exact: true }).waitFor();
+  await page.getByRole('alert').getByText('Unfold is starting.', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Password', { exact: true }).count(), 0, 'Unfold asked for a password while it did not answer');
+  await screenshot('login-no-answer');
+  await page.unroute('**/api/bootstrap');
   await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
   await settingsPage(page, 'Notifications');
   await page.getByRole('heading', { level: 1, name: 'Notifications', exact: true }).waitFor();
