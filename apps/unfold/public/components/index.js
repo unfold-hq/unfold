@@ -37,7 +37,6 @@ export * from './mark-stage.js';
 export * from './menu.js';
 export * from './message.js';
 export * from './meter.js';
-export * from './money-input.js';
 export * from './offer.js';
 export * from './page-header.js';
 export * from './page-nav.js';

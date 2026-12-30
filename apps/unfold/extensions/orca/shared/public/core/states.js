@@ -333,9 +333,6 @@ export function ciState(key) { return key ? stateMeta(`ci:${key}`) : null; }
 /** The meta of a person's forge review. */
 export function humanReview(key) { return stateMeta(`review:${key}`); }
 
-/** The meta of a checkpoint phase; an unknown phase is humanized. */
-export function checkpointPhase(key) { return stateMeta(`checkpoint:${key}`); }
-
 /**
  * The ids of the Work Items in a `GET /api/ploeg/now` response that Ploeg stopped (`needs_human`), so a Run still
  * marked running on one of them can be told apart from work that moves. Empty when the waiting group failed to load.

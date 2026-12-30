@@ -83,13 +83,3 @@ export function split({ list, detail, open = false, id } = {}) {
 export function withBeside({ main, mainLabel, beside, besideLabel, chooser, shown = 'main', id } = {}) {
   return `<div class="with-beside"${idAttr(id)} data-shown="${shown === 'beside' ? 'beside' : 'main'}"><div class="with-beside-chooser">${html(chooser)}</div><section class="with-beside-main"${attr('aria-label', mainLabel)}>${html(main)}</section><aside class="with-beside-aside"${attr('aria-label', besideLabel)}>${html(beside)}</aside></div>`;
 }
-
-/**
- * Something that stays in view, such as a card, beside the parts that choose or change it. In a narrow place it stands
- * above them and scrolls along.
- * @param {{ shown: string|string[], body: string|string[] }} options HTML.
- * @returns {string}
- */
-export function inView({ shown, body } = {}) {
-  return `<div class="in-view-frame"><div class="in-view"><div class="in-view-shown">${html(parts(shown))}</div><div class="in-view-body">${html(parts(body))}</div></div></div>`;
-}

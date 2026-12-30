@@ -238,12 +238,6 @@ export function findTaskProvider(name: string): TaskProviderAdapter | undefined 
 /** Every registered adapter, in registration order. */
 export function taskProviders(): TaskProviderAdapter[] { return [...adapters.values()]; }
 
-/** The adapter whose reference prefix is `prefix`, ignoring case. */
-export function providerByPrefix(prefix: string): TaskProviderAdapter | undefined {
-  const wanted = prefix.toLowerCase();
-  return taskProviders().find(adapter => adapter.reference && 'prefix' in adapter.reference && adapter.reference.prefix.toLowerCase() === wanted);
-}
-
 /** `A`, `A and B`, `A, B and C`. */
 export function andList(names: string[]): string { return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`; }
 /** `A`, `A or B`, `A, B or C`. */

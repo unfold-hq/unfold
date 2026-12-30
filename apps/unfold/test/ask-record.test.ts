@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { money } from '../public/core/format.js';
 import { workItemBrief, briefText } from '../src/ask/brief.ts';
-import { dutchLead, matchIntent, matchQuestion, recordAnswer, type RecordIntent } from '../src/ask/record.ts';
+import { dutchLead, matchQuestion, recordAnswer, type RecordIntent } from '../src/ask/record.ts';
 import { AskService, type AskAuthority, type AskGrant, type AskWorkItems } from '../src/ask/service.ts';
 import type { RunCard } from '../src/cards/assemble.ts';
 import type { PloegDetail, PloegItem, PloegRun } from '../src/ploeg.ts';
@@ -39,11 +39,11 @@ const unmatched = [
 ];
 
 test('each standing question maps to exactly its intent', () => {
-  for (const [intent, questions] of Object.entries(standing)) for (const question of questions) assert.equal(matchIntent(question), intent, question);
+  for (const [intent, questions] of Object.entries(standing)) for (const question of questions) assert.equal(matchQuestion(question)?.intent, intent, question);
 });
 
 test('a question that is not exactly a standing question goes to the model', () => {
-  for (const question of unmatched) assert.equal(matchIntent(question), null, question);
+  for (const question of unmatched) assert.equal(matchQuestion(question), null, question);
 });
 
 const dutchStanding: Record<RecordIntent, string[]> = {

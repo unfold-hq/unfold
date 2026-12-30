@@ -20,11 +20,11 @@ Renovate opens the pull request; a person merges it. Your explanation stands bet
 | pnpm dependencies of the site | `apps/site/package.json`, `apps/site/pnpm-lock.yaml`, `packageManager` | The marketing site's own release train. A `packageManager` bump must relock, or `pnpm install --frozen-lockfile` fails the gate |
 | Toolchain images: gitleaks, the Playwright image, the MCP end-to-end suite's Authentik and Postgres | `.github/workflows/*.yml`, `.github/actions/*/action.yml`, `apps/unfold/test/e2e/authentik.compose.yaml` | The CI toolchain, pinned by digest; the browser suite runs on the Playwright image. None may come from Docker Hub ([ADR-0056](../../../docs/adr/adr-0056-unfold-images-build-on-wolfi-and-ci-needs-no-docker-hub-account.md)) |
 | Workflow actions (`actions/checkout`, `mise-action`) | `.github/workflows/*.yml`, `.github/actions/*/action.yml` | GitHub Actions, pinned to a full commit: read `.github/AGENTS.md` before judging a workflow change |
-| Ploeg | `apps/unfold/ploeg-release.json`, `apps/unfold/scripts/unified-demo/go.mod` and `go.sum` | The engine Unfold runs on: its contract bundle and Go module at one release. Its `fix(ploeg)` pull request regenerates the glossary and decision register and merges itself when green, which cuts an Unfold candidate; a term clash leaves `ploeg-glossary-conflicts.txt` and holds it |
+| Ploeg | `apps/unfold/ploeg-release.json`, `apps/unfold/scripts/unified-demo/go.mod` and `go.sum` | The engine Unfold runs on: its contract bundle and Go module at one release. Its `fix(ploeg)` pull request regenerates the glossary and merges itself when green, which cuts an Unfold candidate; a term clash leaves `ploeg-glossary-conflicts.txt` and holds it |
 
 ## What to check before saying it is safe
 
-1. The pull request's own checks. `checks` runs `mise run verify`; `ploeg-docs` checks the generated domain pages, glossary and decision register; `release-policy` and `ploeg-pin` guard the release train and the pin. Name the failing one and the file that makes it fail.
+1. The pull request's own checks. `checks` runs `mise run verify`; `ploeg-docs` checks the generated domain pages and glossary; `release-policy` and `ploeg-pin` guard the release train and the pin. Name the failing one and the file that makes it fail.
 2. A stale lockfile or generated file. The fixes are `mise lock <tool>` or `mise install` for `mise.lock`, `pnpm install` in `apps/site` for its lockfile, `npm install` in `apps/unfold` for `package-lock.json`.
 3. Breaking changes in the release notes against the uses in the table above.
 4. A security fix: say so, and that it raises the urgency of merging.

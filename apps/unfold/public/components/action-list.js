@@ -135,15 +135,3 @@ export function actionPlan(plan, { id }) {
   const steps = plan.map(step => `<li class="action-list-step is-${stepWords[step.status] ? step.status.replace('_', '-') : 'pending'}">${icon(stepGlyphs[step.status] ?? 'circle')}<span class="sr-only">${escape(stepWords[step.status] ?? stepWords.pending)}: </span><span>${escape(step.content)}</span></li>`).join('');
   return `<details class="action-list-plan" id="${escape(id)}"><summary class="action-list-row"><span class="action-list-text">${wordsMarkup({ did: 'Plan', what: at ? at.text : 'every step done' })}</span>${icon('chevron')}${part('end', escape(`${done} of ${plan.length} done`))}</summary><ol class="action-list-steps" data-private>${steps}</ol></details>`;
 }
-
-/**
- * The one line that says what a working agent is at: who, what it does now, how many actions it did and for how long.
- * Without `doing` it says that the agent is at work, and what nobody counted stays out.
- * @param {{ role?: string, doing?: string, actions?: number|null, since?: string|number|null, now?: number }} agent
- * @returns {string}
- */
-export function actionNow({ role = '', doing = '', actions = null, since = null, now = Date.now() }) {
-  const counted = Number.isInteger(actions) && actions > 0 ? escape(`(${plural(actions, 'action')})`) : '';
-  const measured = [counted, elapsedTag(since, now)].filter(Boolean).join(' ');
-  return `<p class="action-list-now"><span class="action-list-live" aria-hidden="true"></span><span class="action-list-doing"><span class="action-list-line">${role ? `<strong>${escape(role)}</strong> ` : ''}<span data-private>${escape(doing || 'At work')}</span></span> ${part('count', measured)}</span></p>`;
-}

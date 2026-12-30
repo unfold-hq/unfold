@@ -173,11 +173,6 @@ export function matchQuestion(question: string): RecordMatch | null {
   return { intent: found[0].intent, language: found.some(entry => entry.language === 'en') ? 'en' : 'nl' };
 }
 
-/** The standing question a question asks, or null; see `matchQuestion`. */
-export function matchIntent(question: string): RecordIntent | null {
-  return matchQuestion(question)?.intent ?? null;
-}
-
 const capital = (value: string) => value ? value[0].toUpperCase() + value.slice(1) : value;
 const list = (items: string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 /** Each sentence of an answer stands on its own, so the answer can be said again in another language. */
