@@ -76,7 +76,7 @@ function sceneOf(rows: Json[]): LookScene | null {
 const correcting = (detail: Json): boolean => ['asking', 'stopping'].includes(detail.correction?.state);
 
 /** What people told these agents, with a correction that is still on its way or did not arrive. */
-function toldIn(detail: Json, viewer: Viewer): LookLine[] {
+export function toldIn(detail: Json, viewer: Viewer): LookLine[] {
   const { correction } = detail, notes = (detail.personNotes ?? []) as Json[];
   const underway = correction && !notes.some(note => note.text === correction.note) ? [{ at: correction.requestedAt, by: correction.by, name: correction.name, text: correction.note }] : [];
   const lost = correction?.state === 'failed' ? [line({ id: `f${correction.settledAt}`, at: when(correction.settledAt), kind: 'note', tone: 'danger', text: oneLine(`This did not reach the agent. ${correction.reason}`) })] : [];
@@ -98,12 +98,14 @@ export function doneIn(runs: { id: string; entries: Json[]; ended: number | null
   };
 }
 
-function sayTo(detail: Json, { question, viewer }: { question: WorkView['question']; viewer: Viewer }): SayTo {
+/** What becomes of a person's words about this Work Item, as it stands now. */
+export function sayTo(detail: Json, { question, viewer }: { question: WorkView['question']; viewer: Viewer }): SayTo {
   const { state, ownWork } = detail.item;
   if (!viewer || viewer.role === 'viewer' || (ownWork && !ownWork.handedOverAt)) return '';
   if (question) return 'answer';
   if (correcting(detail)) return 'later';
   if (['needs_human', 'stale'].includes(state)) return detail.takeOver?.state === 'taken_over' ? '' : 'retry';
+  if (state === 'awaiting_review') return 'back';
   if (takeControlOffer(detail, viewer)?.enabled) return 'correct';
   return ['queued', 'leased', 'active'].includes(state) ? 'note' : '';
 }
@@ -111,6 +113,11 @@ function sayTo(detail: Json, { question, viewer }: { question: WorkView['questio
 /** Looks over the shoulder of agents. It keeps the transcript of the Runs it looked at last and reads on from there. */
 export class Looks {
   #courses = new Map<string, Course>();
+
+  /** What a Run did, read on from the last look. A Run without a transcript has none. */
+  async entries(unfold: Unfold, id: string, run: Json): Promise<Json[]> {
+    return this.#entries(unfold, id, run).catch(error => { if (error instanceof UnfoldError && error.status === 404) return []; throw error; });
+  }
 
   async #entries(unfold: Unfold, id: string, run: Json): Promise<Json[]> {
     const key = `${unfold.base} ${id} ${run.id}`, course = this.#courses.get(key) ?? { after: 0, entries: [], whole: false };
@@ -132,7 +139,7 @@ export class Looks {
   async read(unfold: Unfold, detail: Json, listed: Json | undefined, viewer: Viewer): Promise<WorkLook> {
     const id = String(detail.item.id), runs = runsLookedAt(detail), run = runs.at(-1), working = run?.state === 'running';
     const { title, page, state, tone, team, sentence, next, change, pullRequest, checks, reviewable, question, spent } = workView(detail, listed, { viewer, page: `${unfold.base}/#ploeg-work-items/${id}`, workspace: { state: 'no-branch', note: '' }, ownStep: null, steps: [] });
-    const read = await Promise.all(runs.map(async one => ({ id: String(one.id), ended: one.state === 'running' ? null : when(one.finishedAt), entries: await this.#entries(unfold, id, one).catch(error => { if (error instanceof UnfoldError && error.status === 404) return []; throw error; }) })));
+    const read = await Promise.all(runs.map(async one => ({ id: String(one.id), ended: one.state === 'running' ? null : when(one.finishedAt), entries: await this.entries(unfold, id, one) })));
     const { lines, ...done } = doneIn(read);
     const stands = correcting(detail) ? { state: 'Takes in what you said', tone: 'accent' as const, sentence: 'The agent stops at a safe point and goes on with what you said.', next: '' } : { state, tone, sentence, next };
     return {
@@ -150,6 +157,7 @@ function planOf(detail: Json, say: SayTo, text: string, questionId: string): Wor
   const demo = Boolean(detail.demo);
   if (say === 'correct') return correctPlan(detail, text, demo);
   if (say === 'note') return notePlan(detail, text, demo);
+  if (say === 'back') return planned(detail, 'send-back', text, '');
   if (say === 'answer' || say === 'retry') return planned(detail, say, text, questionId);
   throw new Error(say === 'later' ? 'The agent still takes in what you said before. Say this once it goes on.' : 'Nobody works on this now, so nobody would read it.');
 }

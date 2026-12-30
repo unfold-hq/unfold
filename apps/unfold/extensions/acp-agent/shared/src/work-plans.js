@@ -59,6 +59,18 @@ export function retryPlan(detail, note, demo) {
             return { said: `Restarted Work Item ${item.id} from Round ${result.fromRound ?? 1}; it is ${plain(result.state)}.`, result };
         } };
 }
+/** Sends a pull request that waits for review back with what is not right yet, so the agents go on with it. */
+export function sendBackPlan(detail, note, demo) {
+    const { item } = detail;
+    if (item.state !== 'awaiting_review')
+        refuse(`Work Item ${item.id} is ${plain(item.state)}; only one that waits for a review can be sent back.`);
+    const budget = lastBudget(detail);
+    const cost = typeof budget === 'number' ? `, up to ${usd(cents(budget))} like the last attempt` : '';
+    return { message: `${demoSays(demo)}Send ${quoted(item)} back? The agents go on with the same pull request, in a new attempt that spends from Team ${item.team}'s budget${cost}. Not right yet: ${clip(note, 300)}`, async perform(send, confirmation, commandId) {
+            const result = await send(route(item.id, 'requeue'), { commandId, expectedState: item.state, note }, confirmation);
+            return { said: `Sent Work Item ${item.id} back. The agents go on with what you wrote.`, result };
+        } };
+}
 /** The question an answer goes to: the one named by `wanted`, else the oldest. Null when the Work Item waits on none. */
 export function askedQuestion(detail, wanted = '') {
     const listed = waitingQuestions(detail);

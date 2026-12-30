@@ -3,6 +3,7 @@ import { hostname } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, projectsOf, statusOf, waitingKey, type Read } from './board.ts';
+import { Changes } from './changes.ts';
 import { Computer, type Docker, type News } from './computer.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
 import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectHere, ProjectView, Requests, StartInput, TakenTicket, TicketRef, Tone } from './contract.ts';
@@ -44,6 +45,7 @@ export class UnfoldPlugin {
   #computer: Computer;
   #steps = new Steps();
   #looks = new Looks();
+  #changes: Changes;
   #connection!: Connection;
   #openings: Openings;
   #lookEveryMs: number;
@@ -69,6 +71,7 @@ export class UnfoldPlugin {
     this.#orca = orca;
     this.#run = options.run ?? runProgram;
     this.#workspaces = new Workspaces(orca, this.#run);
+    this.#changes = new Changes(this.#workspaces, this.#looks, message => orca.log(message));
     this.#computer = new Computer({ orca, changed: () => this.#publish(), tell: news => this.#tell(news), ...(options.docker ? { docker: options.docker } : {}) });
     this.#lookEveryMs = options.lookEveryMs ?? 30_000;
     this.#answerEveryMs = options.answerEveryMs ?? answerLookMs;
@@ -134,6 +137,8 @@ export class UnfoldPlugin {
     handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));
     handle('work-look', async ({ id }) => this.#looks.read(this.#unfold, await this.#detail(id), this.#listed(id), this.#viewer));
     handle('work-say', ({ id, text, questionId }) => this.#andLook(sayToAgents(this.#unfold, id, text, questionId, this.#viewer)));
+    handle('work-change', async ({ id }) => { const [detail, change] = await Promise.all([this.#detail(id), this.#changeOf(id)]); return this.#changes.read(this.#unfold, detail, this.#listed(id), this.#viewer, change); });
+    handle('work-picture', asked => this.#changes.picture(this.#unfold, asked));
     handle('project-tell', ({ id, text }) => tellProject(this.#unfold, id, text));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
     handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
