@@ -18,6 +18,7 @@ export const componentStories = {
   'choosing': () => import('./choosing.stories.js'),
   'settings': () => import('./settings.stories.js'),
   'dialogs': () => import('./dialogs.stories.js'),
+  'search': () => import('./search.stories.js'),
   'panels': () => import('./panels.stories.js'),
   'sources': () => import('./sources.stories.js'),
   'conversation': () => import('./conversation.stories.js'),

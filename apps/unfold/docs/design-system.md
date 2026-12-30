@@ -50,6 +50,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | Files a person brings | `dropZone` with `filePick` | a bare file input |
 | What a file says | `fileText`, with a `<mark>` around the words somebody points to; `filePicture` | a `pre` with colours of your own |
 | What somebody saw on a screen | `pictures`, each opens at full size; `film`; `thumbnail` at the start of a line | a picture with a frame of your own |
+| A window to search in | `searchWindow` with `searchResults` and `matched` | |
 | A picture to draw on | `markStage` | |
 | Run cards to choose from | `cardTiles` with `cardTile` and `cardPicture` | |
 | A pack of cards to open | `packStage` with `packTitle` and `packTrayItem` | |

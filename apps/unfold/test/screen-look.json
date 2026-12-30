@@ -1,5 +1,5 @@
 {
-  "styles/shell.css": 139,
+  "styles/shell.css": 124,
   "styles/now.css": 107,
   "styles/work.css": 471,
   "styles/trace.css": 46,
@@ -8,7 +8,6 @@
   "styles/session.css": 223,
   "styles/tasks.css": 131,
   "styles/login.css": 1,
-  "styles/palette.css": 60,
   "styles/design.css": 33,
   "styles/effects.css": 22,
   "styles/live.css": 5,

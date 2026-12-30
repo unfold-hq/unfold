@@ -12,6 +12,7 @@
 @import url('components/card.css') layer(components);
 @import url('components/card-tile.css') layer(components);
 @import url('components/pack-stage.css') layer(components);
+@import url('components/search-window.css') layer(components);
 @import url('components/section.css') layer(components);
 @import url('components/page-header.css') layer(components);
 @import url('components/page-nav.css') layer(components);
@@ -88,7 +89,6 @@
 @import url('styles/tasks.css') layer(views);
 @import url('styles/settings.css') layer(views);
 @import url('styles/login.css') layer(views);
-@import url('styles/palette.css') layer(views);
 @import url('styles/design.css') layer(views);
 @import url('styles/effects.css') layer(views);
 @import url('styles/live.css') layer(views);

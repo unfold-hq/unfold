@@ -100,7 +100,7 @@ export async function run({ page, app, assert, screenshot }) {
 
   await page.goto(`${base}/#settings/preferences`);
   await page.getByRole('heading', { level: 1, name: 'Preferences' }).waitFor();
-  await page.getByRole('radio', { name: /^Off/ }).check();
+  await page.getByLabel('Card motion').selectOption('off');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.prefs')).cardMotion), 'off');
   assert.equal(await page.getByRole('switch', { name: 'Card sound' }).isChecked(), false, 'card sound is off by default');
   await markSeen('118', daysAgo(3));
@@ -112,5 +112,5 @@ export async function run({ page, app, assert, screenshot }) {
   await page.waitForTimeout(800);
   assert.equal((await log()).titles.length, 0, 'Off plays no ceremony, but the news is still announced');
   await page.goto(`${base}/#settings/preferences`);
-  await page.getByRole('radio', { name: /^Automatic/ }).check();
+  await page.getByLabel('Card motion').selectOption('auto');
 }

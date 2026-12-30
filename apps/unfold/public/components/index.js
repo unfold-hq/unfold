@@ -43,6 +43,7 @@ export * from './pinned-bar.js';
 export * from './progress-steps.js';
 export * from './quotation.js';
 export * from './rows.js';
+export * from './search-window.js';
 export * from './section.js';
 export * from './segmented.js';
 export * from './setting-picture.js';
