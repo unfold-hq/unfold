@@ -48,7 +48,7 @@ export async function run({ app, page, assert, screenshot }) {
     await asked.waitFor();
     assert.match(await asked.textContent(), /Round half up or half to even\?/);
     const field = asked.locator('#work-answer-inline');
-    assert.equal(await field.evaluate(element => element === document.activeElement), true, 'the answer field does not take focus');
+    await asked.locator('#work-answer-inline:focus').waitFor();
     await field.fill('Half to even.');
     const box = await field.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'the answer field does not fit 390px');
@@ -77,7 +77,7 @@ async function choices({ page, assert, screenshot, origin, ask }) {
     await advised.waitFor();
     assert.equal(await asked.getByText('RoundingPolicy').isVisible(), false, 'the technical part is not folded');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `the choices widen the page at ${width}px`);
-    await asked.scrollIntoViewIfNeeded();
+    await asked.evaluate(element => element.scrollIntoView({ block: 'nearest' }));
     await screenshot(`question-choices-${width}`);
     await advised.focus();
     await page.keyboard.press('Enter');
