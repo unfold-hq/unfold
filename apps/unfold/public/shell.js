@@ -256,7 +256,7 @@ function topbarMarkup(page) {
 }
 
 function headerMarkup(page) {
-  return pageHeader({ id: 'page-title', title: page.title, subtitle: page.subtitle, actions: page.actions });
+  return pageHeader({ id: 'page-title', title: page.title, subtitle: page.subtitle, actions: page.actions, meta: page.meta });
 }
 
 /**
@@ -297,11 +297,11 @@ function options(titleOrOptions, subtitle) {
  * with breadcrumbs, search, the status strip and the account menu, the page header with the page's only `<h1>`
  * (`#page-title`), and on phones a bottom bar. Sets `document.title`.
  * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide })`,
- * where `actions` is markup the view built and escaped, `documentTitle` names the browser tab when it should say more
+ * where `actions` and `meta` (quiet facts under the title) are markup the view built and escaped, `documentTitle` names the browser tab when it should say more
  * than the `<h1>` (a detail page), and `back: { label, href }` puts a back link in place of the title crumb on phones;
  * or as the older `shell(content, title, subtitle)`.
  * @param {string} content
- * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean }} [titleOrOptions]
+ * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, meta?: string | string[], breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean }} [titleOrOptions]
  * @param {string} [subtitle]
  * @returns {string}
  */

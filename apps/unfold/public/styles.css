@@ -28,6 +28,7 @@
 @import url('components/table.css') layer(components);
 @import url('components/toolbar.css') layer(components);
 @import url('components/list.css') layer(components);
+@import url('components/pictures.css') layer(components);
 @import url('components/rows.css') layer(components);
 @import url('components/standing.css') layer(components);
 @import url('components/figures.css') layer(components);

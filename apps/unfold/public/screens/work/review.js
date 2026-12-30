@@ -1,14 +1,13 @@
+import { button } from '../../components/index.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { dateTime } from '../../core/format.js';
-import * as ui from '../../core/ui.js';
 import { verdict as verdictMeta, closeReasonLabel } from '../../core/states.js';
 import { detailReason, reviewHold, failingChecks } from '../../core/reasons.js';
 import { readBeforeBuild } from '../../core/early-read.js';
 import { ownWorkOf, readSinceStart } from '../../core/own-work.js';
-import { changeProofPart } from '../../core/change-proof.js';
 import { changeRequest } from '../../core/change-request.js';
 import { pullRequestPath, byId, amount, seconds, latestShift, prLink, drivingSession } from './records.js';
-import { linkButton, runJump } from './buttons.js';
+import { linkButton, runJump } from './parts.js';
 
 const instructionFiles = [['AGENTS.md', /\bAGENTS\.md\b/], ['CLAUDE.md', /\bCLAUDE\.md\b/], ['.claude/', /(^|[^\w.])\.claude\//], ['.agents/', /(^|[^\w.])\.agents\//], ['.openhands/', /(^|[^\w.])\.openhands\//], ['.mcp.json', /(^|[^\w.])\.mcp\.json\b/], ['.cursorrules', /(^|[^\w.])\.cursorrules\b/]];
 
@@ -75,8 +74,6 @@ export function mergeStateView(item) {
   return { key: 'unreported', tone: 'neutral', glyph: 'circle-dashed', title: 'Merge state: not reported', detail: 'Ploeg did not say whether this pull request conflicts.', number };
 }
 
-export const proofPart = (detail, model) => changeProofPart(model.changeProof, { id: detail.item.id, canSendBack: awaitsReviewer(detail) && canSendBack(detail, model) });
-
 function reviewedPlay(card, review) {
   const plays = (Array.isArray(card?.plays) ? card.plays : []).filter(play => amount(play?.number)).sort((a, b) => b.number - a.number);
   return plays.find(play => review.pullRequestNumber && String(play.number) === String(review.pullRequestNumber)) || plays.find(play => play.state === 'open') || plays[0] || null;
@@ -98,7 +95,7 @@ export function reviewPlan(detail, card) {
   const primary = pr ? linkButton({ href: pr, label, glyph: hold?.code === 'ci_failed' ? 'x-circle' : 'pull-request', variant: 'primary', linkOut: 'pr' }) : '';
   const reader = leftNoReview(review) ? review.lastReader.id : review.findings.at(-1)?.runId || review.lastReader?.id;
   const readerLabel = leftNoReview(review) ? 'Show what the reviewer did' : review.findings.length ? 'Read the findings' : 'Show the review';
-  const findings = reader ? runJump({ id: reader }, readerLabel).replace('button ghost xs', 'button ghost') : '';
+  const findings = reader ? runJump({ id: reader }, readerLabel, { size: 'md' }) : '';
   return { review, play, hold, failing, request, primary, findings, actions: [primary, findings].filter(Boolean) };
 }
 
@@ -127,12 +124,8 @@ export function yourTurn(detail, { review, hold, request, primary }, sendsBack) 
   return `Look at the change ${escape(request.at)}. Is it good? Press <strong>Merge</strong> there, and this work is done.${orBack('Is it not? Send it back and say what is missing.')}`;
 }
 
-export const sendBackButton = detail => ui.button({ label: 'Send back', icon: 'undo', variant: 'secondary', action: 'work-send-back', data: { id: detail.item.id } });
-
-export function sendBackPart(detail, model) {
-  if (!canSendBack(detail, model)) return '';
-  return `<div class="work-decision-part"><p>${escape('Not what you meant? Say what is missing, and the agents continue on the same pull request.')}</p><div class="work-decision-actions">${sendBackButton(detail)}</div></div>`;
-}
+/** The button that sends a change back to its agents with what is missing. */
+export const sendBackButton = detail => button({ label: 'Send back', icon: 'undo', action: 'work-send-back', data: { id: detail.item.id } });
 
 export const approvedOwnWork = detail => readSinceStart(detail.item, latestShift(detail)) && verdictMeta(ploegReview(detail).verdict ?? '')?.key === 'approve';
 

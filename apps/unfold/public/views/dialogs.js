@@ -64,7 +64,7 @@ export function fieldError(form, id, message = '') {
 }
 
 function errorLine(control, id, message) {
-  const holder = control?.closest('.field');
+  const holder = control?.closest('.field, .composer');
   if (!holder || !message) return null;
   const line = Object.assign(document.createElement('p'), { id: `${id}-error`, className: 'field-error' });
   line.setAttribute('role', 'alert');

@@ -1,9 +1,7 @@
 import { escape } from './dom.js';
-import { button, callout, card, foldCard, stat } from './ui.js';
+import { button, callout, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
-import { runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
-import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from './start-queue.js';
 import { ownBranchCommand, shellQuote } from './checkout.js';
 import { ownWorkOf } from './own-work.js';
@@ -11,7 +9,6 @@ import { informationOnly, latestReportLine, openQuestionsLine, plainText } from 
 
 export { shellQuote };
 
-const closedStates = new Set(['done', 'withdrawn']);
 const amount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 /** The branch Ploeg's work on a Work Item lives on: its latest attempt's branch, or '' when no attempt opened one. */
@@ -78,109 +75,6 @@ export function workCost(detail, linked) {
   const priced = seen.filter(session => sessionEstimate(session) !== null);
   const sessionsUsd = priced.length ? priced.reduce((sum, session) => sum + sessionEstimate(session), 0) : null;
   return { ploegUsd, sessionsUsd, sessions: all.length, priced: priced.length, untracked: all.length - sessions.length, hidden: sessions.length - seen.length, unknown: seen.length - priced.length };
-}
-
-/** What one linked session's row says for its cost: its estimate, or why there is none to show. */
-function sessionCost(session) {
-  if ((session.harness ?? 'claude-code') !== 'claude-code') return `<span class="meta">${escape(harnessName(session.harness))} reports no cost</span>`;
-  const estimate = sessionEstimate(session);
-  if (estimate !== null) return `<span class="linked-cost-amount">≈ ${escape(money(estimate))}</span>`;
-  return `<span class="meta">${session.telemetry || session.recordedUsage ? 'Sent no cost' : 'Only its owner and administrators see the cost'}</span>`;
-}
-
-function sessionCostRow(session, workItemId) {
-  const how = session.workItems?.find(entry => entry.id === String(workItemId));
-  const others = (session.workItems?.length ?? 0) - (how ? 1 : 0);
-  const facts = [
-    `${harnessName(session.harness ?? 'claude-code')}${session.mine ? ' · you' : session.ownerName ? ` · ${session.ownerName}` : ''}`,
-    how ? how.how === 'mention' ? 'linked because a prompt named it' : `linked ${linkedHow(how)}` : '',
-    others > 0 ? `also linked to ${plural(others, 'other Work Item')}` : '',
-  ].filter(Boolean).join(' · ');
-  return `<li class="linked-session-row"><div class="linked-session-text"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a><p class="meta">${escape(facts)}</p></div>${sessionCost(session)}</li>`;
-}
-
-/** What the agents of a Work Item cost, and apart from it each linked session with its estimate, which covers the whole session and is no part of that cost. */
-function costMarkup(detail, linked) {
-  if (!linked?.sessions?.length || detail.demo) return '';
-  const cost = workCost(detail, linked);
-  const attempts = detail.shifts?.length || (detail.item?.latestShift ? 1 : 0);
-  const tiles = [
-    stat({ label: 'Cost of this work', value: money(cost.ploegUsd), detail: `What the models of Ploeg’s agents cost, over ${plural(attempts, 'attempt')}.`, icon: 'layers' }),
-    ploegBillableStat(linked.usage?.ploegRuns),
-    linkedBillableStat(linked.usage?.linkedSessions),
-  ].join('');
-  const what = cost.priced ? '<p class="meta">Not part of the cost above. Each amount is what the whole session would cost at API prices, with everything else it did. A Claude plan is not billed this.</p>' : '<p class="meta">Not part of the cost above.</p>';
-  return `<div class="stat-row linked-cost-stats">${tiles}</div><div class="linked-cost-sessions"><h3 class="field-label">Sessions people linked to this work</h3>${what}<ul class="linked-session-list">${linked.sessions.map(session => sessionCostRow(session, detail.item.id)).join('')}</ul></div>`;
-}
-
-const marked = usage => usage && amount(usage.billableUsd) && usage.markupPercent && usage.markupPercent !== '0';
-
-/** What Ploeg's closed Shifts bill with the owner's markup on Ploeg Runs; shown only when there is one. */
-function ploegBillableStat(usage) {
-  if (!marked(usage)) return '';
-  const open = usage.openShifts ? ` ${plural(usage.openShifts, 'open attempt')} not billed yet.` : '';
-  return stat({ label: 'Ploeg, billable', value: money(usage.billableUsd), detail: `Closed attempts’ metered cost plus the markup, now ${usage.markupPercent}%.${open}`, icon: 'coins' });
-}
-
-/** What the linked sessions' recorded estimate bills with the owner's markup on linked sessions; shown only when there is one. */
-function linkedBillableStat(usage) {
-  if (!marked(usage)) return '';
-  const whose = usage.scope === 'own' ? 'Your sessions’' : 'The';
-  return stat({ label: 'Linked sessions, billable', value: money(usage.billableUsd), detail: `${whose} recorded estimate of ${money(usage.costUsd)} plus the markup, now ${usage.markupPercent}%.`, icon: 'coins' });
-}
-
-function startInClaudeMarkup(detail, model) {
-  const wait = detail.item.waitingForClient;
-  if (!wait || waitsForOwnComputer(detail.item)) return '';
-  const command = `/unfold:start ${detail.item.id}`;
-  const yours = wait.actsFor && String(wait.actsFor) === String(model.userId);
-  if (!yours) return callout({ tone: 'neutral', icon: 'info', title: 'Waits for its person’s Claude Code', body: `<p>${escape(wait.message || 'A Run of this Work Item waits for the person it acts for to start it from their own Claude Code.')}</p>` });
-  const routines = model.claudeRoutines;
-  if (Array.isArray(routines) && routines.includes(detail.item.team)) return startWithRoutineMarkup(detail, wait, model);
-  const hint = Array.isArray(routines) ? `<p class="meta">${escape('If this Team starts its Runs through your own Claude routine, link your Claude account once and start it here instead.')} <a href="#settings/accounts/claude">Link Claude</a></p>` : '';
-  return `${startWithCommandMarkup(wait, command)}${hint}`;
-}
-
-function startWithCommandMarkup(wait, command) {
-  return `<div class="linked-start-claude"><p class="field-label">Start in my Claude</p><p>${escape(`Ploeg's ${wait.role} Run (round ${wait.round}) waits for you. Run this in Claude Code, in a clone of the repository: it claims the Run through Unfold and starts it in the Team's Claude environment on your own Claude seat.`)}</p><p><code class="mono">${escape(command)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })}</p></div>`;
-}
-
-/** Start with my Claude: Ploeg fires the person's own routine for the Run that waits for them (Ploeg ADR-0197 section 7). */
-function startWithRoutineMarkup(detail, wait, model) {
-  const result = model.routineFire?.id === detail.item.id ? model.routineFire : null;
-  const outcome = result?.error
-    ? `<p class="meta" role="alert">${escape(result.error)}${result.code ? ` (${escape(result.code)})` : ''}</p>`
-    : result?.session
-      ? `<p class="meta" role="status">${escape(`Your routine started session ${result.session.id} for the ${wait.role} Run.`)}${result.session.url ? ` <a href="${escape(result.session.url)}" target="_blank" rel="noopener noreferrer">Open it in Claude</a>` : ''}</p>`
-      : '';
-  const start = button({ label: 'Start with my Claude', icon: 'play', variant: 'primary', size: 'sm', action: 'work-fire-routine', data: { id: detail.item.id }, busy: Boolean(model.routineBusy), disabled: Boolean(result?.session) });
-  return `<div class="linked-start-claude"><p class="field-label">Start with my Claude</p><p>${escape(`Ploeg's ${wait.role} Run (round ${wait.round}) waits for you. Ploeg starts it by firing your own Claude routine for ${detail.item.team}, in the Team's self-hosted environment, on your own Claude account and limits.`)}</p><p>${start}</p>${outcome}</div>`;
-}
-
-function takeOverMarkup(detail, model) {
-  if (closedStates.has(detail.item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(detail.item) || runOnOwnComputer(detail)) return '';
-  const own = ownWorkOf(detail.item);
-  if (own && !own.mine) return '';
-  const branch = workItemBranch(detail);
-  const command = takeOverCommand(detail);
-  const where = detail.item.target ? ` in a clone of ${detail.item.target.owner}/${detail.item.target.repo}` : '';
-  const lead = own ? `Work on your own branch in your own Claude Code. Run this${where}:` : branch ? `Continue on Ploeg's branch in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
-  return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="linked-take-over-command mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
-}
-
-/**
- * The Work Item page's "Your Claude Code" card: what the work cost and the linked sessions beside it, Start in my
- * Claude, and Continue in my Claude Code. With a cost it is called "Cost and Claude Code". With `openSections` it folds to one line, unless a linked session costs something or a Run waits
- * for the person. With `foldedHandoff` it always folds, because the page already says what the sessions cost.
- */
-export function linkedWorkMarkup(detail, model = {}) {
-  const cost = costMarkup(detail, model.linkedSessions);
-  const news = [cost, startInClaudeMarkup(detail, model)].filter(Boolean).join('');
-  const takeOver = takeOverMarkup(detail, model);
-  const body = news || takeOver ? `<div class="linked-handoff">${news}${takeOver}</div>` : '';
-  if (body && model.foldedHandoff) return foldCard({ id: 'work-linked-handoff', title: 'Your own Claude Code', icon: 'terminal', note: 'Go on with this work yourself', body, open: Boolean(detail.item.waitingForClient) && !waitsForOwnComputer(detail.item) });
-  if (body && !news && model.openSections) return foldCard({ id: 'work-linked-handoff', title: 'Your Claude Code', icon: 'terminal', note: 'Continue this work yourself', body, open: model.openSections.has('work-linked-handoff') });
-  return body ? card({ id: 'work-linked-handoff', title: cost ? 'Cost and Claude Code' : 'Your Claude Code', subtitle: cost ? '' : 'Continue this work yourself', icon: 'terminal', body, region: true }) : '';
 }
 
 /** The stat row of a person's own sessions over a window, from `GET /api/linked-sessions/digest`. */

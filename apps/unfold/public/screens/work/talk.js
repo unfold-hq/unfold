@@ -1,36 +1,95 @@
-import { button } from '../../core/ui.js';
-import { icon } from '../../core/icons.js';
+import { button, composer, disclosure, message, messageList, note, section, segmented, skeleton, stack } from '../../components/index.js';
 import { noteLimit } from '../../core/blackboard.js';
-import { cx, escape, usd } from '../../live/parts.js';
+import { escape } from '../../core/dom.js';
+import { dateTime, money, namedDate, plural } from '../../core/format.js';
+import { costStatuses, costStatusWord } from '../../core/states.js';
 
-function noteForm(view, id) {
-  const field = escape(`${id}-note-text`);
-  return `<form class="${cx('lv-intent-form', 'is-steer')}" data-form="work-note" data-id="${escape(view.id)}" novalidate><p class="lv-intent-reach lv-tone-live">${icon('eye')}<span>The agents read this</span></p><label class="lv-intent-hint" for="${field}">The next Run starts with your note, and the one working now can read it before it finishes.</label><textarea class="lv-intent-text" id="${field}" name="text" rows="2" maxlength="${noteLimit}" required placeholder="Tell the agents what to change"></textarea><p class="field-error" data-error-for="text" hidden></p><div class="lv-intent-foot"><span class="lv-intent-cost">A note costs nothing by itself.</span>${button({ label: 'Leave note', variant: 'primary', size: 'sm', type: 'submit' })}</div></form>`;
+/** The one field on the page where a person says something, whoever reads it. */
+export const talkField = 'work-talk-text';
+const shownAsks = 3;
+const longestSteer = 16_000;
+const longestQuestion = 2000;
+
+function costOf({ source, status, costStatus, costUsd }) {
+  if (source === 'record' && status === 'answered') return 'Answered from the record, no model call';
+  if (costStatus === 'demo') return 'Demo answer, no model call';
+  if (costStatus === 'settled' && costUsd === 0 && status !== 'answered') return 'Nothing charged';
+  if (typeof costUsd !== 'number' || costStatus === 'unknown' || !Object.hasOwn(costStatuses, costStatus)) return `Cost ${costStatuses.unknown}`;
+  return `Cost ${money(costUsd)}${costStatus === 'settled' ? '' : `, ${costStatusWord(costStatus)}`}`;
 }
+
+function answerExtra(ask, modelOffered) {
+  if (!modelOffered) return '';
+  const small = options => button({ size: 'sm', variant: 'ghost', data: { id: ask.id }, ...options });
+  if (ask.source === 'record' && ask.status === 'answered') return small({ label: 'Ask the model anyway', icon: 'help-circle', action: 'work-ask-model', title: 'One model call, paid from your Team’s Ask Allowance' });
+  return ask.status === 'failed' && ask.retryable ? small({ label: 'Ask again', icon: 'refresh', action: 'work-ask-again', title: 'Puts the question in the field so you can send it again' }) : '';
+}
+
+function exchange(ask, { viewer, modelOffered }) {
+  const own = Boolean(viewer) && ask.askerId === viewer.id;
+  const question = message({ own, who: own ? '' : ask.askerName || 'Someone', time: ask.createdAt ? escape(dateTime(ask.createdAt)) : '', text: ask.question });
+  if (ask.status === 'answering') return [question, message({ who: 'Unfold', body: '<p aria-busy="true">Answering…</p>' })];
+  const cut = ask.status === 'answered' && ask.cutOff ? 'The model stopped at its length limit, so this answer may be cut off. ' : '';
+  return [question, message({ who: 'Unfold', text: ask.status === 'answered' ? ask.answer : ask.failure || 'No answer.', extra: [note({ text: `${cut}${costOf(ask)}.` }), answerExtra(ask, modelOffered)] })];
+}
+
+function conversation(asks, { id, draft, viewer, modelOffered }) {
+  if (!asks) return skeleton({ rows: 2, variant: 'text' });
+  if (asks.error) return `<p class="field-error" role="alert">${escape(asks.error)}</p>`;
+  const pending = draft ? [{ askerId: viewer?.id, askerName: 'You', question: draft, status: 'answering' }] : [];
+  const all = [...asks.items].reverse().concat(pending).map(ask => exchange(ask, { viewer, modelOffered }));
+  if (!all.length) return '';
+  const earlier = all.slice(0, -shownAsks);
+  return stack([
+    earlier.length ? disclosure({ summary: plural(earlier.length, 'earlier question'), plain: true, id: `work-asks-earlier-${id}`, body: messageList(earlier.flat(), { label: 'Earlier questions' }) }) : '',
+    `<div id="work-ask-list" tabindex="-1">${messageList(all.slice(-shownAsks).flat(), { label: 'Questions about this work' })}</div>`,
+  ]);
+}
+
+function allowanceOf({ allowance }) {
+  if (!allowance) return { note: 'The agents do not see this.' };
+  if (!allowance.asksEnabled) return { closed: true, note: 'The agents do not see this. Your Team has no model for questions the record cannot answer.' };
+  const left = Math.max(0, allowance.remainingUsd);
+  if (allowance.remainingUsd < allowance.askBudgetUsd) return { closed: true, note: `The agents do not see this. Your Team’s Ask Allowance is used up until ${namedDate(allowance.resetAt)}; what the record answers is free.` };
+  return { note: `The agents do not see this. What the record cannot answer comes out of the ${money(left)} left of your Team’s ${money(allowance.limitUsd)} this month.` };
+}
+
+const send = label => button({ label, icon: 'send', variant: 'secondary', type: 'submit' });
+
+function tell(view) {
+  if (view.canSteer) return { form: 'work-steer', data: { id: view.id, session: view.session.id }, maxlength: longestSteer, note: 'The agent at work reads this during its task if its harness can, else the next one does.', actions: send('Send') };
+  return { form: 'work-note', data: { id: view.id }, maxlength: noteLimit, note: 'The next agent starts with this, and the one at work can read it before it finishes. A note costs nothing by itself.', actions: send('Leave note') };
+}
+
+const ask = (view, words) => ({ form: 'work-ask', data: { id: view.id }, name: 'question', maxlength: longestQuestion, note: words, actions: send('Ask') });
 
 /**
- * The intent bar: one place to talk to the work, with three modes chosen by radio buttons that work without script.
- * Steer reaches the agents (only for a Work Item started in Unfold, through its session), Ask never does and is
- * answered from the record when it can be, Add context attaches a file the next Run reads. Each mode says who reads
- * the message and what it costs before it is sent.
+ * The one place to talk about a Work Item: the questions people asked with their answers, and a field that either tells
+ * the agents something or asks what the record knows. It says before sending who reads the words and what they cost.
  * @param {object} view A `workView` result.
- * @param {{ id?: string, mode?: 'steer'|'ask'|'context' }} [options]
+ * @param {object} options
+ * @param {{ items: object[], allowance?: object|null, demo?: boolean, error?: string }|null} options.asks Null while loading.
+ * @param {boolean} [options.asksEnabled]
+ * @param {'tell'|'ask'} [options.mode] What the person chose; without it, telling the agents when that is possible.
+ * @param {string} [options.draft] The question that is being answered.
+ * @param {{ id?: string }|null} [options.viewer]
+ * @param {boolean} [options.addingFile]
  * @returns {string}
  */
-export function intentBar(view, { id = `lv-intent-${view.id}`, mode } = {}) {
-  const chosen = mode ?? (view.canSteer || view.canNote ? 'steer' : 'ask');
-  const allowance = view.allowance ? `${usd(Math.max(0, view.allowance.remainingUsd))} of ${usd(view.allowance.limitUsd)} Ask Allowance left` : 'Paid from your Team’s Ask Allowance when the record cannot answer it';
-  const radio = (value, label) => `<label class="lv-intent-mode"><input class="${cx('lv-intent-radio', `is-${value}`)}" type="radio" id="${escape(id)}-mode-${value}" name="${escape(id)}-mode" value="${value}"${chosen === value ? ' checked' : ''}><span>${escape(label)}</span></label>`;
-  const steer = view.canSteer
-    ? `<form class="${cx('lv-intent-form', 'is-steer')}" data-form="work-steer" data-id="${escape(view.id)}" data-session="${escape(view.session.id)}" novalidate><p class="lv-intent-reach lv-tone-live">${icon('eye')}<span>The agents read this</span></p><label class="lv-intent-hint" for="${escape(`${id}-steer-text`)}">The agent working now reads this mid-task if its agent tool supports that. Otherwise the next Run picks it up.</label><textarea class="lv-intent-text" id="${escape(`${id}-steer-text`)}" name="text" rows="2" maxlength="16000" required placeholder="Tell the agents what to change"></textarea><div class="lv-intent-foot"><span class="lv-intent-cost">No charge of its own; the Run spends from the Shift Budget.</span>${button({ label: 'Steer', variant: 'primary', size: 'sm', type: 'submit' })}</div></form>`
-    : view.canNote ? noteForm(view, id)
-    : `<div class="${cx('lv-intent-form', 'is-steer', 'is-off')}"><p class="lv-intent-reach">${icon('info')}<span>Steering is not open here</span></p><p class="lv-intent-hint">${escape(view.steerReason)}</p></div>`;
-  const ask = view.canAsk
-    ? `<form class="${cx('lv-intent-form', 'is-ask')}" data-form="work-ask" data-id="${escape(view.id)}" novalidate><p class="lv-intent-reach lv-tone-review">${icon('eye-off')}<span>The agents do not see this</span></p><label class="lv-intent-hint" for="${escape(`${id}-ask-text`)}">Answered from the record when it can be. It never changes the work.</label><textarea class="lv-intent-text" id="${escape(`${id}-ask-text`)}" name="question" rows="2" maxlength="2000" required placeholder="Why did it stop? What has it cost?"></textarea><p class="field-error" data-error-for="question" hidden></p><div class="lv-intent-foot"><span class="lv-intent-cost">${escape(allowance)}</span>${button({ label: 'Ask', variant: 'primary', size: 'sm', type: 'submit' })}</div></form>`
-    : `<div class="${cx('lv-intent-form', 'is-ask', 'is-off')}"><p class="lv-intent-reach">${icon('info')}<span>Asks are not open here</span></p><p class="lv-intent-hint">Unfold could not load the Asks for this Work Item.</p></div>`;
-  const contextOff = view.canAddContext === false;
-  const contextHint = view.closed ? 'This Work Item is closed, so it takes no more context.' : contextOff ? 'Your role reads this Work Item; a developer adds context.' : 'A file or an archive with a note. Ploeg keeps it with the Work Item and the agents read it as evidence, not as instructions.';
-  const context = `<div class="${cx('lv-intent-form', 'is-context', contextOff ? 'is-off' : '')}"><p class="lv-intent-reach lv-tone-attention">${icon('folder')}<span>Every Role reads this from its next Run</span></p><p class="lv-intent-hint">${escape(contextHint)}</p><div class="lv-intent-foot"><span class="lv-intent-cost">At most 20 MiB</span>${button({ label: 'Choose a file', icon: 'plus', size: 'sm', action: 'work-context-add', disabled: contextOff })}</div></div>`;
-  return `<section class="lv-intent" aria-labelledby="${escape(id)}-title"><h2 class="sr-only" id="${escape(id)}-title">Talk to this work</h2><fieldset class="lv-intent-modes"><legend class="sr-only">What your message does</legend>${radio('steer', 'Steer')}${radio('ask', 'Ask')}${radio('context', 'Add context')}</fieldset>${steer}${ask}${context}</section>`;
+export function talkPart(view, { asks, asksEnabled = true, mode, draft = '', viewer = null, addingFile = false }) {
+  const canTell = view.canSteer || view.canNote;
+  const allowance = allowanceOf(asks ?? {});
+  const chosen = canTell && (mode !== 'ask' || !asksEnabled) ? 'tell' : 'ask';
+  const said = chosen === 'tell' ? tell(view) : ask(view, asks?.demo ? 'The agents do not see this. In the demo the answers come from fixed rules.' : allowance.note);
+  const file = view.canAddContext ? button({ label: 'Add a file', icon: 'plus', size: 'sm', variant: 'ghost', action: 'work-context-add', busy: addingFile }) : '';
+  const words = chosen === 'tell' ? 'Tell the agents what to change' : 'Why did it stop? What has it cost?';
+  const field = canTell || asksEnabled ? composer({ ...said, id: talkField, label: words, placeholder: words, lead: file }) : file;
+  return section({
+    id: 'work-talk', title: 'Tell or ask',
+    actions: canTell && asksEnabled ? segmented({ label: 'Who reads your words', action: 'work-talk-mode', items: [{ id: 'tell', label: 'Tell the agents', selected: chosen === 'tell' }, { id: 'ask', label: 'Ask about it', selected: chosen === 'ask' }] }) : '',
+    body: stack([
+      asksEnabled ? conversation(asks, { id: view.id, draft, viewer, modelOffered: Boolean(asks) && !asks.demo && !allowance.closed && !draft }) : '',
+      field, canTell || !view.steerReason ? '' : note({ text: view.steerReason }),
+    ]),
+  });
 }
-

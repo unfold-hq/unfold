@@ -22,23 +22,25 @@ export function page(body, { width = 'full', id, label } = {}) {
 }
 
 /**
- * Parts below each other with one distance between them.
+ * Parts below each other with one distance between them; '' without parts.
  * @param {string|string[]} items HTML; empty parts leave no gap.
  * @param {{ gap?: 'xs'|'sm'|'md'|'lg'|'xl' }} [options]
  * @returns {string}
  */
 export function stack(items, { gap } = {}) {
-  return `<div class="stack${gapClass(gap)}">${html(parts(items))}</div>`;
+  const inside = html(parts(items));
+  return inside ? `<div class="stack${gapClass(gap)}">${inside}</div>` : '';
 }
 
 /**
- * Parts next to each other that wrap when they no longer fit.
+ * Parts next to each other that wrap when they no longer fit; '' without parts.
  * @param {string|string[]} items HTML; empty parts leave no gap.
  * @param {{ gap?: 'xs'|'sm'|'md'|'lg'|'xl', align?: 'start'|'center'|'end'|'between' }} [options]
  * @returns {string}
  */
 export function cluster(items, { gap, align } = {}) {
-  return `<div class="cluster${gapClass(gap)}"${alignments.has(align) ? ` data-align="${align}"` : ''}>${html(parts(items))}</div>`;
+  const inside = html(parts(items));
+  return inside ? `<div class="cluster${gapClass(gap)}"${alignments.has(align) ? ` data-align="${align}"` : ''}>${inside}</div>` : '';
 }
 
 /**

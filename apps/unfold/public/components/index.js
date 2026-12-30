@@ -27,6 +27,7 @@ export * from './money-input.js';
 export * from './page-header.js';
 export * from './page-nav.js';
 export * from './page.js';
+export * from './pictures.js';
 export * from './rows.js';
 export * from './section.js';
 export * from './segmented.js';

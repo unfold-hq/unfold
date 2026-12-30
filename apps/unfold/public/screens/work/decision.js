@@ -1,28 +1,29 @@
-import { escape, safeUrl } from '../../core/dom.js';
-import { commentsAnswerQuestions, trackerOf, trackerOr } from '../../core/trackers.js';
-import { icon } from '../../core/icons.js';
-import { money } from '../../core/format.js';
-import * as ui from '../../core/ui.js';
-import { runFailure, runFailureText } from '../../core/states.js';
-import { routingWarning, detailReason, sessionReason, retryable } from '../../core/reasons.js';
-import { workToOpen } from '../../core/open-in.js';
-import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../../core/session-outcome.js';
-import { readBeforeBuild } from '../../core/early-read.js';
-import { heldByTracker, trackerReference } from '../../core/terms.js';
+import { button, callout, cluster, copyButton, disclosure, guidedSteps, note, openRow, row, rows, section, stack, timeAgo } from '../../components/index.js';
 import { answeredNotResumed, earlierAnswers, resumeOffer, waitingQuestion, waitingQuestions } from '../../core/blackboard.js';
-import { ownComputerMarkup, waitsForOwnComputer } from '../../core/own-computer.js';
-import { correcting } from '../../core/correction.js';
-import { asksItsPerson, offersOwnWork, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
-import { ownWorkButton } from '../../core/own-work-view.js';
-import { lookFirstPart } from '../../core/look-first.js';
-import { wordingPart } from '../../core/wording.js';
-import { answeredMarkup, questionMarkup } from '../../blackboard-view.js';
 import { changeRequest } from '../../core/change-request.js';
-import { pullRequestPath, newestFirst, overlaps, latestShift, prLink, runResult, drivingSession, shiftMeter, viewerOf } from './records.js';
-import { linkButton, trackerTarget, quote, runJump, steps, whatYouCanDo, waysBesideAnswering, reasonLinks, openInButton } from './buttons.js';
-import { proofPart, reviewPlan, canSendBack, sendBackPart, awaitsReviewer } from './review.js';
+import { correcting } from '../../core/correction.js';
+import { escape, safeUrl } from '../../core/dom.js';
+import { readBeforeBuild } from '../../core/early-read.js';
+import { money } from '../../core/format.js';
+import { workToOpen } from '../../core/open-in.js';
+import { waitsForOwnComputer } from '../../core/own-computer.js';
+import { asksItsPerson, offersOwnWork, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
+import { detailReason, retryable, routingWarning, sessionReason } from '../../core/reasons.js';
+import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../../core/session-outcome.js';
+import { runFailure, runFailureText } from '../../core/states.js';
+import { heldByTracker, trackerReference } from '../../core/terms.js';
+import { commentsAnswerQuestions, trackerOf, trackerOr } from '../../core/trackers.js';
+import { linkButton, openInButton, quote, runJump, trackerTarget } from './parts.js';
+import { ownWorkButton } from './person.js';
+import { answeredPart, questionPart, questionTitle } from './question.js';
+import { drivingSession, latestShift, newestFirst, overlaps, prLink, pullRequestPath, runResult, shiftMeter, viewerOf } from './records.js';
+import { reviewPlan } from './review.js';
 
 export const logLike = /\n|log tail|exit(?:ed)? (?:with )?(?:status|code)|traceback|stack trace|^\s*[[{$>#]/i;
+
+const reasonLinks = Object.freeze({
+  fix_round_cap_reached: 'pr', pull_request_closed: 'pr', run_stuck: 'tracker', plan_exhausted: 'tracker', nothing_changed: 'tracker', merged_untracked: 'tracker',
+});
 
 function evidenceRuns(detail, reason) {
   if (reason.run) return [detail.runs.find(run => run.id === reason.run.id)].filter(Boolean);
@@ -36,22 +37,21 @@ function evidenceText(run, reason) {
   return reason.run && reason.run.id === run.id ? reason.run.text : run.stuckReason || run.summary || '';
 }
 
-function evidenceBody(run, reason) {
-  const text = evidenceText(run, reason);
-  if (!text) return '';
-  const split = text === run.stuckReason ? runFailureText(run) : { reason: text, output: '', outputLabel: '' };
-  const raw = !split.output && logLike.test(split.reason);
-  const said = raw ? '' : split.reason;
-  const printed = split.output || (raw ? split.reason : '');
-  const clone = reason.variant === 'clone_failed';
-  return `${said ? `<p class="work-evidence-text">${escape(said)}</p>` : ''}${printed ? ui.disclosure({ summary: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed'), body: `<p class="work-log">${escape(printed)}</p>`, plain: true, open: clone }) : ''}`;
-}
-
-function evidenceLine(run, reason, detail) {
+function evidenceRow(run, reason, detail) {
   const result = runResult(run, detail);
   const failure = runFailure(run);
   const when = run.finishedAt || run.startedAt;
-  return `<li class="work-evidence" data-tone="${result.tone}"><span class="work-evidence-icon" aria-hidden="true">${icon(result.glyph || 'circle')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(result.title || result.label)}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}${when ? ` · ${ui.timeAgo(when)}` : ''}</p>${evidenceBody(run, reason)}</div>${runJump(run)}</li>`;
+  const text = evidenceText(run, reason);
+  const split = text === run.stuckReason ? runFailureText(run) : { reason: text, output: '', outputLabel: '' };
+  const raw = !split.output && logLike.test(split.reason);
+  const printed = split.output || (raw ? split.reason : '');
+  const clone = reason.variant === 'clone_failed';
+  const line = {
+    icon: result.glyph || 'circle', tone: result.tone, title: `${run.role || 'Agent'}${run.round ? ` · Round ${run.round}` : ''}`, textHtml: raw ? '' : escape(split.reason),
+    meta: [result.title || result.label, failure && result.label !== failure.label ? failure.label : ''].filter(Boolean).map(escape), time: when ? timeAgo(when) : '',
+  };
+  if (!printed) return row({ ...line, controls: runJump(run) });
+  return openRow({ ...line, id: `work-evidence-${run.id}`, open: clone, body: stack([note({ text: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed') }), `<pre class="work-printed" data-private>${escape(printed)}</pre>`, cluster([runJump(run)])]) });
 }
 
 function lastReaderRun(detail) {
@@ -96,8 +96,8 @@ export function decisionPlan(detail, model, reason) {
   const question = model.canWrite ? asked : null;
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
   const resume = answered.length ? resumeOffer(detail) : null;
-  if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: ui.button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
-  if (question) primary = { kind: 'answer', html: ui.button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
+  if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
+  if (question) primary = { kind: 'answer', html: button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
   const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : ['clone_failed', 'agent_failed', 'repository_refused', 'not_delivered'].includes(reason.variant) ? undefined : reasonLinks[reason.code];
   const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
   const requeue = { text: escape(heldByTracker(item) ? reason.requeue : ''), actions: [] };
@@ -105,12 +105,12 @@ export function decisionPlan(detail, model, reason) {
   if (warning) entries.push({ text: escape(warning.fix), actions: [control('tracker')].filter(Boolean) });
   const trackerEntry = warning ? entries[0] : prKind === 'tracker' ? main : requeue;
   if (prKind) { const html = control(prKind); if (html) main.actions.push(html); }
-  if ((reason.code === 'fix_round_cap_reached' || reason.variant === 'changes_unresolved') && reader) main.actions.push(runJump(reader, 'Read the reviewer’s findings').replace('button ghost xs', 'button ghost'));
-  if (reason.code === 'unknown') main.actions.push('<button type="button" class="button ghost" data-action="work-section" data-id="work-activity">Read its history</button>');
+  if ((reason.code === 'fix_round_cap_reached' || reason.variant === 'changes_unresolved') && reader) main.actions.push(runJump(reader, 'Read the reviewer’s findings', { size: 'md' }));
+  if (reason.code === 'unknown') main.actions.push(button({ label: 'Read its history', icon: 'activity', variant: 'ghost', action: 'work-section', data: { id: 'work-activity' } }));
   if (primary?.kind === 'resume') main.actions.unshift(primary.html);
   if (asked) main.text = '';
   entries.push(main);
-  const retry = model.canWrite && !question && (retryable(reason) || answered.length > 0) ? ui.button({ label: 'Try again', icon: 'refresh', variant: primary || reason.caution ? 'secondary' : 'primary', action: 'work-retry', data: { id: item.id } }) : '';
+  const retry = model.canWrite && !question && (retryable(reason) || answered.length > 0) ? button({ label: 'Try again', icon: 'refresh', variant: primary || reason.caution ? 'secondary' : 'primary', action: 'work-retry', data: { id: item.id } }) : '';
   if (retry && !primary) primary = { kind: 'retry', html: retry };
   const trackerHtml = control('tracker');
   if (trackerHtml) requeue.actions.push(trackerHtml);
@@ -121,8 +121,8 @@ export function decisionPlan(detail, model, reason) {
   if (!linked && !question && heldByTracker(item)) {
     const key = trackerReference(item) ? String(item.externalId ?? '').trim() : '';
     const where = trackerOr(item.provider, trackerOf(item.provider)?.fixture ? 'the demo tracker' : 'its tracker');
-    trackerEntry.actions.unshift(`<span class="work-find">Find <strong class="mono">${escape(key || `#${item.id}`)}</strong> in ${escape(where)}</span>`);
-    if (key) trackerEntry.actions.splice(1, 0, ui.button({ label: `Copy ${key}`, icon: 'copy', variant: 'secondary', action: 'work-copy-ref', data: { value: key } }));
+    trackerEntry.text = [trackerEntry.text, `Find <strong>${escape(key || `#${item.id}`)}</strong> in ${escape(where)}.`].filter(Boolean).join(' ');
+    if (key) trackerEntry.actions.unshift(copyButton({ text: key, label: `Copy ${key}`, said: `Copied ${key}`, size: 'md', variant: 'secondary' }));
   }
   if (retry) requeue.actions.unshift(retry);
   return { entries: entries.filter(entry => entry.text || entry.actions.length), primary: primary?.html || '' };
@@ -136,17 +136,17 @@ export function decisionPlan(detail, model, reason) {
  */
 function sessionPlan(detail, model, reason) {
   const session = drivingSession(detail, model.sessions);
-  const open = (variant, label) => ui.button({ label, icon: 'sessions', variant, href: session ? `#session/${encodeURIComponent(session.id)}` : '#sessions' });
+  const open = (variant, label) => button({ label, icon: 'sessions', variant, href: session ? `#session/${encodeURIComponent(session.id)}` : '#sessions' });
   if (reason.code !== 'operator_failed' || session?.status !== 'failed' || !model.canCancel) {
     const html = open('primary', session ? 'Open the session' : 'Open Sessions');
     return { entries: [{ text: escape(reason.fix), actions: [html] }], primary: html };
   }
-  const duplicate = model.session ? ui.button({ label: 'Duplicate as a new session', icon: 'copy', variant: 'primary', action: 'duplicate' }) : '';
-  const close = session.workItemClosedAt ? '' : ui.button({ label: 'Close this Work Item', icon: 'x-circle', variant: duplicate ? 'secondary' : 'primary', action: 'work-session-close', data: { id: session.id } });
+  const duplicate = model.session ? button({ label: 'Duplicate as a new session', icon: 'copy', variant: 'primary', action: 'duplicate' }) : '';
+  const close = session.workItemClosedAt ? '' : button({ label: 'Close this Work Item', icon: 'x-circle', variant: duplicate ? 'secondary' : 'primary', action: 'work-session-close', data: { id: session.id } });
   const sentBack = askedForChanges(session);
   const failure = sentBack ? 'Read the findings above. ' : session.failure?.message ? `${session.failure.message} ` : '';
   const note = 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.';
-  const why = model.session?.decision ? ui.button({ label: sentBack ? 'Read the findings' : 'Why it failed', icon: 'sessions', variant: 'ghost', action: 'work-section', data: { id: 'session-decision' } }) : '';
+  const why = model.session?.decision ? button({ label: sentBack ? 'Read the findings' : 'Why it failed', icon: 'sessions', variant: 'ghost', action: 'work-section', data: { id: 'session-decision' } }) : '';
   const entry = { text: escape(`${failure}Start a new session for the same work, or close this Work Item if you no longer want it.`), actions: [duplicate, close, why].filter(Boolean), note: escape(note) };
   return { entries: [entry], primary: duplicate || close };
 }
@@ -156,26 +156,70 @@ function whyAsked(detail, question) {
   return reason && !overlaps(reason, question.text) ? reason : '';
 }
 
-export function needsYouBox(detail, model, reason, plan) {
-  const item = detail.item;
-  if (waitsForOwnComputer(item)) return ui.card({ id: 'work-decision', region: true, title: String(item.waitingForClient.actsFor) === String(model.userId) ? 'Your turn, on your own computer' : 'Waits for its person', icon: reason.glyph, tone: reason.tone, level: 3, body: ownComputerMarkup(detail, model) });
+const stepBody = ({ text, actions, note: also }) => stack([text ? `<p>${text}</p>` : '', cluster(actions), also ? note({ html: also }) : ''], { gap: 'sm' });
+
+function stepsPart(entries) {
+  if (entries.length < 2) return entries.map(stepBody).join('');
+  return guidedSteps(entries.map(entry => ({ body: stepBody(entry) })), { all: true, label: 'What you can do' });
+}
+
+function sentenceOf(detail, reason, { question, answered, driving }) {
+  if (question?.typed && !question.beforeStart) return '';
+  const sentBack = askedForChanges(driving);
+  if (sentBack) return `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}`;
+  return answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence;
+}
+
+function askedNow(detail, model, question) {
+  const { item } = detail;
+  const inTracker = commentsAnswerQuestions(item.provider) ? trackerOr(item.provider) : '';
+  return questionPart(question, {
+    canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail),
+    because: whyAsked(detail, question), earlier: question.options ? [] : earlierAnswers(detail), chosen: model.chosen?.question === question.id ? model.chosen : null, detailId: item.id, commentsIn: inTracker,
+  });
+}
+
+function headlineQuote(detail, reason, { question, answered, evidence }) {
+  if (!reason.headline || answered.length || question?.id) return '';
+  const last = reason.headline.split(' — ').at(-1);
+  if ((question && overlaps(question.text, last)) || evidence.some(run => overlaps(evidenceText(run, reason), last))) return '';
+  const event = (detail.events || []).find(entry => entry.action === `work_item.${detail.item.state}` && entry.detail?.reason);
+  return quote(reason.headline, event?.at);
+}
+
+const aboutMoney = new Set(['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held']);
+
+/**
+ * What a person has to decide and what they need for it: the agent's question with its answers, or why the work stopped
+ * with the evidence for it, and then the steps that go on from there. Work that waits for a person's own computer says
+ * all of that at the top of the page, so this is empty then.
+ * @param {object} detail
+ * @param {object} model
+ * @param {object} reason Why a person has to decide.
+ * @param {{ entries: { text: string, actions: string[], note?: string }[] }} plan
+ * @returns {string}
+ */
+export function decisionPart(detail, model, reason, plan) {
+  const { item } = detail;
+  if (waitsForOwnComputer(item)) return '';
   const warning = routingWarning(item);
-  const event = (detail.events || []).find(entry => entry.action === `work_item.${item.state}` && entry.detail?.reason);
   const question = waitingQuestion(detail, reason);
   const evidence = evidenceRuns(detail, reason).filter(run => !question || String(run.id) !== question.runId);
   const driving = reason.code === 'operator_failed' ? drivingSession(detail, model.sessions) : null;
-  const sentBack = askedForChanges(driving);
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
-  const why = question?.typed && !question.beforeStart ? [] : [`<p class="work-decision-sentence">${escape(sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}` : answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence)}</p>`];
-  if (answered.length) why.push(answeredMarkup(answered));
-  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail), because: whyAsked(detail, question), earlier: question.options ? [] : earlierAnswers(detail), chosen: model.chosen?.question === question.id ? model.chosen : null, detailId: item.id, commentsIn: commentsAnswerQuestions(detail.item.provider) ? trackerOr(detail.item.provider) : '' }));
-  if (reason.headline && !answered.length && !question?.id && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
+  const sentence = sentenceOf(detail, reason, { question, answered, driving });
   const shift = latestShift(detail);
-  if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
-  if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason, detail)).join('')}</ul>`);
-  if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? `${proofPart(detail, model)}${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail), byPerson: Boolean(ownWorkOf(item)) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}` : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
-  return ui.card({ id: 'work-decision', region: true, title: question?.typed ? 'A question for you' : 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
+  const steps = plan.entries.length ? stepsPart(plan.entries) : '';
+  return section({ id: 'work-decision', title: question ? questionTitle(question) : 'What you can do', body: stack([
+    sentence ? `<p>${escape(sentence)}</p>` : '',
+    answered.length ? answeredPart(answered) : '',
+    question ? askedNow(detail, model, question) : '',
+    headlineQuote(detail, reason, { question, answered, evidence }),
+    shift && aboutMoney.has(reason.code) ? shiftMeter(shift, detail.demo) : '',
+    rows(evidence.map(run => evidenceRow(run, reason, detail)), { label: 'Evidence', framed: true }),
+    warning ? callout({ tone: warning.tone, icon: warning.glyph, title: warning.chip, body: `<p>${escape(warning.sentence)}</p>` }) : '',
+    question && steps ? disclosure({ summary: 'Other ways to go on', plain: true, id: `work-other-ways-${item.id}`, body: steps }) : steps,
+  ]) });
 }
 
 /** The steps of a decision without the button that already stands at the top of the page. */

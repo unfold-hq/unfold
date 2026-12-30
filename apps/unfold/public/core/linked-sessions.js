@@ -1,6 +1,6 @@
 import { escape } from './dom.js';
 import { icon } from './icons.js';
-import { button, card, chip, dl, emptyState, foldCard, stat, stateBadge, callout } from './ui.js';
+import { button, card, chip, dl, emptyState, stat, stateBadge, callout } from './ui.js';
 import { compactCount, duration, money, plural, relativeWords, dateTime } from './format.js';
 import { collisionCallout, collisions, collisionsOf, runningRunsOf } from './collisions.js';
 
@@ -59,27 +59,8 @@ const howWords = { branch: 'by its branch', commit: 'by a commit message', menti
 /** How a Work Item came to be linked, in words: `by its branch`, `named in a prompt`, or `by <person>`. */
 export function linkedHow(entry) { return howWords[entry?.how] ?? `by ${entry?.linkedBy ?? 'a person'}`; }
 
-function linkedRow(session, { now, canChange, workItemId }) {
-  const state = linkedStates[session.state] ?? linkedStates.idle;
-  const facts = [
-    `${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`,
-    session.branch ? `branch ${session.branch}` : '',
-    attributionLine(session),
-  ].filter(Boolean).map(entry => `<li>${escape(entry)}</li>`).join('');
-  const how = session.workItems?.find(entry => entry.id === String(workItemId))?.how;
-  const unlink = canChange && session.mine ? button({ label: 'Unlink', icon: 'x', variant: 'ghost', size: 'sm', action: 'linked-session-unlink', data: { id: session.id, workItem: workItemId } }) : '';
-  return `<li class="linked-session-row"><div class="linked-session-text"><p class="linked-session-title"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a> ${stateBadge(state)}</p><p class="meta">${escape(linkedStatusLine(session, now))}${how && howWords[how] ? ` · linked ${howWords[how]}` : ''}</p><ul class="linked-session-facts">${facts}</ul></div>${unlink}</li>`;
-}
-
-/**
- * The sessions people run outside Unfold that are linked to this Work Item, each with its state, owner, branch and
- * AI-written lines. Empty when none is linked.
- */
-export function linkedSessionsMarkup(detail, linked, { now = Date.now(), canChange = true, open = false } = {}) {
-  if (!linked || linked.error || !linked.sessions?.length) return '';
-  const rows = linked.sessions.map(session => linkedRow(session, { now, canChange, workItemId: detail.item.id })).join('');
-  return foldCard({ id: 'work-linked-sessions', title: 'Agent sessions of people', total: linked.sessions.length, note: 'On their own computers, linked here', body: `<ul class="linked-session-list">${rows}</ul>`, open });
-}
+/** How a session came to be linked to one Work Item, in words, or '' when a person linked it. */
+export const howLinked = (session, workItemId) => howWords[session.workItems?.find(entry => entry.id === String(workItemId))?.how] ?? '';
 
 /** The warning that two live sessions, or a live session and a running Run, work one Work Item at once; '' without one. */
 export function linkedClashMarkup(detail, linked) {
