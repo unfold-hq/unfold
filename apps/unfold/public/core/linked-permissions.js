@@ -1,5 +1,5 @@
 import { escape } from './dom.js';
-import { button, card } from './ui.js';
+import { button, card, cluster, row, rows } from '../components/index.js';
 import { compactDuration, time } from './format.js';
 
 /** The event views listen for after a prompt was answered here, so they read what still waits. */
@@ -42,7 +42,10 @@ export function permissionLine(request) {
 export function permissionButtons(request, { prefix = 'linked', size = 'sm' } = {}) {
   const key = `${prefix}-${String(request.id).replace(/[^A-Za-z0-9_-]/g, '-')}`;
   const data = { session: request.sessionId, request: request.id, tool: request.tool, line: permissionLine(request) };
-  return `<span class="linked-permission-actions">${button({ id: `${key}-allow`, label: 'Approve', icon: 'check', variant: 'primary', size, action: 'linked-permission-allow', data, ariaLabel: `Approve ${permissionLine(request)}` })} ${button({ id: `${key}-deny`, label: 'Deny', icon: 'x', variant: 'secondary', size, action: 'linked-permission-deny', data, ariaLabel: `Deny ${permissionLine(request)}` })}</span>`;
+  return cluster([
+    button({ id: `${key}-allow`, label: 'Approve', variant: 'primary', size, action: 'linked-permission-allow', data, ariaLabel: `Approve ${permissionLine(request)}` }),
+    button({ id: `${key}-deny`, label: 'Deny', size, action: 'linked-permission-deny', data, ariaLabel: `Deny ${permissionLine(request)}` }),
+  ]);
 }
 
 /**
@@ -54,7 +57,7 @@ export function permissionButtons(request, { prefix = 'linked', size = 'sm' } = 
 export function permissionPrompt(request, { now = Date.now(), prefix = 'linked' } = {}) {
   const left = secondsLeft(request, now);
   const until = left === null ? '' : left > 0 ? `Waits for an answer here for ${compactDuration(left)} more, until ${time(request.expiresAt)}; your terminal can answer at any time.` : 'No longer waits for an answer here. Answer it in your terminal.';
-  return `<div class="linked-permission" data-request="${escape(request.id)}"><p class="linked-permission-what"><span class="chip" data-tone="attention">${escape(request.tool)}</span> <span title="Written by the agent and the plugin, not checked by Unfold">${escape(request.summary)}</span></p>${request.detail ? `<p class="meta">${escape(request.detail)}</p>` : ''}${until ? `<p class="meta">${escape(until)}</p>` : ''}${left === 0 ? '' : permissionButtons(request, { prefix })}</div>`;
+  return row({ id: `${prefix}-request-${request.id}`, title: request.summary, text: [request.tool, request.detail].filter(Boolean).join(' · '), extra: until ? `<p class="meta">${escape(until)}</p>` : '', controls: left === 0 ? '' : permissionButtons(request, { prefix }) });
 }
 
 /**
@@ -66,6 +69,6 @@ export function permissionPrompt(request, { now = Date.now(), prefix = 'linked' 
  */
 export function permissionsCard(session, requests, { now = Date.now() } = {}) {
   if (!session?.mine || !Array.isArray(requests) || !requests.length) return '';
-  const body = `<p class="meta">Approving runs the tool on your machine, once. The summary comes from the session, so read it as the agent’s words. Unfold never offers “always allow”.</p>${requests.map(request => permissionPrompt(request, { now, prefix: 'linked-page' })).join('')}`;
-  return card({ id: 'linked-session-permissions', title: 'Waiting for your answer', subtitle: 'Tool prompts this session asked you to answer from Unfold.', icon: 'bell', body });
+  const asked = rows(requests.map(request => permissionPrompt(request, { now, prefix: 'linked-page' })));
+  return card({ id: 'linked-session-permissions', title: 'Waiting for your answer', count: requests.length, subtitle: 'Approving runs the tool on your machine, once. The summary comes from the session, so read it as the agent’s words. Unfold never offers “always allow”.', flush: true, body: asked });
 }

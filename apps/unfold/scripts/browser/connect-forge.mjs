@@ -101,7 +101,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.getByLabel('Your GitLab group', { exact: true }).fill('acme');
       await token.fill('glpat-STANDINTOKENSTANDIN');
       await press('Connect');
-      await page.locator('#forge-error').getByText('GitLab has no such group, or the token cannot see it.').waitFor();
+      await page.locator('#forge-token-error').getByText('GitLab has no such group, or the token cannot see it.').waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'forge-token');
       assert.equal(await page.getByLabel('Your GitLab group', { exact: true }).inputValue(), 'acme', 'the group has to be typed again');
       await token.fill('glpat-STANDINTOKENSTANDIN');
@@ -116,7 +116,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.goto(`${origin}/#settings/connections/gitlab`);
       await heading('acme/shop').waitFor();
       assert.equal(await page.locator('#forge-project').count(), 0, 'the page still asks for a first project');
-      await press('Disconnect');
+      await page.getByRole('button', { name: /^Disconnect / }).click();
       await confirm('Disconnect');
       await page.getByText('Website still sends tasks to this repository. Remove that List first.', { exact: true }).waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'forge-in-use');
@@ -125,7 +125,7 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Remove other/shop');
       await confirm('Remove the repository');
       await heading('other/shop').waitFor({ state: 'detached' });
-      await press('Disconnect');
+      await page.getByRole('button', { name: /^Disconnect / }).click();
       await confirm('Disconnect');
       await page.getByText(/The account unfold-acme is still in GitLab/).waitFor();
       await heading('Give Unfold access to GitLab').waitFor();
@@ -144,7 +144,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.getByLabel('Your GitLab group', { exact: true }).fill('old');
       await token.fill('glpat-STANDINTOKENSTANDIN');
       await page.locator('form[data-form="forge-token"]').getByRole('button', { name: 'Reconnect', exact: true }).click();
-      await page.locator('#forge-error').waitFor();
+      await page.locator('#forge-token-error').waitFor();
       await press('Connect more of GitLab');
       await heading('Connect more of GitLab').waitFor();
       assert.equal(await page.getByLabel('Your GitLab group', { exact: true }).inputValue(), '', 'the group of the broken connection is filled in for the new one');
@@ -164,7 +164,7 @@ export async function run({ app, page, assert, screenshot }) {
       await fits('Connecting GitHub');
       await screenshot(`connect-github-start-${width}`);
       await press('Continue to GitHub');
-      await page.locator('#forge-error').getByText('This installation allows no more connections.').waitFor();
+      await page.locator('#forge-owner-error').getByText('This installation allows no more connections.').waitFor();
       assert.deepEqual(github.sent, [['POST', '/flows', { method: 'manifest', owner: 'acme' }]]);
       github.held.connected = true;
       await page.goto(`${origin}/?github=connected#settings/connections/github`);

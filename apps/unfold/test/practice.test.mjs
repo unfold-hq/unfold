@@ -29,7 +29,7 @@ test('every test passes while shipping costs money again, and the repaired chang
 test('the lines on screen are the lines of the code that ran', () => {
   const [, shipping] = practiceChange('full', false).files;
   assert.deepEqual(shipping.lines.map(line => [line.kind, line.text.trim()]), [
-    ['same', 'shipping(products) {'], ['out', 'return products >= 50 ? 0 : 6.95;'], ['in', 'return products >= 500 ? 0 : 6.95;'], ['same', '}'],
+    ['context', 'shipping(products) {'], ['del', 'return products >= 50 ? 0 : 6.95;'], ['add', 'return products >= 500 ? 0 : 6.95;'], ['context', '}'],
   ]);
 });
 

@@ -10,7 +10,7 @@ test('with local sign-in off, the sign-in page shows only single sign-on', () =>
   assert.match(card, /href="\/api\/auth\/oidc"/);
   assert.doesNotMatch(card, /data-form="login"/);
   assert.doesNotMatch(card, /type="password"/);
-  assert.doesNotMatch(card, /or use a local account/);
+  assert.doesNotMatch(card, /Or use a local account/);
 });
 
 test('with local sign-in on, the sign-in page offers single sign-on and the password form', () => {
@@ -18,7 +18,7 @@ test('with local sign-in on, the sign-in page offers single sign-on and the pass
   const card = formPanel('');
   assert.match(card, /Continue with Authentik/);
   assert.match(card, /data-form="login"/);
-  assert.match(card, /or use a local account/);
+  assert.match(card, /Or use a local account/);
 });
 
 test('without single sign-on the password form shows even when the methods say local is off', () => {

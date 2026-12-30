@@ -1,6 +1,6 @@
 import { escape } from './dom.js';
 import { listed, namedDate } from './format.js';
-import { button, callout } from './ui.js';
+import { button, callout, card, field, form, stack } from '../components/index.js';
 
 const weekday = value => new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(new Date(`${value}T12:00:00`));
 /** A calendar day (`2027-01-04`) in words: Monday 4 Jan 2027. */
@@ -49,8 +49,9 @@ export function awayCard({ away, cover }, now = new Date()) {
   const says = away
     ? `You are away until ${dayInWords(away.until)}. That morning at eight you get one notice with what waits then, and after it your notices again.`
     : 'Nothing is sent while you are away. On your first morning back, at eight, you get one notice with what waits then, and after it your notices again.';
-  const day = `<div class="field"><label class="field-label" for="notify-away-until">First day back</label><input id="notify-away-until" name="until" type="date" required min="${daysAhead(now, 1)}" max="${daysAhead(now, 365)}" value="${escape(away?.until ?? '')}"></div>`;
-  return `<section class="card settings-card" aria-labelledby="notify-away-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-away-title">When you are away</h2><p class="card-subtitle">${escape(says)}</p></div></header><div class="card-body settings-rows">${coverMarkup(cover)}<form data-form="notify-away" class="notify-away">${day}<div class="flag-actions">${button({ type: 'submit', label: away ? 'Change the day' : 'Hold my notices', size: 'sm' })}${ends}</div></form></div></section>`;
+  const day = field({ id: 'notify-away-until', name: 'until', label: 'First day back', type: 'date', required: true, min: daysAhead(now, 1), max: daysAhead(now, 365), value: away?.until ?? '', width: 'sm' });
+  const hold = form({ name: 'notify-away', fields: day, actions: [button({ type: 'submit', label: away ? 'Change the day' : 'Hold my notices', size: 'sm' }), ends] });
+  return card({ id: 'notify-away', title: 'When you are away', subtitle: says, body: stack([coverMarkup(cover), hold]) });
 }
 
 /** What Now says while a person is away, so they notice when they are back early; '' otherwise. */

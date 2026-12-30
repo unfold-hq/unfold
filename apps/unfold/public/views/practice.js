@@ -1,5 +1,6 @@
 import { state, onForget } from '../core/state.js';
 import { renderHtml } from '../core/dom.js';
+import { focusOn } from '../core/focus.js';
 import { openPage } from '../core/navigation.js';
 import { insight } from '../core/insight.js';
 import { prefs } from '../core/prefs.js';
@@ -36,8 +37,7 @@ function happen(event) {
   if (agentWorks(view.round)) view.timer = setTimeout(() => happen('ready'), workMs);
   if (!shown()) return;
   render();
-  const heading = document.getElementById(view.round.sending ? 'practice-send-title' : 'practice-title');
-  heading?.focus({ preventScroll: true });
+  focusOn(view.round.sending ? 'practice-send-title' : 'practice-title');
   if (view.round.moment !== before.moment) window.scrollTo({ top: 0 });
 }
 

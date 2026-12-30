@@ -1,5 +1,5 @@
 import { escape } from './dom.js';
-import { button, callout, card, foldCard, stat } from './ui.js';
+import { button, callout, card, columns, field, figures, foldCard, form, note, row, rows, skeleton, stack, stat } from '../components/index.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
 import { waitsForOwnComputer } from './own-computer-rules.js';
@@ -183,17 +183,17 @@ export function linkedWorkMarkup(detail, model = {}) {
   return body ? card({ id: 'work-linked-handoff', title: cost ? 'Cost and Claude Code' : 'Your Claude Code', subtitle: cost ? '' : 'Continue this work yourself', icon: 'terminal', body, region: true }) : '';
 }
 
-/** The stat row of a person's own sessions over a window, from `GET /api/linked-sessions/digest`. */
+/** What a person's own sessions add up to over a window, from `GET /api/linked-sessions/digest`. */
 export function digestMarkup(digest) {
   if (!digest) return '';
   const days = digest.window === '30d' ? '30 days' : '7 days';
-  const tiles = [
-    stat({ label: 'Sessions', value: compactCount(digest.active), detail: `${compactCount(digest.started)} started in the last ${days}`, icon: 'bot' }),
-    stat({ label: 'Work Items', value: compactCount(digest.workItems), detail: 'Linked to those sessions', icon: 'work' }),
-    stat({ label: 'Commits', value: compactCount(digest.commits), detail: `${compactCount(digest.aiLines)} AI-written ${digest.aiLines === 1 ? 'line' : 'lines'}`, icon: 'check' }),
-    stat({ label: 'API-price estimate', value: digest.costUsd === null ? 'Not reported' : money(digest.costUsd), detail: digest.costReason || (digest.uncosted ? `Claude Code sessions only: ${plural(digest.uncosted, 'other session')} reported no cost. A Claude plan is not billed this.` : 'Claude Code’s own estimate. A Claude plan is not billed this.'), icon: 'coins', quiet: digest.costUsd === null }),
-  ].join('');
-  return `<div class="stat-row linked-digest-stats">${tiles}</div>${digest.truncated ? '<p class="meta">Only your most recent sessions are counted.</p>' : ''}`;
+  const counted = [
+    { label: 'Sessions', value: compactCount(digest.active), means: `${compactCount(digest.started)} started in the last ${days}` },
+    { label: 'Work Items', value: compactCount(digest.workItems), means: 'Linked to those sessions' },
+    { label: 'Commits', value: compactCount(digest.commits), means: `${compactCount(digest.aiLines)} AI-written ${digest.aiLines === 1 ? 'line' : 'lines'}` },
+    { label: 'API-price estimate', value: digest.costUsd === null ? 'Not reported' : money(digest.costUsd), means: digest.costReason || (digest.uncosted ? `Claude Code sessions only: ${plural(digest.uncosted, 'other session')} reported no cost. A Claude plan is not billed this.` : 'Claude Code’s own estimate. A Claude plan is not billed this.'), quiet: digest.costUsd === null },
+  ];
+  return `${figures(counted, { label: `Your sessions in the last ${days}` })}${digest.truncated ? note({ text: 'Only your most recent sessions are counted.' }) : ''}`;
 }
 
 /** The live check under a brief: its length and whether it names acceptance conditions, as the Start lane judges a task. `action` is what Add a Done when list runs. */
@@ -207,29 +207,34 @@ export function briefCheck(brief, { action } = { action: 'linked-start-done-when
 /** The owner's form that starts a Work Item from this session: title, brief with its live check, then Team and a ready repository, preselected from the session's own. */
 export function startWorkItemForm(session, options, draft = {}) {
   if (!session.mine) return '';
-  if (!options) return '<p class="meta">Reading your Teams and repositories…</p>';
+  if (!options) return skeleton({ rows: 2 });
   if (options.error) return callout({ tone: 'neutral', icon: 'info', title: 'Cannot start a Work Item here', body: `<p>${escape(options.error)}</p>` });
-  if (!options.teams.length || !options.targets.length) return `<p class="meta">${escape(options.message || 'You have no Team to start a Work Item for.')}</p>`;
-  const teams = options.teams.map(team => `<option value="${escape(team)}"${team === draft.team ? ' selected' : ''}>${escape(team)}</option>`).join('');
+  if (!options.teams.length || !options.targets.length) return note({ text: options.message || 'You have no Team to start a Work Item for.' });
   const chosen = options.targets.some(target => target.key === draft.target) ? draft.target : options.suggested;
-  const targets = options.targets.map(target => `<option value="${escape(target.key)}"${target.key === chosen ? ' selected' : ''}>${escape(`${target.repository}${target.baseBranch ? ` @ ${target.baseBranch}` : ''}`)}</option>`).join('');
-  const title = escape(String(draft.title ?? session.title ?? '').slice(0, 200));
   const brief = String(draft.brief ?? '');
-  return `<form class="linked-start-form" data-form="linked-session-start" data-id="${escape(session.id)}">
-    <div class="field"><label class="field-label" for="linked-start-title">Title</label><input id="linked-start-title" class="linked-start-title" name="title" maxlength="200" required value="${title}" placeholder="Show customers when their order arrives"></div>
-    <div class="field"><label class="field-label" for="linked-start-brief">Brief</label><textarea id="linked-start-brief" name="brief" rows="6" maxlength="20000" required aria-describedby="linked-start-brief-hint linked-start-brief-check" placeholder="What should change, and what must be true when it is done?">${escape(brief)}</textarea><p class="field-hint" id="linked-start-brief-hint">Ploeg’s Runs start from this brief alone, not from this session’s conversation.</p><div class="linked-start-check" id="linked-start-brief-check" data-brief-check aria-live="polite">${briefCheck(brief)}</div></div>
-    <div class="linked-start-where">
-      <div class="field"><label class="field-label" for="linked-start-team">Team</label><select id="linked-start-team" name="team" required>${teams}</select></div>
-      <div class="field"><label class="field-label" for="linked-start-target">Repository</label><select id="linked-start-target" name="target" required>${targets}</select></div>
-    </div>
-    <div class="linked-start-submit">${button({ label: 'Start the Work Item', icon: 'send', type: 'submit', variant: 'primary' })}<p class="meta">Ploeg queues it and runs it with the Team’s budget. Starting it spends nothing; this session is linked to the new Work Item.</p></div>
-  </form>`;
+  const check = `<div id="linked-start-brief-check" data-brief-check aria-live="polite">${briefCheck(brief)}</div>`;
+  return form({
+    name: 'linked-session-start', data: { id: session.id },
+    fields: [
+      field({ id: 'linked-start-title', name: 'title', label: 'Title', maxlength: 200, required: true, value: String(draft.title ?? session.title ?? '').slice(0, 200), placeholder: 'Show customers when their order arrives' }),
+      stack([field({ id: 'linked-start-brief', name: 'brief', label: 'Brief', type: 'textarea', rows: 6, maxlength: 20000, required: true, value: brief, placeholder: 'What should change, and what must be true when it is done?', hint: 'Ploeg’s Runs start from this brief alone, not from this session’s conversation.' }), check], { gap: 'sm' }),
+      columns([
+        field({ id: 'linked-start-team', name: 'team', label: 'Team', type: 'select', required: true, value: draft.team ?? options.teams[0], options: options.teams.map(team => ({ value: team, label: team })) }),
+        field({ id: 'linked-start-target', name: 'target', label: 'Repository', type: 'select', required: true, value: chosen, options: options.targets.map(target => ({ value: target.key, label: `${target.repository}${target.baseBranch ? ` @ ${target.baseBranch}` : ''}` })) }),
+      ], { min: 'sm' }),
+    ],
+    actions: [button({ label: 'Start the Work Item', type: 'submit', variant: 'primary' })],
+    note: 'Ploeg queues it and runs it with the Team’s budget. Starting it spends nothing; this session is linked to the new Work Item.',
+  });
 }
 
 /** Each linked Work Item with "Let Ploeg finish this", or the reason it cannot be handed over now, under `label`. */
 export function handOffMarkup(session, readiness, { label = 'Hand it to Ploeg' } = {}) {
   if (!session.mine || !session.workItems?.length) return '';
-  if (!readiness) return '<p class="meta">Checking whether Ploeg can take it over…</p>';
-  const rows = readiness.workItems.map(entry => `<li><span>${escape(entry.title ? `${entry.id} · ${entry.title}` : `Work Item ${entry.id}`)}</span> ${button({ label: 'Let Ploeg finish this', icon: 'send', size: 'sm', action: 'linked-session-hand-off', data: { id: session.id, workItem: entry.id }, disabled: !entry.available, title: entry.available ? 'Ploeg restarts it with a note on your branch, last commit and pull request.' : entry.reason })}${entry.available ? '' : ` <span class="meta">${escape(entry.reason)}</span>`}</li>`).join('');
-  return `<div class="linked-hand-off"><p class="field-label">${escape(label)}</p><p class="meta">Ploeg starts a new attempt from the Team’s budget. Its Runs read where your session left off: your branch, last commit and pull request.</p><ul class="linked-session-work">${rows}</ul></div>`;
+  if (!readiness) return skeleton({ rows: 1 });
+  const items = readiness.workItems.map(entry => row({
+    title: entry.title ? `${entry.id} · ${entry.title}` : `Work Item ${entry.id}`, href: `#work/${encodeURIComponent(entry.id)}`, text: entry.available ? '' : entry.reason,
+    controls: button({ label: 'Let Ploeg finish this', size: 'sm', action: 'linked-session-hand-off', data: { id: session.id, workItem: entry.id }, disabled: !entry.available, title: entry.available ? 'Ploeg restarts it with a note on your branch, last commit and pull request.' : entry.reason }),
+  }));
+  return `${rows(items, { label })}${note({ text: 'Ploeg starts a new attempt from the Team’s budget. Its Runs read where your session left off: your branch, last commit and pull request.' })}`;
 }

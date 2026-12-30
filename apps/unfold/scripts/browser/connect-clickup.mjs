@@ -44,7 +44,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.goto(`${origin}/#settings/connect-clickup`);
       const token = page.getByLabel('API token of the new member', { exact: true });
       await token.waitFor();
-      assert.equal(await page.locator('.connect-steps li').count(), 3);
+      assert.equal(await page.locator('.guided-step').count(), 3);
       assert.equal(await page.getByRole('navigation', { name: 'Settings' }).locator('[aria-current="true"]').textContent(), 'Connections', 'the page does not sit under Connections');
       await fits('Connecting');
       await screenshot(`connect-clickup-start-${width}`);
@@ -64,7 +64,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.goto(`${origin}/#now`);
       await page.goto(`${origin}/#settings/connect-clickup`);
       await page.getByRole('heading', { name: 'Sprint 12', exact: true }).waitFor();
-      assert.match(await page.locator('.settings-card-note').innerText(), /assign a task in one of these Lists to Unfold Bot/);
+      assert.match(await page.locator('.page-body').innerText(), /assign a task in one of these Lists to Unfold Bot/);
       assert.equal(await page.getByRole('link', { name: 'Open the project of Sprint 12', exact: true }).getAttribute('href'), '#projects/cp-0123456789ab');
       await fits('The Lists');
       await screenshot(`connect-clickup-works-${width}`);

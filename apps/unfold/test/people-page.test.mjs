@@ -34,11 +34,11 @@ test('the page says what to do when somebody leaves, and warns when nobody hears
 test('somebody who asks gets a copy, and is removed only once their account is off', () => {
   const off = { at: at(24, 8), by: 'administrator' };
   const people = [person({ id: 'ada', name: 'ada@example.org' }), person({ off }), person({ id: 'eva', name: 'Removed person 0a1b2c', off, removed: true })];
-  const card = asked => peopleContent(view(people), asked).split('id="people-asked-title"')[1];
+  const card = asked => peopleContent(view(people), asked).split('id="people-asked-card-title"')[1];
   const removes = markup => /data-action="person-remove"/.test(markup);
-  assert.match(card(''), /href="\/api\/admin\/people\/olaf\/data" download/, 'whoever left comes first');
+  assert.match(card(''), /href="\/api\/admin\/people\/olaf\/data"[^>]* download/, 'whoever left comes first');
   assert.ok(removes(card('')));
-  assert.match(card('ada'), /people\/ada\/data" download.*/s);
+  assert.match(card('ada'), /people\/ada\/data"[^>]* download/);
   assert.match(card('ada'), /To remove ada@example\.org, turn the account off first\./);
   assert.ok(!removes(card('ada')) && !removes(card('eva')));
   assert.match(removalConsequences(30).join(' '), /until it is 30 days old: the audit trail/);

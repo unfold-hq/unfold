@@ -8,7 +8,7 @@ export async function run({ page, live, password, assert, screenshot }) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   };
   await page.goto(`http://127.0.0.1:${live.server.address().port}`);
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await screenshot('login');
   const reveal = page.getByRole('button', { name: 'Show password', exact: true });
   await page.getByLabel('Password', { exact: true }).fill('visible');
@@ -44,7 +44,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Connections', exact: true }).waitFor();
   await page.route('**/api/health', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The workbench did not answer.' } } }));
   await settingsPage(page, 'Environment');
-  const gateway = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Model gateway', exact: true }) });
+  const gateway = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Model gateway', exact: true }) });
   await gateway.getByText('Unknown', { exact: true }).waitFor();
   await page.unroute('**/api/health');
   await page.context().clearCookies();
@@ -57,7 +57,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Notifications', exact: true }).waitFor();
   await page.getByRole('button', { name: /^Account and theme/ }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.getByText('Your session expired', { exact: false }).count(), 0, 'signing out on purpose is not an expired session');
   assert.equal(await page.getByRole('textbox', { name: 'Account name' }).inputValue(), '', 'signing out kept the last account name');
   const at = new Date().toISOString();
@@ -69,7 +69,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.getByText('SECRET-A Confidential acquisition', { exact: true }).first().waitFor();
   await page.getByRole('button', { name: /^Account and theme/ }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   nowAnswer = { status: 503, json: { error: { code: 'ploeg_unavailable', message: 'Ploeg did not answer.' } } };
   await signIn();
   await page.getByText('Could not reach Ploeg', { exact: true }).waitFor();
@@ -78,5 +78,5 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.unroute('**/api/ploeg/now*');
   await page.getByRole('button', { name: /^Account and theme/ }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
 }

@@ -1,14 +1,15 @@
 import { state, disconnect, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify } from '../core/dom.js';
-import { button, callout, card, emptyState, skeleton, stateBadge } from '../core/ui.js';
-import { linkedSessionPage, linkedStates, linkedStatusLine, attributionLine, sessionTitle } from '../core/linked-sessions.js';
-import { icon } from '../core/icons.js';
+import { escape, notify, renderHtml } from '../core/dom.js';
+import { failureCallout } from '../core/failure.js';
+import { button, card, disclosure, emptyState, note, page, rows, segmented, skeleton } from '../components/index.js';
+import { attributionLine, linkedSessionPage, sessionRow, sessionTitle } from '../core/linked-sessions.js';
 import { collisions, collisionsOf, isLiveSession, runningRunsOf } from '../core/collisions.js';
 import { linkedInboxCard } from '../core/linked-inbox.js';
 import { conversationCard, conversationList, mergedConversation } from '../core/linked-conversation.js';
 import { permissionsCard, permissionsChangedEvent } from '../core/linked-permissions.js';
 import { shell } from '../shell.js';
+import { renderSettings } from './settings-page.js';
 import { briefCheck, digestMarkup, handOffMarkup, startWorkItemForm } from '../core/linked-handoff.js';
 
 const sessionPath = /^linked-session\/([A-Za-z0-9_-]{8,128})$/;
@@ -20,35 +21,34 @@ const conversationEveryMs = 3000;
 /** The event other views listen for after a Linked Session gained or lost a Work Item here. */
 export const linkedChangedEvent = 'unfold:linked-sessions-changed';
 
-function listRows(sessions, now) {
-  return sessions.map(session => `<li class="linked-session-row"><div class="linked-session-text"><p class="linked-session-title"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a> ${stateBadge(linkedStates[session.state] ?? linkedStates.idle)}</p><p class="meta">${escape(linkedStatusLine(session, now))}</p><ul class="linked-session-facts"><li>${escape(session.workItems.length ? `Work Items ${session.workItems.map(entry => entry.id).join(', ')}` : 'Not linked to a Work Item')}</li><li>${escape(attributionLine(session))}</li></ul></div></li>`).join('');
+const workItemsLine = session => session.workItems.length ? `Work Items ${session.workItems.map(entry => entry.id).join(', ')}` : 'Not linked to a Work Item';
+
+function sessionsCard() {
+  const own = body => card({ id: 'linked-mine', title: 'Your agent sessions', subtitle: 'Newest report first.', ...body });
+  if (view.error && !view.sessions) return failureCallout({ title: 'Could not read your agent sessions', failure: view.error });
+  if (!view.sessions) return own({ body: skeleton({ rows: 3 }) });
+  if (!view.sessions.length) return own({ body: emptyState({ icon: 'bot', title: 'No sessions have reported yet', body: 'Connect Claude Code once. Each session you start then shows up here within a second.', actions: button({ label: 'Connect Claude Code', variant: 'primary', href: '#settings/claude-code' }), compact: true }) });
+  return own({ flush: true, body: rows(view.sessions.map(session => sessionRow(session, { facts: [workItemsLine(session), attributionLine(session)] }))) });
 }
 
-function settingsContent() {
-  const now = Date.now();
-  let list;
-  if (view.error && !view.sessions) list = callout({ tone: 'danger', title: 'Could not read your agent sessions', body: `<p>${escape(view.error)}</p>` });
-  else if (!view.sessions) list = skeleton({ rows: 3 });
-  else if (!view.sessions.length) list = emptyState({ icon: 'bot', title: 'No sessions have reported yet', body: 'Connect Claude Code once. Each session you start then shows up here within a second.', actions: button({ label: 'Connect Claude Code', variant: 'primary', size: 'sm', href: '#settings/claude-code' }), compact: true });
-  else list = `<ul class="linked-session-list">${listRows(view.sessions, now)}</ul>`;
-  const note = `<p class="settings-footnote">${icon('lock')}<span>The plugin sends the session id, title, repository, branch, model, state and commit ids. While you read a session’s conversation here, it passes the prompts, replies and redacted tool lines to you; Unfold stores none of it. Files, tool output and your Claude credentials never leave your machine through it.</span></p>`;
-  const windows = ['7d', '30d'].map(window => button({ label: window === '7d' ? '7 days' : '30 days', size: 'sm', variant: view.window === window ? 'primary' : 'ghost', action: 'linked-digest-window', data: { window } })).join(' ');
-  const digest = card({ id: 'linked-digest', title: 'Your sessions at a glance', subtitle: 'Counted from what your sessions reported; the cost is Claude Code’s own estimate.', actions: windows, body: view.digest?.error ? `<p class="meta">${escape(view.digest.error)}</p>` : view.digest ? digestMarkup(view.digest) : skeleton({ rows: 1 }) });
-  return `<div class="settings-page">${digest}${card({ id: 'linked-mine', title: 'Your agent sessions', subtitle: 'Newest report first.', body: list })}${note}</div>`;
+function digestCard() {
+  const windows = segmented({ label: 'Period', items: [{ id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }].map(period => ({ ...period, selected: period.id === view.window })), action: 'linked-digest-window' });
+  const body = view.digest?.error ? `<p role="alert">${escape(view.digest.error)}</p>` : view.digest ? digestMarkup(view.digest) : skeleton({ rows: 1 });
+  return card({ id: 'linked-digest', title: 'Your sessions at a glance', subtitle: 'Counted from what your sessions reported; the cost is Claude Code’s own estimate.', actions: windows, body });
 }
+
+const privacy = note({ icon: 'lock', text: 'The plugin sends the session id, title, repository, branch, model, state and commit ids. While you read a session’s conversation here, it passes the prompts, replies and redacted tool lines to you; Unfold stores none of it. Files, tool output and your Claude credentials never leave your machine through it.' });
 
 function sessionContent() {
-  if (view.error && !view.session) return callout({ tone: 'danger', title: 'Could not read this agent session', body: `<p>${escape(view.error)}</p>` });
-  if (!view.session) return `<div class="card">${skeleton({ rows: 6, variant: 'text' })}</div>`;
+  if (view.error && !view.session) return failureCallout({ title: 'Could not read this agent session', failure: view.error });
+  if (!view.session) return card({ body: skeleton({ rows: 6, variant: 'text' }) });
   const options = { workItems: view.titles, suggestions: view.suggestions, clashes: view.clashes };
-  const inboxCard = linkedInboxCard(view.session, view.messages, { error: view.messagesError, draft: view.draft.message });
-  if (!view.session.mine) return linkedSessionPage(view.session, { ...options, act: inboxCard });
-  const talk = conversationCard(view.session, view.conversation);
-  const waiting = permissionsCard(view.session, view.permissions);
+  const inbox = linkedInboxCard(view.session, view.messages, { error: view.messagesError, draft: view.draft.message });
+  if (!view.session.mine) return linkedSessionPage(view.session, { ...options, act: [inbox] });
   const handOff = handOffMarkup(view.session, view.readiness, { label: 'Let Ploeg finish' });
-  const start = `<div class="linked-hand-start"><p class="field-label">${handOff ? 'Or start a new Work Item' : 'Start a new Work Item'}</p>${startWorkItemForm(view.session, view.options, view.draft)}</div>`;
-  const handCard = card({ id: 'linked-session-start', title: 'Hand to Ploeg', subtitle: 'Ploeg runs it with the Team’s budget, and this session stays linked to it.', icon: 'work', body: `${handOff}${start}` });
-  return linkedSessionPage(view.session, { ...options, act: `${talk}${waiting}${inboxCard}${handCard}` });
+  const start = startWorkItemForm(view.session, view.options, view.draft);
+  const hand = card({ id: 'linked-session-start', title: 'Hand to Ploeg', subtitle: 'Ploeg runs it with the Team’s budget, and this session stays linked to it.', body: handOff ? `${handOff}${disclosure({ id: 'linked-start-new', summary: 'Start a new Work Item instead', plain: true, open: Boolean(view.draft.title || view.draft.brief), body: start })}` : start });
+  return linkedSessionPage(view.session, { ...options, act: [permissionsCard(view.session, view.permissions), conversationCard(view.session, view.conversation), inbox, hand] });
 }
 
 function conversationScroll() {
@@ -67,9 +67,9 @@ function renderLinked() {
 }
 
 function renderPage() {
-  if (view.mode === 'settings') return renderHtml(shell(settingsContent(), { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' }));
+  if (view.mode === 'settings') return renderSettings([digestCard(), sessionsCard(), privacy], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
   const title = view.session ? sessionTitle(view.session) : 'Agent session';
-  renderHtml(shell(sessionContent(), { title, subtitle: 'An agent session that runs outside Unfold and reports to it.' }));
+  renderHtml(shell(page(sessionContent(), { width: 'full' }), { title, subtitle: 'An agent session that runs outside Unfold and reports to it.' }));
 }
 
 async function loadSession(id) {
@@ -116,7 +116,7 @@ function showConversation() {
   if (!card || !list || !view.conversation?.reachable) { renderLinked(); return; }
   const before = conversationScroll();
   list.innerHTML = conversationList(view.conversation);
-  card.querySelector('.linked-conversation-gap')?.remove();
+  document.getElementById('linked-conversation-gap')?.remove();
   settleConversation(before);
 }
 
@@ -206,7 +206,7 @@ async function loadDigest() {
 }
 
 async function digestWindow(element) {
-  view.window = element.dataset.window === '30d' ? '30d' : '7d';
+  view.window = element.dataset.id === '30d' ? '30d' : '7d';
   view.digest = null;
   renderLinked();
   await loadDigest();

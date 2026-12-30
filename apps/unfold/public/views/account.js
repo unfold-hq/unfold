@@ -1,15 +1,15 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { announce, escape, safeUrl, renderHtml, notify } from '../core/dom.js';
-import { icon } from '../core/icons.js';
+import { announce, escape, safeUrl, notify } from '../core/dom.js';
 import { date, dateTime, plural, relative } from '../core/format.js';
-import { badge, button, chip, disclosure, dl, emptyState, skeleton, timeAt } from '../core/ui.js';
+import { badge, button, callout, card, chip, cluster, disclosure, dl, emptyState, field, form, note, stack, timeAt } from '../components/index.js';
 import { providerLabels } from '../core/lookup.js';
-import { failureCallout, failureOf } from '../core/failure.js';
+import { failureOf } from '../core/failure.js';
 import { linkExpired } from '../core/own-connections.js';
-import { shell, underConnections } from '../shell.js';
+import { underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';
-import { claudeCard, claudeTitleId } from '../core/connect-claude.js';
+import { notReadYet, renderSettings } from './settings-page.js';
+import { claudeCard } from '../core/connect-claude.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
 import { approvalFor, approvalMarkup, cancelApproval } from '../core/approval.js';
 import { approveOwnAccount, onOwnApproval, ownApprovalKey } from '../core/own-account.js';
@@ -37,7 +37,6 @@ const freshClaude = () => ({ data: null, loading: false, error: '', problem: '',
 const claude = freshClaude();
 onForget(() => Object.assign(claude, freshClaude()));
 
-const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
 const nameOf = provider => providerLabels[provider] || provider;
 const soon = 7 * 86400e3;
 
@@ -54,15 +53,14 @@ function linkState(link) {
 
 const failed = link => notApproved.provider === link.provider ? notApproved : null;
 const approves = link => link.approval && !link.oauth && failed(link)?.code !== 'approval_unavailable';
-const accountProblem = link => failed(link) ? `<p class="field-error" role="alert">${escape(failed(link).problem)}</p>` : '';
+const accountProblem = link => failed(link) ? `<div role="alert">${callout({ tone: 'danger', title: 'Not linked', body: `<p>${escape(failed(link).problem)}</p>` })}</div>` : '';
 
-const linkAction = (link, label) => act(link.oauth ? 'data-action="link"' : 'data-action="link-approve"', { label, variant: 'primary', icon: 'link', data: { provider: link.provider } });
+const linkAction = (link, label) => cluster([button({ label, variant: 'primary', icon: 'link', action: link.oauth ? 'link' : 'link-approve', data: { provider: link.provider } })]);
 
-function tokenForm(link) {
+function tokenForm(link, { first = false } = {}) {
   const help = tokenHelp[link.provider] || { where: '', placeholder: '' };
-  const id = `token-${escape(link.provider)}`;
-  const make = link.tokenPage ? `<div class="connect-actions">${button({ label: `Make a token in ${nameOf(link.provider)}`, href: link.tokenPage, external: true })}</div>` : '';
-  return `${make}<form data-form="paste-token" data-provider="${escape(link.provider)}" class="account-token"><div class="field"><label class="field-label" for="${id}">Personal token</label><input id="${id}" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="${escape(help.placeholder)}" aria-describedby="${id}-hint"><p class="field-hint" id="${id}-hint">${escape(help.where)} Stored encrypted, for your account only.</p></div>${button({ type: 'submit', label: 'Save token', variant: link.oauth || link.linked || approves(link) ? 'secondary' : 'primary' })}</form>`;
+  const make = link.tokenPage ? button({ label: `Make a token in ${nameOf(link.provider)}`, href: link.tokenPage, external: true }) : '';
+  return form({ name: 'paste-token', data: { provider: link.provider }, fields: field({ id: `token-${link.provider}`, name: 'token', label: 'Personal token', type: 'password', autocomplete: 'off', spellcheck: false, required: true, placeholder: help.placeholder, hint: `${help.where} Stored encrypted, for your account only.` }), actions: [button({ type: 'submit', label: 'Save token', variant: first ? 'primary' : 'secondary' }), make] });
 }
 
 function inWords(ms) {
@@ -79,13 +77,13 @@ function expiry(link) {
   const left = at - Date.now();
   const moment = new Date(at);
   const when = `<time class="num" datetime="${escape(moment.toISOString())}" title="${escape(dateTime(moment))}">${left <= 0 ? `Expired ${escape(relative(moment))}` : left > soon ? `On ${escape(date(moment))}` : escape(inWords(left))}</time>`;
-  return left > 0 && left < soon ? `<span class="account-expiry">${when}${badge({ tone: 'attention', glyph: 'alert', label: 'Expires soon', size: 'sm' })}</span>` : when;
+  return left > 0 && left < soon ? `${when} ${badge({ tone: 'attention', glyph: 'alert', label: 'Expires soon', size: 'sm' })}` : when;
 }
 
 function linkedFacts(link) {
   const web = safeUrl(link.webUrl || '');
   const who = link.login ? (web ? `<a href="${escape(web)}" target="_blank" rel="noopener noreferrer">${escape(link.login)}<span class="sr-only"> (opens in a new tab)</span></a>` : escape(link.login)) : null;
-  const scopes = (link.scopes || []).length ? `<span class="account-scopes">${link.scopes.map(scope => chip({ label: scope })).join('')}</span>` : null;
+  const scopes = (link.scopes || []).length ? cluster(link.scopes.map(scope => chip({ label: scope }))) : null;
   const rows = [
     ['Signed in as', who],
     ['Method', link.method === 'token' ? 'Personal token' : link.method === 'oauth' ? 'Approved in the browser' : null],
@@ -96,53 +94,43 @@ function linkedFacts(link) {
   return dl(rows.filter(([, value]) => value !== null), { rows: true });
 }
 
-function linkCard(link) {
+function linkParts(link) {
   const label = nameOf(link.provider);
   const help = tokenHelp[link.provider] || {};
-  const id = `link-${escape(link.provider)}`;
-  const why = help.gives ? `<p class="account-why"><strong>${link.linked ? 'With this link you can' : `Link ${escape(label)} to`}</strong> ${escape(help.gives)} ${escape(help.notFor)}</p>` : `<p class="account-why">Link ${escape(label)} to use it here.</p>`;
+  const why = help.gives ? `<p><strong>${link.linked ? 'With this link you can' : `Link ${escape(label)} to`}</strong> ${escape(help.gives)} ${escape(help.notFor)}</p>` : `<p>Link ${escape(label)} to use it here.</p>`;
+  const signsIn = `You sign in at ${label}; the workbench never sees your password.`;
+  const other = summary => disclosure({ summary, body: tokenForm(link), id: `link-${link.provider}-token` });
   const approval = approvalFor(ownApprovalKey(link.provider));
-  let body;
-  let note;
-  if (approval) {
-    body = approvalMarkup(approval, { action: 'link-approve-cancel' });
-    note = `You approve this at ${label}; the workbench never sees your password.`;
-  } else if (link.linked) {
-    const again = linkExpired(link) && approves(link) ? `<div class="account-primary">${linkAction(link, `Link ${label} again`)}</div>` : '';
-    body = `${why}${accountProblem(link)}${linkedFacts(link)}${again}${link.method === 'token' ? disclosure({ summary: 'Use another token', body: tokenForm(link), id: `${id}-token` }) : ''}`;
-    note = help.kept || 'Used for your requests only.';
-  } else if (link.oauth || approves(link)) {
-    body = `${why}${accountProblem(link)}<div class="account-primary">${linkAction(link, `Link ${label}`)}</div>${disclosure({ summary: 'Use a personal token instead', body: tokenForm(link), id: `${id}-token` })}`;
-    note = `You sign in at ${label}; the workbench never sees your password.`;
-  } else {
-    body = `${why}${accountProblem(link)}${tokenForm(link)}`;
-    note = '';
-  }
-  const unlink = link.linked ? act('data-action="unlink"', { label: `Unlink ${label}`, variant: 'danger-ghost', size: 'sm', data: { provider: link.provider } }) : '';
-  const footer = note ? `<footer class="settings-card-footer"><p class="settings-card-note">${icon('lock')}<span>${escape(note)}</span></p>${unlink}</footer>` : '';
-  return `<section class="card settings-card account-card" aria-labelledby="${id}-title"><header class="card-header account-header"><div class="account-heading"><h2 class="card-title" id="${id}-title">${escape(label)}</h2><p class="card-subtitle">${escape(link.host)}</p></div>${linkState(link)}</header><div class="card-body">${body}</div>${footer}</section>`;
+  if (approval) return { body: [approvalMarkup(approval, { action: 'link-approve-cancel' })], kept: signsIn };
+  if (link.linked) return { body: [why, accountProblem(link), linkedFacts(link), linkExpired(link) && approves(link) ? linkAction(link, `Link ${label} again`) : '', link.method === 'token' ? other('Use another token') : ''], kept: help.kept || 'Used for your requests only.' };
+  if (link.oauth || approves(link)) return { body: [why, accountProblem(link), linkAction(link, `Link ${label}`), other('Use a personal token instead')], kept: signsIn };
+  return { body: [why, accountProblem(link), tokenForm(link, { first: true })], kept: '' };
+}
+
+function linkCard(link) {
+  const label = nameOf(link.provider);
+  const { body, kept } = linkParts(link);
+  const unlink = link.linked ? button({ label: `Unlink ${label}`, variant: 'danger-ghost', size: 'sm', action: 'unlink', data: { provider: link.provider } }) : '';
+  return [card({ id: `link-${link.provider}`, title: label, subtitle: link.host, actions: [linkState(link), unlink], body: stack(body) }), kept ? note({ icon: 'lock', text: kept }) : ''];
 }
 
 const claudeName = 'claude';
 const titleOf = provider => `Your ${provider === claudeName ? 'Claude' : nameOf(provider)} account`;
-const absent = provider => `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'Nothing to link here', body: `<p>${escape(`This Unfold does not work with personal ${provider === claudeName ? 'Claude' : nameOf(provider)} accounts.`)}</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) })}</section>`;
-const waiting = () => `<section class="card settings-card account-card account-loading" aria-busy="true">${skeleton({ rows: 2 })}</section>`;
+const absent = provider => emptyState({ icon: 'link', title: 'Nothing to link here', body: `<p>${escape(`This Unfold does not work with personal ${provider === claudeName ? 'Claude' : nameOf(provider)} accounts.`)}</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
 
 function claudeMarkup() {
-  return claudeCard(claude.data, state.bootstrap?.user?.role, claude) || (claude.loading ? waiting() : absent(claudeName));
+  return claudeCard(claude.data, state.bootstrap?.user?.role, claude) || (claude.loading ? notReadYet({}) : absent(claudeName));
 }
 
 function linkMarkup() {
-  if (loadError && !state.links) return failureCallout({ title: 'Could not read your accounts', failure: loadError, action: 'accounts-retry' });
-  if (!state.links) return waiting();
+  if (!state.links) return notReadYet({ error: loadError, title: 'Could not read your accounts', retry: 'accounts-retry' });
   const link = state.links.find(entry => entry.provider === shownAccount);
   return link ? linkCard(link) : absent(shownAccount);
 }
 
 function renderAccount() {
   const title = titleOf(shownAccount);
-  const content = shownAccount === claudeName ? claudeMarkup() : linkMarkup();
-  renderHtml(shell(`<div class="settings-page connect-page">${content}</div>`, { ...underConnections(title), subtitle: 'Only you can use it.', ...projectBackLink(title) }));
+  renderSettings(shownAccount === claudeName ? claudeMarkup() : linkMarkup(), { ...underConnections(title), subtitle: 'Only you can use it.', ...projectBackLink(title) });
 }
 
 function renderClaude() {
@@ -186,7 +174,7 @@ async function connectClaude(data, form) {
   notify(`Your Claude is connected to Team ${team}.`);
   announce(`Your Claude is connected to Team ${team}.`);
   await loadClaude();
-  document.getElementById(claudeTitleId)?.focus();
+  document.getElementById('page-title')?.focus();
 }
 
 function removeClaude(button) {

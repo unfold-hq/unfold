@@ -1,18 +1,19 @@
 import { state, onForget, disconnect as closeStream } from '../core/state.js';
 import { api } from '../core/api.js';
-import { renderHtml, announce, notify } from '../core/dom.js';
+import { announce, notify } from '../core/dom.js';
+import { focusOn } from '../core/focus.js';
 import { approvalFor, cancelApproval, forgetApproval, startApproval } from '../core/approval.js';
 import { addedThrough, approvalKey, choosable, connectionsOf, forgeMarkup, forgeWords, freshForge, groupOf, repositoryOf, scopeOf } from '../core/forge.js';
 import { andList } from '../core/setup.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
-import { shell, underConnections } from '../shell.js';
+import { underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';
+import { renderSettings } from './settings-page.js';
 
 const view = freshForge();
 onForget(() => Object.assign(view, freshForge()));
 const routes = { github: '/api/onboarding/github', gitlab: '/api/onboarding/gitlab' };
 const base = () => routes[view.kind];
-const focus = id => document.getElementById(id)?.focus({ preventScroll: true });
 const reasonAfter = ' (Ploeg: ';
 const plainly = error => String(error.message || 'That did not work. Try again in a minute.').split(reasonAfter)[0];
 
@@ -21,7 +22,7 @@ function render() {
   view.approval = view.approved ? null : approvalFor(approvalKey(view.replacing));
   const { name, subtitle } = forgeWords(view.kind);
   const title = view.data && (connectionsOf(view.data).length || view.data.accounts.length) ? name : `Connect ${name}`;
-  renderHtml(shell(`<div class="settings-page connect-page">${forgeMarkup(view)}</div>`, { ...underConnections(title), ...projectBackLink(title), subtitle }));
+  renderSettings(forgeMarkup(view), { ...underConnections(title), ...projectBackLink(title), subtitle });
 }
 
 const returned = {
@@ -87,7 +88,7 @@ function notRemoved(error) {
 
 async function afterRemoving() {
   await load();
-  if (view.inUse) focus('forge-in-use');
+  if (view.inUse) focusOn('forge-in-use');
 }
 
 function removeRepository(control) {
@@ -140,7 +141,7 @@ async function connect(path, input, waiting) {
   view.busy = '';
   if (view.formError && !choosing) stopApproving();
   await load();
-  focus(!view.formError ? 'forge-project' : choosing ? 'forge-connect-title' : 'token' in input ? 'forge-token' : 'forge-approve');
+  focusOn(!view.formError ? 'forge-project' : choosing ? 'forge-connect-title' : 'token' in input ? 'forge-token' : 'forge-approve');
 }
 
 function connectWithToken(data, form) {
@@ -180,7 +181,7 @@ async function connectRepositories(paths) {
   if (!connected && !ended) {
     Object.assign(view, { busy: '', progress: '', formError: refused.length === 1 ? refused[0].message : refused.map(({ group, message }) => `${group}: ${message}`).join(' ') });
     render();
-    focus('forge-connect-title');
+    focusOn('forge-connect-title');
     return;
   }
   const { withdrawn = true } = await api(`${base()}/approvals/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => ({ withdrawn: false }));
@@ -190,7 +191,7 @@ async function connectRepositories(paths) {
   if (connected) { const done = connected === 1 ? 'The repository is connected.' : `${connected} repositories are connected.`; notify(done); announce(done); }
   if (!refused.length && withdrawn && backToProject()) return;
   await load();
-  focus('forge-project');
+  focusOn('forge-project');
 }
 
 function chooseAll() {
@@ -198,7 +199,7 @@ function chooseAll() {
   const every = open.every(path => view.chosen.includes(path));
   view.chosen = [...view.chosen.filter(path => !open.includes(path)), ...(every ? [] : open)];
   render();
-  focus('forge-choose-all');
+  focusOn('forge-choose-all');
 }
 
 function stopApproving() {
@@ -217,7 +218,7 @@ function chooseRepositories({ login, repositories, groupless = false }, id, conn
   Object.assign(view, { approved: { id, login, repositories, connection, groupless, scope: 'repositories' }, chosen: groupless ? [] : repositories.filter(({ shared }) => shared).map(({ path }) => path), query: '' });
   if (only) { void connectRepositories([only]); return; }
   render();
-  focus('forge-connect-title');
+  focusOn('forge-connect-title');
 }
 
 function approved({ login, groups, repositories }, id, connection) {
@@ -233,7 +234,7 @@ function approved({ login, groups, repositories }, id, connection) {
   Object.assign(view, { approved: { id, login, groups, connection }, query: '' });
   if (known || groups.length === 1) { void connectGroup(known || groups[0].path); return; }
   render();
-  focus(groups.length ? 'forge-group-query' : 'forge-connect-title');
+  focusOn(groups.length ? 'forge-group-query' : 'forge-connect-title');
 }
 
 function approve(control) {
@@ -245,7 +246,7 @@ function approve(control) {
     failed: (reason, code) => {
       if (code === 'approval_unavailable') view.approvalRefused = reason; else view.formError = reason;
       render();
-      focus('forge-approve');
+      focusOn('forge-approve');
     },
   });
 }
@@ -270,14 +271,14 @@ export default {
   actions: {
     'forge-reload': reload,
     'forge-approve': approve,
-    'forge-scope': control => { Object.assign(view, { scope: control.dataset.scope, formError: '' }); render(); focus('forge-approve'); },
+    'forge-scope': control => { Object.assign(view, { scope: control.dataset.scope, formError: '' }); render(); focusOn('forge-approve'); },
     'forge-choose-all': chooseAll,
     'forge-group': control => connectGroup(control.dataset.group),
-    'forge-approve-cancel': () => { stopApproving(); render(); focus('forge-approve'); },
-    'forge-way': control => { stopApproving(); Object.assign(view, { way: control.dataset.way, formError: '' }); render(); focus('forge-way'); },
+    'forge-approve-cancel': () => { stopApproving(); render(); focusOn('forge-approve'); },
+    'forge-way': control => { stopApproving(); Object.assign(view, { way: control.dataset.way, formError: '' }); render(); focusOn('forge-way'); },
     'forge-install': control => toGitHub(`install-${control.dataset.app}`, { method: 'install', app: control.dataset.app, ...(control.dataset.connection ? { connection: control.dataset.connection } : {}) }),
-    'forge-another': () => { stopApproving(); Object.assign(view, { another: !view.another, replacing: '', formError: '', group: '', way: view.another ? '' : 'new' }); render(); focus(view.another ? 'forge-connect-title' : 'forge-another'); },
-    'forge-replace': control => { stopApproving(); Object.assign(view, { replacing: view.replacing === control.dataset.connection ? '' : control.dataset.connection, another: false, formError: '', way: '', group: '' }); render(); focus('forge-token'); },
+    'forge-another': () => { stopApproving(); Object.assign(view, { another: !view.another, replacing: '', formError: '', group: '', way: view.another ? '' : 'new' }); render(); focusOn(view.another ? 'forge-connect-title' : 'forge-another'); },
+    'forge-replace': control => { stopApproving(); Object.assign(view, { replacing: view.replacing === control.dataset.connection ? '' : control.dataset.connection, another: false, formError: '', way: '', group: '' }); render(); focusOn('forge-token'); },
     'forge-remove': removeRepository,
     'forge-disconnect': disconnect,
   },

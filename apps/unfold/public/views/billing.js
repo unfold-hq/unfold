@@ -1,11 +1,11 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, announce, notify } from '../core/dom.js';
-import { badge, button, callout, demoNote, disclosure, skeleton, table } from '../core/ui.js';
+import { escape, announce, notify } from '../core/dom.js';
+import { badge, button, card, cluster, emptyState, field, form, openRow, row, rows } from '../components/index.js';
 import { parseAmount, date } from '../core/format.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { failureOf } from '../core/failure.js';
 import { confirmAction } from './dialogs.js';
+import { notReadYet, renderSettings } from './settings-page.js';
 
 const view = { data: null, error: null, loading: false, busy: '' };
 onForget(() => Object.assign(view, { data: null, error: null, loading: false, busy: '' }));
@@ -34,72 +34,78 @@ function priceField(text) {
   return value.toFixed(2);
 }
 
+const price = options => field({ inputmode: 'decimal', autocomplete: 'off', ...options });
+
 function mappingForm(owner, data) {
   const id = `billing-${ownerKey(owner)}`;
-  const mapping = owner.mapping;
-  const fields = data.exporter.targetFields.map(field => `<div class="field"><label class="field-label" for="${id}-${escape(field.key)}">${escape(field.label)}${field.required ? '' : ' (optional)'}</label><input id="${id}-${escape(field.key)}" name="target.${escape(field.key)}" type="text" maxlength="200" autocomplete="off" spellcheck="false" ${field.required ? 'required' : ''} value="${escape(mapping?.target?.[field.key] ?? '')}" aria-describedby="${id}-${escape(field.key)}-hint"><p class="field-hint" id="${id}-${escape(field.key)}-hint">${escape(field.hint)}</p></div>`).join('');
-  const sizes = data.sizes.map(size => `<div class="field"><label class="field-label" for="${id}-size-${size}">Price for ${size} (optional)</label><input id="${id}-size-${size}" name="size.${size}" type="text" inputmode="decimal" autocomplete="off" value="${escape(formAmount(mapping?.price?.perSizeCents?.[size]))}"></div>`).join('');
-  return `<form class="billing-mapping" data-form="billing-mapping" data-tenant="${escape(owner.tenant)}" data-client="${escape(owner.client ?? '')}">
-<div class="flag-rule-grid">${fields}
-<div class="field"><label class="field-label" for="${id}-ticket">Your price per ticket</label><input id="${id}-ticket" name="perTicket" type="text" inputmode="decimal" autocomplete="off" value="${escape(formAmount(mapping?.price?.perTicketCents))}" aria-describedby="${id}-ticket-hint"><p class="field-hint" id="${id}-ticket-hint">Your own price to this Client, in ${escape(data.currency)}, without VAT. Unfold’s own fees are never on the line.</p></div>
-${sizes}
-<div class="field"><label class="field-label" for="${id}-since">Bill acceptances from</label><input id="${id}-since" name="since" type="date" value="${escape(mapping?.since ?? '')}" aria-describedby="${id}-since-hint"><p class="field-hint" id="${id}-since-hint">Empty means today. Earlier acceptances are never billed.</p></div>
-</div>
-<div class="flag-actions">${button({ type: 'submit', label: mapping ? 'Save mapping' : 'Map this Client', variant: 'primary', size: 'sm' })}${mapping ? button({ label: 'Remove mapping', variant: 'ghost', size: 'sm', action: 'billing-unmap', data: { tenant: owner.tenant, client: owner.client ?? '' } }) : ''}</div>
-</form>`;
+  const { mapping } = owner;
+  const fields = [
+    ...data.exporter.targetFields.map(target => field({ id: `${id}-${target.key}`, name: `target.${target.key}`, label: target.label, optional: !target.required, required: target.required, maxlength: 200, autocomplete: 'off', spellcheck: false, value: mapping?.target?.[target.key] ?? '', hint: target.hint })),
+    price({ id: `${id}-ticket`, name: 'perTicket', label: 'Your price per ticket', value: formAmount(mapping?.price?.perTicketCents), hint: `Your own price to this Client, in ${data.currency}, without VAT. Unfold’s own fees are never on the line.` }),
+    ...data.sizes.map(size => price({ id: `${id}-size-${size}`, name: `size.${size}`, label: `Price for ${size}`, optional: true, value: formAmount(mapping?.price?.perSizeCents?.[size]) })),
+    field({ id: `${id}-since`, name: 'since', label: 'Bill acceptances from', type: 'date', value: mapping?.since ?? '', hint: 'Empty means today. Earlier acceptances are never billed.' }),
+  ];
+  const remove = mapping ? button({ label: 'Remove mapping', variant: 'ghost', size: 'sm', action: 'billing-unmap', data: { tenant: owner.tenant, client: owner.client ?? '' } }) : '';
+  return form({ name: 'billing-mapping', data: { tenant: owner.tenant, client: owner.client ?? '' }, columns: 2, fields, actions: [button({ type: 'submit', label: mapping ? 'Save mapping' : 'Map this Client', size: 'sm' }), remove] });
 }
 
 function ownersCard(data) {
-  const rows = data.owners.map(owner => {
-    const summary = `${ownerName(owner)} · ${owner.mapping ? 'mapped' : 'not mapped'}`;
-    return `<li class="settings-item">${disclosure({ summary, body: mappingForm(owner, data) })}</li>`;
-  }).join('');
-  return `<section class="card settings-card" aria-labelledby="billing-clients-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="billing-clients-title">Clients</h2><p class="card-subtitle">Where each Client’s accepted tickets go in ${escape(data.exporter.title)}, and your price.</p></div></header><ul class="settings-items">${rows || '<li class="settings-item settings-item-empty">No Tenant or Client is registered.</li>'}</ul></section>`;
+  const owners = data.owners.map(owner => openRow({ id: `billing-owner-${ownerKey(owner)}`, title: ownerName(owner), text: owner.mapping ? 'Mapped' : 'Not mapped, so nothing is billed', body: mappingForm(owner, data) }));
+  return card({ id: 'billing-clients', title: 'Clients', subtitle: `Where each Client’s accepted tickets go in ${data.exporter.title}, and your price.`, flush: true, body: rows(owners, { empty: 'No Tenant or Client is registered.' }) });
 }
 
-function lineActions(record, data) {
-  const id = record.id;
-  if (record.state === 'failed' && record.uncertain) return `${button({ label: 'It is in the tool', size: 'sm', variant: 'secondary', action: 'billing-found', data: { id } })}${button({ label: 'Checked: send again', size: 'sm', variant: 'ghost', action: 'billing-send', data: { id, checked: '1' } })}`;
-  if (record.state === 'failed') return button({ label: 'Send again', size: 'sm', variant: 'secondary', action: 'billing-send', data: { id } });
-  if (record.state === 'needs_price') return `<form class="billing-price" data-form="billing-price" data-id="${escape(id)}"><label class="sr-only" for="billing-price-${escape(id)}">Price</label><input id="billing-price-${escape(id)}" name="price" type="text" inputmode="decimal" required autocomplete="off" placeholder="450,00">${button({ type: 'submit', label: 'Set price', size: 'sm', variant: 'primary' })}</form>`;
-  const age = Date.now() - Date.parse(record.line.acceptance.at);
-  if (record.line.kind === 'acceptance' && !record.reversedBy && ['sent', 'pending'].includes(record.state) && age <= data.reversalDays * 86_400_000) {
-    return disclosure({ summary: 'Reverse', body: `<form class="billing-reverse" data-form="billing-reverse" data-id="${escape(id)}"><div class="field"><label class="field-label" for="billing-reason-${escape(id)}">Which defect inside the Acceptance Conditions did the revert fix?</label><input id="billing-reason-${escape(id)}" name="reason" type="text" required maxlength="500" autocomplete="off"></div><div class="field"><label class="field-label" for="billing-revert-${escape(id)}">Revert link (optional)</label><input id="billing-revert-${escape(id)}" name="revertUrl" type="url" autocomplete="off"></div>${button({ type: 'submit', label: record.state === 'sent' ? 'Write a credit line' : 'Cancel the line', size: 'sm', variant: 'secondary' })}</form>` });
-  }
-  return '';
+const mayReverse = (record, data) => record.line.kind === 'acceptance' && !record.reversedBy && ['sent', 'pending'].includes(record.state) && Date.now() - Date.parse(record.line.acceptance.at) <= data.reversalDays * 86_400_000;
+
+function lineControls(record) {
+  const { id } = record;
+  if (record.state !== 'failed') return '';
+  if (!record.uncertain) return button({ label: 'Send again', size: 'sm', action: 'billing-send', data: { id } });
+  return cluster([button({ label: 'It is in the tool', size: 'sm', action: 'billing-found', data: { id } }), button({ label: 'Checked: send again', size: 'sm', variant: 'ghost', action: 'billing-send', data: { id, checked: '1' } })]);
+}
+
+const priceForm = ({ id }) => form({ name: 'billing-price', data: { id }, compact: true, fields: price({ id: `billing-price-${id}`, name: 'price', label: 'Price', required: true, placeholder: '450,00', width: 'sm' }), actions: button({ type: 'submit', label: 'Set price', size: 'sm' }) });
+
+const reverseForm = record => form({ name: 'billing-reverse', data: { id: record.id }, fields: [
+  field({ id: `billing-reason-${record.id}`, name: 'reason', label: 'Which defect inside the Acceptance Conditions did the revert fix?', required: true, maxlength: 500, autocomplete: 'off' }),
+  field({ id: `billing-revert-${record.id}`, name: 'revertUrl', label: 'Revert link', optional: true, type: 'url', autocomplete: 'off' }),
+], actions: button({ type: 'submit', label: record.state === 'sent' ? 'Write a credit line' : 'Cancel the line', size: 'sm' }) });
+
+function lineRow(record, data) {
+  const { line } = record;
+  const [tone, label] = stateLabels[record.state] ?? ['neutral', record.state];
+  const how = line.kind === 'reversal' ? 'Credit' : acceptedWords[line.acceptance.kind] ?? line.acceptance.kind;
+  const request = line.acceptance.pullRequestUrl ? ` · <a href="${escape(line.acceptance.pullRequestUrl)}" rel="noreferrer" target="_blank">pull request</a>` : '';
+  const trouble = [record.lastError ?? '', record.revertDetected ? `Revert found: ${record.revertDetected.reference}. Reverse the line if it fixed a defect.` : ''].filter(Boolean);
+  const shown = {
+    title: `${line.externalRef} ${line.title}`,
+    textHtml: `${escape(ownerName(line))} · ${escape(how)} ${escape(date(line.acceptance.at))}${request}`,
+    badge: badge({ tone, label, size: 'sm' }),
+    time: `<span class="num">${escape(centsText(line.unitPriceCents === null ? null : line.unitPriceCents * line.quantity, line.currency))}</span>`,
+  };
+  const told = trouble.map(text => `<p class="meta">${escape(text)}</p>`).join('');
+  if (mayReverse(record, data)) return openRow({ ...shown, id: `billing-line-${record.id}`, body: `${told}${reverseForm(record)}` });
+  return row({ ...shown, controls: lineControls(record), extra: `${told}${record.state === 'needs_price' ? priceForm(record) : ''}` });
 }
 
 function linesCard(data) {
-  const rows = data.lines.map(record => {
-    const [tone, label] = stateLabels[record.state] ?? ['neutral', record.state];
-    const line = record.line;
-    const pr = line.acceptance.pullRequestUrl ? ` · <a href="${escape(line.acceptance.pullRequestUrl)}" rel="noreferrer" target="_blank">pull request</a>` : '';
-    const revert = record.revertDetected ? `<p class="field-hint">Revert found: ${escape(record.revertDetected.reference)}. Reverse the line if it fixed a defect.</p>` : '';
-    const error = record.lastError ? `<p class="field-hint">${escape(record.lastError)}</p>` : '';
-    return {
-      item: `${escape(line.externalRef)} ${escape(line.title)}<br><span class="field-hint">${escape(ownerName(line))}${pr}</span>`,
-      kind: line.kind === 'reversal' ? 'Credit' : escape(acceptedWords[line.acceptance.kind] ?? line.acceptance.kind),
-      accepted: escape(date(line.acceptance.at)),
-      amount: `<span class="num money">${escape(centsText(line.unitPriceCents === null ? null : line.unitPriceCents * line.quantity, line.currency))}</span>`,
-      state: `${badge({ tone, label })}${error}${revert}`,
-      actions: lineActions(record, data),
-    };
-  });
-  const downloads = `<a class="button secondary sm" href="/api/billing/lines?format=csv" download>Download CSV</a> <a class="button secondary sm" href="/api/billing/lines?format=ubl" download>Download UBL JSON</a>`;
-  return `<section class="card settings-card" aria-labelledby="billing-lines-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="billing-lines-title">Lines</h2><p class="card-subtitle">The newest lines Unfold wrote or tried to write. Each accepted ticket is sent once.</p></div><div class="card-actions">${button({ label: 'Sync now', icon: 'refresh', size: 'sm', action: 'billing-sync', busy: view.busy === 'sync' })} ${downloads}</div></header><div class="card-body">${table({ caption: 'Billing lines', columns: [{ key: 'item', label: 'Work Item' }, { key: 'kind', label: 'Acceptance' }, { key: 'accepted', label: 'Accepted' }, { key: 'amount', label: 'Amount', numeric: true }, { key: 'state', label: 'State' }, { key: 'actions', label: 'Action' }], rows, empty: 'No lines yet. A line appears once a mapped Client’s Work Item is accepted.' })}</div></section>`;
+  const actions = [
+    button({ label: 'Sync now', icon: 'refresh', size: 'sm', action: 'billing-sync', busy: view.busy === 'sync' }),
+    button({ label: 'Download CSV', size: 'sm', variant: 'ghost', href: '/api/billing/lines?format=csv', download: true }),
+    button({ label: 'Download UBL JSON', size: 'sm', variant: 'ghost', href: '/api/billing/lines?format=ubl', download: true }),
+  ];
+  return card({ id: 'billing-lines', title: 'Lines', subtitle: 'The newest lines Unfold wrote or tried to write. Each accepted ticket is sent once.', actions, flush: true, body: rows(data.lines.map(record => lineRow(record, data)), { label: 'Billing lines', empty: 'No lines yet. A line appears once a mapped Client’s Work Item is accepted.' }) });
 }
 
-function body() {
-  if (view.error && !view.data) return failureCallout({ title: 'Could not read billing', failure: view.error, action: 'billing-refresh' });
-  if (!view.data) return skeleton({ rows: 4 });
-  if (view.data.demo) return `${demoNote()}${callout({ title: 'No billing in the demo', body: '<p>The demo never writes a line into a real billing tool.</p>' })}`;
-  if (!view.data.configured) return callout({ title: 'Billing is not configured', body: '<p>Add a <code>billing</code> block to the configuration. The operations guide “Bill accepted tickets through Simplicate” has the steps.</p>' });
-  return `${ownersCard(view.data)}${linesCard(view.data)}`;
+function content() {
+  const { data } = view;
+  if (!data) return notReadYet({ error: view.error, title: 'Could not read billing', retry: 'billing-refresh' });
+  if (data.demo) return emptyState({ icon: 'coins', title: 'No billing in the demo', body: 'The demo never writes a line into a real billing tool.' });
+  if (!data.configured) return emptyState({ icon: 'coins', title: 'Billing is not configured', body: '<p>Add a <code>billing</code> block to the configuration. The operations guide “Bill accepted tickets through Simplicate” has the steps.</p>' });
+  return [ownersCard(data), linesCard(data)];
 }
 
 function renderBilling() {
-  const content = `<div class="settings-page billing-page"${view.loading ? ' aria-busy="true"' : ''}>${body()}</div>`;
-  renderHtml(shell(content, { title: 'Billing', subtitle: 'One line per accepted ticket, written into your own billing tool. Your tool makes and sends the invoice; Unfold never does.' }));
+  renderSettings(content(), { title: 'Billing', subtitle: 'One line per accepted ticket, written into your own billing tool. Your tool makes and sends the invoice; Unfold never does.' });
 }
 
 async function load() {

@@ -17,7 +17,7 @@ const connected = { connections: [connection()], accounts: [account()] };
 test('before anything is connected the page asks one thing, and names no choice nobody has to make', () => {
   const github = show('github');
   assert.deepEqual(buttons(github), ['Continue to GitHub']);
-  assert.equal(github.match(/<li>/g).length, 2);
+  assert.equal(github.match(/<li class="guided-step"/g).length, 2);
   const gitlab = show('gitlab');
   assert.deepEqual(buttons(gitlab), ['Make a token in GitLab', 'Connect', 'I already have a service account']);
   assert.match(gitlab, /The part after gitlab\.example\/ in its address/);
@@ -84,8 +84,8 @@ test('who owns no group chooses repositories after all, and reads why', () => {
 
 test('after approving, a person ticks repositories; those with an account of their own are done already', () => {
   const markup = show('gitlab', each, approvedAs(maintained, { chosen: ['acme/shop'] }));
-  assert.deepEqual([...markup.matchAll(/value="(acme[^"]+)"( checked)?/g)].map(([, path, on]) => [path, Boolean(on)]), [['acme/shop', true], ['acme/site', false]]);
-  assert.match(markup, /acme\/web<\/span><span class="scope-note">Connected/);
+  assert.deepEqual([...markup.matchAll(/value="(acme[^"]+)"[^>]*?( checked)?>/g)].map(([, path, on]) => [path, Boolean(on)]), [['acme/shop', true], ['acme/site', false]]);
+  assert.match(markup, /acme\/web<[\s\S]*?Connected/);
   assert.match(markup, /Agents work here through a shared account/);
   assert.deepEqual(buttons(markup), ['Connect 1 repository', 'Choose all 2', 'Approve as someone else']);
   assert.ok(buttons(show('gitlab', each, approvedAs(maintained, { chosen: ['acme/shop', 'acme/site'] }))).includes('Choose none'));
@@ -105,9 +105,10 @@ test('while repositories are connected the page says which one it is at', () => 
 test('a repository with its own account is one row, and only a connected one without a project has an account line', () => {
   const own = { ...each, connections: [connection(), connection({ id: 'c2', account: 'unfold-site' })], accounts: [account({ repository: 'acme/shop' }), account({ id: 'ia-c2', connection: 'c2', repository: 'acme/site' })], repositories: [added('r1', 'acme/shop')] };
   const markup = show('gitlab', own);
-  assert.doesNotMatch(markup, /Connected to <strong>acme\/shop/);
+  const accounts = markup.slice(markup.indexOf('id="forge-accounts"'));
+  assert.doesNotMatch(accounts, /acme\/shop/);
   assert.match(markup, /aria-label="Remove acme\/shop"/);
-  assert.match(markup, /Connected to <strong>acme\/site<\/strong>/);
+  assert.match(accounts, /Connected to<[\s\S]*acme\/site</);
   assert.match(show('gitlab', { ...own, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })] }), /Connect acme\/shop again/);
 });
 
@@ -205,7 +206,7 @@ test('a whole group without a repository yet is no reason to warn, an account ma
 
 test('a connection for a whole group goes by the name of that group', () => {
   const whole = { ...approving, connections: [connection({ account: 'ploeg-unfold-service-account-for-acme' })], accounts: [account({ group: 'acme' })] };
-  assert.match(show('gitlab', whole), /Connected to <strong>acme<\/strong>/);
+  assert.match(show('gitlab', whole), /Connected to<[\s\S]*row-title">acme</);
   assert.match(show('gitlab', { ...approving, ...brokenOwn }), /Connect acme\/web again/);
 });
 
@@ -250,7 +251,7 @@ test('when Ploeg does not say whether it can connect, an administrator still see
 test('after connecting, the way on is a project, until a repository hangs on one', () => {
   const github = show('github', { ...connected, apps: [{ id: 'app-1' }] });
   assert.match(github, /GitHub is connected[\s\S]*href="#projects\/new" id="forge-project"/);
-  assert.deepEqual(buttons(github), ['New project', 'Change access on GitHub', 'Disconnect', 'Connect another organisation']);
+  assert.deepEqual(buttons(github), ['New project', 'Connect another organisation', 'Change access on GitHub', 'Disconnect']);
   assert.doesNotMatch(show('gitlab', { ...connected, repositories: [added('r1', 'acme/shop')] }), /forge-project/);
 });
 

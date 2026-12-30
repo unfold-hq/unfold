@@ -1,5 +1,5 @@
 import { escape } from './dom.js';
-import { badge, button, card } from './ui.js';
+import { badge, button, card, field, form, note, row, rows, skeleton, stack } from '../components/index.js';
 import { dateTime, relativeWords } from './format.js';
 
 /** The most characters one message to a Linked Session may have. */
@@ -15,9 +15,9 @@ export function messageSender(message) {
 
 function messageRow(message, now) {
   const delivered = message.deliveredAt
-    ? badge({ tone: 'success', glyph: 'check', label: 'Delivered', title: `The session collected it ${dateTime(message.deliveredAt)}` })
-    : badge({ tone: 'attention', glyph: 'clock', label: 'Waiting', title: 'The session collects it on its next prompt, command or stop' });
-  return `<li class="linked-inbox-row"><p class="linked-session-title">${delivered} <span class="meta">${escape(messageSender(message))} · <time datetime="${escape(message.createdAt)}" title="${escape(dateTime(message.createdAt))}">${escape(relativeWords(message.createdAt, now))}</time></span></p><p class="linked-inbox-text">${escape(message.text)}</p></li>`;
+    ? badge({ tone: 'success', glyph: 'check', label: 'Delivered', size: 'sm', title: `The session collected it ${dateTime(message.deliveredAt)}` })
+    : badge({ tone: 'neutral', glyph: 'clock', label: 'Waiting', size: 'sm', title: 'The session collects it on its next prompt, command or stop' });
+  return row({ title: message.text, text: messageSender(message), badge: delivered, meta: `<time datetime="${escape(message.createdAt)}" title="${escape(dateTime(message.createdAt))}">${escape(relativeWords(message.createdAt, now))}</time>` });
 }
 
 /**
@@ -26,7 +26,11 @@ function messageRow(message, now) {
  */
 export function linkedInboxCard(session, messages, { now = Date.now(), error = '', draft = '' } = {}) {
   if (!session?.mine) return '';
-  const list = error ? `<p class="meta">${escape(error)}</p>` : !messages ? '<p class="meta">Loading messages…</p>' : messages.length ? `<ul class="linked-session-list">${messages.map(message => messageRow(message, now)).join('')}</ul>` : `<p class="linked-inbox-empty"><span class="field-label">No messages yet.</span> <span class="meta">Unfold also writes here when a linked Work Item waits for review or a person, finishes, or its CI turns red or green.</span></p>`;
-  const form = `<form class="linked-inbox-form" data-form="linked-session-message" data-id="${escape(session.id)}"><label class="field-label" for="linked-session-message">Send to this session</label><div class="linked-inbox-composer"><textarea id="linked-session-message" name="text" rows="2" maxlength="${messageLimit}" required aria-describedby="linked-session-message-hint" placeholder="Rebase on development before you push">${escape(draft)}</textarea>${button({ label: 'Send', icon: 'send', type: 'submit', variant: 'primary' })}</div><p class="field-hint" id="linked-session-message-hint">The session reads it as your instruction on its next prompt, command or stop.</p></form>`;
-  return card({ id: 'linked-session-messages', title: 'Messages', subtitle: 'What Unfold sent this session, newest first.', icon: 'send', body: `${form}${list}` });
+  const send = form({
+    name: 'linked-session-message', data: { id: session.id },
+    fields: [field({ id: 'linked-session-message', name: 'text', label: 'Send to this session', type: 'textarea', rows: 2, maxlength: messageLimit, required: true, value: draft, placeholder: 'Rebase on development before you push', hint: 'The session reads it as your instruction on its next prompt, command or stop.' })],
+    actions: [button({ label: 'Send', icon: 'send', type: 'submit' })],
+  });
+  const sent = error ? `<p role="alert">${escape(error)}</p>` : !messages ? skeleton({ rows: 1 }) : messages.length ? rows(messages.map(message => messageRow(message, now))) : note({ text: 'No messages yet. Unfold also writes here when a linked Work Item waits for review or a person, finishes, or its CI turns red or green.' });
+  return card({ id: 'linked-session-messages', title: 'Messages', subtitle: 'What Unfold sent this session, newest first.', body: stack([send, sent]) });
 }

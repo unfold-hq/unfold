@@ -4,7 +4,7 @@ import { announce, notify } from '../core/dom.js';
 import { onCountsChange, refreshCounts } from '../core/counts.js';
 import { onStatusSignal } from '../core/status-signal.js';
 import { dayKey } from '../core/format.js';
-import { button } from '../core/ui.js';
+import { offer as offerLine } from '../components/index.js';
 import { connectRequest, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { parseHash } from '../core/route.js';
 import { prefs } from '../core/prefs.js';
@@ -212,7 +212,7 @@ export function offerHelp(kind) {
   keepOfferMemory(afterOffered(memory, today));
   view.offered = kind;
   const { text, label } = offers[kind];
-  box.innerHTML = `<p>${text}</p>${button({ label, size: 'sm', variant: 'primary', action: 'help-offer-take', id: 'help-offer-take' })}${button({ icon: 'x', size: 'sm', variant: 'ghost', action: 'help-offer-close', id: 'help-offer-close', ariaLabel: 'Do not offer this again', title: 'Do not offer this again' })}`;
+  box.innerHTML = offerLine({ id: 'help-offer', text, label, takeAction: 'help-offer-take', closeAction: 'help-offer-close' });
   box.hidden = false;
   announce(text);
 }
