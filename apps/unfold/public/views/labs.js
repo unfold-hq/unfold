@@ -36,7 +36,7 @@ function labsRow(entry) {
 function labsCard() {
   if (!view.labs) return notReadYet({ error: view.error, title: 'Could not read Labs', retry: 'labs-retry' });
   const empty = emptyState({ icon: 'spark', title: 'Nothing in Labs right now', body: 'When a new feature is ready to try, it appears here first.', compact: true });
-  return card({ id: 'labs', title: 'Labs', subtitle: 'Try features before everyone gets them. Your choice applies to you on every device and wins over the default.', flush: true, body: rows(view.labs.labs.map(labsRow), { emptyHtml: empty }) });
+  return card({ id: 'labs', title: 'To try now', subtitle: 'Try features before everyone gets them. Your choice applies to you on every device and wins over the default.', flush: true, body: rows(view.labs.labs.map(labsRow), { emptyHtml: empty }) });
 }
 
 const choiceOf = override => !override ? 'none' : override.teams?.length ? 'teams' : override.variant;
@@ -46,9 +46,9 @@ function overrideForm(flag) {
   const id = flagId(flag);
   const teams = [...new Set([...view.admin.teams, ...(flag.override?.teams ?? [])])];
   const reach = [{ value: 'none', label: 'Follow the settings' }, { value: 'on', label: 'On for everyone' }, ...(teams.length ? [{ value: 'teams', label: 'On for the Teams below' }] : []), { value: 'off', label: 'Off for everyone' }];
-  const picker = teams.length ? fieldset({ id: `${id}-teams`, legend: 'Teams', body: teams.map(team => toggle({ id: `${id}-team-${team}`, name: `team.${team}`, label: team, kind: 'checkbox', checked: Boolean(flag.override?.teams?.includes(team)) })) }) : '';
+  const picker = teams.length ? fieldset({ id: `${id}-teams`, legend: 'Teams', hidden: choiceOf(flag.override) !== 'teams', body: teams.map(team => toggle({ id: `${id}-team-${team}`, name: `team.${team}`, label: team, kind: 'checkbox', checked: Boolean(flag.override?.teams?.includes(team)) })) }) : '';
   return form({ name: 'flag-override', data: { key: flag.key }, fields: [
-    field({ id: `${id}-choice`, name: 'choice', label: 'Who gets it', type: 'select', options: reach, value: choiceOf(flag.override), width: 'md' }),
+    field({ id: `${id}-choice`, name: 'choice', label: 'Who gets it', type: 'select', options: reach, value: choiceOf(flag.override), width: 'md', data: teams.length ? { showsTeams: `${id}-teams` } : undefined }),
     picker,
     field({ id: `${id}-reason`, name: 'reason', label: 'Reason', maxlength: 300, autocomplete: 'off', value: flag.override?.reason ?? '', hint: 'Needed unless the flag follows the settings; recorded in the audit trail. A choice here wins over the settings.' }),
   ], actions: button({ type: 'submit', label: 'Save', size: 'sm', busy: view.busy === flag.key }) });
@@ -159,4 +159,5 @@ export default {
   render: renderLabs,
   actions: { 'labs-retry': enterLabs, 'labs-choice': choose },
   forms: { 'flag-override': saveOverride },
+  changes: { '[data-shows-teams]': control => { document.getElementById(control.dataset.showsTeams).hidden = control.value !== 'teams'; } },
 };

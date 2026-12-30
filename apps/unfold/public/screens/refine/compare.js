@@ -2,7 +2,7 @@ import { escape } from '../../core/dom.js';
 import { duration, count as number, namedDate, plural } from '../../core/format.js';
 import { onlyIn } from '../../core/refine-compare.js';
 import { amount, hoursText } from '../../core/refine-money.js';
-import { button, badge, columns, disclosure, page, section, stack, table } from '../../core/ui.js';
+import { button, badge, columns, disclosure, emptyState, page, section, stack, table } from '../../core/ui.js';
 import { titleList } from './story.js';
 
 /** What stands where there is no amount yet, or '' when there is one. */
@@ -31,6 +31,7 @@ function stateOf(run) {
 
 /** The outcomes of several models on the same material, side by side. */
 export function comparePage({ refinement, runs = [], amounts = {}, open }) {
+  if (runs.length < 2) return emptyState({ icon: 'spark', title: 'Only one model read this', body: '<p>Have another model read the same files, and what each made of them stands here side by side.</p>', actions: button({ label: 'Go to the material', href: `#refine/${refinement.id}/material` }) });
   const line = (what, value) => ({ what, ...Object.fromEntries(runs.map(run => [run.id, value(run)])) }), after = (run, value) => run.readAt ? value : '–';
   const heavy = run => { const { length } = run.questions.filter(question => question.heavy); return length ? `, <span class="meta">${length} ${length === 1 ? 'moves' : 'move'} the amount of work</span>` : ''; };
   const lines = [

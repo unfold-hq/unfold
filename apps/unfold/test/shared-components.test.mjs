@@ -131,7 +131,8 @@ test('where something stands names itself and hides what a person seldom does be
   const markup = standing({ id: 'now', tone: 'review', icon: 'eye', head: 'Ready for your review', actions: '<button type="button">Merge</button>', more: '<button type="button">Pause</button>' });
   assert.match(markup, /^<section class="standing" id="now" data-tone="review" aria-labelledby="now-title">/);
   assert.match(markup, /<h2 class="standing-head" id="now-title">/);
-  assert.match(markup, /Merge<\/button><details class="menu" data-menu/);
+  assert.match(markup, /Merge<\/button><details class="menu" data-menu[^>]* id="now-more"/, 'a redraw keeps a menu open by its id');
+  assert.match(standing({ id: 'now-live', head: 'Working', more: '<button type="button">Pause</button>', moreId: 'now-more' }), /<details class="menu" data-menu[^>]* id="now-more"/, 'a page whose standing changes keeps one id for its menu');
   assert.doesNotMatch(standing({ head: 'Merged' }), /standing-actions|standing-mark|<details/);
 });
 

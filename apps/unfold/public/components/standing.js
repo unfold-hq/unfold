@@ -16,15 +16,16 @@ import { menu } from './menu.js';
  * @param {string} [options.subHtml]
  * @param {string|string[]} [options.actions] HTML; the primary button first.
  * @param {string|string[]} [options.more] HTML, buttons behind **More**.
+ * @param {string} [options.moreId] The id of that menu, by which a redraw keeps it open. Defaults to `<id>-more`; give one when `id` changes with the state.
  * @param {string|string[]} [options.extra] HTML below the sentence, such as a question to answer.
  * @param {1|2|3} [options.level] Heading level; defaults to 2.
  * @returns {string}
  */
-export function standing({ head = '', id, tone, icon: glyph, live = false, sub, subHtml, actions, more, extra, level = 2 } = {}) {
+export function standing({ head = '', id, tone, icon: glyph, live = false, sub, subHtml, actions, more, moreId = present(id) ? `${id}-more` : undefined, extra, level = 2 } = {}) {
   const words = present(subHtml) ? html(subHtml) : escape(sub ?? '');
   const heading = [1, 2, 3].includes(level) ? level : 2;
   const mark = live ? '<span class="live-dot" aria-hidden="true"></span>' : present(glyph) ? icon(glyph) : '';
-  const buttons = `${html(actions)}${present(html(more)) ? menu({ items: more }) : ''}`;
+  const buttons = `${html(actions)}${present(html(more)) ? menu({ items: more, id: moreId }) : ''}`;
   return `<section class="standing"${idAttr(id)}${toneAttr(tone)}${present(id) ? ` aria-labelledby="${escape(id)}-title"` : ''}>${mark ? `<span class="standing-mark" aria-hidden="true">${mark}</span>` : ''}<div class="standing-words"><h${heading} class="standing-head"${present(id) ? ` id="${escape(id)}-title"` : ''}>${escape(head)}</h${heading}>${words ? `<div class="standing-sub">${words}</div>` : ''}</div>${buttons ? `<div class="standing-actions">${buttons}</div>` : ''}${present(html(extra)) ? `<div class="standing-extra">${html(extra)}</div>` : ''}</section>`;
 }
 

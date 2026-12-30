@@ -162,7 +162,7 @@ function standing(data) {
 function pageParts(data) {
   return [
     standing(data),
-    `<div class="settings-notice" id="notify-silence">${silenceMarkup(data)}</div>`,
+    `<div id="notify-silence">${silenceMarkup(data)}</div>`,
     card({ id: 'notify', title: 'What tells you', subtitle: 'Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.', body: choicesForm(data) }),
     card({ id: 'notify-channels', title: 'Channels', subtitle: 'How each one reaches you.', flush: true, body: rows(data.channels.map(channelRow)) }),
     data.preferences.channels.length ? awayCard({ away: data.preferences.away, cover: data.cover }) : '',
