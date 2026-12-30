@@ -55,10 +55,15 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await root('data-theme'), null);
   assert.equal(await root('data-density'), null);
   await page.getByRole('link', { name: 'living style guide' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Design system', exact: true }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Quiet until it is your turn', exact: true }).waitFor();
   await page.getByRole('group', { name: 'Preview theme' }).getByRole('button', { name: 'Dark', exact: true }).click();
   await page.getByRole('group', { name: 'Preview density' }).getByRole('button', { name: 'Compact', exact: true }).click();
   assert.deepEqual([await root('data-theme'), await root('data-density')], ['dark', 'compact'], 'the style guide preview did not apply');
+  await page.getByRole('navigation', { name: 'Style guide' }).getByRole('link', { name: 'Lists', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Lists', exact: true }).waitFor();
+  await page.locator('.design-sample a[href]').first().click();
+  assert.equal(new URL(page.url()).hash, '#design/rows', 'a link in a sample left the style guide');
+  assert.deepEqual([await root('data-theme'), await root('data-density')], ['dark', 'compact'], 'the preview did not last from one page of the guide to the next');
   await page.evaluate(() => { location.hash = 'settings/preferences'; });
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.deepEqual([await root('data-theme'), await root('data-density')], [null, null], 'leaving the style guide kept its preview instead of the saved preference');
