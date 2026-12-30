@@ -1,3 +1,5 @@
+import { language as pageLanguage } from './language.js';
+
 /** The periods a person can choose for an update, in days. */
 export const updatePeriods = Object.freeze([7, 14, 30]);
 
@@ -10,8 +12,8 @@ export const updateLanguages = Object.freeze(Object.entries(words).map(([value, 
 
 const locales = { en: 'en-GB', nl: 'nl-NL' };
 
-/** The language an update starts in: Dutch for a browser set to Dutch, English for every other. */
-export const updateLanguage = (language = globalThis.navigator?.language) => /^nl\b/i.test(language ?? '') ? 'nl' : 'en';
+/** The language an update starts in: that of a Dutch page, otherwise Dutch for a browser set to Dutch and English for every other. */
+export const updateLanguage = (language = pageLanguage === 'en' ? globalThis.navigator?.language : pageLanguage) => /^nl\b/i.test(language ?? '') ? 'nl' : 'en';
 
 function period({ since, until }, language) {
   return new Intl.DateTimeFormat(locales[language], { day: 'numeric', month: 'long', year: 'numeric' }).formatRange(new Date(since), new Date(until));

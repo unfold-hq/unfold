@@ -1,8 +1,9 @@
 import { escape } from './dom.js';
 import { listed, namedDate } from './format.js';
 import { button, callout, card, field, form, stack } from '../components/index.js';
+import { wordLocale } from './language.js';
 
-const weekday = value => new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(new Date(`${value}T12:00:00`));
+const weekday = value => new Intl.DateTimeFormat(wordLocale, { weekday: 'long' }).format(new Date(`${value}T12:00:00`));
 /** A calendar day (`2027-01-04`) in words: Monday 4 Jan 2027. */
 export const dayInWords = value => `${weekday(value)} ${namedDate(`${value}T12:00:00`)}`;
 

@@ -54,6 +54,7 @@ Unfold provides durable operator sessions, agent workspaces, intervention and re
 - [Features by bounded context](features.md): every feature in the domain language, grouped by bounded context, with its status, evidence, ports and adapters
 - [Browser UI](browser-ui.md): routes and redirects, what each screen shows, the view contract, core modules, CSS layers, tokens and accessibility rules for the browser workbench
 - [Design system](design-system.md): why Unfold looks as it does, which component answers which question, and how to make one or change a screen
+- [Languages](languages.md): how the browser app gets its Dutch, what to do when you add a text, and how to add a language
 - [Component workbench](workbench.md): components rendered from fixtures outside the app, their stories and the layout, contrast and CSP checks they must pass
 - [Shared product explanation](../../../docs/landscape/index.md), [diagrams](../../../docs/landscape/c4.md) and [open choices](../../../docs/landscape/questions.md)
 - [Product domain YAML](../../../docs/domain/model.yaml), generated [rules](../../../docs/domain/rules.md) and the [combined glossary](../../../docs/reference/glossary.md)

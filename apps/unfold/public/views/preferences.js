@@ -5,6 +5,7 @@ import { prefs, applyAppearance } from '../core/prefs.js';
 import { live } from '../core/live.js';
 import { attention } from '../core/attention.js';
 import { keyLabel } from '../core/keys.js';
+import { language, offeredLanguages, openIn } from '../core/language.js';
 import { button, card, choices, densityPicture, kbd, note, rows, stack, switchRow, themePicture } from '../components/index.js';
 import { render } from '../core/navigation.js';
 import { renderSettings } from './settings-page.js';
@@ -38,8 +39,11 @@ function notificationsRow() {
   return switchRow({ id: 'pref-notify', label: 'Desktop notifications', hint: `${notifyHelp[status]} The tab title and the favicon dot always show what waits on you.`, checked: status === 'on', disabled: status !== 'on' && status !== 'off', data: { notify: '' } });
 }
 
+const chooseLanguage = () => offeredLanguages.length > 1 && choices({ name: 'language', legend: 'Language', hint: 'Unfold opens again in the language you choose. What people and agents wrote keeps its own language.', value: language, data: { language: '' }, options: offeredLanguages.map(({ code, name }) => ({ value: code, label: name })) });
+
 function appearance() {
   return card({ id: 'pref-appearance', title: 'Appearance', body: stack([
+    chooseLanguage(),
     choose('theme', 'Theme', 'The sidebar stays dark in every theme.', [
       { value: 'system', label: 'System', hint: 'Follows your device', pictureHtml: themePicture('system') },
       { value: 'light', label: 'Light', pictureHtml: themePicture('light') },
@@ -106,10 +110,10 @@ export function changePreference(element) {
   if (state.bootstrap && element.closest('#app')) render();
 }
 
-/** Preferences (`#settings/preferences`): theme, density, single-key shortcuts, live updates, desktop notifications, and the number and date format, stored per browser, and a link to the style guide. */
+/** Preferences (`#settings/preferences`): language, theme, density, single-key shortcuts, live updates, desktop notifications, and the number and date format, stored per browser, and a link to the style guide. */
 export default {
   id: 'preferences',
   match: hash => hash === 'settings/preferences' ? {} : null,
   render: renderPreferences,
-  changes: { '[data-pref]': changePreference, '[data-notify]': changeNotifications },
+  changes: { '[data-language]': element => openIn(element.value), '[data-pref]': changePreference, '[data-notify]': changeNotifications },
 };

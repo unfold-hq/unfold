@@ -296,15 +296,16 @@ function parcels(found) {
   return [...one, ...[...folders].map(([name, files]) => ({ name: `${name}.zip`, files }))];
 }
 
+const unnamed = 'New prototype';
 const nameFrom = found => {
   const first = found.find(({ path }) => path.includes('/'))?.path.split('/')[0] ?? found.find(({ path }) => /\.zip$/i.test(path))?.path ?? found.find(({ path }) => isPage(path))?.path ?? found[0].path;
-  return first.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[-_]+/g, ' ').replace(/\bindex\b/i, '').trim().slice(0, 120) || 'New prototype';
+  return first.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[-_]+/g, ' ').replace(/\bindex\b/i, '').trim().slice(0, 120) || unnamed;
 };
 const isPage = path => /\.html?$/i.test(path);
 async function titleFrom(found) {
   const name = nameFrom(found);
   const page = found.find(({ path }) => isPage(path));
-  if (name !== 'New prototype' || !page) return name;
+  if (name !== unnamed || !page) return name;
   const { title } = new DOMParser().parseFromString(await page.file.text(), 'text/html');
   return title.replace(/\s+/g, ' ').trim().slice(0, 120) || name;
 }

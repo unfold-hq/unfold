@@ -91,10 +91,10 @@ export function backupVerdict(report, now = Date.now()) {
   if (!report.configured) return { tone: 'attention', title: 'Unfold makes no backups', lines: ['If its data volume is lost, so is everything people did in Unfold: accounts, connections, projects, notes and who did what. The agents’ work is safe in Ploeg, your forge and your tracker.', 'Give Unfold a bucket, or make sure your platform copies its volume.'] };
   const { failed } = report;
   const last = report.points?.[0] ?? report.last;
-  const every = report.everyHours === 1 ? 'hour' : `${report.everyHours} hours`;
+  const every = report.everyHours === 1 ? 'every hour' : `every ${report.everyHours} hours`;
   const lines = [
     last ? `Unfold made the newest one ${relativeWords(last.at, now)}: ${sizeText(last.bytes)}, checked before it left.` : 'The first one is made within minutes after Unfold starts.',
-    `Unfold makes one every ${every}, encrypts it with its own key and sends it to ${report.where}. All of the last two days stay, then one a day for ${plural(report.keepDays, 'day')}.`,
+    `Unfold makes one ${every}, encrypts it with its own key and sends it to ${report.where}. All of the last two days stay, then one a day for ${plural(report.keepDays, 'day')}.`,
     ...(failed ? [`The last try, ${relativeWords(failed.at, now)}, failed: ${failed.reason}. Unfold tries again every half hour.`] : []),
     ...(report.deletesRefused ? ['The bucket does not let Unfold delete old backups, so let the bucket’s own lifecycle rule do that.'] : []),
   ];

@@ -1,4 +1,5 @@
 import { count, listed, money, percent, plural } from './format.js';
+import { wordLocale } from './language.js';
 
 /** The Insights time windows as `[id, label]`. */
 export const ploegWindows = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days']];
@@ -65,7 +66,7 @@ const costMonthsBack = 13;
 
 /** The UTC calendar months the cost files offer, newest first: `{ id: 'YYYY-MM', label }`. This month says it is not over. */
 export function costMonths(now = Date.now()) {
-  const today = new Date(now), name = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const today = new Date(now), name = new Intl.DateTimeFormat(wordLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return Array.from({ length: costMonthsBack }, (_, back) => {
     const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 1));
     return { id: start.toISOString().slice(0, 7), label: back ? name.format(start) : `${name.format(start)}, so far` };
@@ -74,12 +75,11 @@ export function costMonths(now = Date.now()) {
 
 /** What a downloaded cost file leaves out and why, one sentence for each reason. */
 export function costFileGaps({ freeRuns, unsettledRuns, unreportedRuns, unownedWorkItems, truncated }) {
-  const are = (amount, noun) => `${plural(amount, noun)} ${amount === 1 ? 'is' : 'are'}`, them = amount => amount === 1 ? 'it' : 'them';
   return [
     truncated ? 'The file is incomplete: this period has more work than one file reads, and the oldest is missing.' : '',
     freeRuns ? `${plural(freeRuns, 'Run')} used a model and ${freeRuns === 1 ? 'counts' : 'count'} as ${money(0)}: the model is free, or the model gateway has no price for it. Give it one there if your provider charges for it.` : '',
-    unreportedRuns ? `${are(unreportedRuns, 'Run')} not in it, because the model gateway booked no cost for ${them(unreportedRuns)}. Usually ${unreportedRuns === 1 ? 'it' : 'they'} stopped before the model answered.` : '',
-    unsettledRuns ? `${are(unsettledRuns, 'Run')} not settled yet. Download the file again later to include ${them(unsettledRuns)}.` : '',
-    unownedWorkItems ? `${are(unownedWorkItems, 'Work Item')} not in it, because the repository belongs to more than one owner.` : '',
+    unreportedRuns ? `${plural(unreportedRuns, 'Run')} ${unreportedRuns === 1 ? 'is' : 'are'} not in it, because the model gateway booked no cost for ${unreportedRuns === 1 ? 'it' : 'them'}. Usually ${unreportedRuns === 1 ? 'it' : 'they'} stopped before the model answered.` : '',
+    unsettledRuns ? `${plural(unsettledRuns, 'Run')} ${unsettledRuns === 1 ? 'is' : 'are'} not settled yet. Download the file again later to include ${unsettledRuns === 1 ? 'it' : 'them'}.` : '',
+    unownedWorkItems ? `${plural(unownedWorkItems, 'Work Item')} ${unownedWorkItems === 1 ? 'is' : 'are'} not in it, because the repository belongs to more than one owner.` : '',
   ].filter(Boolean);
 }

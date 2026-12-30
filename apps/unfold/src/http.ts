@@ -49,7 +49,7 @@ import { handedOffBy } from './notify/handed-off.ts';
 import { TenantScope } from './tenant-scope.ts';
 import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
-import { BuiltFiles, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
+import { BuiltFiles, BuiltPage, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
 import { publicError } from './error-catalogue.ts';
 import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
@@ -456,7 +456,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     reading: admin => decider?.check(admin) ?? null,
   });
   const staticFiles = new StaticFiles(config.publicDir);
-  const built = config.browserDir ? { page: new StaticFiles(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
+  const built = config.browserDir ? { page: new BuiltPage(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
@@ -1554,6 +1554,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
             const optional = (name: string) => url.searchParams.get(name) || undefined;
             if (path === '/api/ploeg') return json(res, 200, sanitize(await ploeg.overview(user, url.searchParams.get('team') ?? undefined, fresh)));
             if (path === '/api/ploeg/teams') return json(res, 200, sanitize(teamChoices(await ploeg.teams(user, fresh))));
+            if (path === '/api/ploeg/agents') return json(res, 200, sanitize(await ploeg.agents(user, url.searchParams.get('window') ?? '7d', optional('team'), fresh)));
             if (path === '/api/ploeg/summary') return json(res, 200, sanitize(await ploeg.summary(user, url.searchParams.get('window') ?? '24h', fresh)));
             if (path === '/api/ploeg/economics') {
               const window = url.searchParams.get('window') ?? '7d';
@@ -1625,6 +1626,8 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
             if (runLogs) return json(res, 200, sanitize(await ploeg.runLogs(user, runLogs[1], runLogs[2], optional('after'), fresh)));
             const runTranscript = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/transcript$/.exec(path);
             if (runTranscript) return json(res, 200, sanitize(await ploeg.runTranscript(user, runTranscript[1], runTranscript[2], optional('after'), fresh)));
+            const runSteps = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/steps$/.exec(path);
+            if (runSteps) return json(res, 200, sanitize(await ploeg.runSteps(user, runSteps[1], runSteps[2], optional('show'), optional('limit'), fresh)));
             if (context) {
               const listed = await ploeg.listContext(user, context[1], fresh);
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(item => ({ ...namedContext(item), ...(reports.attachedPicture(item) ? { picture: true } : {}) })) }));
@@ -1651,7 +1654,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       }
       const builtFile = built && method === 'GET' ? builtAsset.exec(path)?.[1] : undefined;
       if (built && builtFile) return await built.files.serve(req, res, builtFile);
-      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res, 'index.html', true);
+      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res);
       const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');

@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { defineConfig, minify } from 'vite';
+import { isTranslated, languages, readDictionaries, sayFor } from './scripts/languages/dictionary.mjs';
+import { rewritePage, rewriteTexts } from './scripts/languages/texts.mjs';
 
 const publicDir = fileURLToPath(new URL('public', import.meta.url));
 const textual = /\.(?:js|css|svg)$/;
@@ -38,6 +40,31 @@ function earlyScripts(root, early) {
   };
 }
 
+/** Tells the page which languages this build has, and writes the app in `language`: its entry page is `<language>.html`, beside the English `index.html`. */
+function spokenIn(language) {
+  const dictionaries = language ? readDictionaries(language) : new Map();
+  const offered = ['en', ...languages].join(' ');
+  return {
+    name: 'unfold:language',
+    enforce: 'pre',
+    transform(code, id) {
+      const path = relative(publicDir, id.split('?')[0]).split(sep).join('/');
+      return language && !path.startsWith('..') && isTranslated(path) ? { code: rewriteTexts(code, sayFor(dictionaries, path)).code, map: null } : null;
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        const said = language ? rewritePage(html, sayFor(dictionaries, 'index.html')).html : html;
+        return said.replace('<html lang="en">', `<html lang="${language ?? 'en'}" data-languages="${offered}">`);
+      },
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) { if (language) bundle['index.html'].fileName = `${language}.html`; },
+    },
+  };
+}
+
 /** Writes a Brotli and a gzip copy beside every text asset, so the server compresses nothing while people wait. */
 function compressedCopies() {
   let directory;
@@ -45,7 +72,8 @@ function compressedCopies() {
     name: 'unfold:compressed-copies',
     configResolved(config) { directory = join(config.build.outDir, 'assets'); },
     async closeBundle() {
-      const names = (await readdir(directory)).filter(name => textual.test(name));
+      const all = await readdir(directory);
+      const names = all.filter(name => textual.test(name) && !all.includes(`${name}.br`));
       await Promise.all(names.map(async name => {
         const path = join(directory, name);
         const content = await readFile(path);
@@ -56,13 +84,17 @@ function compressedCopies() {
   };
 }
 
-/** How a page made from `public/` is built: Unfold's own, and the hosted demo, which adds a recording and asks nothing early. */
-export const pageBuild = ({ root = publicDir, outDir = fileURLToPath(new URL('dist', import.meta.url)), early = earlyPaths, copies = [compressedCopies()] } = {}) => defineConfig({
+/** How a page made from `public/` is built: Unfold's own in every language, and the hosted demo, which adds a recording and asks nothing early. */
+export const pageBuild = ({ root = publicDir, outDir = fileURLToPath(new URL('dist', import.meta.url)), early = earlyPaths, copies = [compressedCopies()], spoken = [], emptyOutDir = true } = {}) => defineConfig({
   root,
   base: './',
   publicDir: false,
-  build: { outDir, emptyOutDir: true, assetsInlineLimit: 0, target: 'esnext', cssTarget: 'esnext', modulePreload: { polyfill: false }, reportCompressedSize: false, chunkSizeWarningLimit: 700, rolldownOptions: { output: { comments: { legal: true } } } },
-  plugins: [earlyScripts(root, early), ...copies],
+  build: { outDir, emptyOutDir, assetsInlineLimit: 0, target: 'esnext', cssTarget: 'esnext', modulePreload: { polyfill: false }, reportCompressedSize: false, chunkSizeWarningLimit: 700, rolldownOptions: { output: { comments: { legal: true } } } },
+  plugins: [...spoken, earlyScripts(root, early), ...copies],
 });
 
-export default pageBuild();
+/** `vite build` writes the English app and `vite build --mode nl` adds the Dutch one to the same folder; scripts/build-browser.mjs runs them all. */
+export default defineConfig(({ mode }) => {
+  const language = languages.includes(mode) ? mode : undefined;
+  return pageBuild({ spoken: [spokenIn(language)], emptyOutDir: !language });
+});

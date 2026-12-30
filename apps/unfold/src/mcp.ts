@@ -283,6 +283,28 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         return withRevision({ summary, item, reason: next, updatedAt: typeof detail.item.updatedAt === 'string' ? detail.item.updatedAt : null, questions: asked.map((entry: Json) => ({ id: String(entry.id), to: entry.to, role: entry.role, round: entry.round, waitingForPerson: entry.waitingForPerson === true, answeredBy: entry.answeredBy ?? null })), resume: offer ? { fromRound: offer.fromRound, roundCapUsd: cents(offer.roundCapUsd), poolUsd: cents(offer.poolUsd) } : null, ploegSaid: event ? clip(String(event.detail.reason), 1000) : null, routingWarning: warning ? { chip: warning.chip, sentence: warning.sentence, fix: warning.fix } : null, shifts, runs, untrusted: { title: clip(detail.item.title, 300), description: clip(detail.item.description, 4000), ploegHeadline: reason?.headline ? clip(reason.headline, 1000) : null, runText: reason?.run?.text ? clip(reason.run.text, 1000) : null, question: question ? clip(question.text, 1000) : null, questions: asked.map((entry: Json) => ({ id: String(entry.id), text: clip(entry.text, 1000), ...(entry.options ? { options: entry.options.map((option: Json) => ({ answer: clip(option.answer, 200), consequence: clip(option.consequence, 500), advised: option.advised === true })) } : {}), answer: entry.answer ? clip(entry.answer, 1000) : null })) } });
       },
     },
+    {
+      name: 'unfold_run_steps', title: 'What went wrong in a Run',
+      description: 'What an agent did in one Run and what went wrong. show=failed (default) lists the tool calls that failed or missed a program, each with the reason, what was run and what came back; show=skills the skills it opened; show=all every call without text. Use it to find out why a Run failed, was slow or went the wrong way. Without run it takes the latest Run of the Work Item that failed or got stuck, else the latest one. unfold_get_work lists the Runs; to compare agents, use unfold_agents.',
+      inputSchema: object({ id: string('Work Item id or an Unfold link to it'), run: string('Run id, as unfold_get_work lists it'), show: string('failed (default), skills or all', { enum: ['failed', 'skills', 'all'] }), limit: { type: 'integer', minimum: 1, maximum: 200, description: 'How many steps; 30 when left out' } }, ['id']),
+      outputSchema: object({ summary: { type: 'string' }, run: { type: ['object', 'null'] }, steps: { type: 'array', items: { type: 'object' }, description: 'In the order they began. failure says why a step failed; nonzero_exit alone is often no fault, such as a search that found nothing. missingProgram is a program the agent\'s image lacks' }, more: { type: 'boolean', description: 'True when the Run has more of these steps than limit' }, upToDate: { type: 'boolean', description: 'False while Ploeg still reads the newest steps; ask again in a minute' }, demo: { type: 'boolean' }, link: { type: 'string' } }, ['summary', 'run', 'steps', 'more', 'upToDate', 'demo', 'link']),
+      async run(args) {
+        const id = await startedFrom(args.id) ?? workItemId(args.id);
+        const detail = await get(`/api/ploeg/work-items/${id}`);
+        const started = ((detail.runs ?? []) as Json[]).filter(run => run.state !== 'pending');
+        const wanted = typeof args.run === 'string' && args.run.trim() ? args.run.trim() : undefined;
+        const run = wanted ? started.find(each => String(each.id) === wanted) : started.find(each => ['failed', 'stuck'].includes(String(each.outcome))) ?? started[0];
+        if (!run && wanted) throw new UnfoldAnswer(404, 'mcp_argument', `Work Item ${id} has no started Run ${wanted}; its Runs are ${started.slice(0, 12).map(each => each.id).join(', ') || 'none yet'}.`);
+        if (!run) return { summary: `No agent started on Work Item ${id} yet.`, run: null, steps: [], more: false, upToDate: true, demo: Boolean(detail.demo), link: link(id) };
+        const show = args.show ?? 'failed';
+        const page = await get(`/api/ploeg/work-items/${id}/runs/${encodeURIComponent(String(run.id))}/steps?${new URLSearchParams({ show: String(show), limit: String(args.limit ?? 30) })}`);
+        const who = { id: String(run.id), role: String(run.role ?? ''), agent: agents.runAgent(run as never), round: run.round, outcome: run.outcome ?? null, failureReason: run.failureReason ?? '' };
+        const steps = ((page.steps ?? []) as Json[]).map(({ input, output, ...step }) => ({ ...step, ...(input || output ? { untrusted: { ...(input ? { input: clip(input, 300) } : {}), ...(output ? { output: clip(output, 700) } : {}) } } : {}) }));
+        const said = steps.length ? `${steps.length} ${show === 'skills' ? 'steps opened a skill' : show === 'all' ? 'steps' : 'steps failed or missed a program'}${countedBy(steps, step => step.failure)}` : show === 'skills' ? 'it opened no skill' : show === 'all' ? 'it has no steps yet' : 'no step failed';
+        const summary = page.available === false ? String(page.message) : `Run ${who.id}${who.agent ? ` (${who.agent}` : ' ('}${who.agent && who.role ? ', ' : ''}${who.role}) on Work Item ${id}: ${said}.${page.upToDate ? '' : ' Ploeg still reads its newest steps.'}`;
+        return { summary, run: who, steps, more: page.hasMore === true, upToDate: page.upToDate !== false, demo: Boolean(page.demo), link: link(id) };
+      },
+    },
     { ...cardRevisionDefinition, async run(args, call) { return cardRevision(await tools.find(tool => tool.name === 'unfold_get_work')!.run(args, call) as Json); } },
     {
       name: 'unfold_linked_sessions', title: 'Linked agent sessions',
@@ -347,6 +369,22 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         const estimate = linked.telemetry === 'not_configured' ? 'no telemetry is connected, so no estimate' : linked.estimateUsd === null ? `estimate unknown: ${clip(linked.reason, 300)}` : `about ${usd(cents(linked.estimateUsd))} at API prices`;
         const summary = `Your usage ${period === 'month' ? 'this month' : 'in the last 30 days'}: ${money(usage.spent)} spent through Unfold (${usage.asks.count} Asks: ${money(usage.asks)}; ${chats.count} chat messages: ${money(chats)}, paid from their Team's chat allowance). Linked agent sessions: ${linked.count}, ${estimate}. Work handed to Ploeg is not attributed to you yet.`;
         return { summary, usage };
+      },
+    },
+    {
+      name: 'unfold_agents', title: 'How agents do',
+      description: 'How each agent (OpenHands, OpenCode, Claude Code and so on, per version and model) did in a window: Runs that failed or got stuck, tool calls that failed and why, programs its image lacks, time in tools against the whole Run, and which offered skills it opened or never opened. Use it to compare agents and to find what to fix in their images, skills or instructions. For one Run, use unfold_run_steps.',
+      inputSchema: object({ window: string('24h, 7d or 30d; default 7d', { enum: ['24h', '7d', '30d'] }), team: string('Only this Team, as unfold_now lists it; needed when you may read some Teams but not all') }),
+      outputSchema: object({ summary: { type: 'string' }, window: { type: 'string' }, team: { type: ['string', 'null'] }, agents: { type: 'array', items: { type: 'object' }, description: 'Busiest first. failures holds the ten that happen most; nonzero_exit alone is often no fault' }, demo: { type: 'boolean' } }, ['summary', 'window', 'team', 'agents', 'demo']),
+      async run(args) {
+        const window = args.window ?? '7d';
+        const read = await get(`/api/ploeg/agents?${new URLSearchParams({ window: String(window), ...(args.team ? { team: String(args.team) } : {}) })}`);
+        const did = ((read.agents ?? []) as Json[]).slice(0, 40).map(({ skills = [], failures = [], missingPrograms = [], ...agent }) => ({
+          ...agent, toolSeconds: Math.round(agent.toolSeconds), runSeconds: Math.round(agent.runSeconds), failures: failures.slice(0, 10), missingPrograms: missingPrograms.slice(0, 20),
+          skillsOpened: skills.filter((skill: Json) => skill.opened > 0).slice(0, 20), skillsNeverOpened: skills.filter((skill: Json) => skill.opened === 0).slice(0, 40).map((skill: Json) => skill.name),
+        }));
+        const summary = read.available === false ? String(read.message) : did.length ? `${did.map((agent: Json) => `${agent.agent} ${agent.version} on ${agent.model}: ${agent.runs} Runs, ${agent.failedRuns + agent.stuckRuns} failed or stuck, ${agent.failedCalls} of ${agent.calls} tool calls failed`).join('; ')}.` : `No Runs in the last ${window}.`;
+        return { summary, window: String(window), team: read.team ?? null, agents: did, demo: Boolean(read.demo) };
       },
     },
     {
@@ -1234,6 +1272,12 @@ function redeemConfirmation(ledger: Confirmations, state: unknown, principal: st
   for (const [nonce, expires] of ledger.used) if (expires <= now) ledger.used.delete(nonce);
   ledger.used.set(sealed.n, sealed.e);
   return `${sealed.n}:${sealed.h}`;
+}
+
+function countedBy(entries: Json[], key: (entry: Json) => string): string {
+  const counted = new Map<string, number>();
+  for (const value of entries.map(key).filter(Boolean)) counted.set(value, (counted.get(value) ?? 0) + 1);
+  return counted.size ? `: ${[...counted].sort((a, b) => b[1] - a[1]).map(([value, count]) => `${count} ${value}`).join(', ')}` : '';
 }
 
 function pick(reason: Reason): Json { return { code: reason.code, chip: reason.chip, sentence: reason.sentence, fix: reason.fix, action: reason.action }; }

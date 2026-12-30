@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { startPermissionLimits, startPermissionText, utcDay } from '../public/core/start-permission.js';
+import { startPermissionLimits, startPermissionTexts, utcDay } from '../public/core/start-permission.js';
 import type { ClientProject } from './integration-store.ts';
 import type { StartOptions } from './start-work.ts';
 import { TaskError } from './task-providers/shared.ts';
@@ -119,15 +119,16 @@ export class StartPermissionDesk {
     return message ? { offer: null, message } : { offer: { project: project.name, team: project.team!, repositories: targets.map(target => target.repository), budgetUsd: project.budgetUsd ?? null }, message: '' };
   }
 
-  /** Stores what the person agreed to, in place of what they allowed before in that project. `statement` must be the text Unfold writes for it. */
+  /** Stores what the person agreed to, in place of what they allowed before in that project. `statement` must be the text Unfold writes for it, in one of its languages. */
   async give(user: User, projectId: string, input: Record<string, unknown>): Promise<ShownPermission[]> {
     const perDay = wholeNumber(input.perDay, 'Jobs a day', startPermissionLimits.perDay);
     const budgetUsd = budget(input.budgetUsd);
     const until = lastDay(input.until, this.clock());
     const { message, project, targets } = await this.startable(user, projectId);
     if (message) throw new TaskError(409, 'start_permission_unavailable', message);
-    const statement = startPermissionText({ project: project.name, team: project.team!, repositories: targets.map(target => target.repository), perDay, budgetUsd, until });
-    if (input.statement !== statement) throw new TaskError(409, 'start_permission_changed', `${project.name} changed while you were reading. Read what you allow again, then agree.`);
+    const texts = startPermissionTexts({ project: project.name, team: project.team!, repositories: targets.map(target => target.repository), perDay, budgetUsd, until });
+    const statement = texts.find(text => text === input.statement);
+    if (statement === undefined) throw new TaskError(409, 'start_permission_changed', `${project.name} changed while you were reading. Read what you allow again, then agree.`);
     const used = this.permissions.held(projectId, user.id)?.used ?? { day: '', requests: [] };
     this.permissions.put({ id: `sp-${randomBytes(6).toString('hex')}`, projectId, userId: user.id, userName: user.name, team: project.team!, targets, perDay, budgetUsd, until, statement, givenAt: new Date(this.clock()).toISOString(), used });
     return this.shown(user, projectId);

@@ -64,10 +64,13 @@ function notesOf(live, detail) {
   return (detail.events ?? []).filter(event => event.action === 'operator.note.added').map(event => ({ kind: 'note', at: toMs(event.at), who: event.actorName || 'Someone', readBy: readerAfter(live, toMs(event.at)) }));
 }
 
+/** Who gave a task that no person gave in Unfold. */
+export const theTracker = 'The tracker';
+
 function entriesOf(live, { detail, brief, asks, context, linked, origin: from }) {
   const list = [];
   const created = toMs(detail.item.createdAt);
-  list.push({ kind: 'brief', at: created, who: from.by || (from.kind === 'unfold' ? 'Someone' : 'The tracker'), text: brief.text, conditions: brief.conditions.length });
+  list.push({ kind: 'brief', at: created, who: from.by || (from.kind === 'unfold' ? 'Someone' : theTracker), text: brief.text, conditions: brief.conditions.length });
   for (const attempt of live.attempts) list.push({ kind: 'admit', at: attempt.openedAt, attempt: attempt.n, budgetUsd: attempt.budgetUsd });
   for (const attempt of live.unstarted ?? []) list.push({ kind: 'unstarted', at: attempt.openedAt, end: attempt.closedAt, reason: attempt.closeReason ? closeReasonLabel(attempt.closeReason) : '', withdrawn: attempt.closeReason.startsWith('withdrawn') });
   const move = live.moves.findLast(each => each.live) ?? null;

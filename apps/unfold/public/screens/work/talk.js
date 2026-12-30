@@ -2,7 +2,7 @@ import { button, composer, disclosure, message, messageList, note, section, segm
 import { noteLimit } from '../../core/blackboard.js';
 import { escape } from '../../core/dom.js';
 import { dateTime, money, namedDate, plural } from '../../core/format.js';
-import { costStatuses, costStatusWord } from '../../core/states.js';
+import { costStatusWords, costStatusWord } from '../../core/states.js';
 
 /** The one field on the page where a person says something, whoever reads it. */
 export const talkField = 'work-talk-text';
@@ -13,7 +13,7 @@ function costOf({ source, status, costStatus, costUsd }) {
   if (source === 'record' && status === 'answered') return 'Answered from the record, no model call';
   if (costStatus === 'demo') return 'Demo answer, no model call';
   if (costStatus === 'settled' && costUsd === 0 && status !== 'answered') return 'Nothing charged';
-  if (typeof costUsd !== 'number' || costStatus === 'unknown' || !Object.hasOwn(costStatuses, costStatus)) return `Cost ${costStatuses.unknown}`;
+  if (typeof costUsd !== 'number' || costStatus === 'unknown' || !Object.hasOwn(costStatusWords, costStatus)) return `Cost ${costStatusWords.unknown}`;
   return `Cost ${money(costUsd)}${costStatus === 'settled' ? '' : `, ${costStatusWord(costStatus)}`}`;
 }
 

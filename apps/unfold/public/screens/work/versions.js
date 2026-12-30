@@ -92,8 +92,6 @@ const compared = [
   ['Go on with', choice, asksForChoice],
 ];
 
-const others = versions => versions.length > 2 ? 'others' : 'other';
-
 function choiceAdvice(versions, canChoose) {
   const chosen = versions.find(version => version.chosen && !overAlready.has(version.state));
   if (chosen) return `This task goes on with the version of ${chosen.agent}.${versions.some(version => version.choosable) ? ' You can choose another one until it is merged.' : ''}`;
@@ -101,7 +99,7 @@ function choiceAdvice(versions, canChoose) {
   if (canChoose === false) return `${open} Whoever may change this work chooses the one to go on with.`;
   const ready = versions.filter(version => version.choosable).length, busy = versions.filter(version => underway.has(version.state)).length;
   if (!ready) return `${open} You choose the one to go on with once a version has a pull request.`;
-  return `${open} Compare them and go on with one; Ploeg closes the ${others(versions)}.${busy ? ` You can choose now, or wait for ${busy === 1 ? 'the one that is' : 'those that are'} still being built.` : ''}`;
+  return `${open} Compare them and go on with one; Ploeg closes the ${versions.length > 2 ? 'others' : 'other'}.${busy ? ` You can choose now, or wait for ${busy === 1 ? 'the one that is' : 'those that are'} still being built.` : ''}`;
 }
 
 function advice({ versions, canChoose = null }) {
@@ -109,7 +107,7 @@ function advice({ versions, canChoose = null }) {
   if (merger && !versions.some(version => version.choosable)) return `The version of ${merger.agent} was merged.`;
   if (versions.every(version => overAlready.has(version.state)) && !versions.some(version => version.choosable)) return 'Each agent built this task by itself.';
   if (canChoose !== null) return choiceAdvice(versions, canChoose);
-  return `Each agent built this task by itself. Merge the version you want, and Ploeg closes the ${others(versions)}.`;
+  return `Each agent built this task by itself. Merge the version you want, and Ploeg closes the ${versions.length > 2 ? 'others' : 'other'}.`;
 }
 
 const missing = unread => unread ? `${plural(unread, 'more version')} ${unread === 1 ? 'is' : 'are'} not shown. You cannot open ${unread === 1 ? 'it' : 'them'}, or Ploeg did not answer.` : '';

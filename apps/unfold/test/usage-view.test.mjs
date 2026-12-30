@@ -10,9 +10,9 @@ test('an unknown amount reads "Not known yet" and a partial one "At least", neve
   assert.equal(usageAmount(money({ count: 2, usd: null, unknown: 2, final: false })), 'Not known yet');
   assert.match(usageAmount(money({ count: 2, usd: 0.25, unknown: 1, final: false })), /^At least .*0[.,]25/);
   assert.doesNotMatch(usageAmount(money({ count: 1, usd: 1.5 })), /At least/);
-  assert.equal(usageDetail(money(), 'Ask'), 'No Asks in this period');
-  assert.equal(usageDetail(money({ count: 3, usd: 1, unknown: 1, final: false }), 'Ask'), '3 Asks · 1 not known yet');
-  assert.equal(usageDetail(money({ count: 1, usd: 1, final: false }), 'session'), '1 session · not final yet');
+  assert.equal(usageDetail(money(), 'asks'), 'No Asks in this period');
+  assert.equal(usageDetail(money({ count: 3, usd: 1, unknown: 1, final: false }), 'asks'), '3 Asks · 1 not known yet');
+  assert.equal(usageDetail(money({ count: 1, usd: 1, final: false }), 'sessions'), '1 session · not final yet');
 });
 
 test('Linked Sessions say when no telemetry is connected instead of a zero estimate, and call the cost an estimate', () => {

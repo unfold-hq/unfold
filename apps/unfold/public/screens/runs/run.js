@@ -60,8 +60,10 @@ function models(run) {
   return `${used || 'Model not reported'}${run.insteadOf ? ` instead of ${escape(modelLabel(run.insteadOf))}` : ''}`;
 }
 
+const sideWords = { in: 'in', out: 'out' };
+
 function tokenWords(run) {
-  const sides = [[run.usage?.inputTokens, 'in'], [run.usage?.outputTokens, 'out']].filter(([value]) => isNumber(value));
+  const sides = [[run.usage?.inputTokens, sideWords.in], [run.usage?.outputTokens, sideWords.out]].filter(([value]) => isNumber(value));
   if (!sides.length) return '';
   const unit = tokenUnit(Math.max(...sides.map(([value]) => value)));
   return `<span title="${escape(sides.map(([value, side]) => `${count(value)} tokens ${side}`).join(', '))}">${escape(sides.map(([value, side]) => `${tokens(value, tokenUnit(value) ? unit : '')} ${side}`).join(', '))}</span>`;
