@@ -14,7 +14,7 @@ function sourceFiles(directory: string): string[] {
 const valid = [
   {},
   JSON.parse(read('config/live.example.json')),
-  JSON.parse(read('config/unified.example.json')),
+  JSON.parse(read('config/task-sources.example.json')),
   { mode: 'live', port: 4080, auth: { localLogin: false, oidc: { issuer: 'https://id.example/application/o/unfold/', clientId: 'unfold' } } },
 ];
 

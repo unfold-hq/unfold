@@ -36,7 +36,7 @@ test('the supplied live examples configure Ploeg', async t => {
     for (const [name, value] of Object.entries(previous)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
     await rm(dataDir, { recursive: true, force: true });
   });
-  for (const file of ['config/live.example.json', 'ops/local/config.live.example.json', 'config/unified.example.json', 'config/task-sources.example.json']) {
+  for (const file of ['config/live.example.json', 'config/task-sources.example.json']) {
     const config = loadConfig(['--config', join(repositoryRoot, file)]);
     assert.equal(config.mode, 'live', file);
     assert.doesNotThrow(() => requirePloeg(config), file);

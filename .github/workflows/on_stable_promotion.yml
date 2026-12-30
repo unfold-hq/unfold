@@ -47,10 +47,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-    strategy:
-      fail-fast: false
-      matrix:
-        name: [unfold, unfold-agent]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,21 +60,20 @@ jobs:
       - name: Resolve the candidate's image
         id: image
         env:
-          NAME: ${{ matrix.name }}
           CANDIDATE: ${{ inputs.candidate }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest="$(python3 scripts/published_digest.py "$NAME" "${CANDIDATE#unfold-v}")"
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no digest resolved for $NAME of $CANDIDATE" >&2; exit 1; }
-          echo "ref=ghcr.io/unfold-hq/$NAME@$digest" >> "$GITHUB_OUTPUT"
+          digest="$(python3 scripts/published_digest.py unfold "${CANDIDATE#unfold-v}")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no digest resolved for unfold of $CANDIDATE" >&2; exit 1; }
+          echo "ref=ghcr.io/unfold-hq/unfold@$digest" >> "$GITHUB_OUTPUT"
       - name: Hold the candidate to today's CVE findings, as the publication will
         uses: ./.github/actions/cve-gate
         with:
           image-ref: ${{ steps.image.outputs.ref }}
-          image-name: ${{ matrix.name }}
+          image-name: unfold
           budgets-file: apps/unfold/ops/security/cve-budgets.yaml
-          vex-dir: apps/unfold/ops/vex/statements
+          vex-dir: apps/unfold/ops/vex
           registry-username: ${{ github.actor }}
           registry-token: ${{ github.token }}
 

@@ -137,6 +137,8 @@ class SurfaceTest(unittest.TestCase):
 
     def test_no_surface_breaks_itself(self):
         for surface, (load, compare) in compatibility.SURFACES.items():
+            if surface in compatibility.RETIRED:
+                continue
             with self.subTest(surface):
                 document = load(compatibility.in_checkout, surface)
                 comparison = Comparison(document, document)
@@ -146,7 +148,8 @@ class SurfaceTest(unittest.TestCase):
     def test_every_contract_file_is_covered_or_says_why_not(self):
         contracts = {path.name for path in (compatibility.ROOT / compatibility.CONTRACTS).iterdir() if path.suffix != '.md'}
         covered = {surface.removeprefix(f'{compatibility.CONTRACTS}/') for surface in compatibility.SURFACES if surface.startswith(compatibility.CONTRACTS)}
-        self.assertEqual(contracts, covered | set(compatibility.UNCOVERED))
+        retired = {surface.removeprefix(f'{compatibility.CONTRACTS}/') for surface in compatibility.RETIRED}
+        self.assertEqual(contracts, covered - retired | set(compatibility.UNCOVERED))
 
     def test_the_tool_names_are_all_found(self):
         listed = re.findall(r"'(unfold_\w+)'", compatibility.in_checkout('apps/unfold/test/mcp-tools-listed.ts'))
@@ -158,21 +161,17 @@ class SurfaceTest(unittest.TestCase):
         extension = 'apps/unfold/extensions/vscode/package.json'
         mcp = 'apps/unfold/src/mcp.ts'
         environment = 'apps/unfold/docs/contracts/config.v1.environment.json'
-        candidate = 'apps/unfold/docs/contracts/agent-candidate.v2.schema.json'
         events = 'apps/unfold/docs/contracts/events.asyncapi.yaml'
         settings = json.loads(compatibility.in_checkout(extension))['contributes']['configuration']
         self.assertIsInstance(settings, dict)
-        field = next(iter(json.loads(compatibility.in_checkout(candidate))['properties']))
         cases = [
-            (changed(API, lambda d: d['paths'].pop('/api/sessions')), API, '/paths/~1api~1sessions'),
-            (changed(API, lambda d: d['paths']['/api/sessions'].pop('post')), API, '/paths/~1api~1sessions/post'),
-            (changed(API, lambda d: d['components']['schemas']['Session']['properties'].pop('crewId')), API, '/components/schemas/Session/properties/crewId'),
-            (changed(API, lambda d: d['paths']['/api/sessions']['post']['responses'].pop('201')), API, '/paths/~1api~1sessions/post/responses/201'),
+            (changed(API, lambda d: d['paths'].pop('/api/reports')), API, '/paths/~1api~1reports'),
+            (changed(API, lambda d: d['paths']['/api/reports'].pop('post')), API, '/paths/~1api~1reports/post'),
+            (changed(API, lambda d: d['components']['schemas']['Agent']['properties'].pop('name')), API, '/components/schemas/Agent/properties/name'),
+            (changed(API, lambda d: d['paths']['/api/reports']['post']['responses'].pop('201')), API, '/paths/~1api~1reports/post/responses/201'),
             (changed(events, lambda d: d['components']['messages'].pop('runFinished')), events, '/components/messages/runFinished'),
-            (changed(candidate, lambda d: d['properties'].pop(field)), candidate, f'/properties/{field}'),
             (changed(CONFIG, lambda d: d['properties'].pop('crews')), CONFIG, '/properties/crews'),
             (changed(environment, lambda d: d['variables'].pop(0)), environment, '/variables/UNFOLD_CONFIG'),
-            (changed(environment, lambda d: d['workspaceVariables']['names'].remove('WORK_BRANCH')), environment, '/workspaceVariables/WORK_BRANCH'),
             (changed(f'{chart}/values.schema.json', lambda d: d['properties'].pop('workspaceCpu')), chart, '/schema/properties/workspaceCpu'),
             (changed(extension, lambda d: d['contributes']['configuration']['properties'].pop('unfold.serverUrl')), extension, '/settings/unfold.serverUrl'),
             (changed(extension, lambda d: d['contributes']['commands'].pop(0)), extension, '/commands/unfold.connect'),

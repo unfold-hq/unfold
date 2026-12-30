@@ -44,13 +44,12 @@ RUN install -d -o node -g node -m 0700 /data && install -d /app/.node-cache && c
 FROM ${WOLFI_BASE_IMAGE} AS rootfs
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && apk add --no-cache --no-scripts --root /rootfs --initdb --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
-      wolfi-baselayout ca-certificates-bundle nodejs-26 git libcurl-minimal \
- && rm -rf /rootfs/var/cache/apk /rootfs/etc/apk/repositories /rootfs/usr/libexec/git-core/git-http-push \
+      wolfi-baselayout ca-certificates-bundle nodejs-26 \
+ && rm -rf /rootfs/var/cache/apk /rootfs/etc/apk/repositories \
  && printf 'node:x:1000:1000:node:/home/node:/sbin/nologin\n' >> /rootfs/etc/passwd \
  && printf 'node:x:1000:\n' >> /rootfs/etc/group \
  && install -d -o 1000 -g 1000 -m 0750 /rootfs/home/node \
  && install -d -m 1777 /rootfs/tmp \
- && chroot /rootfs /usr/bin/git --version \
  && chroot /rootfs /usr/bin/node --version | grep -q '^v26\.'
 
 FROM scratch AS app
@@ -61,8 +60,6 @@ COPY --from=rootfs /rootfs/ /
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 COPY --from=stage --chown=1000:1000 /app /app
 COPY --from=stage --chown=1000:1000 /data /data
-RUN ["git", "--version"]
-RUN ["node", "-e", "const { stderr } = require('node:child_process').spawnSync('git', ['ls-remote', 'https://127.0.0.1:1/'], { encoding: 'utf8' }); if (!/Failed to connect/.test(stderr)) throw new Error('git cannot open an HTTPS connection: ' + stderr);"]
 WORKDIR /app
 ENV UNFOLD_HOST=0.0.0.0 UNFOLD_PORT=4080 UNFOLD_DATA_DIR=/data UNFOLD_BROWSER_DIR=/app/dist UNFOLD_RELEASED_AT=${IMAGE_CREATED}
 EXPOSE 4080
@@ -70,7 +67,7 @@ USER node
 ENV NODE_COMPILE_CACHE=/app/.node-cache
 RUN ["node", "--input-type=module", "-e", "await import('/app/src/main.ts'); const { flushCompileCache, getCompileCacheDir } = await import('node:module'); flushCompileCache(); const { readdirSync } = await import('node:fs'); const written = getCompileCacheDir() ? readdirSync(getCompileCacheDir()).length : 0; if (written < 50) throw new Error('NODE_COMPILE_CACHE wrote ' + written + ' entries; expected one per application module');"]
 LABEL org.opencontainers.image.title="Unfold" \
-    org.opencontainers.image.description="Operator workbench control plane: shell-less Wolfi Node runtime with no package manager, plus git for governed delivery; agent work runs in separate workspaces." \
+    org.opencontainers.image.description="Operator workbench control plane: shell-less Wolfi Node runtime with no package manager. Ploeg runs the agents." \
     org.opencontainers.image.source="https://github.com/unfold-hq/unfold" \
     org.opencontainers.image.vendor="Unfold" \
     org.opencontainers.image.licenses="Apache-2.0" \

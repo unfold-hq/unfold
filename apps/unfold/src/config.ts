@@ -394,7 +394,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   const dataDir = resolve(process.env.UNFOLD_DATA_DIR || raw.dataDir || '.unfold');
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   chmodSync(dataDir, 0o700);
-  const repositories: Repository[] = mode === 'demo' ? [{ id: 'order-service', name: 'Order service', description: 'A small checkout service with a reproducible rounding regression.', url: fileURLToPath(new URL('../examples/order-service/', import.meta.url)), baseBranch: 'main', verify: ['node', '--test'] }] : raw.repositories || [];
+  const repositories: Repository[] = mode === 'demo' ? [{ id: 'order-service', name: 'Order service', description: 'A small checkout service with a reproducible rounding regression.', url: 'https://forge.example.invalid/example/order-service', baseBranch: 'main' }] : raw.repositories || [];
   const ids = new Set<string>();
   for (const repo of repositories) {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(repo.id) || ids.has(repo.id)) throw new Error('Repository IDs must be unique lowercase slugs');

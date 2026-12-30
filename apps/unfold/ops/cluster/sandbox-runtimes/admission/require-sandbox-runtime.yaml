@@ -13,8 +13,7 @@ spec:
   matchConditions:
     - name: agent-pod
       expression: >-
-        object.metadata.?labels.orValue({})[?'app.kubernetes.io/name'].orValue('') in
-        ['unfold-agent', 'unfold-verifier', 'ploeg-worker']
+        object.metadata.?labels.orValue({})[?'app.kubernetes.io/name'].orValue('') == 'ploeg-worker'
   validations:
     - expression: >-
         object.spec.?runtimeClassName.orValue('') in ['kata', 'gvisor']

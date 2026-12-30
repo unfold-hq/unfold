@@ -120,8 +120,8 @@ test('only Renovate pull requests older than seven days are listed, oldest first
 });
 
 test('the CVE budget\'s until dates and the OpenVEX statements\' Expires phrases are read with what they hold back', () => {
-  const budgets = 'defaults:\n  mode: enforce\n\nimages:\n  unfold:\n    mode: enforce\n  unfold-agent:\n    mode: report\n    until: 2027-01-31\n';
-  assert.deepEqual(budgetExpiries(budgets), [{ file: 'apps/unfold/ops/security/cve-budgets.yaml', date: '2027-01-31', what: 'the CVE budget of `unfold-agent` returns from `mode: report` to `enforce`' }]);
+  const budgets = 'defaults:\n  mode: enforce\n\nimages:\n  unfold:\n    mode: report\n    until: 2027-01-31\n';
+  assert.deepEqual(budgetExpiries(budgets), [{ file: 'apps/unfold/ops/security/cve-budgets.yaml', date: '2027-01-31', what: 'the CVE budget of `unfold` returns from `mode: report` to `enforce`' }]);
   const statements = JSON.stringify({ statements: [
     { vulnerability: { name: 'CVE-2' }, impact_statement: 'Unreachable. Expires 2027-01-02: re-review then.' },
     { vulnerability: { name: 'CVE-1' }, impact_statement: 'Unreachable. Expires 2027-01-02: re-review then.' },
@@ -147,7 +147,6 @@ test('only dates within thirty days, or already passed, are due', () => {
 
 test('the repository\'s own expiry files parse, and each date found is a real date', () => {
   const found = repositoryExpiries(root);
-  assert.ok(found.some(expiry => expiry.file.endsWith('cve-budgets.yaml')), 'the budget file still has an until date, or this test should learn it has none');
   assert.ok(found.some(expiry => expiry.file.endsWith('flag-registry.json')), 'the flag registry still has a removal date, or this test should learn it has none');
   for (const { date } of found.filter(expiry => expiry.date)) assert.ok(!Number.isNaN(new Date(`${date}T00:00:00Z`).getTime()), date);
 });
@@ -169,14 +168,14 @@ function fixtureRepository(t, secretsPage = '### `A_ID`\n\n- **Ends:** never\n')
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, '.github/workflows'), { recursive: true });
   mkdirSync(join(directory, 'apps/unfold/ops/security'), { recursive: true });
-  mkdirSync(join(directory, 'apps/unfold/ops/vex/statements'), { recursive: true });
+  mkdirSync(join(directory, 'apps/unfold/ops/vex'), { recursive: true });
   mkdirSync(join(directory, 'apps/unfold/src'), { recursive: true });
   mkdirSync(join(directory, 'docs/operations'), { recursive: true });
   writeFileSync(join(directory, 'docs/operations/credentials.md'), secretsPage);
   writeFileSync(join(directory, '.github/workflows/on_nightly.yml'), "name: '[Workflow] On Nightly'\n\non:\n  schedule:\n    - cron: '23 2 * * *'\n");
   writeFileSync(join(directory, '.github/workflows/on_push.yml'), "name: Push\n\non:\n  push:\n");
-  writeFileSync(join(directory, 'apps/unfold/ops/security/cve-budgets.yaml'), 'images:\n  unfold-agent:\n    until: 2027-01-31\n');
-  writeFileSync(join(directory, 'apps/unfold/ops/vex/statements/agent.openvex.json'), JSON.stringify({ statements: [{ vulnerability: { name: 'CVE-9' }, impact_statement: 'Expires 2027-01-02' }] }));
+  writeFileSync(join(directory, 'apps/unfold/ops/security/cve-budgets.yaml'), 'images:\n  unfold:\n    until: 2027-01-31\n');
+  writeFileSync(join(directory, 'apps/unfold/ops/vex/unfold.openvex.json'), JSON.stringify({ statements: [{ vulnerability: { name: 'CVE-9' }, impact_statement: 'Expires 2027-01-02' }] }));
   writeFileSync(join(directory, 'apps/unfold/src/flag-registry.json'), JSON.stringify({ flags: { 'trial.new-screen': { metadata: { expires: '2027-01-18' } } } }));
   return directory;
 }

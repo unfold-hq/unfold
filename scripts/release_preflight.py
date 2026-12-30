@@ -39,7 +39,7 @@ def main():
     print(f'{FORMER_HOME} is not a repository of its own')
     require_same(git('rev-parse', 'HEAD'), git('ls-remote', 'origin', 'refs/heads/development').split()[0], 'GitHub trunk head')
     registry = Registry(HOME_REGISTRY, os.environ['GITHUB_ACTOR'], token)
-    for name in ['unfold', 'unfold-agent', 'charts/unfold']:
+    for name in ['unfold', 'charts/unfold']:
         registry.headers(f'{HOME_NAMESPACE}/{name}', 'pull,push')
     print(f'{HOME_REGISTRY}/{HOME_NAMESPACE}: registry authentication passed')
     namespace, name = extension_identity()

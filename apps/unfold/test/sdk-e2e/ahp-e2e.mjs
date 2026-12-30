@@ -1,32 +1,29 @@
 import { randomUUID } from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, negotiateProtocolVersion, isActionKnownToVersion, isClientDispatchable,
+  PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, isClientDispatchable,
   rootReducer, sessionReducer, chatReducer, changesetReducer,
 } from '@microsoft/agent-host-protocol';
 import { AhpClient, AhpStateMirror, RpcError } from '@microsoft/agent-host-protocol/client';
 import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 import { MultiHostClient, disabledPolicy } from '@microsoft/agent-host-protocol/hosts';
+import { fixture, password } from '../ahp-work-items-support.ts';
+import { login, request } from '../api-support.ts';
 
 const appRoot = resolve(import.meta.dirname, '../..');
 const timeoutScale = Math.max(1, Number(process.env.UNFOLD_TEST_TIMEOUT_SCALE) || 1);
 const runBudgetMs = (Number(process.env.UNFOLD_AHP_E2E_TIMEOUT_MS) || 240_000) * timeoutScale;
 const logDir = mkdtempSync(join(tmpdir(), 'unfold-ahp-e2e-logs-'));
-const dataDir = mkdtempSync(join(tmpdir(), 'unfold-ahp-e2e-data-'));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const READ = 32, ARCHIVED = 64, ACTIVITY = 31;
 const vscode142Info = { name: 'vscode-agents-window', title: 'VS Code Agents Window', version: '1.142.0' };
 const vscode142Offer = ['1.0.0', '0.10.0', '0.9.0'];
 const pickedFolder = 'file:///unfold-repositories/order-service';
 const windowInfo141 = { name: 'vscode-agents-window', title: 'VS Code Agents Window' };
-const objective = 'Reproduce the order rounding regression and fix it with the tests intact.';
 const results = [];
 const findings = [];
-let origin;
 
 function record(scenario, step, ok, detail) {
   const entry = { scenario, step, ok: Boolean(ok), detail };
@@ -38,9 +35,8 @@ function note(scenario, text, data) { findings.push({ scenario, text, data }); a
 const defaultChatOf = uri => `ahp-chat://default/${Buffer.from(uri).toString('base64url')}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function issueToken(label) {
-  const response = await fetch(`${origin}/api/agent-host/tokens`, { method: 'POST', headers: { Accept: 'application/json', Origin: origin, 'X-Unfold-Request': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ label }) });
-  const body = await response.json();
+async function issueToken(url, cookie, label) {
+  const { response, body } = await request(url, '/api/agent-host/tokens', { method: 'POST', cookie, body: { label } });
   if (response.status !== 201) throw new Error(`token request failed ${response.status} ${JSON.stringify(body)}`);
   return body;
 }
@@ -228,181 +224,69 @@ async function compareWithFreshSnapshot(h, uri, kind, label) {
   return record(h.scenario, `${label}: SDK-reduced ${kind} state equals a fresh host snapshot`, differences.length === 0, differences.length ? differences : undefined);
 }
 
-async function followTurn(h, chat, turnId, label) {
-  const deadline = Date.now() + 90_000 * timeoutScale;
-  let answered = new Set();
-  while (Date.now() < deadline) {
-    const state = h.state.get(chat);
-    const done = state?.turns?.find(turn => turn.id === turnId);
-    if (done && !state.activeTurn) return done;
-    const active = state?.activeTurn;
-    if (active && (state.status & ACTIVITY) === 24) {
-      for (const part of active.responseParts) {
-        if (part.kind === 'toolCall' && part.toolCall.status === 'pending-confirmation' && !answered.has(part.toolCall.toolCallId)) {
-          answered.add(part.toolCall.toolCallId);
-          note(h.scenario, `${label}: the demo asked for a tool confirmation`, part.toolCall);
-          await h.dispatch(chat, { type: 'chat/toolCallConfirmed', turnId: active.id, toolCallId: part.toolCall.toolCallId, approved: true, confirmed: 'user-action', selectedOptionId: 'once' }, { label: 'chat/toolCallConfirmed' });
-        }
-        if (part.kind === 'inputRequest' && part.response === undefined && !answered.has(part.request.id)) {
-          answered.add(part.request.id);
-          note(h.scenario, `${label}: the demo asked a question`, part.request);
-          const answers = Object.fromEntries((part.request.questions ?? []).map(question => [question.id, { state: 'submitted', value: { kind: 'text', value: 'Proceed.' } }]));
-          await h.dispatch(chat, { type: 'chat/inputCompleted', requestId: part.request.id, response: 'accept', answers }, { label: 'chat/inputCompleted' });
-        }
-      }
-    }
-    await sleep(200);
-  }
-  throw new Error(`${label}: turn ${turnId} did not finish; chat status ${h.state.get(chat)?.status}`);
-}
-
 function wireMentions(h, needle) {
   return h.events.some(event => JSON.stringify(event).includes(needle));
 }
 
-function lineCounts(before, after) {
-  const dir = mkdtempSync(join(tmpdir(), 'ahp-diff-'));
-  writeFileSync(join(dir, 'a'), before); writeFileSync(join(dir, 'b'), after);
-  const output = spawnSync('diff', ['-U0', join(dir, 'a'), join(dir, 'b')], { encoding: 'utf8' }).stdout;
-  rmSync(dir, { recursive: true, force: true });
-  const lines = output.split('\n');
-  return { added: lines.filter(line => line.startsWith('+') && !line.startsWith('+++')).length, removed: lines.filter(line => line.startsWith('-') && !line.startsWith('---')).length };
+function firstWorkItem(listed) {
+  return listed.ok ? listed.result.items.find(item => /^(?:ahp-session|unfold):\/wi-\d+$/.test(item.resource))?.resource : undefined;
 }
 
-async function candidateChecks(h, S, session, chat, titleMatches) {
-  await h.waitFor(() => h.state.get(session).changesets?.length && h.state.get(chat).changesets?.length, 'session and chat changesets', 10_000).catch(() => {});
-  const sessionSets = h.state.get(session).changesets ?? [];
-  const chatSets = h.state.get(chat).changesets ?? [];
-  record(S, 'C8: the SDK-reduced session and chat both list one changeset of changeKind "session"', sessionSets.length === 1 && chatSets.length === 1 && sessionSets[0].changeKind === 'session' && JSON.stringify(sessionSets) === JSON.stringify(chatSets), { session: sessionSets, chat: chatSets });
-  const entry = sessionSets[0];
-  if (!entry) return;
-  record(S, 'C8: the changeset uriTemplate is static (no template variables), so it is itself subscribable', !/\{[^}]+\}/.test(entry.uriTemplate), { uriTemplate: entry.uriTemplate, capabilities: entry.capabilities });
-  const changeset = entry.uriTemplate;
-  const snapshot = await h.subscribe(changeset, 'changeset');
-  const files = snapshot.state.files ?? [];
-  record(S, 'C9: changeset snapshot is ready and lists the candidate files', snapshot.state.status === 'ready' && files.length > 0, { status: snapshot.state.status, error: snapshot.state.error, files: files.map(file => ({ id: file.id, before: file.edit.before?.content.uri, after: file.edit.after?.content.uri, afterUri: file.edit.after?.uri, sizeHint: file.edit.after?.content.sizeHint, diff: file.edit.diff })), operations: snapshot.state.operations });
-  const fixtureRoot = join(appRoot, 'examples/order-service');
-  for (const file of files) {
-    const sides = {};
-    for (const side of ['before', 'after']) {
-      const ref = file.edit[side]?.content;
-      if (!ref) continue;
-      const read = await h.request('resourceRead', { channel: 'ahp-root://', uri: ref.uri });
-      sides[side] = read.ok ? (read.result.encoding === 'base64' ? Buffer.from(read.result.data, 'base64').toString('utf8') : read.result.data) : undefined;
-      record(S, `C9: resourceRead ${ref.uri} returns whole file content, not a patch`, read.ok && typeof sides[side] === 'string' && !/^diff --git /m.test(sides[side]) && !/^@@ /m.test(sides[side]), read.ok ? { encoding: read.result.encoding, contentType: read.result.contentType, bytes: Buffer.byteLength(sides[side] ?? ''), sizeHint: ref.sizeHint, head: (sides[side] ?? '').slice(0, 80) } : read.error);
-      if (side === 'after' && read.ok && ref.sizeHint !== undefined) record(S, `C9: sizeHint equals the byte length of ${file.id} after`, ref.sizeHint === Buffer.byteLength(sides.after), { sizeHint: ref.sizeHint, bytes: Buffer.byteLength(sides.after) });
-    }
-    if (fixtureRoot && sides.before !== undefined) {
-      let fixture; try { fixture = readFileSync(join(fixtureRoot, file.id), 'utf8'); } catch { fixture = undefined; }
-      record(S, `C9: before content of ${file.id} equals the fixture file the demo starts from`, fixture === sides.before, { fixtureBytes: fixture?.length, beforeBytes: sides.before.length });
-    }
-    if (sides.before !== undefined && sides.after !== undefined) {
-      const counts = lineCounts(sides.before, sides.after);
-      record(S, `C9: diff counts of ${file.id} match a line diff of the served before and after`, file.edit.diff?.added === counts.added && file.edit.diff?.removed === counts.removed, { advertised: file.edit.diff, computed: counts });
-    }
-  }
-  const unknownRead = await h.request('resourceRead', { channel: 'ahp-root://', uri: `unfold-candidate:/${changeset.split('/').pop()}/999/after` });
-  record(S, 'C9: resourceRead of a file index the candidate does not have is -32008', !unknownRead.ok && unknownRead.error.code === -32008, unknownRead.ok ? unknownRead.result : unknownRead.error);
-  const accept = (snapshot.state.operations ?? []).find(operation => operation.id === 'accept');
-  record(S, 'C10: the changeset offers an idle "accept" operation while review is open', accept && (accept.status ?? 'idle') === 'idle', snapshot.state.operations);
-  if (!accept) return;
-  const invoked = await h.request('invokeChangesetOperation', { channel: changeset, operationId: 'accept' });
-  record(S, 'C10: invokeChangesetOperation accept succeeds once', invoked.ok, invoked.ok ? invoked.result : invoked.error);
-  await h.waitFor(() => !(h.state.get(changeset).operations ?? []).some(operation => operation.id === 'accept'), 'changeset/operationsChanged without accept', 5_000).catch(() => {});
-  const opsActions = h.events.filter(event => event.type === 'action' && event.params.channel === changeset && event.params.action.type === 'changeset/operationsChanged').map(event => event.params.action);
-  record(S, 'C10: changeset/operationsChanged removes accept from the SDK-reduced changeset', !(h.state.get(changeset).operations ?? []).some(operation => operation.id === 'accept'), { reducedOperations: h.state.get(changeset).operations ?? null, received: opsActions });
-  const again = await h.request('invokeChangesetOperation', { channel: changeset, operationId: 'accept' });
-  record(S, 'C10: a second accept is refused', !again.ok, again.ok ? again.result : again.error);
-  const sessions = await fetch(`${origin}/api/sessions`, { headers: { Accept: 'application/json', Origin: origin, 'X-Unfold-Request': '1' } }).then(response => response.json()).catch(error => ({ error: String(error) }));
-  const workbench = Array.isArray(sessions) ? sessions.find(item => titleMatches(item.title)) : undefined;
-  record(S, 'C10: the workbench session records the accepted review', workbench?.review?.decision === 'accepted', { status: workbench?.status, review: workbench?.review });
-  await sleep(800);
-  const fresh = await h.request('subscribe', { channel: changeset });
-  const reduced = h.state.get(changeset);
-  const differences = diff({ status: reduced.status, files: reduced.files, operations: reduced.operations ?? [] }, { status: fresh.result?.snapshot.state.status, files: fresh.result?.snapshot.state.files, operations: fresh.result?.snapshot.state.operations ?? [] });
-  record(S, 'C8-C10: SDK-reduced changeset state equals a fresh changeset snapshot', fresh.ok && differences.length === 0, differences.length ? differences : undefined);
+async function noAgentStartsHere(h, S, session) {
+  const refused = await h.request('createSession', { channel: session, provider: 'unfold', workingDirectories: [pickedFolder] });
+  record(S, 'createSession is refused with -32009, because Unfold starts no agent itself', !refused.ok && refused.error.code === -32009, refused.ok ? refused.result : refused.error);
+}
+
+async function openWorkItem(h, S, session) {
+  const snapshot = await h.subscribe(session, 'session');
+  record(S, 'the Work Item is a session under the URI it is listed as', snapshot.resource === session && snapshot.state.resource === session, { snapshotResource: snapshot.resource, stateResource: snapshot.state.resource });
+  const chat = snapshot.state.defaultChat;
+  record(S, 'defaultChat is ahp-chat://default/<base64url(session URI)> and listed in chats', chat === defaultChatOf(session) && snapshot.state.chats.some(item => item.resource === chat), { defaultChat: chat, derived: defaultChatOf(session) });
+  const chatSnapshot = await h.subscribe(chat, 'chat');
+  record(S, 'the chat of a Work Item has a turn, its brief', chatSnapshot.state.resource === chat && chatSnapshot.state.turns.length + (chatSnapshot.state.activeTurn ? 1 : 0) > 0, { turns: chatSnapshot.state.turns.length });
+  return chat;
+}
+
+async function markRead(h, S, session) {
+  await h.dispatch(session, { type: 'session/isReadChanged', isRead: true });
+  await h.dispatch(session, { type: 'session/isArchivedChanged', isArchived: true });
+  record(S, 'SDK-reduced session state has IsRead and IsArchived', (h.state.get(session).status & (READ | ARCHIVED)) === (READ | ARCHIVED), { sessionStatus: h.state.get(session).status });
+  await h.waitFor(() => (h.summaries.get(session)?.status & (READ | ARCHIVED)) === (READ | ARCHIVED), 'root summary bits', 5_000).catch(() => {});
+  record(S, 'root summary carries IsRead and IsArchived', (h.summaries.get(session)?.status & (READ | ARCHIVED)) === (READ | ARCHIVED), { status: h.summaries.get(session)?.status });
 }
 
 async function scenario142(url) {
   const S = 'A-vscode-1.142';
   const h = new Harness(S);
   await h.open(url);
-  const offered = vscode142Offer;
   const clientMeta = { 'vscode.clientConnectionKind': 'remote', 'vscode.telemetryLevel': 0, 'vscode.ahpSessionUris': true };
-  note(S, 'The SDK typed initialize() helper accepts only clientId, protocolVersions, initialSubscriptions and locale; it cannot send clientInfo, capabilities or _meta, so this scenario sends initialize through AhpClient.request', { sdkHelperArgs: ['clientId', 'protocolVersions', 'initialSubscriptions', 'locale'] });
-  note(S, 'What the SDK itself would pick from this offer if it were the host', { sdkNegotiate: negotiateProtocolVersion(offered), sdkSupported: SUPPORTED_PROTOCOL_VERSIONS });
-  const init = await h.request('initialize', { channel: 'ahp-root://', protocolVersions: offered, clientId: h.clientId, clientInfo: vscode142Info, _meta: clientMeta, initialSubscriptions: ['ahp-root://'] });
-  if (!record(S, 'initialize with 1.0.0, 0.10.0, 0.9.0 and vscode.ahpSessionUris negotiates 1.0.0', init.ok && init.result.protocolVersion === '1.0.0', init.ok ? { protocolVersion: init.result.protocolVersion, _meta: init.result._meta, serverInfo: init.result.serverInfo, serverSeq: init.result.serverSeq } : init.error)) return;
+  const init = await h.request('initialize', { channel: 'ahp-root://', protocolVersions: vscode142Offer, clientId: h.clientId, clientInfo: vscode142Info, _meta: clientMeta, initialSubscriptions: ['ahp-root://'] });
+  if (!record(S, 'initialize with 1.0.0, 0.10.0, 0.9.0 and vscode.ahpSessionUris negotiates 1.0.0', init.ok && init.result.protocolVersion === '1.0.0', init.ok ? { protocolVersion: init.result.protocolVersion } : init.error)) return;
   record(S, 'host confirms the vscode.ahpSessionUris capability in InitializeResult._meta', init.result._meta?.['vscode.ahpSessionUris'] === true, init.result._meta);
   for (const snapshot of init.result.snapshots) h.applySnapshot(snapshot, 'root');
   h.lastServerSeq = init.result.serverSeq;
-  const root = h.state.get('ahp-root://');
-  record(S, 'root snapshot names the unfold agent', root?.agents?.some(agent => agent.provider === 'unfold'), { agents: root?.agents?.map(agent => agent.provider), activeSessions: root?.activeSessions });
+  record(S, 'root snapshot names the unfold agent', h.state.get('ahp-root://')?.agents?.some(agent => agent.provider === 'unfold'), h.state.get('ahp-root://')?.agents?.map(agent => agent.provider));
   await h.dispatch('ahp-root://', { type: 'root/configChanged', config: { 'chat.agent.terminal.autoApprove': { 'npm test': true }, workspaceTrust: { enabled: true, trustedUris: ['file:///tmp/e2e'] }, telemetryLevel: 'off' } });
   const diagnostics = await h.request('getNetworkDiagnosticsInfo', { channel: 'ahp-root://' });
   record(S, 'getNetworkDiagnosticsInfo answered (VS Code extension method)', diagnostics.ok, diagnostics.ok ? diagnostics.result : diagnostics.error);
   const listed = await h.request('listSessions', { channel: 'ahp-root://' });
-  record(S, 'listSessions before create', listed.ok, listed.ok ? { count: listed.result.items.length, resources: listed.result.items.map(item => item.resource) } : listed.error);
   for (const item of listed.ok ? listed.result.items : []) h.summaries.set(item.resource, item);
-
-  const resolved = await h.request('resolveSessionConfig', { channel: 'ahp-root://', provider: 'unfold', workingDirectory: pickedFolder, config: { title: 'SDK e2e as VS Code main' } });
-  record(S, 'resolveSessionConfig returns schema and values', resolved.ok && resolved.result.values?.repository && resolved.result.schema?.properties, resolved.ok ? resolved.result.values : resolved.error);
-  const session = `ahp-session:/${randomUUID()}`;
-  const created = await h.request('createSession', { channel: session, provider: 'unfold', workingDirectories: [pickedFolder], config: resolved.result.values, activeClient: { clientId: h.clientId, tools: [] } });
-  record(S, 'createSession on an ahp-session:/<uuid> channel', created.ok, created.ok ? { session, result: created.result } : created.error);
-  await h.waitFor(() => h.findEvent(event => event.type === 'sessionAdded'), 'root/sessionAdded');
-  const added = h.findEvent(event => event.type === 'sessionAdded');
-  record(S, 'root/sessionAdded advertises the client-chosen URI verbatim', added.params.summary.resource === session, { advertised: added.params.summary.resource, chosen: session });
-  const earlySessionActions = h.events.filter(event => event.type === 'action' && event.params.channel === session).map(event => event.params.action.type);
-  if (earlySessionActions.length) note(S, 'Session-channel actions arrived before the client subscribed (createSession implicitly subscribes the creator)', earlySessionActions);
-  const sessionSnapshot = await h.subscribe(session, 'session');
-  record(S, 'session snapshot resource and state.resource equal the chosen URI', sessionSnapshot.resource === session && sessionSnapshot.state.resource === session, { snapshotResource: sessionSnapshot.resource, stateResource: sessionSnapshot.state.resource, lifecycle: sessionSnapshot.state.lifecycle });
-  record(S, 'createSession.activeClient is reflected in SessionState.activeClients', sessionSnapshot.state.activeClients?.some(client => client.clientId === h.clientId), { activeClients: sessionSnapshot.state.activeClients });
-  const chat = sessionSnapshot.state.defaultChat;
-  record(S, 'defaultChat is ahp-chat://default/<base64url(session URI)> and listed in chats', chat === defaultChatOf(session) && sessionSnapshot.state.chats.some(item => item.resource === chat), { defaultChat: chat, derived: defaultChatOf(session), chats: sessionSnapshot.state.chats.map(item => item.resource) });
-  const chatSnapshot = await h.subscribe(chat, 'chat');
-  record(S, 'chat snapshot resource equals defaultChat', chatSnapshot.resource === chat && chatSnapshot.state.resource === chat, { stateResource: chatSnapshot.state.resource });
+  const session = firstWorkItem(listed);
+  if (!record(S, 'listSessions lists the demo\'s Work Items as ahp-session:/wi-<id>', session?.startsWith('ahp-session:/wi-'), listed.ok ? listed.result.items.map(item => item.resource) : listed.error)) return;
+  await noAgentStartsHere(h, S, `ahp-session:/${randomUUID()}`);
+  const chat = await openWorkItem(h, S, session);
   await h.dispatch(session, { type: 'session/activeClientSet', activeClient: { clientId: h.clientId, tools: [] } });
   record(S, 'SDK-reduced session lists this client as active', h.state.get(session).activeClients.some(client => client.clientId === h.clientId));
-
-  const turnId = randomUUID();
-  const started = await h.dispatch(chat, { type: 'chat/turnStarted', turnId, startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } });
-  record(S, 'chat/turnStarted echo keeps the client turn id', started?.action.turnId === turnId, { echoed: started?.action.turnId, sent: turnId });
-  const turn = await followTurn(h, chat, turnId, 'first turn');
-  const chatAfterTurn = h.state.get(chat);
-  record(S, 'first turn completes in the SDK-reduced chat state under the client turn id', turn.state === 'complete' && (chatAfterTurn.status & ACTIVITY) === 1, { turnState: turn.state, parts: turn.responseParts.map(part => part.kind), chatStatus: chatAfterTurn.status, turnIds: chatAfterTurn.turns.map(item => item.id) });
-  await h.waitFor(() => (h.summaries.get(session)?.status & ACTIVITY) === 1, 'idle session summary', 20_000).catch(() => {});
-  record(S, 'root summary for the session is idle after the turn', (h.summaries.get(session)?.status & ACTIVITY) === 1, h.summaries.get(session) && { status: h.summaries.get(session).status, resource: h.summaries.get(session).resource });
-  await sleep(1000);
-  await compareWithFreshSnapshot(h, session, 'session', 'after turn');
-  await compareWithFreshSnapshot(h, chat, 'chat', 'after turn');
-  await candidateChecks(h, S, session, chat, title => title === 'SDK e2e as VS Code main');
-  const inputs = h.events.filter(event => event.type === 'action' && (event.params.action.type === 'chat/inputRequested' || (event.params.action.type === 'chat/toolCallReady' && event.params.action.confirmationTitle !== undefined) || event.params.action.type === 'session/inputNeededSet'));
-  record(S, 'C11/C12 observation: input requests or permission confirmations the demo raised', true, { count: inputs.length, types: inputs.map(event => event.params.action.type) });
-
-  note(S, 'Registry versions for the read and archive actions on the negotiated 1.0.0', { 'chat/isReadChanged': isActionKnownToVersion({ type: 'chat/isReadChanged' }, '1.0.0'), 'session/isReadChanged': isActionKnownToVersion({ type: 'session/isReadChanged' }, '1.0.0'), 'chat/isArchivedChanged': isActionKnownToVersion({ type: 'chat/isArchivedChanged' }, '1.0.0') });
   await h.dispatch(chat, { type: 'chat/isReadChanged', isRead: true });
   record(S, 'SDK-reduced chat state has IsRead after chat/isReadChanged', (h.state.get(chat).status & READ) === READ, { chatStatus: h.state.get(chat).status });
-  await h.waitFor(() => (h.state.get(session).chats.find(item => item.resource === chat)?.status & READ) === READ, 'session/chatUpdated with read bit', 5_000).catch(() => {});
-  record(S, 'SDK-reduced session.chats[default] carries IsRead (session/chatUpdated)', (h.state.get(session).chats.find(item => item.resource === chat)?.status & READ) === READ, h.state.get(session).chats);
-  await h.dispatch(session, { type: 'session/isReadChanged', isRead: true });
-  await h.dispatch(session, { type: 'session/isArchivedChanged', isArchived: true });
-  record(S, 'SDK-reduced session state has IsRead and IsArchived', (h.state.get(session).status & (READ | ARCHIVED)) === (READ | ARCHIVED), { sessionStatus: h.state.get(session).status });
-  await h.waitFor(() => (h.summaries.get(session)?.status & (READ | ARCHIVED)) === (READ | ARCHIVED), 'root summary bits', 5_000).catch(() => {});
-  record(S, 'root summary carries IsRead and IsArchived', (h.summaries.get(session)?.status & (READ | ARCHIVED)) === (READ | ARCHIVED), { status: h.summaries.get(session)?.status });
-  await h.dispatch(chat, { type: 'chat/isArchivedChanged', isArchived: true });
-  await h.dispatch(chat, { type: 'chat/isArchivedChanged', isArchived: false });
-  await h.dispatch('ahp-root://', { type: 'root/configChanged', config: { telemetryLevel: 'error' } });
-  const mirrorSession = h.mirror.getSession(session);
-  record(S, 'AhpStateMirror tracks the ahp-session channel and agrees on status', mirrorSession?.status === h.state.get(session).status, { mirror: mirrorSession?.status, reduced: h.state.get(session).status });
+  await markRead(h, S, session);
+  record(S, 'AhpStateMirror tracks the ahp-session channel and agrees on status', h.mirror.getSession(session)?.status === h.state.get(session).status, { mirror: h.mirror.getSession(session)?.status, reduced: h.state.get(session).status });
   await compareWithFreshSnapshot(h, session, 'session', 'before disconnect');
   await compareWithFreshSnapshot(h, chat, 'chat', 'before disconnect');
-  const uuid = session.slice('ahp-session:/'.length);
-  record(S, 'the provider spelling unfold:/<uuid> never reached this client', !wireMentions(h, `unfold:/${uuid}`));
+  const name = session.slice('ahp-session:/'.length);
+  record(S, 'the provider spelling unfold:/wi-<id> never reached this client', !wireMentions(h, `unfold:/${name}`));
   const listedBefore = await h.request('listSessions', { channel: 'ahp-root://' });
   if (listedBefore.ok) h.compareSummaries(listedBefore.result.items, 'first connection');
-  const catalogued = listedBefore.ok ? listedBefore.result.items.find(entry => entry.resource === session) : undefined;
-  record(S, 'on 1.0.0 the listed SessionSummary carries the chat catalogue with the default chat', Array.isArray(catalogued?.chats) && catalogued.chats.some(entry => entry.resource === chat), { chats: catalogued?.chats, defaultChat: catalogued?.defaultChat });
   h.report('first connection');
   const lastSeen = h.lastServerSeq;
   const before = { session: sessionShape(h.state.get(session)), chat: chatShape(h.state.get(chat)) };
@@ -410,26 +294,20 @@ async function scenario142(url) {
 
   await h.open(url);
   const reconnected = await h.request('reconnect', { channel: 'ahp-root://', clientId: h.clientId, lastSeenServerSeq: lastSeen, subscriptions: ['ahp-root://', session, chat], _meta: clientMeta });
-  if (!record(S, 'reconnect as the first message on a new connection returns {type:"snapshot"} with one snapshot per requested subscription, in order', reconnected.ok && reconnected.result.type === 'snapshot' && reconnected.result.snapshots.map(snapshot => snapshot.resource).join() === ['ahp-root://', session, chat].join(), reconnected.ok ? { type: reconnected.result.type, resources: reconnected.result.snapshots?.map(snapshot => snapshot.resource), fromSeq: reconnected.result.snapshots?.map(snapshot => snapshot.fromSeq) } : reconnected.error)) return;
+  if (!record(S, 'reconnect as the first message on a new connection returns {type:"snapshot"} with one snapshot per requested subscription, in order', reconnected.ok && reconnected.result.type === 'snapshot' && reconnected.result.snapshots.map(snapshot => snapshot.resource).join() === ['ahp-root://', session, chat].join(), reconnected.ok ? reconnected.result.snapshots?.map(snapshot => snapshot.resource) : reconnected.error)) return;
   const [rootAgain, sessionAgain, chatAgain] = reconnected.result.snapshots;
   h.applySnapshot(rootAgain, 'root'); h.applySnapshot(sessionAgain, 'session'); h.applySnapshot(chatAgain, 'chat');
   h.lastServerSeq = Math.max(...reconnected.result.snapshots.map(snapshot => snapshot.fromSeq));
-  const listAfterReconnect = await h.request('listSessions', { channel: 'ahp-root://' });
-  record(S, 'the reconnected connection is usable without initialize (listSessions)', listAfterReconnect.ok, listAfterReconnect.ok ? { count: listAfterReconnect.result.items.length } : listAfterReconnect.error);
-  record(S, 'session URI survives reconnect', sessionAgain.resource === session && sessionAgain.state.resource === session && sessionAgain.state.defaultChat === chat, { resource: sessionAgain.state.resource, defaultChat: sessionAgain.state.defaultChat });
   record(S, 'read and archive bits survive reconnect', (sessionAgain.state.status & (READ | ARCHIVED)) === (READ | ARCHIVED) && (chatAgain.state.status & READ) === READ, { sessionStatus: sessionAgain.state.status, chatStatus: chatAgain.state.status });
-  record(S, 'turn ids survive reconnect', chatAgain.state.turns[0]?.id === turnId, { turnIds: chatAgain.state.turns.map(item => item.id) });
   const afterDiff = [...diff(before.session, sessionShape(sessionAgain.state), '.session'), ...diff(before.chat, chatShape(chatAgain.state), '.chat')];
   record(S, 'state reduced before disconnect equals snapshots after reconnect', afterDiff.length === 0, afterDiff.length ? afterDiff : undefined);
-  await h.dispatch('ahp-root://', { type: 'root/configChanged', config: { telemetryLevel: 'off' } });
   const relisted = await h.request('listSessions', { channel: 'ahp-root://' });
   for (const entry of relisted.ok ? relisted.result.items : []) h.summaries.set(entry.resource, entry);
   const item = relisted.ok ? relisted.result.items.find(entry => entry.resource === session) : undefined;
-  record(S, 'listSessions after reconnect lists the session under its chosen URI with both bits', item && (item.status & (READ | ARCHIVED)) === (READ | ARCHIVED), relisted.ok ? relisted.result.items.map(entry => ({ resource: entry.resource, status: entry.status })) : relisted.error);
+  record(S, 'the reconnected connection is usable without initialize, and lists the Work Item with both bits', item && (item.status & (READ | ARCHIVED)) === (READ | ARCHIVED), relisted.ok ? { status: item?.status } : relisted.error);
   await h.dispatch(session, { type: 'session/isReadChanged', isRead: false });
   record(S, 'unread after reconnect clears only IsRead', (h.state.get(session).status & (READ | ARCHIVED)) === ARCHIVED, { status: h.state.get(session).status });
   await h.dispatch(session, { type: 'session/isReadChanged', isRead: true });
-  record(S, 'the provider spelling unfold:/<uuid> never reached the reconnected client', !wireMentions(h, `unfold:/${uuid}`));
   h.report('second connection');
   await h.shutdown();
 
@@ -439,77 +317,37 @@ async function scenario142(url) {
   try { typed = { ok: true, result: await sdkReconnect.client.reconnect({ clientId: h.clientId, lastSeenServerSeq: h.lastServerSeq, subscriptions: ['ahp-root://', session, chat] }) }; }
   catch (error) { typed = { ok: false, error: { code: error.code, message: error.message } }; }
   const typedSession = typed.ok ? typed.result.snapshots?.find(snapshot => snapshot.resource === session) : undefined;
-  record(S, 'SDK typed reconnect() (it cannot carry _meta) for a client that declared vscode.ahpSessionUris keeps the ahp-session spelling', typed.ok && typedSession?.state.resource === session && typedSession?.state.defaultChat === chat, typed.ok ? { type: typed.result.type, snapshotResource: typedSession?.resource, stateResource: typedSession?.state.resource, defaultChat: typedSession?.state.defaultChat } : typed.error);
-  if (typed.ok) {
-    const listed = await sdkReconnect.request('listSessions', { channel: 'ahp-root://' });
-    record(S, 'listSessions after a _meta-less reconnect keeps the ahp-session spelling', listed.ok && listed.result.items.some(entry => entry.resource === session), listed.ok ? listed.result.items.map(entry => entry.resource) : listed.error);
-  }
+  record(S, 'SDK typed reconnect() (it cannot carry _meta) for a client that declared vscode.ahpSessionUris keeps the ahp-session spelling', typed.ok && typedSession?.state.resource === session && typedSession?.state.defaultChat === chat, typed.ok ? typed.result.snapshots?.map(snapshot => snapshot.resource) : typed.error);
   await sdkReconnect.shutdown();
 
   const stranger = new Harness(`${S}-unknown-reconnect`);
   await stranger.open(url);
   const unknown = await stranger.request('reconnect', { channel: 'ahp-root://', clientId: stranger.clientId, lastSeenServerSeq: 0, subscriptions: ['ahp-root://'] });
   record(S, 'reconnect for a clientId this process never initialized is refused with -32008', !unknown.ok && unknown.error.code === -32008, unknown.ok ? unknown.result : unknown.error);
-  const fallback = await stranger.request('initialize', { channel: 'ahp-root://', protocolVersions: offered, clientId: stranger.clientId, clientInfo: vscode142Info, _meta: clientMeta, initialSubscriptions: ['ahp-root://'] });
+  const fallback = await stranger.request('initialize', { channel: 'ahp-root://', protocolVersions: vscode142Offer, clientId: stranger.clientId, clientInfo: vscode142Info, _meta: clientMeta, initialSubscriptions: ['ahp-root://'] });
   record(S, 'the same connection can initialize after the refused reconnect', fallback.ok && fallback.result.protocolVersion === '1.0.0', fallback.ok ? { protocolVersion: fallback.result.protocolVersion } : fallback.error);
   await stranger.shutdown();
-  return { session, chat, turnId };
 }
 
-async function scenario141(url, session142) {
+async function scenario141(url) {
   const S = 'B-vscode-1.141';
   const h = new Harness(S);
   await h.open(url);
-  const offered = ['0.10.0', '0.9.0', '0.7.0', '0.6.0', '0.5.2', '0.5.1'];
-  let init;
-  note(S, 'Sent through AhpClient.request because the typed initialize() helper cannot carry clientInfo, which the host now uses to recognise a VS Code window', windowInfo141);
-  const raw = await h.request('initialize', { channel: 'ahp-root://', protocolVersions: offered, clientId: h.clientId, clientInfo: windowInfo141, initialSubscriptions: ['ahp-root://'] });
-  init = raw;
+  const init = await h.request('initialize', { channel: 'ahp-root://', protocolVersions: ['0.10.0', '0.9.0', '0.7.0', '0.6.0', '0.5.2', '0.5.1'], clientId: h.clientId, clientInfo: windowInfo141, initialSubscriptions: ['ahp-root://'] });
   if (!record(S, 'initialize with the 1.141 offer, clientInfo vscode-agents-window and no _meta', init.ok && init.result.protocolVersion === '0.9.0' && init.result._meta === undefined, init.ok ? { protocolVersion: init.result.protocolVersion, _meta: init.result._meta } : init.error)) return;
   for (const snapshot of init.result.snapshots) h.applySnapshot(snapshot, 'root');
   h.lastServerSeq = init.result.serverSeq;
-  await h.dispatch('ahp-root://', { type: 'root/configChanged', config: { telemetryLevel: 'off' } });
   const listed = await h.request('listSessions', { channel: 'ahp-root://' });
   for (const item of listed.ok ? listed.result.items : []) h.summaries.set(item.resource, item);
-  if (session142) {
-    const uuid = session142.session.slice('ahp-session:/'.length);
-    record(S, 'a session created by the 1.142 client is listed to 1.141 as unfold:/<uuid>', listed.ok && listed.result.items.some(item => item.resource === `unfold:/${uuid}`), listed.ok ? listed.result.items.map(item => item.resource) : listed.error);
-  }
-  const resolved = await h.request('resolveSessionConfig', { channel: 'ahp-root://', provider: 'unfold', workingDirectory: pickedFolder, config: { title: 'SDK e2e as VS Code 1.141' } });
-  const id = randomUUID();
-  const session = `unfold:/${id}`;
-  const created = await h.request('createSession', { channel: session, provider: 'unfold', workingDirectories: [pickedFolder], config: resolved.result.values });
-  record(S, 'createSession on unfold:/<uuid>', created.ok, created.ok ? created.result : created.error);
-  await h.waitFor(() => h.findEvent(event => event.type === 'sessionAdded' && event.params.summary.resource === session), 'root/sessionAdded', 10_000).catch(() => {});
-  const added = h.findEvent(event => event.type === 'sessionAdded');
-  record(S, 'root/sessionAdded advertises unfold:/<uuid>', added?.params.summary.resource === session, { advertised: added?.params.summary.resource });
-  const sessionSnapshot = await h.subscribe(session, 'session');
-  const chat = sessionSnapshot.state.defaultChat;
-  record(S, 'session snapshot keeps unfold:/ and derives the default chat from it', sessionSnapshot.state.resource === session && chat === defaultChatOf(session), { resource: sessionSnapshot.state.resource, defaultChat: chat });
-  await h.subscribe(chat, 'chat');
-  const turnId = randomUUID();
-  const started = await h.dispatch(chat, { type: 'chat/turnStarted', turnId, startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } });
-  record(S, 'chat/turnStarted echo keeps the client turn id', started?.action.turnId === turnId);
-  const turn = await followTurn(h, chat, turnId, 'first turn');
-  record(S, 'turn completes in the SDK-reduced chat state', turn.state === 'complete' && (h.state.get(chat).status & ACTIVITY) === 1, { turnState: turn.state, chatStatus: h.state.get(chat).status });
-  await sleep(1000);
-  await compareWithFreshSnapshot(h, session, 'session', 'after turn');
-  await compareWithFreshSnapshot(h, chat, 'chat', 'after turn');
-  const turnsBefore = h.state.get(chat).turns.length;
-  await h.dispatch(chat, { type: 'chat/turnStarted', turnId: randomUUID(), startedAt: new Date().toISOString(), message: { text: 'One more thing.', origin: { kind: 'user' } } }, { expectReject: true, label: 'chat/turnStarted on an ended session' });
-  record(S, 'rejected chat/turnStarted reconciles: no pending action, no active turn, turn count unchanged', h.pending.size === 0 && !h.state.get(chat).activeTurn && h.state.get(chat).turns.length === turnsBefore && h.view(chat) === h.state.get(chat), { turns: h.state.get(chat).turns.length, activeTurn: h.state.get(chat).activeTurn?.id });
-  await h.dispatch(session, { type: 'session/titleChanged', title: 'SDK e2e 1.141, renamed' });
-  await h.waitFor(() => h.summaries.get(session)?.title === 'SDK e2e 1.141, renamed', 'root summary title', 5_000).catch(() => {});
-  record(S, 'session/titleChanged reaches the SDK-reduced session and the root summary', h.state.get(session).title === 'SDK e2e 1.141, renamed' && h.summaries.get(session)?.title === 'SDK e2e 1.141, renamed', { session: h.state.get(session).title, summary: h.summaries.get(session)?.title, chatTitle: h.state.get(session).chats[0]?.title });
-  await h.dispatch(session, { type: 'session/isReadChanged', isRead: true });
-  record(S, 'SDK-reduced session state has IsRead', (h.state.get(session).status & READ) === READ, { status: h.state.get(session).status });
-  await h.waitFor(() => (h.summaries.get(session)?.status & READ) === READ, 'root summary read bit', 5_000).catch(() => {});
-  record(S, 'root summary carries IsRead', (h.summaries.get(session)?.status & READ) === READ, { status: h.summaries.get(session)?.status });
-  await h.dispatch(session, { type: 'session/isArchivedChanged', isArchived: true });
-  record(S, 'SDK-reduced session state has IsArchived', (h.state.get(session).status & ARCHIVED) === ARCHIVED, { status: h.state.get(session).status });
+  const session = firstWorkItem(listed);
+  if (!record(S, 'the Work Items are listed to 1.141 as unfold:/wi-<id>', session?.startsWith('unfold:/wi-'), listed.ok ? listed.result.items.map(item => item.resource) : listed.error)) return;
+  await noAgentStartsHere(h, S, `unfold:/${randomUUID()}`);
+  const chat = await openWorkItem(h, S, session);
+  await markRead(h, S, session);
   record(S, 'AhpStateMirror ignores unfold:/ session channels (SDK routes sessions only by the ahp-session: prefix)', h.mirror.getSession(session) === undefined, { mirrorHasSession: h.mirror.getSession(session) !== undefined });
-  record(S, 'a 1.141 client never sees the ahp-session spelling of its own session', !wireMentions(h, `ahp-session:/${id}`));
+  record(S, 'a 1.141 client never sees the ahp-session spelling of a Work Item', !wireMentions(h, `ahp-session:/${session.slice('unfold:/'.length)}`));
   await compareWithFreshSnapshot(h, session, 'session', 'end');
+  await compareWithFreshSnapshot(h, chat, 'chat', 'end');
   const listedEnd = await h.request('listSessions', { channel: 'ahp-root://' });
   if (listedEnd.ok) h.compareSummaries(listedEnd.result.items, 'end');
   h.report('connection');
@@ -525,32 +363,14 @@ async function scenarioPureSdk(url) {
   catch (error) { init = { ok: false, error: { code: error.code, message: error.message, data: error.data } }; }
   if (!record(S, `SDK initialize() with SUPPORTED_PROTOCOL_VERSIONS ${JSON.stringify(SUPPORTED_PROTOCOL_VERSIONS)}`, init.ok && init.result.protocolVersion === '1.0.0', init.ok ? { protocolVersion: init.result.protocolVersion } : init.error)) return;
   for (const snapshot of init.result.snapshots) h.applySnapshot(snapshot, 'root');
-  const resolved = await h.request('resolveSessionConfig', { channel: 'ahp-root://', provider: 'unfold', workingDirectory: pickedFolder });
-  const session = `ahp-session:/${randomUUID()}`;
-  const created = await h.request('createSession', { channel: session, provider: 'unfold', workingDirectories: [pickedFolder], config: resolved.result.values });
-  record(S, 'createSession on ahp-session:/<uuid> without vendor _meta', created.ok, created.ok ? created.result : created.error);
-  await h.waitFor(() => h.findEvent(event => event.type === 'sessionAdded'), 'root/sessionAdded', 10_000).catch(() => {});
-  const added = h.findEvent(event => event.type === 'sessionAdded');
-  record(S, 'root/sessionAdded advertises the client-chosen URI verbatim', added?.params.summary.resource === session, { advertised: added?.params.summary.resource, chosen: session });
-  const snapshot = await h.subscribe(session, 'session');
-  record(S, 'session snapshot state.resource equals snapshot.resource (the chosen URI)', snapshot.state.resource === session, { snapshotResource: snapshot.resource, stateResource: snapshot.state.resource, defaultChat: snapshot.state.defaultChat });
-  const chat = snapshot.state.defaultChat;
-  await h.subscribe(chat, 'chat');
-  const turnId = randomUUID();
-  await h.dispatch(chat, { type: 'chat/turnStarted', turnId, startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } });
-  await h.waitFor(() => h.events.some(event => event.type === 'action' && event.params.channel === chat && event.params.action.type === 'chat/toolCallStart'), 'a running tool call', 30_000).catch(() => {});
-  const rootFresh = await h.request('subscribe', { channel: 'ahp-root://' });
-  const chatFresh = await h.request('subscribe', { channel: chat });
-  const sessionFresh = await h.request('subscribe', { channel: session });
-  const rootTypes = h.events.filter(event => event.type === 'action' && event.params.channel === 'ahp-root://').map(event => event.params.action.type);
-  record(S, 'mid-turn: SDK-reduced root activeSessions equals a fresh root snapshot', h.state.get('ahp-root://').activeSessions === rootFresh.result?.snapshot.state.activeSessions, { reduced: h.state.get('ahp-root://').activeSessions, snapshot: rootFresh.result?.snapshot.state.activeSessions, rootActionsReceived: rootTypes });
-  record(S, 'mid-turn: SDK-reduced chat activity equals a fresh chat snapshot', (h.state.get(chat).activity ?? null) === (chatFresh.result?.snapshot.state.activity ?? null), { reduced: h.state.get(chat).activity ?? null, snapshot: chatFresh.result?.snapshot.state.activity ?? null, sessionActivity: sessionFresh.result?.snapshot.state.activity, chatActionsReceived: [...new Set(h.events.filter(event => event.type === 'action' && event.params.channel === chat).map(event => event.params.action.type))] });
-  const turn = await followTurn(h, chat, turnId, 'first turn');
-  record(S, 'turn completes', turn.state === 'complete');
+  const listed = await h.request('listSessions', { channel: 'ahp-root://' });
+  const session = firstWorkItem(listed);
+  if (!record(S, 'a client without vendor _meta sees the Work Items as ahp-session:/wi-<id>', session?.startsWith('ahp-session:/wi-'), listed.ok ? listed.result.items.map(item => item.resource) : listed.error)) return;
+  const chat = await openWorkItem(h, S, session);
   await h.dispatch(chat, { type: 'chat/isReadChanged', isRead: true });
   record(S, 'chat IsRead set in SDK-reduced state', (h.state.get(chat).status & READ) === READ);
-  const listed = await h.request('listSessions', { channel: 'ahp-root://' });
-  record(S, 'listSessions lists the session under the chosen URI', listed.ok && listed.result.items.some(item => item.resource === session), listed.ok ? listed.result.items.map(item => item.resource) : listed.error);
+  const rootFresh = await h.request('subscribe', { channel: 'ahp-root://' });
+  record(S, 'SDK-reduced root activeSessions equals a fresh root snapshot', h.state.get('ahp-root://').activeSessions === rootFresh.result?.snapshot.state.activeSessions, { reduced: h.state.get('ahp-root://').activeSessions, snapshot: rootFresh.result?.snapshot.state.activeSessions });
   record(S, 'AhpStateMirror tracks the session', h.mirror.getSession(session) !== undefined);
   h.report('connection');
   await h.shutdown();
@@ -597,40 +417,6 @@ async function scenarioMultiHost(url) {
   await multi.shutdown();
 }
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-  });
-}
-
-function scrubbedEnvironment(port) {
-  const kept = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'SystemRoot'];
-  const env = Object.fromEntries(kept.filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]));
-  return { ...env, UNFOLD_HOST: '127.0.0.1', UNFOLD_PORT: String(port), UNFOLD_DATA_DIR: dataDir };
-}
-
-async function startDemo() {
-  const output = createWriteStream(join(logDir, 'demo.log'));
-  const child = spawn(process.execPath, ['src/main.ts', '--demo'], { cwd: appRoot, env: scrubbedEnvironment(await freePort()), stdio: ['ignore', 'pipe', 'pipe'] });
-  child.stderr.pipe(output);
-  const ready = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('the demo did not report server.ready within 30 seconds')), 30_000 * timeoutScale);
-    let buffered = '';
-    child.stdout.on('data', chunk => {
-      output.write(chunk);
-      buffered += chunk;
-      for (const line of buffered.split('\n')) {
-        try { const event = JSON.parse(line); if (event.event === 'server.ready') { clearTimeout(timer); resolve(event); } } catch {}
-      }
-    });
-    child.once('exit', code => { clearTimeout(timer); reject(new Error(`the demo exited with ${code} before it was ready; see ${join(logDir, 'demo.log')}`)); });
-  });
-  if (ready.mode !== 'demo') throw new Error(`refusing to run against mode ${ready.mode}; the SDK run drives only the deterministic demo`);
-  return { child, url: ready.url };
-}
-
 function summarize() {
   const scenarios = [...new Set(results.map(item => item.scenario))];
   console.log('\nPass counts per profile:');
@@ -639,40 +425,39 @@ function summarize() {
     console.log(`  ${scenario.padEnd(32)} ${own.filter(item => item.ok).length}/${own.length}`);
   }
   const failed = results.filter(item => !item.ok);
-  writeFileSync(join(logDir, `results-${stamp}.json`), JSON.stringify({ origin, stamp, results, findings }, null, 2));
+  writeFileSync(join(logDir, `results-${stamp}.json`), JSON.stringify({ stamp, results, findings }, null, 2));
   console.log(`\n${results.length - failed.length}/${results.length} checks passed against @microsoft/agent-host-protocol ${sdkVersion}; wire logs, notes and results in ${logDir}`);
   return failed.length;
 }
 
 const sdkVersion = JSON.parse(readFileSync(join(appRoot, 'node_modules/@microsoft/agent-host-protocol/package.json'), 'utf8')).version;
-let demo;
-const stop = () => { if (demo && demo.child.exitCode === null) demo.child.kill('SIGKILL'); rmSync(dataDir, { recursive: true, force: true }); };
+const cleanups = [];
+const stop = async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); };
 const watchdog = setTimeout(() => {
   record('run', `finished within ${runBudgetMs / 1000} seconds`, false, 'the run budget ran out; the last PASS or FAIL line shows where it stopped');
   summarize();
-  stop();
   process.exit(1);
 }, runBudgetMs);
 let failures;
 try {
-  demo = await startDemo();
-  origin = demo.url;
-  const tokenA = await issueToken('VS Code 1.142 on sdk-e2e');
-  const tokenB = await issueToken('VS Code 1.141 on sdk-e2e');
-  const tokenC = await issueToken('sdk-e2e-pure');
+  const { server } = await fixture({ after: cleanup => cleanups.push(cleanup) });
+  const { cookie } = await login(server.url, 'op-1', password);
+  const tokenA = await issueToken(server.url, cookie, 'VS Code 1.142 on sdk-e2e');
+  const tokenB = await issueToken(server.url, cookie, 'VS Code 1.141 on sdk-e2e');
+  const tokenC = await issueToken(server.url, cookie, 'sdk-e2e-pure');
   record('setup', 'POST /api/agent-host/tokens issues a connection token as the extension does', typeof tokenA.token === 'string' && tokenA.vscodeSetting?.entry?.connectionToken === tokenA.token, { address: tokenA.address, settingKey: tokenA.vscodeSetting?.key, entryName: tokenA.vscodeSetting?.entry?.name });
-  const urlOf = token => `${token.address}/?tkn=${token.token}`;
+  const urlOf = token => `${server.url.replace(/^http/, 'ws')}/?tkn=${token.token}`;
   const run = async (name, fn) => { try { return await fn(); } catch (error) { record(name, 'scenario threw', false, { message: error.message, stack: error.stack?.split('\n').slice(0, 4).join(' | ') }); } };
-  const session142 = await run('A-vscode-1.142', () => scenario142(urlOf(tokenA)));
-  await run('B-vscode-1.141', () => scenario141(urlOf(tokenB), session142));
+  await run('A-vscode-1.142', () => scenario142(urlOf(tokenA)));
+  await run('B-vscode-1.141', () => scenario141(urlOf(tokenB)));
   await run('C-pure-sdk-default', () => scenarioPureSdk(urlOf(tokenC)));
   await run('D-negotiation', () => scenarioNegotiation(urlOf(tokenC)));
   await run('E-multihost-default', () => scenarioMultiHost(urlOf(tokenC)));
 } catch (error) {
-  record('setup', 'start the deterministic demo and issue connection tokens', false, error.message);
+  record('setup', 'start Unfold on a stand-in Ploeg and issue connection tokens', false, error.message);
 } finally {
   clearTimeout(watchdog);
   failures = summarize();
-  stop();
+  await stop();
 }
 process.exit(failures ? 1 : 0);
