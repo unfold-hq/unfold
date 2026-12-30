@@ -1,6 +1,6 @@
 import { trackerOr } from './tracker-registry.js';
 import { heldByTracker } from './terms.js';
-import { money, plural } from './format.js';
+import { midSentence, money, plural } from './format.js';
 import { waitsForOwnComputer } from './own-computer-rules.js';
 import { ciState, failureReason, runFailure, parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason } from './states.js';
 import { detailQuestions, startCheck } from './blackboard.js';
@@ -757,7 +757,7 @@ function repositoryRefused(why, run) {
 
 function agentFailed(failure, run) {
   const who = run.role ? `The ${run.role}’s Run` : 'The Run';
-  const sentence = `${who} stopped${run.round ? ` in Round ${run.round}` : ''}: ${failure.label.replace(/^The /, 'the ')}. It asks you nothing, and an answer cannot fix it.`;
+  const sentence = `${who} stopped${run.round ? ` in Round ${run.round}` : ''}: ${midSentence(failure.label)}. It asks you nothing, and an answer cannot fix it.`;
   return { sentence, fix: failure.next || failure.action };
 }
 
@@ -770,7 +770,7 @@ function heldDetail(detail, shift, reason) {
   const { pool, spent, reserved } = parseBudgetReason(shift?.closeReason ?? '');
   const cause = infra.length ? infra[0] : failures[0];
   const parts = [reason.sentence];
-  if (cause) parts.push(`${plural(failures.length, 'Run')} failed first: ${cause.label.replace(/^The /, 'the ')}${infra.length && infra.length === failures.length ? ', which is infrastructure, not the agent' : ''}.`);
+  if (cause) parts.push(`${plural(failures.length, 'Run')} failed first: ${midSentence(cause.label)}${infra.length && infra.length === failures.length ? ', which is infrastructure, not the agent' : ''}.`);
   const now = shift?.reservedUsd;
   if (number(now) && number(reserved) && number(pool) && number(spent) && now < reserved) parts.push(now > 0 ? `Ploeg has since released part of that hold: ${money(now)} is still held.` : `Ploeg has since released that hold, so ${money(Math.max(0, pool - spent))} of the budget is free again.`);
   const fix = cause ? `${cause.next || cause.action} The budget itself was not the problem.` : reason.fix;
@@ -843,7 +843,7 @@ export function detailReason(detail) {
     variant = 'forge_fault';
     headline = null;
     const count = number(item.infraFailures) && item.infraFailures > 0 ? item.infraFailures : killedWriters(detail, shift);
-    reason = { ...reason, sentence: `Not the Work Item’s fault: ${fault.label.replace(/^The /, 'the ')}${count > 1 ? ` ${count} times` : ''}, so the work was never really tried.`, fix: fault.remedy, action: `${fault.remedy} ${reason.requeue}` };
+    reason = { ...reason, sentence: `Not the Work Item’s fault: ${midSentence(fault.label)}${count > 1 ? ` ${count} times` : ''}, so the work was never really tried.`, fix: fault.remedy, action: `${fault.remedy} ${reason.requeue}` };
   }
   const cancelled = reason.code === 'ci_not_passed' ? ciCancelled(headline) : null;
   if (cancelled) {

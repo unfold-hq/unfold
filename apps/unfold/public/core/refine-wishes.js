@@ -15,7 +15,7 @@ export function wishPrice({ amount: view }, { id, changes }) {
   const price = view?.ready && view.estimate?.wishes.find(entry => entry.id === id);
   if (!price) return null;
   const { byCents, byWeeks, endsOn, uncertain } = price;
-  const more = [byCents ? `${amount(Math.abs(byCents))} ${byCents > 0 ? 'more' : 'less'}` : 'Fits in the same amount', ...(byWeeks === null ? [] : [byWeeks > 0 ? `${plural(byWeeks, 'week')} later` : 'no later'])];
+  const more = [byCents ? byCents > 0 ? `${amount(byCents)} more` : `${amount(-byCents)} less` : 'Fits in the same amount', ...(byWeeks === null ? [] : [byWeeks > 0 ? `${plural(byWeeks, 'week')} later` : 'no later'])];
   const after = [`Then ${amount(price.amountCents)}${endsOn ? ` and done by ${namedDate(`${endsOn}T12:00`)}` : ''}.`, uncertain ? 'Not certain yet, because part of it waits for an answer.' : '', changes.length ? `Without the extra checks on ${plural(changes.length, 'story', 'stories')} you have.` : ''];
   return { more: more.join(', '), after: after.filter(Boolean).join(' ') };
 }

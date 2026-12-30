@@ -7,7 +7,7 @@ export const reviewRoom = 4;
 const readyLabels = ['ready', 'agent-ready', 'do-next'];
 const unreadyLabels = ['needs-refinement', 'needs-info', 'blocked', 'on-hold', 'wontfix'];
 const epic = task => /^epic\b/i.test(String(task?.title ?? '').trim()) || labelsOf(task).includes('epic');
-const acceptance = /acceptance|done when|definition of done|verification|^\s*[-*] \[ \]/im;
+const acceptance = /acceptance|done when|definition of done|verification|acceptatie|klaar als|^\s*[-*] \[ \]/im;
 const moving = ['ingested', 'queued'];
 
 export const labelsOf = task => (Array.isArray(task?.labels) ? task.labels : []).map(label => String(label?.name ?? '').trim().toLowerCase()).filter(Boolean);

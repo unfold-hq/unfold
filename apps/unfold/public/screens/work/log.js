@@ -6,6 +6,7 @@ import { dayKey, dayLabel, plural, time } from '../../core/format.js';
 import { handOverNote } from '../../core/hand-over.js';
 import { failureNote, runFailure, runFailureText } from '../../core/states.js';
 import { span } from '../../live/parts.js';
+import { theTracker } from '../../live/work-view.js';
 import { foldTranscript } from '../../core/run-transcript.js';
 
 const textLength = 180;
@@ -94,7 +95,7 @@ function agentRow(entry, context) {
 }
 
 const people = Object.freeze({
-  brief: entry => ({ icon: 'tasks', title: entry.who === 'The tracker' ? 'The task came in' : `${entry.who} wrote the task` }),
+  brief: entry => ({ icon: 'tasks', title: entry.who === theTracker ? 'The task came in' : `${entry.who} wrote the task` }),
   context: entry => ({ icon: 'file', title: `${entry.who} added ${entry.name}`, text: entry.note }),
   steer: entry => ({ icon: 'send', title: `${entry.who} told the agents`, text: entry.text }),
   note: entry => ({ icon: 'send', title: `${entry.who} left a note for the agents`, text: entry.readBy ? `${entry.readBy.role} read it at ${time(entry.readBy.at)}.` : 'The next agent reads it.' }),

@@ -17,10 +17,17 @@ export function usageAmount(part) {
   return `${part.unknown ? 'At least ' : ''}${money(part.usd)}`;
 }
 
+const counts = {
+  asks: { none: 'No Asks in this period', counted: count => plural(count, 'Ask') },
+  sessions: { none: 'No sessions in this period', counted: count => plural(count, 'session') },
+  chats: { none: 'No messages in this period', counted: count => plural(count, 'message') },
+};
+
 /** The line under an amount: how many it counts, which are not known yet, and whether the sum is final. */
-export function usageDetail(part, noun) {
-  if (!part.count) return `No ${noun}s in this period`;
-  const parts = [plural(part.count, noun)];
+export function usageDetail(part, of) {
+  const { none, counted } = counts[of];
+  if (!part.count) return none;
+  const parts = [counted(part.count)];
   if (part.unknown) parts.push(`${compactCount(part.unknown)} not known yet`);
   else if (!part.final) parts.push('not final yet');
   return parts.join(' · ');
@@ -45,15 +52,15 @@ export function linkedMarkup(linked) {
 /** Your usage for one period: spent through Unfold, by source, then the Linked Session estimate and what is not attributed yet. */
 export function usageMarkup(usage, actions = '') {
   const window = `${namedDate(usage.since)} to ${namedDate(usage.until)}${usage.period === 'month' ? ' (UTC)' : ''}`;
-  const sessionsDetail = usage.sessions.count ? `${usageDetail(usage.sessions, 'session')} · ${money(usage.sessions.budgetUsd)} budget` : usageDetail(usage.sessions, 'session');
+  const sessionsDetail = usage.sessions.count ? `${usageDetail(usage.sessions, 'sessions')} · ${money(usage.sessions.budgetUsd)} budget` : usageDetail(usage.sessions, 'sessions');
   const demo = usage.asks.demo + usage.sessions.demo;
   const part = (label, amount, means) => ({ label, value: usageAmount(amount), means, quiet: amount.usd === null });
   const through = section({ id: 'usage-spent', title: 'Spent through Unfold', description: window, actions, body: stack([
     figures([
       part('Total', usage.spent, usage.spent.count ? (usage.spent.final ? 'Final' : usage.spent.unknown ? 'Part of it is not known yet' : 'Not final yet') : 'Nothing spent in this period'),
-      part('Asks', usage.asks, usageDetail(usage.asks, 'Ask')),
+      part('Asks', usage.asks, usageDetail(usage.asks, 'asks')),
       part('Started in Unfold', usage.sessions, sessionsDetail),
-      ...(usage.chats ? [part('Chat', usage.chats, usage.chats.count ? `${usageDetail(usage.chats, 'message')} · paid from the Team’s chat allowance` : usageDetail(usage.chats, 'message'))] : []),
+      ...(usage.chats ? [part('Chat', usage.chats, usage.chats.count ? `${usageDetail(usage.chats, 'chats')} · paid from the Team’s chat allowance` : usageDetail(usage.chats, 'chats'))] : []),
     ], { label: 'Spent through Unfold' }),
     demo ? note({ icon: 'info', text: `${plural(demo, 'demo item')} left out: the demo makes no model calls and spends nothing.` }) : '',
     usage.asks.truncated || usage.sessions.truncated || usage.chats?.truncated ? note({ icon: 'info', text: 'Only your most recent Asks, sessions and chat messages are counted.' }) : '',

@@ -1,39 +1,42 @@
 import { activityOf, activityStrength, commandSteps } from './activity.js';
 
-const forms = (base, did, doing) => Object.freeze({ base, did, doing });
+const forms = (base, did, doing, tried = `Tried to ${base}`) => Object.freeze({ base, did, doing, tried });
 
 const acts = Object.freeze({
-  read: forms('read', 'Read', 'Reading'),
-  skill: forms('read the skill', 'Read the skill', 'Reading the skill'),
-  look: forms('look at', 'Looked at', 'Looking at'),
-  lookIn: forms('look in', 'Looked in', 'Looking in'),
-  search: forms('search for', 'Searched for', 'Searching for'),
-  find: forms('look for', 'Looked for', 'Looking for'),
-  web: forms('search the web for', 'Searched the web for', 'Searching the web for'),
-  open: forms('open', 'Opened', 'Opening'),
-  change: forms('change', 'Changed', 'Changing'),
-  create: forms('create', 'Created', 'Creating'),
-  write: forms('write', 'Wrote', 'Writing'),
-  remove: forms('remove', 'Removed', 'Removing'),
-  move: forms('move', 'Moved', 'Moving'),
+  read: forms('read', 'Read', 'Reading', 'Tried to read'),
+  skill: forms('read the skill', 'Read the skill', 'Reading the skill', 'Tried to read the skill'),
+  look: forms('look at', 'Looked at', 'Looking at', 'Tried to look at'),
+  lookIn: forms('look in', 'Looked in', 'Looking in', 'Tried to look in'),
+  search: forms('search for', 'Searched for', 'Searching for', 'Tried to search for'),
+  find: forms('look for', 'Looked for', 'Looking for', 'Tried to look for'),
+  web: forms('search the web for', 'Searched the web for', 'Searching the web for', 'Tried to search the web for'),
+  open: forms('open', 'Opened', 'Opening', 'Tried to open'),
+  change: forms('change', 'Changed', 'Changing', 'Tried to change'),
+  create: forms('create', 'Created', 'Creating', 'Tried to create'),
+  write: forms('write', 'Wrote', 'Writing', 'Tried to write'),
+  remove: forms('remove', 'Removed', 'Removing', 'Tried to remove'),
+  move: forms('move', 'Moved', 'Moving', 'Tried to move'),
   test: forms('run tests', 'Ran tests', 'Running tests'),
   check: forms('check with', 'Checked with', 'Checking with'),
-  stage: forms('stage', 'Staged', 'Staging'),
-  commit: forms('commit', 'Committed', 'Committing'),
-  push: forms('push', 'Pushed', 'Pushing'),
-  pullRequest: forms('open the pull request', 'Opened the pull request', 'Opening the pull request'),
-  report: forms('write its report', 'Wrote its report', 'Writing its report'),
+  stage: forms('stage', 'Staged', 'Staging', 'Tried to stage'),
+  commit: forms('commit', 'Committed', 'Committing', 'Tried to commit'),
+  push: forms('push', 'Pushed', 'Pushing', 'Tried to push'),
+  pullRequest: forms('open the pull request', 'Opened the pull request', 'Opening the pull request', 'Tried to open the pull request'),
+  report: forms('write its report', 'Wrote its report', 'Writing its report', 'Tried to write its report'),
   setup: forms('set up with', 'Set up with', 'Setting up with'),
   wait: forms('wait', 'Waited', 'Waiting'),
-  plan: forms('update its plan', 'Updated its plan', 'Updating its plan'),
-  use: forms('use', 'Used', 'Using'),
-  interrupt: forms('interrupt a command', 'Interrupted a command', 'Interrupting a command'),
+  plan: forms('update its plan', 'Updated its plan', 'Updating its plan', 'Tried to update its plan'),
+  use: forms('use', 'Used', 'Using', 'Tried to use'),
+  interrupt: forms('interrupt a command', 'Interrupted a command', 'Interrupting a command', 'Tried to interrupt a command'),
   run: forms('run', 'Ran', 'Running'),
 });
 
 const ranAnyway = new Set([acts.run, acts.test, acts.check, acts.setup, acts.wait]);
 
 const withFile = new Set([acts.read, acts.change, acts.create, acts.write]);
+
+const doubled = new Set(['run', 'stop', 'set', 'commit']);
+const continuous = base => `${doubled.has(base) ? base + base.at(-1) : base.replace(/e$/, '')}ing`;
 
 const spoken = new Map([
   acts.read, acts.change, acts.create, acts.remove, acts.move, acts.open, acts.commit, acts.push, acts.stage, acts.run, acts.wait, acts.use,
@@ -48,7 +51,7 @@ const spoken = new Map([
   forms('set', 'Set', 'Setting'), forms('show', 'Looked at', 'Looking at'), forms('start', 'Started', 'Starting'), forms('stop', 'Stopped', 'Stopping'),
   forms('summarise', 'Summarised', 'Summarising'), forms('summarize', 'Summarized', 'Summarizing'), forms('test', 'Tested', 'Testing'), forms('time', 'Timed', 'Timing'),
   forms('try', 'Tried', 'Trying'), forms('update', 'Updated', 'Updating'), forms('view', 'Looked at', 'Looking at'), forms('write', 'Wrote', 'Writing'),
-].flatMap(act => [act.base, `${act.base}s`, act.doing.toLowerCase()].map(word => [word, act])));
+].flatMap(act => [act.base, `${act.base}s`, continuous(act.base)].map(word => [word, act])));
 
 const kinds = Object.freeze({ read: acts.read, search: acts.search, edit: acts.change, delete: acts.remove, move: acts.move, fetch: acts.open });
 const toolNames = new Set(['bash', 'shell', 'sh', 'terminal', 'execute', 'exec', 'command', 'run', 'powershell', 'read', 'write', 'edit', 'multiedit', 'notebookedit', 'apply_patch', 'grep', 'glob', 'list', 'ls', 'find', 'search', 'fetch', 'webfetch', 'websearch', 'skill', 'delete', 'move', 'think', 'task', 'agent', 'tool call', 'str_replace_editor', 'file_editor']);
@@ -222,7 +225,7 @@ function other(title, input, fields) {
   if (fields?.kind === 'InvokeSkillAction') return said(acts.skill, readable(fields.name ?? ''));
   if (/^(?:list|ls|glob)$/i.test(title)) return said(acts.lookIn, shortPath(fields?.path ?? (fields ? '' : input)) || 'the folder');
   const tool = connected.exec(title);
-  if (tool) return said(forms(`use ${appName(tool[1])}`, `Used ${appName(tool[1])}`, `Using ${appName(tool[1])}`), withField(sentenceCase(readable(tool[2])), fields));
+  if (tool) return said(forms('', `Used ${appName(tool[1])}`, `Using ${appName(tool[1])}`, `Tried to use ${appName(tool[1])}`), withField(sentenceCase(readable(tool[2])), fields));
   if (title && !toolNames.has(title.toLowerCase())) return labelWords(oneLine(title)) ?? said(null, title);
   if (!title && input && !fields) return said(null, input);
   return said(acts.use, title ? withField(title, fields) : 'a tool');
@@ -254,8 +257,11 @@ export function actionWords(call) {
   const { act, what, mono, more = 0 } = words;
   if (!act) return { did: '', doing: '', what, mono, more };
   const failed = call.status === 'failed' && !ranAnyway.has(act);
-  return { did: failed ? `Tried to ${act.base}` : act.did, doing: act.doing, what, mono, more };
+  return { did: failed ? act.tried : act.did, doing: act.doing, what, mono, more };
 }
+
+/** Whether those words say that the agent read something. */
+export const saysRead = ({ did }) => did === acts.read.did;
 
 /** Those words as one line of plain text: what the agent did, or with `now` what it is doing. */
 export function spokenLine({ did, doing, what }, { now = false } = {}) {

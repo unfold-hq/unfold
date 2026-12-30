@@ -6,7 +6,7 @@ import { escape, safeUrl } from '../../core/dom.js';
 import { duration, money, plural } from '../../core/format.js';
 import { workCost } from '../../core/linked-handoff.js';
 import { modelLabel } from '../../core/run-profile.js';
-import { costStatuses } from '../../core/states.js';
+import { costStatusWords } from '../../core/states.js';
 import { span, tokens, usd } from '../../live/parts.js';
 import { outLink } from './parts.js';
 import { amount, capital, latestShift, linkLabel, prLink, pullRequestPath, runSeconds } from './records.js';
@@ -19,7 +19,7 @@ function spendFact(detail, card, now) {
   const live = card?.live && amount(card.live.costUsd) && amount(card.live.runSeconds) ? card.live.costUsd : null;
   const settled = shift && amount(shift.spentUsd) ? shift.spentUsd : null;
   const spent = live ?? settled ?? (amount(card?.totals?.costUsd) && card.totals.costStatus !== 'not_reported' ? card.totals.costUsd : null);
-  if (spent === null) return quiet('Spend', capital(costStatuses.unknown), shift && amount(shift.budgetUsd) ? `Attempt budget ${money(shift.budgetUsd)}` : '');
+  if (spent === null) return quiet('Spend', capital(costStatusWords.unknown), shift && amount(shift.budgetUsd) ? `Attempt budget ${money(shift.budgetUsd)}` : '');
   const spendMeter = shift && amount(shift.budgetUsd) ? meter({ settled: spent, reserved: shift.reservedUsd, authorized: shift.budgetUsd, observed: live !== null, label: '', size: 'sm' }) : '';
   const note = live !== null ? 'Observed so far; it settles when the Run ends' : shift && !shift.closedAt && amount(shift.reservedUsd) && shift.reservedUsd > 0 ? 'Settled; the rest is held for Runs' : 'Settled';
   const scope = (detail.shifts || []).length > 1 ? 'This attempt · ' : '';

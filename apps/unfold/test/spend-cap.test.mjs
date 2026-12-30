@@ -16,7 +16,7 @@ test('the cap and what is left of it round as the MCP confirmation rounds them, 
 });
 
 test('a capped Team reads what is left of this period\'s cap and when it resets', () => {
-  assert.equal(plain(spendCapLine(cap)), 'US$ 12,34 of US$ 20,00 left this day (UTC), resets 2026-10-31 00:00 UTC');
+  assert.equal(plain(spendCapLine(cap)), 'US$ 12,34 of US$ 20,00 left today (UTC), resets 2026-10-31 00:00 UTC');
   assert.equal(plain(spendCapLine({ ...cap, period: 'month', usd: 150.5, remainingUsd: 0 })), 'US$ 0,00 of US$ 150,50 left this month (UTC), resets 2026-10-31 00:00 UTC');
   assert.equal(plain(spendCapShort(cap)), 'US$ 12,34 left');
 });
