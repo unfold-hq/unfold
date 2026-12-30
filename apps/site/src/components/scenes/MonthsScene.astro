@@ -1,71 +1,164 @@
 ---
-import type { Locale } from '../../i18n/config.ts';
+import { EARLIER_MODELS, monthName, shapeOf } from '../../data/model-shapes.ts';
+import { LOCALE_TAGS, type Locale } from '../../i18n/config.ts';
 import { dictionary } from '../../i18n/index.ts';
 
 interface Props {
   locale: Locale;
 }
 
-const t = dictionary(Astro.props.locale).scenes.months;
-const SHAPES = [
-  'M20 3a17 17 0 1 1 0 34 17 17 0 0 1 0-34z',
-  'M4 4h32v32H4z',
-  'M20 3 38 36H2z',
-  'M20 1 26 14 39 20 26 26 20 39 14 26 1 20 14 14z',
-];
+const { locale } = Astro.props;
+const { months: t } = dictionary(locale).scenes;
+const { example } = dictionary(locale).merge;
+const language = LOCALE_TAGS[locale];
+const today = new Date();
+const earlier = Array.from({ length: EARLIER_MODELS }, (_model, index) => shapeOf(index));
 ---
 
-<div role="img" aria-label={t.label}>
-  <ol class="months">
-    {t.months.map((month, index) => <li data-now={index === t.months.length - 1 ? '' : undefined}>
-      <strong>{month}</strong>
-      <svg viewBox="0 0 40 40" aria-hidden="true">
-        <path d={SHAPES[index]} fill="currentColor"></path>
-      </svg>
-      <span>{t.best}</span>
-    </li>)}
-  </ol>
+<div>
+  <div class="months panel" data-months data-language={language}>
+    <div class="calendar">
+      <p class="type-heading" data-month>{monthName(today, 0, language)}</p>
+      <button type="button" class="choice" data-choice><span>{t.next}</span></button>
+    </div>
+    <dl>
+      <div class="slot yours">
+        <dt>{t.model}</dt>
+        <dd>
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <path d={shapeOf(EARLIER_MODELS)} fill="currentColor" data-shape></path>
+          </svg>
+          <span>{t.best}</span>
+        </dd>
+      </div>
+      <div>
+        <dt>{t.tasks}</dt>
+        <dd>{t.task}</dd>
+      </div>
+      <div>
+        <dt>{t.agreements}</dt>
+        <dd>{t.agreement}</dd>
+      </div>
+      <div>
+        <dt>{t.results}</dt>
+        <dd>
+          <span class="sr-only">{t.earlier}</span>
+          <ul aria-hidden="true" data-results>
+            {earlier.map((shape) => <li>
+              <svg viewBox="0 0 40 40"><path d={shape} fill="currentColor"></path></svg>
+            </li>)}
+          </ul>
+        </dd>
+      </div>
+    </dl>
+    <p class="says" role="status" data-says data-changed={t.changed}>{t.now}</p>
+  </div>
+  <p class="caption">{example}</p>
 </div>
 
 <style>
   .months {
+    padding: var(--inset);
+  }
+
+  .calendar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  dl {
+    margin-top: var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  dl > div {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    min-height: 3.5rem;
+    padding-block: var(--space-3);
+  }
+
+  dl > div + div:not(:nth-child(2)) {
+    border-top: 1px solid var(--border);
+  }
+
+  dt {
+    font-weight: var(--weight-semibold);
+  }
+
+  dd {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin: 0;
+  }
+
+  .slot {
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+  }
+
+  .slot svg {
+    flex: none;
+    width: clamp(3.25rem, 6vw, 4.5rem);
+  }
+
+  .slot dd {
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+  }
+
+  ul {
+    display: flex;
     gap: var(--space-3);
     padding: 0;
     list-style: none;
   }
 
-  li {
-    display: grid;
-    gap: var(--space-4);
-    max-width: none;
-    padding: var(--space-4) var(--space-5);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg-raised);
+  li svg {
+    width: 1.5rem;
   }
 
-  svg {
-    width: clamp(2.75rem, 6vw, 4.25rem);
+  [data-arrived] {
+    animation: arrive 320ms var(--ease-out) both;
   }
 
-  span {
-    font-size: var(--text-sm);
+  .says {
+    margin-top: var(--space-4);
   }
 
-  li:not([data-now]) svg,
-  li:not([data-now]) span {
-    color: var(--fg-muted);
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(-0.75rem) scale(0.6);
+    }
   }
 
-  li:not([data-now]) span {
-    text-decoration: line-through;
+  @media (scripting: none) {
+    button,
+    .says {
+      display: none;
+    }
   }
 
-  [data-now] {
-    border-color: var(--brand-accent-deep);
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+  @media (max-width: 40rem) {
+    dl > div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .says {
+      min-height: 3.2em;
+    }
   }
 </style>
+
+<script>
+  import { passMonths } from '../../lib/months-client.ts';
+
+  for (const months of document.querySelectorAll<HTMLElement>('[data-months]')) passMonths(months);
+</script>

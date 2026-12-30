@@ -1,3 +1,5 @@
+import type { Page } from 'playwright-core';
+
 import type { DemoStillId } from '../src/data/stills.ts';
 
 interface Part {
@@ -8,36 +10,69 @@ interface Part {
   closed?: true;
 }
 
-/** Where in Unfold's demo each feature page's picture stands, and what a phone shows when that differs. */
-export const STILLS_ROUTE: Readonly<Record<DemoStillId, Part & { screen: string; narrow?: Part }>> =
-  {
-    'save-your-limit': {
-      screen: 'agents/team',
-      part: 'li.team-seat >> nth=0',
-      until: 'li.team-seat >> nth=0',
+interface Stop extends Part {
+  screen: string;
+  /** What a phone shows when that differs. */
+  narrow?: Part;
+  /** What somebody does on the screen before the part is there. */
+  arrange?: (page: Page) => Promise<void>;
+}
+
+const EXAMPLE_REQUEST = 'Round half-cent totals the same way in the cart and on the invoice';
+
+/** Where in Unfold's demo each feature page's picture stands. */
+export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
+  'save-your-limit': { screen: 'agents/team', part: 'li.team-seat >> nth=0' },
+  'what-needs-you': {
+    screen: 'now',
+    part: 'section.now-waiting:not(.now-course)',
+    until: '.now-group:nth-child(2) ul.now-list > li >> nth=1',
+    narrow: {
+      part: '.now-group:nth-child(2) ul.now-list > li >> nth=1',
+      until: '.now-group:nth-child(2) ul.now-list > li >> nth=2',
     },
-    'what-needs-you': {
-      screen: 'now',
-      part: 'section.now-waiting:not(.now-course)',
-      until: '.now-group:nth-child(2) ul.now-list > li >> nth=1',
-      narrow: {
-        part: '.now-group:nth-child(2) ul.now-list > li >> nth=1',
-        until: '.now-group:nth-child(2) ul.now-list > li >> nth=2',
-      },
+  },
+  steer: { screen: 'work/102', part: 'section.work-off-course' },
+  review: { screen: 'work/105', part: '.work-look-first', until: '.work-words', closed: true },
+  budget: {
+    screen: 'projects',
+    arrange: async (page) => {
+      await page.locator('#main').getByText('Order service (example)').first().click();
+      await page.locator('#talk-text').fill(EXAMPLE_REQUEST);
+      await page.getByRole('button', { name: 'Send' }).click();
     },
-    steer: { screen: 'work/102', part: 'section.work-off-course' },
-    review: { screen: 'work/105', part: '.work-look-first', until: '.work-words', closed: true },
-    budget: { screen: 'work/110', part: '#work-decision' },
-    results: { screen: 'agents/results', part: 'table.results' },
-    'switch-models': {
-      screen: 'agents/team',
-      part: 'section.team-agents',
-      narrow: { part: 'li.team-seat >> nth=1' },
+    part: 'li.talk-turn:has(.talk-offer) >> nth=-1',
+    narrow: { part: '.talk-offer >> nth=-1' },
+  },
+  results: { screen: 'agents/results', part: 'table.results' },
+  'switch-models': {
+    screen: 'agents/team',
+    arrange: async (page) => {
+      await page.locator('li.team-seat').first().waitFor();
+      const agent = page.locator('button.team-agent', { hasText: 'Strong builder' });
+      if (await agent.isVisible()) await agent.click();
     },
-    refine: { screen: 'refine/rf-0000000de300', part: '#epic-e-1' },
-    record: {
-      screen: 'activity',
-      part: '#activity-feed',
-      until: '#activity-feed li.activity-event >> nth=5',
+    part: 'li.team-seat:has(.team-trial-actions)',
+    narrow: { part: 'li.team-seat >> nth=0' },
+  },
+  refine: {
+    screen: 'refine/rf-0000000de300',
+    arrange: async (page) => {
+      await page.locator('#st-1 > summary').click();
+      await page.locator('#source-st-1 > summary').click();
     },
-  };
+    part: '#st-1',
+    until: '#source-st-1',
+    closed: true,
+  },
+  'your-own-servers': {
+    screen: 'agents',
+    arrange: async (page) => {
+      await page.locator('#main').getByText('House builder', { exact: true }).first().click();
+      await page.getByRole('button', { name: 'Model', exact: true }).click();
+    },
+    part: '.part-cards',
+    narrow: { part: 'button.part-card >> nth=1', until: 'button.part-card >> nth=3', closed: true },
+  },
+  record: { screen: 'work/114', part: 'section.work-delivery' },
+};

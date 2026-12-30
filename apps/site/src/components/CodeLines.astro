@@ -1,0 +1,7 @@
+---
+import { codeLines } from '../lib/code-lines';
+
+const html = codeLines(await Astro.slots.render('default'));
+---
+
+<Fragment set:html={html} />

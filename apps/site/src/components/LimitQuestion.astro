@@ -426,10 +426,6 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   @media (max-width: 40rem) {
-    h1 {
-      font-size: min(var(--text-display), 9.9vw);
-    }
-
     .stage {
       --plane: 2.5rem;
       --limit: 58cqw;
@@ -442,7 +438,7 @@ const t = dictionary(Astro.props.locale).home;
 
     .stage button,
     .name {
-      font-size: calc(0.9375rem - var(--given, 0) * 0.0625rem);
+      font-size: calc(var(--text-sm) - var(--given, 0) * 0.0625rem);
     }
 
     .offer :global(svg) {

@@ -27,6 +27,23 @@ html {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+.site-header {
+  view-transition-name: site-header;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -179,8 +196,8 @@ li {
   color: var(--fg-muted);
 }
 
-h1 + .lede {
-  margin-top: var(--space-5);
+:where(h1, h2, .type-display, .type-title) + :where(.lede, .type-lede) {
+  margin-top: var(--space-title);
 }
 
 .reader {
@@ -450,6 +467,23 @@ a:hover {
   outline-offset: 2px;
 }
 
+:root[data-theme='light'] .only-dark,
+:root[data-theme='dark'] .only-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .only-dark {
+    display: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .only-light {
+    display: none;
+  }
+}
+
 @media (forced-colors: active) {
   .choice > input:checked + span,
   .choice[aria-pressed='true'] > span {
@@ -536,7 +570,7 @@ a:hover {
 }
 
 .prose :is(h2, h3) + * {
-  margin-top: 0.7em;
+  margin-top: 0.85em;
 }
 
 .prose :is(ul, ol) {
@@ -586,6 +620,16 @@ a:hover {
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.code-word {
+  white-space: nowrap;
+}
+
+.code-line {
+  display: block;
+  padding-inline-start: 4ch;
+  text-indent: -4ch;
 }
 
 .prose table {

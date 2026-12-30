@@ -7,6 +7,7 @@ import { articleKey, routePath } from '../i18n/routes.ts';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { cardOf, slugOf, type Article } from '../lib/articles.ts';
 import { isoDay, longDate } from '../lib/dates.ts';
+import CodeLines from './CodeLines.astro';
 import CountedFigure from './CountedFigure.astro';
 import FeatureLinks from './FeatureLinks.astro';
 import SignupForm from './SignupForm.astro';
@@ -56,7 +57,7 @@ const nextCard = next && cardOf(next, locale);
           </ol>
         </nav>
         <div class="prose">
-          <Content />
+          <CodeLines><Content /></CodeLines>
         </div>
       </div>
     </div>

@@ -8,8 +8,8 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 
 | Class or element        | For                                        | Size from phone to desktop | Weight, width |
 | ----------------------- | ------------------------------------------ | -------------------------- | ------------- |
-| `h1`, `type-display`    | The title of a page                        | 42 to 88 px                | 800, 110%     |
-| `h1` in a `split`       | The same, in half a page                   | 42 to 72 px                | 800, 110%     |
+| `h1`, `type-display`    | The title of a page                        | 32 to 88 px                | 800, 110%     |
+| `h1` in a `split`       | The same, in half a page                   | 32 to 72 px                | 800, 110%     |
 | `h2`, `type-title`      | The title of a section                     | 30 to 52 px                | 800, 110%     |
 | `type-statement`        | The one sentence a section is about        | 24 to 34 px                | 600, 104%     |
 | `h3`, `type-heading`    | A heading above text                       | 21 to 26 px                | 700, 106%     |
@@ -27,7 +27,7 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 - On the dark ground the body weighs 380 instead of 400, because light letters on dark look heavier.
 - Before Archivo has arrived the page uses the reader's Arial, stretched to Archivo's width and height, so nothing moves when it does.
 
-`prose` sets all of this for running text from Markdown: headings, lists, code, tables and quotes.
+`prose` sets all of this for running text from Markdown: headings, lists, code, tables and quotes. `CodeLines.astro` around it keeps an option or a path in code on one line and lets what does not fit hang under its own line.
 
 ## Space and columns
 
@@ -37,6 +37,7 @@ One family, Archivo, in one variable file with a weight and a width axis. Wide i
 | `section`             | A section of a page, 56 to 112 px above and below                     |
 | `section--tight`      | A section that belongs to its neighbours, 40 to 72 px                 |
 | `page-top`            | The space above the title of a page                                   |
+| `--space-title`       | Between a title and its `lede`, 18 to 26 px; that pair has it already |
 | `container`           | The page's width, at most 80 rem                                      |
 | `split`               | Two halves. Every page has one middle axis, and this is it            |
 | `thirds`              | Three equal columns                                                   |
@@ -63,6 +64,10 @@ A link is text with a red line under it. Red text appears only on hover, so red 
 
 `on-dark`, `on-accent`, `panel--ink` and `yours` set the tokens for what is inside them, so a component works on any ground.
 
+## Motion
+
+Motion answers something the reader did or shows the one thing a page is about. It takes `--duration-fast` for a press or a hover, `--duration-base` for something that appears and `--duration-slow` for a drawing, always with `--ease-out`. From page to page the text fades while the header stays where it is, in browsers that can do that. With reduced motion everything stands in its end state at once, so the end state must tell the same story.
+
 ## Shared parts
 
 | Part                    | Use                                                                                                                                                     |
@@ -70,6 +75,7 @@ A link is text with a red line under it. Red text appears only on hover, so red 
 | `button`                | `button--primary` for what to do next, `button--secondary` beside it                                                                                    |
 | `choices` with `choice` | Picking something: a label around a radio or checkbox and a `span`, or a button with `aria-pressed` and a `span`. 48 px high, ink when chosen           |
 | `panel`, `panel--ink`   | A surface with one border and one radius; the second is a terminal and dark in both themes                                                              |
+| `Still.astro`           | A picture of Unfold in the theme of the page. `only-light` and `only-dark` do the same for anything else that differs per theme                         |
 | `FeaturePage.astro`     | The page of a feature: the moment, the answer on its stage, the details, what is good to know, the form with the page's own question, two other moments |
 | `FeatureLinks.astro`    | Moments as a list of links, on the middle axis                                                                                                          |
 | `SignupForm.astro`      | The form. `title` and `lead` replace the general words                                                                                                  |
@@ -77,4 +83,5 @@ A link is text with a red line under it. Red text appears only on hover, so red 
 ## What keeps it this way
 
 - `src/lib/tokens.test.ts` compares the two dark palettes, and `src/lib/brand.test.ts` refuses a colour outside `brand.css`.
-- `corepack pnpm run validate:a11y` scans every page twice after a build: on a desktop in light, and on a phone of 320 px in dark. It also fails when a page scrolls sideways there.
+- `src/lib/design-system.test.ts` refuses a font size, a weight, a breakpoint or a `--brand-*` colour of a component's own.
+- `corepack pnpm run validate:a11y` scans every page twice after a build: on a desktop in light, and on a phone of 320 px in dark. It also fails when a page scrolls sideways there, or at 390, 768 or 1024 px.

@@ -50,7 +50,7 @@ Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines 
 
 Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe, on a desktop in light and on a phone in dark. On a feature page it also does everything the drawing offers and scans what that leaves. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
 
-Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
+Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no embed and no outside analytics. The form and the counter post to the site's own Worker.
 
 ## The sign-up Worker
 
@@ -59,6 +59,21 @@ Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the sit
 `POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address. What somebody tapped on the home page goes along in the hidden `interest` field, and the form names it. Without taps the form asks one question once the address is saved, what somebody would give an agent first, and a tap sends the same address again with the answer. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/lib/signup-client.ts` sends the form in place. It switches the browser's own message off, because that one speaks the browser's language, and puts one sentence under the field instead; without scripting the browser's message stays. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
 
 The controller's details, the privacy version and the retention period are constants in `src/config/site.ts`. The privacy copy repeats them in both dictionaries, and `src/config/privacy.test.ts` fails when they drift.
+
+## The counter
+
+The site counts what happens on it, and not who does it ([ADR-0073](../../../docs/adr/adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md)). `src/lib/count-client.ts` runs on every page and tells `POST /api/count` that a page was opened and, once per page, that a step was taken: work given away on the home page (`give`), the film started (`film`) or the demo opened (`demo`). When somebody arrives from outside, the browser looks the referring site up in the list in `src/config/counts.ts` and sends its name, `other` or `direct`, never the address.
+
+`src/worker/count.ts` adds one to a total in the `counts` table of the sign-up database, which has four columns: the day (UTC), the kind (`page`, `from` or `step`), the name and the total. It takes only a step or a site on our lists, and a page only when the assets have it, so a visitor cannot make the site store anything of their own. Two totals of one day cannot be connected, because nothing says which visit they came from.
+
+| Not counted                                                 | Decided in                        |
+| ----------------------------------------------------------- | --------------------------------- |
+| A browser that sends Global Privacy Control or Do Not Track | The page, and again in the Worker |
+| A browser that a program drives, such as our own checks     | The page                          |
+| A page that is reloaded or reached with the back button     | The page                          |
+| A visit without JavaScript                                  | Nothing is sent                   |
+
+The totals are therefore on the low side, and a page opened twice counts twice. The daily job deletes totals older than `COUNT_RETENTION_MONTHS`. [Reading the totals](deploy.md#reading-the-totals) says how to look at them. Counting one thing more means adding it to `src/config/counts.ts` and to both privacy statements; `src/config/privacy.test.ts` fails when a step is missing there.
 
 ## What each page says, and where it comes from
 
@@ -97,7 +112,17 @@ CSS does all of it. `.stage:has(… :checked)` sets `--g1` to `--g5`, one regist
 
 A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what is good to know before you start, the form with the page's own question (`ask`), and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
 
-The drawing is one object with one thing to do. What goes wrong at the top is solved in the same object after the reader's action, so the problem and the way out are one picture. It is a form of radio buttons or checkboxes and CSS reads what is chosen with `:has(:checked)`, so it works with a keyboard and without scripting; `autocomplete="off"` lets every visit begin with the problem. Only the review page has a script, `src/lib/merge-client.ts`, because the question there gives way to the answer. Without scripting that page shows both.
+The drawing is one object with one thing to do. What goes wrong at the top is solved in the same object after the reader's action, so the problem and the way out are one picture. It is a form of radio buttons or checkboxes and CSS reads what is chosen with `:has(:checked)`, so it works with a keyboard and without scripting; `autocomplete="off"` lets every visit begin with the problem. Four pages have a script, in `src/lib`: `merge-client.ts`, because the question there gives way to the answer, `night-client.ts` for the slider, `months-client.ts` for the button and `servers-client.ts` to copy the answer. Without scripting the review page shows both the question and the answer, and the other three show their first state without the control.
+
+The examples in the drawings are made up and the page says so. What they say about Unfold is not, and a test in `src/data` asks Unfold's own code:
+
+| Page                | Example                      | The test compares it with                                                                          |
+| ------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/features/results` | `src/data/opinions.ts`       | The results in Unfold's demo, and the number of tasks under which Unfold shows no result           |
+| `/features/refine`  | `src/data/client-mail.ts`    | The conversation, the story, the question and the part set apart in the demo's prototype           |
+| `/features/record`  | `src/data/record-example.ts` | Unfold's audit chain, which has to name the record that somebody changed, and the actions it keeps |
+
+`src/data/night.ts` holds the cost of the made-up night.
 
 To add one, add its id to `src/data/features.ts`, its texts to both dictionaries under `features.pages` and `scenes`, its drawing to `src/components/scenes/`, its part of the demo to `scripts/stills-route.ts`, and both addresses to `lighthouserc.json`. Then run `mise run site-film`.
 
@@ -107,7 +132,9 @@ The home page lists four of them, `RECOGNISED` in `src/data/features.ts`.
 
 ### The pictures of Unfold
 
-`scripts/stills-route.ts` names the demo screen and the part of it that each page shows, and what a phone shows when that differs. `mise run site-film` takes them again after it records the film, at two widths, in WebP. `corepack pnpm run stills` takes only the pictures, in half a minute. `mise run site-film-check` looks every part up without taking the picture and names the page whose part is gone. A picture that breaks off, because more follows in Unfold, ends at `until`; `closed` gives it air there when nothing follows. The picture of VS Code is cut from the one in Unfold's own docs, by `EDITOR` in `scripts/stills.ts`.
+`scripts/stills-route.ts` names the demo screen and the part of it that each page shows, what a phone shows when that differs, and with `arrange` what a person does on the screen first. `mise run site-film` takes them again after it records the film; `corepack pnpm run stills` takes only the pictures, in under a minute. Every part is photographed at two widths, in light and in dark, with every pixel of a high-density screen. AVIF in full colour keeps the small letters sharp and weighs no more than the scaled WebP it replaced. `mise run site-film-check` looks every part up without taking the picture and names the page whose part is gone. The picture of VS Code is cut from the one in Unfold's own docs and is dark in both themes.
+
+`Still.astro` puts both themes on the page and hides one with `only-light` or `only-dark`. A hidden picture is lazy and never loads, so a visitor downloads one.
 
 At `/features/review` the change is made up and the page says so. That Unfold would list the amount is not: `src/data/merge-example.test.ts` gives the change and its task to the code behind **Words and amounts that change** (`apps/unfold/src/review/wording.ts`), in both languages. When Unfold reads such a change differently, the test fails and the page has to change.
 
