@@ -1,6 +1,6 @@
 import { escape } from './dom.js';
 import { icon } from './icons.js';
-import { button, card, chip, dl, emptyState, stat, stateBadge, callout } from './ui.js';
+import { button, card, chip, dl, emptyState, foldCard, stat, stateBadge, callout } from './ui.js';
 import { compactCount, duration, money, plural, relativeWords, dateTime } from './format.js';
 import { collisionCallout, collisions, collisionsOf, runningRunsOf } from './collisions.js';
 
@@ -72,15 +72,19 @@ function linkedRow(session, { now, canChange, workItemId }) {
 }
 
 /**
- * The Work Item page's Agent sessions card: the sessions people run outside Unfold that are linked to this Work Item,
- * each with its state, owner, branch and AI-written lines. Empty when none is linked and the person has none to offer.
- * A warning leads it when two live sessions, or a live session and a running Run of this Work Item, work it at once.
+ * The sessions people run outside Unfold that are linked to this Work Item, each with its state, owner, branch and
+ * AI-written lines. Empty when none is linked.
  */
-export function linkedSessionsMarkup(detail, linked, { now = Date.now(), canChange = true } = {}) {
+export function linkedSessionsMarkup(detail, linked, { now = Date.now(), canChange = true, open = false } = {}) {
   if (!linked || linked.error || !linked.sessions?.length) return '';
   const rows = linked.sessions.map(session => linkedRow(session, { now, canChange, workItemId: detail.item.id })).join('');
-  const clash = collisionCallout(collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { workItemId: detail.item.id }));
-  return card({ id: 'work-linked-sessions', title: 'Agent sessions', subtitle: 'Sessions people run on their own machines that report to Unfold and are linked here.', icon: 'bot', body: `${clash}<ul class="linked-session-list">${rows}</ul>`, region: true });
+  return foldCard({ id: 'work-linked-sessions', title: 'Agent sessions of people', total: linked.sessions.length, note: 'On their own computers, linked here', body: `<ul class="linked-session-list">${rows}</ul>`, open });
+}
+
+/** The warning that two live sessions, or a live session and a running Run, work one Work Item at once; '' without one. */
+export function linkedClashMarkup(detail, linked) {
+  if (!linked?.sessions?.length) return '';
+  return collisionCallout(collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { workItemId: detail.item.id }));
 }
 
 function recordedTile(recorded) {

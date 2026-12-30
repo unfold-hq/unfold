@@ -20,7 +20,7 @@ export function onForget(reset) { forgetters.add(reset); return () => forgetters
 export function forgetUserData() {
   state.epoch++;
   const now = state.now || {};
-  state.now = Object.assign(now, { data: null, error: null, loading: false, refreshing: false, shown: null, since: undefined, caughtUp: false, hiddenAt: null, keepFocus: false, summary: { data: null, error: null }, request: (now.request || 0) + 1, summaryRequest: (now.summaryRequest || 0) + 1 });
+  state.now = Object.assign(now, { data: null, error: null, loading: false, refreshing: false, shown: null, keepFocus: false, summary: { data: null, error: null }, request: (now.request || 0) + 1, summaryRequest: (now.summaryRequest || 0) + 1 });
   state.reportUpdates = 0; state.myReports = []; state.reportDesk = null;
   state.ploeg = null; state.ploegDetail = null; state.ploegDetailError = ''; state.ploegTeams = null; state.ploegLane = null; state.ploegRequest++;
   state.ploegSummary = { window: '7d', data: null, error: null, loading: false };

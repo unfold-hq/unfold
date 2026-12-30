@@ -1,24 +1,25 @@
-import { askedPicture } from '../core/asked-picture.js';
-import { icon } from '../core/icons.js';
-import { personNotesMarkup } from '../core/person-notes.js';
-import { button } from '../core/ui.js';
-import { tripwireCheckLabel } from '../core/tripwire.js';
-import { containmentHeadline, needsContainment } from './containment.js';
-import { clock, currentMove, cx, escape, healthTone, healthWarning, liveSentence, moveWords, span, tokens, usd } from './parts.js';
-import { stepRows } from './step-row.js';
-import { workLog } from './work-log.js';
-import { intentBar } from './work-parts.js';
+import { changeRequest } from '../../core/change-request.js';
+import { askedPicture } from '../../core/asked-picture.js';
+import { icon } from '../../core/icons.js';
+import { personNotesMarkup } from '../../core/person-notes.js';
+import { button } from '../../core/ui.js';
+import { tripwireCheckLabel } from '../../core/tripwire.js';
+import { containmentHeadline, needsContainment } from '../../live/containment.js';
+import { clock, currentMove, cx, escape, healthTone, healthWarning, liveSentence, moveWords, span, tokens, usd } from '../../live/parts.js';
+import { stepRows } from './steps.js';
+import { workLog } from '../../live/work-log.js';
+import { intentBar } from './talk.js';
 
 const longTask = 700;
 const toneGlyphs = Object.freeze({ success: 'check-circle', danger: 'x-circle', attention: 'alert', neutral: 'help-circle' });
 const conditionGlyphs = Object.freeze({ proven: 'check-circle', claimed: 'circle-half', running: 'clock', open: 'circle' });
 const conditionWords = Object.freeze({ proven: 'proven', claimed: 'said, not proven', running: 'being checked', open: 'not proven' });
 
-function header(view) {
+function header(view, pullRequest) {
   const { live, origin, task } = view;
   const where = [live.repo ? `${live.repo}${live.base ? ` into ${live.base}` : ''}` : '', `Team ${live.team}`].filter(Boolean).join(' · ');
   const source = task.url ? `<a href="${escape(task.url)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker">${escape(origin.label)}${icon('external')}</a>` : `<span>${escape(origin.label)}</span>`;
-  return `<header class="wp-head"><p class="wp-meta">${source}<span>${escape(where)}</span></p><h1 class="lv-page-title wp-title" id="lv-page-title-${escape(view.id)}" tabindex="-1">${escape(view.title)}</h1></header>`;
+  return `<header class="wp-head"><p class="wp-meta">${source}<span>${escape(where)}</span>${pullRequest ? `<a href="${escape(pullRequest)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${escape(changeRequest(pullRequest).name)}${icon('external')}</a>` : ''}</p><h1 class="lv-page-title wp-title" id="lv-page-title-${escape(view.id)}" tabindex="-1">${escape(view.title)}</h1></header>`;
 }
 
 function workingState(live, alerted) {
@@ -137,13 +138,14 @@ function took(view, { change = null, own = null, demo = false }) {
 const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(id)}"><summary>${escape(title)}${icon('chevron-down')}</summary><div class="wp-fold-body">${body}</div></details>` : '';
 
 /**
- * The clear Work Item page, the `work.clear-page` Labs flag. It answers two questions in order: what waits for you, and
+ * The Work Item page. It answers two questions in order: what waits for you, and
  * is this good. One sentence with the button that fits; the steps with the time each took; what was asked next to what
  * was delivered with what speaks for and against it; what it took; one log; and one place to talk to the agents. While
  * agents work, or when they stopped, the log comes before the task, because then the question is what happens.
  * @param {object} view A `workView` result.
  * @param {object} extras
  * @param {object} extras.detail The Ploeg Work Item detail.
+ * @param {string} [extras.pullRequest] The address of the pull request, when there is one.
  * @param {object[]} extras.runs Its Runs.
  * @param {object|null} [extras.card] The delivery facts, when they loaded.
  * @param {{ head: string, sub: string, tone: string }} [extras.state] The sentence at the top, its `sub` as HTML; without it the live sentence.
@@ -162,6 +164,7 @@ const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(
  * @param {{ value: string, means: string }|null} [extras.change] The size of the change.
  * @param {{ value: string, means: string }|null} [extras.own] The cost of linked sessions.
  * @param {string} [extras.claudeCode] The card for the person's own Claude Code.
+ * @param {string} [extras.record] What Ploeg and Unfold keep of it beside this page, folded.
  * @param {{ decision?: string, actions?: string, evidence?: string, evidenceLabel?: string, side?: string }|null} [extras.session]
  * @param {Map<string, object>|null} [extras.transcripts]
  * @param {(run: object) => object} extras.runTone
@@ -174,7 +177,7 @@ const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(
  * @param {(text: string) => string} [render] The task's Markdown renderer.
  * @returns {string}
  */
-export function clearPage(view, extras, render = text => `<p>${escape(text)}</p>`) {
+export function workPage(view, extras, render = text => `<p>${escape(text)}</p>`) {
   const { live } = view;
   const session = extras.session ?? null;
   const decision = `${session?.decision ?? ''}${extras.decision ?? ''}`;
@@ -187,6 +190,7 @@ export function clearPage(view, extras, render = text => `<p>${escape(text)}</p>
     fold(`wp-session-${view.id}`, session?.evidenceLabel || 'Evidence', session?.evidence),
     fold(`wp-session-side-${view.id}`, 'Budget and settings of the session', session?.side),
     extras.claudeCode ?? '',
+    extras.record ? `<section class="wp-record" aria-labelledby="wp-record-${escape(view.id)}"><header class="wp-section-head"><h2 id="wp-record-${escape(view.id)}">On record</h2></header>${extras.record}</section>` : '',
   ].join('');
-  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="clear-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now, openAgent: extras.openAgent, roles: extras.teamRoles })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
+  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="work-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view, extras.pullRequest)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now, openAgent: extras.openAgent, roles: extras.teamRoles })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
 }

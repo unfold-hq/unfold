@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { detailMarkup, mergeStateView, workMarkup, teamOverview, ploegLanes } from '../public/ploeg.js';
-import { nowMarkup } from '../public/now.js';
+import { detailMarkup, workMarkup } from '../public/screens/work/detail.js';
+import { mergeStateView } from '../public/screens/work/review.js';
+import { teamOverview, ploegLanes } from '../public/screens/work/lanes.js';
+
 import { createAttention, conflictKey, conflictNotification } from '../public/core/attention.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 

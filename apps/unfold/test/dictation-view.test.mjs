@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { afterSpeaking, canRecord, clock, dictationMarkup, joinSpoken, microphoneRefusal, recordingKind } from '../public/core/dictation.js';
 import { correctDialogMarkup } from '../public/core/correction.js';
-import { sendBackMarkup } from '../public/start.js';
+import { sendBackMarkup } from '../public/screens/now/start.js';
 
 const offer = { maxSeconds: 300, goesTo: 'Our own <server>.' };
 const browser = { isSecureContext: true, navigator: { mediaDevices: { getUserMedia() {} } }, MediaRecorder: class {} };

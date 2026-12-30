@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canSendBack, detailMarkup } from '../public/ploeg.js';
-import { sendBackMarkup, sendBackNotice } from '../public/start.js';
+import { canSendBack } from '../public/screens/work/review.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
+import { sendBackMarkup, sendBackNotice } from '../public/screens/now/start.js';
 
 const at = '2026-09-20T10:00:00Z';
 const pullRequestUrl = 'https://forge.test/acme/shop/pulls/9';

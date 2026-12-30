@@ -1,5 +1,5 @@
 import { icon } from '../../core/icons.js';
-import { runHealthBadge, runHealthMarkup } from '../../ploeg.js';
+import { runHealthBadge, runHealthMarkup } from '../../screens/work/run.js';
 import { fixtureNow, scenarios } from '../fixtures.js';
 import { liveModel } from '../model.js';
 import { escape, liveSentence } from '../parts.js';

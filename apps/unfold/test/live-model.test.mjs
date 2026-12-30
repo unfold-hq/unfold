@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { liveModel, moveRules, movesOf } from '../public/live/model.js';
 import { quietWatch } from '../public/core/run-health.js';
-import { runHealthBadge } from '../public/ploeg.js';
+import { runHealthBadge } from '../public/screens/work/run.js';
 import { healthEntry } from '../public/live/stories/shared.js';
 import { fixtureNow, scenarios } from '../public/live/fixtures.js';
 import { liveSentence, moveWords, tokens, usd } from '../public/live/parts.js';

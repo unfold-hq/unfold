@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { collisionCallout, collisionSentence, collisions, collisionsOf, isLiveSession, repositoryKey, runningRunsOf } from '../public/core/collisions.js';
 import { linkedWaitReason, linkedWaitingCard, waitedSeconds, waitingLinked } from '../public/core/linked-waiting.js';
 import { linkedSessionPage, linkedSessionsMarkup } from '../public/core/linked-sessions.js';
-import { nowMarkup } from '../public/now.js';
+
 import { workView } from '../public/live/work-view.js';
 import { workInputOf } from '../public/live/work-fixtures.js';
 

@@ -11,7 +11,7 @@ import { workAudience } from './work-audience.js';
 import { coordinationSection } from './coordination-view.js';
 import { taskOrderSection } from './task-order-view.js';
 import { permissionCard } from './start-permission-view.js';
-import { contextAccept, contextSize } from '../ploeg.js';
+import { contextAccept, contextSize } from '../screens/work/dialogs.js';
 import { administrator } from './administrators.js';
 
 const limits = Object.freeze({ files: 10, bytes: 5 * 1024 * 1024 });

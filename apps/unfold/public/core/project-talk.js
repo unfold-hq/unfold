@@ -7,7 +7,7 @@ import { projectWork, waitsForPerson } from './project-work.js';
 import { dictationMarkup } from './dictation.js';
 import { button, callout, disclosure, iconButton, stateBadge, timeAgo } from './ui.js';
 import { icon } from './icons.js';
-import { contextSize } from '../ploeg.js';
+import { contextSize } from '../screens/work/dialogs.js';
 
 /** The longest message the conversation takes, and the longest note. */
 export const talkLimits = Object.freeze({ message: 4000, note: 500 });

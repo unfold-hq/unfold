@@ -6,10 +6,10 @@ import { ploegDemo } from '../src/ploeg-demo.ts';
 import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { roleWaitSentence } from '../public/core/role-wait.js';
 import { workerWait } from '../public/core/slow-start.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
-import { nowMarkup } from '../public/now.js';
+
 import { configuration } from './api-support.ts';
 
 const admin = { id: 'admin', name: 'admin', role: 'admin' as const };

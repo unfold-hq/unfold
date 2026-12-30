@@ -8,8 +8,8 @@ import { listReason, waitingGroup } from './core/reasons.js';
 import { sortOut } from './core/snoozes.js';
 import { trackerOr } from './core/tracker-registry.js';
 import { taskStandings } from './handoff.js';
-import { refusalSentence, refusedTasks } from './now.js';
-import { firstTaskWhy, firstTasks, startQueue } from './start.js';
+import { refusalSentence, refusedTasks } from './screens/now/refused.js';
+import { firstTaskWhy, firstTasks, startQueue } from './screens/now/start.js';
 import { anAdministrator } from './core/administrators.js';
 
 const shownRows = 3;

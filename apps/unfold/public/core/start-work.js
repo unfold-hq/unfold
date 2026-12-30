@@ -9,7 +9,7 @@ import { agentPicker, buildersBody, offeredBuilders } from './agent-picker.js';
 import { buildersOf } from './agents.js';
 import { ownComputer } from './own-computer-rules.js';
 import { buildsAlone, chosenSteps, startSteps } from './start-steps.js';
-import { contextAccept, contextSize } from '../ploeg.js';
+import { contextAccept, contextSize } from '../screens/work/dialogs.js';
 
 const titleMax = 100;
 

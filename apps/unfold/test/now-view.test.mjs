@@ -1,7 +1,8 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nowMarkup, digestCounts, digestSection, finishedSinceHref, sinceLabel, nextBaseline, visibleNow, shownIds, openTarget, byFinish, byWaitingSince, awayAfter, reasonGlyph, offersRetry, mayHoldMore, stateTruncated, runPage, groupLimit, subgroupLimit, waitingToRun } from '../public/now.js';
+import { digestCounts, sinceLabel, visibleNow, shownIds, byFinish, byWaitingSince, offersRetry, mayHoldMore, stateTruncated, runPage, waitingToRun } from '../public/screens/now/reading.js';
+import { openTarget } from '../public/screens/now/words.js';
 import { listReason } from '../public/core/reasons.js';
 import { icon } from '../public/core/icons.js';
 

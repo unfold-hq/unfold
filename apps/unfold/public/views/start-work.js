@@ -7,7 +7,7 @@ import { startRequestId } from '../core/start-request.js';
 import { pickedAgents } from '../core/agent-picker.js';
 import { buildersOf } from '../core/agents.js';
 import { ownComputer } from '../core/own-computer.js';
-import { contextErrors } from '../ploeg.js';
+import { contextErrors } from '../screens/work/dialogs.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 import { openOwnWork } from './own-work.js';

@@ -2,7 +2,7 @@ import './trackers-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ploegDemo } from '../src/ploeg-demo.ts';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { agentPicker } from '../public/core/agent-picker.js';
 import { runningRunsOf } from '../public/core/collisions.js';
 import { linkedWorkMarkup } from '../public/core/linked-handoff.js';

@@ -5,7 +5,7 @@ import { workInputOf } from '../public/live/work-fixtures.js';
 import { scenarios } from '../public/live/fixtures.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
-import { intentBar } from '../public/live/work-parts.js';
+import { intentBar } from '../public/screens/work/talk.js';
 
 test('a brief lists the items under its acceptance heading as conditions and keeps every other line of its text', () => {
   const brief = briefOf('Make it fast.\n\n## Acceptance\n- under 60 min\n* no test skipped\n1. profile attached\n\n## Notes\n- not a condition');

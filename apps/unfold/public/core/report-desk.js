@@ -2,7 +2,7 @@ import { escape, safeUrl } from './dom.js';
 import { icon } from './icons.js';
 import { timeHtml } from './format.js';
 import { stageLooks } from './report-looks.js';
-import { badge, button, callout, count, disclosure, emptyState, listRow, section, skeleton } from './ui.js';
+import { badge, button, callout, disclosure, emptyState, listRow, section, skeleton } from './ui.js';
 
 const kindWords = { broken: 'Something broke', confusing: 'Confusing', idea: 'Missing' };
 const saidHeadings = { broken: 'What went wrong', confusing: 'What was confusing', idea: 'Expected here' };
@@ -148,17 +148,3 @@ ${workMarkup(report.work)}${factsMarkup(report, now)}${notesMarkup(report, now)}
 </div>`;
 }
 
-/**
- * The card on Now that tells an administrator who waits for an answer to a report, or '' when nobody does.
- * @param {{ waiting: number, next?: { id: string, title: string, reporter: string, impact?: string, waitingSince: string }[] } | null | undefined} desk
- * @param {{ now?: number }} [options]
- */
-export function reportsCard(desk, { now = Date.now() } = {}) {
-  if (!desk?.waiting || !desk.next?.length) return '';
-  const items = desk.next.map(report => `<li class="now-item">${listRow({
-    href: reportHref(report.id), id: `now-report-${report.id}`, lead: icon('flag'), tone: report.impact === 'blocks' ? 'danger' : 'attention', title: report.title,
-    meta: `<span class="desk-facts"><span>${escape(report.mine ? 'You' : report.reporter)}</span>${impactBadge(report.impact)}</span>`,
-    trail: `<span class="now-when"><span class="now-when-label">Asked </span>${timeHtml(report.waitingSince, { now })}</span>`,
-  })}</li>`).join('');
-  return `<section class="card flush now-card now-reports" aria-labelledby="now-reports-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-reports-title">Reports that wait for an answer${count(desk.waiting, { tone: 'attention', label: `${desk.waiting} waiting` })}</h2></div><div class="card-actions">${button({ label: 'View all', size: 'sm', variant: 'ghost', href: '#reports', ariaLabel: 'View all reports' })}</div></header><div class="card-body"><ul class="list now-list" aria-labelledby="now-reports-title">${items}</ul></div></section>`;
-}

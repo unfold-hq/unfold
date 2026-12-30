@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { retryTogetherButton, retryTogetherMarkup, retryTogetherNotice, startTogether, startsAgain } from '../public/core/retry-together.js';
 import { listReason } from '../public/core/reasons.js';
-import { clearNowMarkup } from '../public/live/clear-now.js';
-import { nowMarkup } from '../public/now.js';
-import { workMarkup } from '../public/ploeg.js';
+import { clearNowMarkup } from '../public/screens/now/page.js';
+
+import { workMarkup } from '../public/screens/work/detail.js';
 
 const stopped = (id, closeReason = 'shared_budget_spent', extra = {}) => ({ id: String(id), provider: 'vikunja', externalId: `T-${id}`, team: 'delivery', state: 'needs_human', title: `Ticket ${id}`, url: '', createdAt: '2026-12-25T09:00:00Z', updatedAt: '2026-12-25T09:30:00Z', attempts: 1, infraFailures: 0, latestShift: { id: String(id), round: 1, branch: `agent/${id}`, budgetUsd: 3, spentUsd: 0, reservedUsd: 0, closedAt: '2026-12-25T09:30:00Z', closeReason }, ...extra });
 const four = [1, 2, 3, 4].map(id => stopped(id));

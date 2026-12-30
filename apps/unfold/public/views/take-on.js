@@ -1,6 +1,7 @@
 import { handBackDialogMarkup, mayTakeOn, takeOnLists, takeOnMarkup } from '../take-on.js';
 import { approveDialogMarkup } from '../ploeg-activity.js';
-import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
+import { cancelDialogMarkup } from '../screens/work/dialogs.js';
+import { cancelSummary } from '../screens/work/standing.js';
 import { handBackOffer } from '../core/take-over.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';

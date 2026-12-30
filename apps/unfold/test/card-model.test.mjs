@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { cardView, cardTabs, notCollected, notReported, demoCost, mergeFallback, notLive, daysLive, finishFor, nextFinish, finishLadder } from '../public/cards/card-model.js';
 import { defaultSkin, firstPartySkins, requiredSlots, resolveSkin, runtimeVersion, skinBase, validateManifest } from '../public/cards/registry.js';
 import { render, attach } from '../public/cards/skins/unfold-native/skin.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const space = ' ';

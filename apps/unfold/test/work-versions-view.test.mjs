@@ -2,7 +2,8 @@ import './trackers-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { versionsMarkup } from '../public/core/work-versions.js';
-import { detailMarkup, workRow } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
+import { workRow } from '../public/screens/work/list.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const pullRequest = { url: 'https://forge.example.org/acme/shop/pulls/70', number: 70, state: 'open', checks: 'success', files: 4, additions: 120, deletions: 8 };

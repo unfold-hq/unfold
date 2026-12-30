@@ -1,12 +1,12 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { reviewProof } from '../public/core/review-proof.js';
 import { earlierAttempts } from '../public/core/work-steps.js';
-import { costWords } from '../public/live/clear-page.js';
+import { costWords } from '../public/screens/work/page.js';
 import { logLines, logText } from '../public/live/work-log.js';
-import { stepRows } from '../public/live/step-row.js';
+import { stepRows } from '../public/screens/work/steps.js';
 
 const day = '2026-09-20';
 const at = clock => `${day}T${clock}:00Z`;

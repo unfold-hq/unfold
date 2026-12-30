@@ -8,7 +8,7 @@ import { markdown } from './core/markdown.js';
 import { routingWarning } from './core/reasons.js';
 import { inShort } from './core/in-short.js';
 import { buildHash } from './core/route.js';
-import { sinceLabel } from './now.js';
+import { sinceLabel } from './screens/now/reading.js';
 import { uptakeMarkup } from './uptake.js';
 import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
 import { administrator } from './core/administrators.js';

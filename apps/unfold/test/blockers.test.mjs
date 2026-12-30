@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blockedSentence, blockerNames, blockersOf } from '../public/core/blockers.js';
 import { workerWait } from '../public/core/slow-start.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
-import { nowMarkup } from '../public/now.js';
+
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const now = Date.parse('2026-09-20T12:00:00Z');

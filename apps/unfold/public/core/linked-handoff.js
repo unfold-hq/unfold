@@ -4,7 +4,7 @@ import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
 import { runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
 import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
-import { briefFacts } from '../start.js';
+import { briefFacts } from '../screens/now/start.js';
 import { ownBranchCommand, shellQuote } from './checkout.js';
 import { ownWorkOf } from './own-work.js';
 import { informationOnly, latestReportLine, openQuestionsLine, plainText } from './work-brief.js';

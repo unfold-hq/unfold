@@ -4,7 +4,7 @@ import { icon } from './core/icons.js';
 import { plural, timeHtml } from './core/format.js';
 import { listReason } from './core/reasons.js';
 import { workItemState } from './core/states.js';
-import { workItemRef } from './ploeg.js';
+import { workItemRef } from './screens/work/records.js';
 
 /** Who may approve, hand back and stop work: the roles Proposed, Now and the Work Item page already allow. */
 export const mayTakeOn = user => user?.role === 'admin' || user?.role === 'operator';

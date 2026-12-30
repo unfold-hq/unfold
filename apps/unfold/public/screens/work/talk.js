@@ -1,7 +1,7 @@
-import { button } from '../core/ui.js';
-import { icon } from '../core/icons.js';
-import { noteLimit } from '../core/blackboard.js';
-import { cx, escape, usd } from './parts.js';
+import { button } from '../../core/ui.js';
+import { icon } from '../../core/icons.js';
+import { noteLimit } from '../../core/blackboard.js';
+import { cx, escape, usd } from '../../live/parts.js';
 
 function noteForm(view, id) {
   const field = escape(`${id}-note-text`);

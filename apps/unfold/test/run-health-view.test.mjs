@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { healthAge, runHealthBadge, runHealthMarkup } from '../public/ploeg.js';
+import { healthAge, runHealthBadge, runHealthMarkup } from '../public/screens/work/run.js';
 
 const now = Date.parse('2026-10-17T09:12:00Z');
 const running = { id: '305', state: 'running' };

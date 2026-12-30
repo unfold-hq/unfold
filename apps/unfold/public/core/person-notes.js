@@ -6,9 +6,6 @@ export const personNotesFold = Object.freeze({ shown: 2, characters: 420, lines:
 
 const isLong = note => note.text.length > personNotesFold.characters || note.text.split('\n').length > personNotesFold.lines;
 
-/** Whether the notes of a task card say more than a folded card shows. */
-export const personNotesFolded = notes => notes.length > personNotesFold.shown || notes.some(isLong);
-
 const speaker = (note, viewer) => note.by && note.by === viewer?.id ? 'You' : note.name || 'Someone outside Unfold';
 
 /**

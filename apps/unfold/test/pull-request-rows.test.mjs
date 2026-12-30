@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { onePerPullRequest } from '../public/core/pull-request-rows.js';
 import { snoozeFingerprint, snoozeKey, sortOut } from '../public/core/snoozes.js';
 import { countsFromNow } from '../public/core/counts.js';
-import { nowMarkup, shownIds, visibleNow } from '../public/now.js';
+import { shownIds, visibleNow } from '../public/screens/now/reading.js';
 
 const at = Date.parse('2026-12-24T12:00:00Z');
 const target = { forge: 'gitlab', owner: 'acme', repo: 'webshop', baseBranch: 'main' };

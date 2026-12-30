@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askDialogMarkup, askMarkup, workMarkup } from '../public/ploeg.js';
+import { askDialogMarkup } from '../public/screens/work/dialogs.js';
+import { workMarkup } from '../public/screens/work/detail.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const at = '2026-10-10T10:00:00Z';

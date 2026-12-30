@@ -72,9 +72,6 @@ export function fitsWords(entry) {
 /** Whether another open change has to go in before this one, because the two conflict. */
 export const goesAfter = entry => (entry?.data?.points ?? []).some(point => point.kind === 'goes_after');
 
-/** The files the points name, so that no other check repeats them. */
-export const lookFirstFiles = entry => (entry?.data?.points ?? []).flatMap(point => point.paths.map(({ path }) => path));
-
 /**
  * Where a reviewer should look before the rest of a change, for the decision box of a Work Item that waits for a review
  * or a merge (Unfold ADR 0082). Empty while it loads.

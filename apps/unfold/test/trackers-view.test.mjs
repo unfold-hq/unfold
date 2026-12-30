@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTrackers, taskChip, taskIdText, trackerName, trackerOr, openTaskLabel } from '../public/core/trackers.js';
 import { errorCodeNote } from '../public/core/ui.js';
-import { workItemRef } from '../public/ploeg.js';
-import { handedNotice, priorityOf, sheetMarkup, startBody } from '../public/start.js';
+import { workItemRef } from '../public/screens/work/records.js';
+import { handedNotice, priorityOf, sheetMarkup, startBody } from '../public/screens/now/start.js';
 import { taskIdText as serverTaskIdText, trackerDisplay } from '../src/tracker-display.ts';
 
 const registry = trackerDisplay();

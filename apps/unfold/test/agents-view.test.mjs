@@ -5,7 +5,7 @@ import { agentTruth, harnessFacts, harnessesNotOffered, modelFacts } from '../pu
 import { setKnownModels } from '../public/core/run-profile.js';
 import { buildsAlone, chosenSteps, startSteps } from '../public/core/start-steps.js';
 import { chosenWorkers, requestFor, startBody, startWorkFacts } from '../public/core/start-work.js';
-import { statusFacts } from '../public/ploeg.js';
+import { statusFacts } from '../public/screens/work/figures.js';
 
 const hostile = '"><img src=x onerror=alert(1)>';
 const known = [{ names: ['glm-5.3-flash'], label: 'GLM-5.3 Flash', runsOn: 'Z.ai', ownHardware: false }, { names: ['qwen3.8-27b'], label: 'Qwen3.8 27B', runsOn: 'the office server', ownHardware: true }, { names: ['fast'], label: 'House model', runsOn: 'Z.ai', ownHardware: false }];

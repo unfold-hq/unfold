@@ -1,29 +1,30 @@
-import { escape } from '../core/dom.js';
-import { icon } from '../core/icons.js';
-import * as format from '../core/format.js';
-import { profileWords } from '../core/run-profile.js';
-import { button, demoNote, skeleton } from '../core/ui.js';
-import { asksAPerson, listReason, needsYouBlocks, reasonGlyph, routingWarning, sharedCause, waitingGroup } from '../core/reasons.js';
-import { outcomeOf, unreportedOutcome, verdict as verdictMeta, workItemState } from '../core/states.js';
-import { withTaskVerdicts } from '../core/early-read.js';
-import { mergeStateView } from '../ploeg.js';
-import { sortOut } from '../core/snoozes.js';
-import { isUrgent, urgentChip } from '../core/urgency.js';
-import { retryTogetherButton } from '../core/retry-together.js';
-import { answeredAlerts, lasting, offCourseRuns, tellMe, toldSentence, toNobody, words } from '../core/off-course.js';
-import { linkedAnswer, linkedWaitReason, waitingLinked } from '../core/linked-waiting.js';
-import { permissionsBySession } from '../core/linked-permissions.js';
-import { askedBy } from '../core/prepared-start.js';
-import { ownWorkCard } from '../core/own-work-view.js';
-import { unfinishedSteps } from '../core/project-links.js';
-import { channelLabel } from '../core/channel-label.js';
-import { handedStanding } from '../core/handed-off.js';
-import { startBody, takeable } from '../start.js';
-import {
-  budgetExplainers, byFinish, byWaitingSince, changeRow, errorState, failureMarkup, failures, infraLine, joinDots, lastRunLine, latestVerdict, leftoverLine,
-  loopCounts, openTarget, origin, questionLine, queuedWords, quietMarkup, recentLimit, reference, refusalSentence, refusedButton, refusedKey, repository, retryHere,
-  samePullRequestLine, showNew, snoozeSlot, splitRunning, staleBanner, staleCount, stateTruncated, unsettledBanner, unsnoozed, visibleNow, waitingButtons, waitingStates, waitingToRun,
-} from '../now.js';
+import { escape } from '../../core/dom.js';
+import { icon } from '../../core/icons.js';
+import * as format from '../../core/format.js';
+import { profileWords } from '../../core/run-profile.js';
+import { button, demoNote, skeleton } from '../../core/ui.js';
+import { asksAPerson, listReason, needsYouBlocks, reasonGlyph, routingWarning, sharedCause, waitingGroup } from '../../core/reasons.js';
+import { outcomeOf, unreportedOutcome, verdict as verdictMeta, workItemState } from '../../core/states.js';
+import { withTaskVerdicts } from '../../core/early-read.js';
+import { mergeStateView } from '../work/review.js';
+import { sortOut } from '../../core/snoozes.js';
+import { isUrgent, urgentChip } from '../../core/urgency.js';
+import { retryTogetherButton } from '../../core/retry-together.js';
+import { answeredAlerts, lasting, offCourseRuns, tellMe, toldSentence, toNobody, words } from '../../core/off-course.js';
+import { linkedAnswer, linkedWaitReason, waitingLinked } from '../../core/linked-waiting.js';
+import { permissionsBySession } from '../../core/linked-permissions.js';
+import { askedBy } from '../../core/prepared-start.js';
+import { ownWorkCard } from '../../core/own-work-view.js';
+import { unfinishedSteps } from '../../core/project-links.js';
+import { channelLabel } from '../../core/channel-label.js';
+import { handedStanding } from '../../core/handed-off.js';
+import { startBody, takeable } from './start.js';
+import { budgetExplainers, changeRow, infraLine, joinDots, lastRunLine, leftoverLine, openTarget, origin, questionLine, queuedWords, reference, repository, samePullRequestLine } from './words.js';
+import { byFinish, byWaitingSince, failures, latestVerdict, loopCounts, recentLimit, splitRunning, staleCount, stateTruncated, unsnoozed, visibleNow, waitingStates, waitingToRun } from './reading.js';
+import { errorState, failureMarkup, showNew, staleBanner, unsettledBanner } from './trouble.js';
+import { quietMarkup, snoozeSlot } from './snoozed.js';
+import { refusalSentence, refusedButton, refusedKey } from './refused.js';
+import { retryHere, waitingButtons } from './buttons.js';
 
 /** How many rows of each list stand open before a person asks for the rest. */
 export const firstRows = 5;
@@ -290,18 +291,31 @@ function waitingShape() {
 }
 
 /**
- * Renders Now as one calm page, under the `now.clear-page` Labs flag. It says how many things wait for the person, the same
+ * Whether something waits or runs that Ploeg's own answer does not hold: a linked agent session, prepared work, a report,
+ * a hand-off or own work. The beginning of a new installation is shown only while there is none of it.
+ * @param {object} input `state.now`.
+ * @param {Parameters<typeof nowPage>[1]} [options]
+ * @param {number} [now]
+ * @returns {boolean}
+ */
+export function hasOtherWork(input, options = {}, now = Date.now()) {
+  if (!input?.data) return false;
+  return [offCourseRuns(input.data, answeredAlerts), waitingLinked(options.linked, now), options.prepared, options.handed, input.data.own].some(found => list(found).length > 0) || Boolean(options.reports?.waiting);
+}
+
+/**
+ * Renders Now as one calm page. It says how many things wait for the person, the same
  * number as the Now badge (`loopCounts`), and lists them once each: a sentence that says what is needed, one button, and
  * the rest behind the arrow of the row. Then what agents have in hand, with nothing to do for the person; and folded, the
- * tasks that could start next and the work that ended. It shows no money. Snoozes and held-back rows work as on the desk.
- * @param {object} input `state.now`, as for `nowMarkup`.
+ * tasks that could start next and the work that ended. It shows no money. New rows stay behind a button while the page is open.
+ * @param {object} input `state.now` plus `shown` (the ids on screen, see `visibleNow`) and `summary` ({ data, error } of the 24-hour summary).
  * @param {{ start?: Parameters<typeof startBody>[0] | null, pending?: object[], handed?: object[], linked?: object[], permissions?: object[], prepared?: object[] | null, reports?: object | null, unfinished?: object | null, mayStart?: boolean, retryHere?: boolean, retryTogether?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, snoozes?: object[], snoozeOpen?: string | null, showSnoozed?: boolean, showOlder?: boolean, openRow?: string | null, showAll?: boolean, sections?: Set<string> }} [options]
  *   `start` is what `startBody` takes, `pending` the hand-offs made here that can be taken back, `handed` the rows of
  *   `GET /api/handoffs`, `openRow` the key of the row that stands open and `sections` the folds the person left open.
  * @param {number} [now]
  * @returns {string}
  */
-export function clearNowMarkup(input, options = {}, now = Date.now()) {
+export function nowPage(input, options = {}, now = Date.now()) {
   if (!input?.data) return input?.error ? `<div class="now now-failed">${failureMarkup(input.error)}</div>` : waitingShape();
   const quiet = sortOut(input.data, options.snoozes, now);
   const { working, leftover } = splitRunning(input.data);

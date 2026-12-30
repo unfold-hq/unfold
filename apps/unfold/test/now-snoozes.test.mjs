@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { olderRefusalAfter, snoozeFingerprint, snoozeKey, sortOut } from '../public/core/snoozes.js';
 import { countsFromNow } from '../public/core/counts.js';
-import { loopCounts, nowMarkup } from '../public/now.js';
+import { loopCounts } from '../public/screens/now/reading.js';
 
 const at = Date.parse('2026-10-18T12:00:00Z');
 const stuck = (id, extra = {}) => ({ id, team: 'bronze', state: 'needs_human', title: `Stuck ${id}`, url: '', createdAt: '2026-10-18T08:00:00Z', updatedAt: '2026-10-18T09:00:00Z', provider: 'vikunja', externalId: id, latestShift: null, pullRequestUrl: '', ...extra });

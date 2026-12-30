@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { answerNote, answeredBy, answeredNotResumed, askingPart, detailQuestions, disagreementSummary, earlierAnswers, optionAnswer, resumeOffer, reviewDisagreements, waitingQuestion, waitingQuestions, workItemFindings, writeError } from '../public/core/blackboard.js';
 import { detailReason, listReason } from '../public/core/reasons.js';
 import { closeReasonLabel } from '../public/core/states.js';
-import { detailMarkup, ploegReview } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
+import { ploegReview } from '../public/screens/work/review.js';
 import { answerDialogMarkup, disagreementsMarkup, findingsMarkup, noteAction, noteDialogMarkup, questionMarkup, resumeDialogMarkup } from '../public/blackboard-view.js';
-import { nowMarkup } from '../public/now.js';
+
 import { setTrackers } from '../public/core/trackers.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { detail as parseDetail } from '../src/ploeg.ts';

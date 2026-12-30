@@ -6,10 +6,11 @@ import { ploegDemo } from '../src/ploeg-demo.ts';
 import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { queuePlaces } from '../src/queue-place.ts';
 import { placeAdvice, placeReason, placeWord } from '../public/core/queue-line.js';
-import { detailMarkup, workRow } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
+import { workRow } from '../public/screens/work/list.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
-import { nowMarkup } from '../public/now.js';
+
 import { configuration } from './api-support.ts';
 
 const admin = { id: 'admin', name: 'admin', role: 'admin' as const };

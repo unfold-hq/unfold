@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readBeforeBuild, verdictOf, withTaskVerdicts } from '../public/core/early-read.js';
 import { workSteps } from '../public/core/work-steps.js';
-import { ploegReview, runResult } from '../public/ploeg.js';
+import { ploegReview } from '../public/screens/work/review.js';
+import { runResult } from '../public/screens/work/records.js';
 
 const at = minute => new Date(Date.parse('2026-12-24T21:00:00Z') + minute * 60_000).toISOString();
 const run = (id, role, from, extra = {}) => ({ id: String(id), workItemId: '7', shiftId: '1', role, round: id, writes: role === 'builder', state: 'finished', startedAt: from === null ? null : at(from), finishedAt: from === null ? null : at(from + 1), outcome: role === 'builder' ? 'pr_opened' : 'no_change_needed', verdict: role === 'builder' ? null : 'approve', findings: '', links: [], ...extra });

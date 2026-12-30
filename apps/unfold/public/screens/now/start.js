@@ -1,11 +1,11 @@
-import { escape } from './core/dom.js';
-import { icon } from './core/icons.js';
-import { count as formatCount, money, namedDate, plural } from './core/format.js';
-import { badge, button, callout, count, demoNote, emptyState, errorCodeNote, kbd, listRow, skeleton } from './core/ui.js';
-import { openTaskLabel, trackerOf, trackerOr } from './core/trackers.js';
-import { spendCapLine, spendCapShort } from './core/spend-cap.js';
-import { anAdministrator } from './core/administrators.js';
-import { dictationMarkup } from './core/dictation.js';
+import { escape } from '../../core/dom.js';
+import { icon } from '../../core/icons.js';
+import { count as formatCount, money, namedDate, plural } from '../../core/format.js';
+import { badge, button, callout, demoNote, emptyState, errorCodeNote, listRow, skeleton } from '../../core/ui.js';
+import { openTaskLabel, trackerOf, trackerOr } from '../../core/trackers.js';
+import { spendCapLine, spendCapShort } from '../../core/spend-cap.js';
+import { anAdministrator } from '../../core/administrators.js';
+import { dictationMarkup } from '../../core/dictation.js';
 
 /** How many agent pull requests may wait for your review before the Start lane says to decide first. */
 export const reviewRoom = 4;

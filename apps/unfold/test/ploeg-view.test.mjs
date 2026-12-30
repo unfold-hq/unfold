@@ -1,7 +1,16 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup } from '../public/ploeg.js';
+import { activePloegLane, appendPage, laneBackLabel, mergeOverviews, ploegLanes, refreshOverview, teamOverview } from '../public/screens/work/lanes.js';
+import { cancelDialogMarkup, contextDialogMarkup, contextErrors, contextReach, contextSize } from '../public/screens/work/dialogs.js';
+import { cancelSummary } from '../public/screens/work/standing.js';
+import { canStop, linkLabel, runAttempts, runResult, workItemRef } from '../public/screens/work/records.js';
+import { decisionPlan } from '../public/screens/work/decision.js';
+import { detailMarkup, workMarkup } from '../public/screens/work/detail.js';
+import { ploegReview, reviewFacts } from '../public/screens/work/review.js';
+import { reasonGroups } from '../public/screens/work/list.js';
+import { runLogsMarkup } from '../public/screens/work/run.js';
+import { statusFacts } from '../public/screens/work/figures.js';
 import { accountParts, changeLines, writerAccount } from '../public/core/writer-account.js';
 import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';

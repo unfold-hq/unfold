@@ -1,11 +1,11 @@
-import { icon } from '../core/icons.js';
-import { elapsedTag } from '../core/elapsed.js';
-import { dayKey, dayLabel } from '../core/format.js';
-import { harnessMark } from '../core/harnesses.js';
-import { openAgent, workAgents } from '../core/work-agents.js';
-import { earlierAttempts, stepWidths, workSteps } from '../core/work-steps.js';
-import { agentCard } from './agent-card.js';
-import { clock, cx, escape, span } from './parts.js';
+import { icon } from '../../core/icons.js';
+import { elapsedTag } from '../../core/elapsed.js';
+import { dayKey, dayLabel } from '../../core/format.js';
+import { harnessMark } from '../../core/harnesses.js';
+import { openAgent, workAgents } from '../../core/work-agents.js';
+import { earlierAttempts, stepWidths, workSteps } from '../../core/work-steps.js';
+import { agentCard } from '../../live/agent-card.js';
+import { clock, cx, escape, span } from '../../live/parts.js';
 
 const glyphs = Object.freeze({ done: 'check', attention: 'alert', failed: 'x', stopped: 'pause' });
 const words = Object.freeze({ done: 'done', attention: 'needs attention', failed: 'failed', stopped: 'stopped', current: 'now', ahead: 'still to come' });

@@ -1,9 +1,11 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { labelledTeam, pendingHandoffs, priorityOf, readiness, retryMarkup, retryNotice, reviewRoom, roomOf, routeOf, sheetMarkup, startBody, startLimit, startQueue, suggestedTeam, taskKey, whyHere } from '../public/start.js';
+import { labelledTeam, pendingHandoffs, priorityOf, readiness, retryMarkup, retryNotice, reviewRoom, roomOf, routeOf, sheetMarkup, startBody, startLimit, startQueue, suggestedTeam, taskKey, whyHere } from '../public/screens/now/start.js';
 import { namedDate } from '../public/core/format.js';
-import { failures, infraLine, lastRunLine, loopCounts, nowMarkup, retryHere, waitingButtons } from '../public/now.js';
+import { failures, loopCounts } from '../public/screens/now/reading.js';
+import { infraLine, lastRunLine } from '../public/screens/now/words.js';
+import { retryHere, waitingButtons } from '../public/screens/now/buttons.js';
 import { listReason, retryCaution } from '../public/core/reasons.js';
 import { countsFromNow } from '../public/core/counts.js';
 

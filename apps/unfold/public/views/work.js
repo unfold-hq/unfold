@@ -1,4 +1,9 @@
-import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup } from '../screens/work/detail.js';
+import { ploegReview, awaitsReviewer, canSendBack, reviewFacts } from '../screens/work/review.js';
+import { askDialogMarkup, contextDialogMarkup, contextErrors, cancelDialogMarkup } from '../screens/work/dialogs.js';
+import { ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, laneBackLabel } from '../screens/work/lanes.js';
+import { workItemRef } from '../screens/work/records.js';
+import { workRefreshButton } from '../screens/work/list.js';
 import { state, onForget } from '../core/state.js';
 import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
@@ -16,7 +21,6 @@ import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.
 import { transcriptEntryCap } from '../run-transcript.js';
 import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
-import { enabled, flagValues } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { workToOpen } from '../core/open-in.js';
 import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../core/open-in-view.js';
@@ -25,7 +29,7 @@ import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
 import { answerLimit, answerNote, answeredNotResumed, optionAnswer, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
-import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
+import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../screens/now/start.js';
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
 import { ownWorkChanged, ownWorkProgress } from './own-work.js';
@@ -52,7 +56,6 @@ const logPanel = /^work-run-logs-([1-9][0-9]{0,19})$/;
 const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
-const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
 const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
 onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
@@ -105,7 +108,7 @@ function model() {
     linkedSessions: work.linked?.id === work.detailId ? work.linked.data : null,
     userId: state.bootstrap?.user?.id,
     userName: state.bootstrap?.user?.name,
-    session: onePage() ? sessionParts(sessionOf(work.detailId)?.id) : null,
+    session: sessionParts(sessionOf(work.detailId)?.id),
     logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
     openAgent: work.agent?.id === work.detailId ? work.agent.value : null,
     teamRoles: teamRoles(detail),
@@ -119,7 +122,6 @@ function model() {
     card: work.card?.id === work.detailId ? work.card.data : null,
     versions: work.versions?.id === work.detailId ? work.versions.data : null,
     stream: work.stream?.id === work.detailId ? work.stream.data : null,
-    flags: flagValues(),
     publisher: Boolean(state.bootstrap?.deliveryPublisher),
     streamZoom: work.streamZoom,
     trace: work.trace?.id === work.detailId ? work.trace.data : null,
@@ -211,15 +213,13 @@ function renderWork() {
   followSession();
 }
 
-const onePage = () => enabled('work.clear-page');
-
 function sessionOf(workItemId) {
   if (!workItemId) return null;
   return state.sessions.find(session => String(session.execution?.workItemId ?? '') === String(workItemId)) ?? null;
 }
 
 function followSession() {
-  const session = onePage() ? sessionOf(work.detailId) : null;
+  const session = sessionOf(work.detailId);
   if (!session || (state.session?.id === session.id && state.stream) || work.attaching === session.id || work.sessionFailed === session.id) return;
   const id = work.detailId;
   work.attaching = session.id;
@@ -940,15 +940,10 @@ async function loadRunTranscript(runId) {
   return true;
 }
 
-function openTranscriptPanels() {
-  return [...document.querySelectorAll('#app details[id^="work-run-transcript-"][open]')].filter(element => element.closest('details.work-run')?.open !== false).map(element => transcriptPanel.exec(element.id)?.[1]).filter(Boolean);
-}
-
 const openLogRuns = () => [...document.querySelectorAll('#app details[data-log-run][open]')].map(element => element.dataset.logRun);
 
 function followedTranscripts() {
-  if (enabled('work.clear-page')) return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
-  return openTranscriptPanels();
+  return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
 }
 
 function transcriptIsLive(runId) {
@@ -1054,7 +1049,6 @@ async function pollRunHealth() {
   return true;
 }
 
-const drawsCourse = () => onePage() || runningRuns().length > 0;
 const courseStamp = () => (state.ploegDetail?.runs || []).map(run => `${run.id}:${run.state}`).join(' ');
 const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading, entry.data?.judging]);
 
@@ -1080,7 +1074,7 @@ async function loadCourse() {
 }
 
 function loadUnreadCourse() {
-  if (!visible() || !work.detailId || !drawsCourse() || String(state.ploegDetail?.item?.id) !== String(work.detailId)) return;
+  if (!visible() || !work.detailId || String(state.ploegDetail?.item?.id) !== String(work.detailId)) return;
   if (work.course?.id !== work.detailId || work.course.stamp !== null && work.course.stamp !== courseStamp()) void loadCourse();
 }
 
@@ -1145,7 +1139,7 @@ function linkForWording(control) {
 }
 
 async function pollCourse() {
-  if (!visible() || !work.detailId || !drawsCourse() || (!runningRuns().length && !work.course?.error)) return false;
+  if (!visible() || !work.detailId || (!runningRuns().length && !work.course?.error)) return false;
   return loadCourse();
 }
 

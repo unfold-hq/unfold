@@ -136,9 +136,9 @@ function candidateItem(candidate, viewer, open, fixFiles, bug) {
  * this Work Item as a card, and the rules. Empty when Ploeg sent neither candidates nor attributions, so a Work Item
  * that is not a bug shows nothing. `result` is the outcome of the last step, shown as a status message.
  * @param {{ workItemId: string, candidates: object|null, cracks: object[], viewer: object, demo: boolean }} trace
- * @param {{ now?: number, busy?: boolean, result?: { tone: string, title: string, text: string } | null }} [options]
+ * @param {{ now?: number, busy?: boolean, open?: boolean, result?: { tone: string, title: string, text: string } | null }} [options]
  */
-export function traceMarkup(trace, { now = Date.now(), busy = false, result = null } = {}) {
+export function traceMarkup(trace, { now = Date.now(), busy = false, result = null, open: opened = false } = {}) {
   if (!trace) return '';
   const id = trace.workItemId;
   const candidates = trace.candidates?.candidates ?? [];
@@ -163,7 +163,7 @@ export function traceMarkup(trace, { now = Date.now(), busy = false, result = nu
   }
   if (asCard.length) parts.push(`<section class="trace-group" aria-labelledby="work-trace-card"><h4 class="trace-group-title" id="work-trace-card">Bugs traced to this Work Item · ${escape(plural(asCard.length, 'attribution'))}</h4><ol class="trace-list">${asCard.map(crack => crackItem(crack, viewer, { now, side: 'card', busy })).join('')}</ol></section>`);
   parts.push(ui.disclosure({ id: 'work-trace-rules', summary: 'How tracing a bug works', body: `<ol class="trace-rules">${traceRules.map(rule => `<li>${escape(rule)}</li>`).join('')}</ol>`, open: !asBug.length && !asCard.length }));
-  return `<section class="card trace" id="work-trace" aria-labelledby="work-trace-title"${busy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-trace-title">${icon('search')}${escape(title)}</h3><p class="card-subtitle">${escape(subtitle)}</p></div></header><div class="card-body trace-body">${parts.join('')}</div></section>`;
+  return ui.foldCard({ id: 'work-trace', title, total: asBug.length + candidates.length + asCard.length, note: escape(subtitle), body: `<div class="trace trace-body"${busy ? ' aria-busy="true"' : ''}>${parts.join('')}</div>`, open: opened || Boolean(result) });
 }
 
 const radios = (name, choices, { required = false, selected = '' } = {}) => `<div class="trace-choices" role="radiogroup" aria-labelledby="trace-${name}-label"${required ? ' aria-required="true"' : ''}>${choices.map(choice => `<label class="trace-choice"><input type="radio" name="${name}" value="${escape(choice.value)}"${choice.value === selected ? ' checked' : ''}><span><b>${escape(choice.label)}</b>${choice.hint ? `<small>${escape(choice.hint)}</small>` : ''}</span></label>`).join('')}</div>`;

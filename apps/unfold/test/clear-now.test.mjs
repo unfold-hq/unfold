@@ -1,9 +1,9 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearNowMarkup, firstRows } from '../public/live/clear-now.js';
+import { clearNowMarkup, firstRows } from '../public/screens/now/page.js';
 import { snoozeFingerprint, snoozeKey } from '../public/core/snoozes.js';
-import { loopCounts, shownIds } from '../public/now.js';
+import { loopCounts, shownIds } from '../public/screens/now/reading.js';
 
 const now = Date.parse('2026-12-20T10:00:00Z');
 const ago = minutes => new Date(now - minutes * 60_000).toISOString();

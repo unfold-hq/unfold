@@ -181,19 +181,6 @@ export function unfinishedSteps(data, { mayStart = false } = {}) {
   });
 }
 
-/**
- * The card on Now with the projects the person set going and did not finish, each with the one thing left to do.
- * What an agent does for such a project, such as writing its guide, stands under "Handed off by you" instead.
- * Empty when nothing is left to the person.
- * @param {{ projects?: object[] } | null | undefined} data `GET /api/client-projects/unfinished`.
- * @param {{ mayStart?: boolean }} [options]
- * @returns {string}
- */
-export function unfinishedCard(data, { mayStart = false } = {}) {
-  const rows = unfinishedSteps(data, { mayStart }).map(({ id, name, step }) => `<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step)}</p><p class="meta">${escape(name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${id}`, ariaLabel: `Continue with ${name}: ${step}` })}</li>`);
-  return rows.length ? card({ id: 'now-unfinished', title: rows.length > 1 ? 'Continue with your projects' : 'Continue with your project', body: `<ul class="now-unfinished">${rows.join('')}</ul>` }) : '';
-}
-
 const waits = { guide: 'Unfold hands the guide to an agent.', lists: 'Unfold links the List to the Team.', removing: 'Unfold takes it off the project.' };
 
 /** The Next step card of a project page, or '' while there is nothing to do or nothing read yet. `busy` names the step that runs since `busySince`; with `setupOnly` the first task is no step, for a page that already asks for it. */

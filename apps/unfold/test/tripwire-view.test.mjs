@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runTripwireMarkup } from '../public/ploeg.js';
+import { runTripwireMarkup } from '../public/screens/work/run.js';
 import { announcesTripwire, tripwireCheckLabel, tripwireChecks, tripwireScoreMeta } from '../public/core/tripwire.js';
 
 const running = { id: '305', state: 'running' };

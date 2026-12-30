@@ -4,7 +4,7 @@ import { ConnectionWatch, connectionHealth, holdingBack } from '../src/broken-co
 import type { ScreenTool } from '../src/connected-tools.ts';
 import type { User } from '../src/types.ts';
 import { brokenConnectionsMarkup, heldWorkMarkup } from '../public/core/broken-connection.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 
 const admin: User = { id: 'u-admin', name: 'admin', role: 'admin' };
 const gitlab = (state: ScreenTool['state'], lost: string[] = []): ScreenTool => ({ kind: 'gitlab', offered: true, role: 'code', state, reaches: ['acme/shop', 'acme/docs'], lost, stopped: state === 'broken' ? ['acme/shop'] : [] });

@@ -1,9 +1,6 @@
 import { escape } from './dom.js';
-import { icon } from './icons.js';
-import { button, callout, count, listRow } from './ui.js';
+import { button, callout } from './ui.js';
 import { compactDuration, dateTime } from './format.js';
-import { healthMeta } from './run-health.js';
-
 const secondsSince = (since, now) => { const at = Date.parse(since ?? ''); return Number.isFinite(at) ? Math.max(0, (now - at) / 1000) : null; };
 const sentence = text => text ? `${text}${/[.!?]$/.test(text) ? '' : '.'}` : '';
 /** What the agent wrote that raised an alert, quoted. */
@@ -29,16 +26,6 @@ export const toNobody = told => Boolean(told) && !told.now && !told.later && !to
 /** The link that lets a person hear about the next one. */
 export const tellMe = '<a href="#settings/notifications">Tell me next time</a>';
 
-/** How far a running Run is on course, in words: "On course 84 %". */
-export function bearingWord(share) { return `On course ${share}\u00a0%`; }
-
-/** The fact a running Run's row shows about its course, toned once a check complains; '' while nothing could be judged. */
-export function bearingFact(bearing) {
-  if (!bearing) return '';
-  const { tone } = healthMeta(bearing.health);
-  return `<span class="now-bearing"${bearing.share < 100 ? ` data-tone="${tone}"` : ''}>${escape(bearingWord(bearing.share))}</span>`;
-}
-
 /** What names one alert among those a person already answered in this tab. */
 export const alertKey = (runId, problem) => `${runId}-${problem}`;
 
@@ -54,39 +41,6 @@ export function offCourseRuns(data, answered = null) {
 export function lasting(problem, now) {
   const seconds = secondsSince(problem.since, now);
   return seconds === null ? '' : `<time datetime="${escape(problem.since)}" title="${escape(`Since ${dateTime(problem.since)}`)}">${escape(compactDuration(seconds))}</time>`;
-}
-
-function row(run, now) {
-  const [problem, ...rest] = run.problems;
-  const title = run.workItemTitle || `Work Item ${run.workItemId}`;
-  const facts = [escape(run.team), escape(run.role), run.round ? `Round ${escape(run.round)}` : '', run.share === null ? '' : escape(bearingWord(run.share)), run.told?.now ? escape(`${people(run.told.now)} told`) : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('');
-  const also = rest.length ? `<span class="now-why now-wrap">Also: ${escape(rest.map(each => each.title.toLowerCase()).join('; '))}.</span>` : '';
-  const meta = `<span class="now-facts"><span class="now-facts-list">${facts}</span></span><span class="now-why now-wrap now-why-fix"><strong>${escape(problem.title)}.</strong> ${escape(problem.ask)}</span>${words(problem.wrote, 'span', 'now-why now-wrap now-wrote')}${also}`;
-  const href = `#work/${encodeURIComponent(run.workItemId)}`;
-  const link = listRow({ href, id: `now-row-c-${run.runId}`, tone: 'danger', lead: icon('alert'), title, meta, trail: `<span class="now-when"><span class="now-when-label">For </span>${lasting(problem, now)}</span>`, data: { nowRow: true } });
-  const look = button({ id: `now-course-look-${run.runId}`, label: 'Look', icon: 'eye', size: 'sm', href, ariaLabel: `Look at “${title}”` });
-  const fine = button({ id: `now-course-fine-${run.runId}`, label: 'It is fine', icon: 'check', size: 'sm', variant: 'ghost', action: 'now-course-fine', data: { id: run.workItemId, run: run.runId }, ariaLabel: `The agent on “${title}” is fine` });
-  return `<li class="now-item now-off-course" data-insight="now.row.off-course">${link}<div class="now-item-actions" data-primary><span class="now-action-primary">${look}</span><span class="now-action-links">${fine}</span></div></li>`;
-}
-
-function untoldNote(runs) {
-  const untold = runs.filter(run => toNobody(run.told)).length;
-  if (!untold) return '';
-  const which = runs.length === 1 ? 'this' : untold === runs.length ? 'these' : `${untold} of these`;
-  return `<p class="now-untold">Nobody was told about ${which}, because nobody who can see the work asked for a notice. ${tellMe}</p>`;
-}
-
-/**
- * The first card on Now: the running agents that go off course and need a person, each with what is wrong, for how long
- * and what to do (Unfold ADR 0081). Empty when none does, so it costs nobody a glance.
- * @param {object} data A `GET /api/ploeg/now` response.
- * @param {{ now?: number, answered?: Set<string>|null }} [options]
- * @returns {string}
- */
-export function offCourseCard(data, { now = Date.now(), answered = null } = {}) {
-  const runs = offCourseRuns(data, answered);
-  if (!runs.length) return '';
-  return `<section class="card flush now-card now-waiting now-course" aria-labelledby="now-course-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-course-title">Going off course${count(runs.length, { tone: 'danger' })}</h2></div></header><div class="card-body"><ul class="list now-list" aria-labelledby="now-course-title">${runs.map(run => row(run, now)).join('')}</ul></div>${untoldNote(runs)}</section>`;
 }
 
 /** The Runs of a course response whose alerts still stand, without the ones answered in this tab. */
