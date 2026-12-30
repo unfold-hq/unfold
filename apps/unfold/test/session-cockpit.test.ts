@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cockpitOf } from '../extensions/claude-code/scripts/cockpit.mjs';
 import { presentedCockpit, reportedCockpit } from '../src/session-cockpit.ts';
-import { linkedSessionPage, linkedSessionsMarkup, sessionOpens } from '../public/core/linked-sessions.js';
+import { linkedSessionPage, sessionOpens } from '../public/core/linked-sessions.js';
+import { linkedSessionsPart } from '../public/screens/work/linked.js';
 
 const now = Date.parse('2026-12-30T10:00:00.000Z');
 const thread = 'https://app.t3.codes/threads/env-1/mcp%3Athread-1';
@@ -47,7 +48,7 @@ test('a session page says which cockpit it runs in and opens its thread there, u
   const page = linkedSessionPage(inT3, { now });
   assert.match(page, /Claude Code in T3 Code/);
   assert.match(page, /href="https:\/\/app\.t3\.codes\/threads\/env-1\/mcp%3Athread-1"[^>]*>[\s\S]*Open in T3 Code/);
-  assert.match(linkedSessionsMarkup({ item: { id: '184' } }, { sessions: [inT3] }, { now }), /Claude Code in T3 Code/);
+  assert.match(linkedSessionsPart({ item: { id: '184' } }, { sessions: [inT3] }, { now }), /Claude Code in T3 Code/);
   assert.deepEqual(sessionOpens({ ...inT3, remoteUrl: 'https://claude.ai/code/session_0123456789' }), { app: 'Claude', url: 'https://claude.ai/code/session_0123456789' });
   const inOrca = linkedSessionPage({ ...session, cockpit: { app: 'orca', name: 'Orca', url: '' } }, { now });
   assert.match(inOrca, /Claude Code in Orca/);

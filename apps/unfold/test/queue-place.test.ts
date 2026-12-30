@@ -7,6 +7,7 @@ import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { queuePlaces } from '../src/queue-place.ts';
 import { placeAdvice, placeReason, placeWord } from '../public/core/queue-line.js';
 import { detailMarkup } from '../public/screens/work/detail.js';
+import { nowPage } from '../public/screens/now/page.js';
 import { workRow } from '../public/screens/work/list.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
@@ -70,8 +71,8 @@ test('the words name the place, what comes first and how to start sooner', () =>
 
 test('the Work Item page links what starts first and blames no worker for a busy line', () => {
   const html = page(queued(third));
-  assert.match(html, /id="work-status-headline">Queued · 3rd in line</);
-  assert.match(html, /3rd in line\. <a href="#work\/7">Fix &lt;b&gt;<\/a> and <a href="#work\/8">Work Item 8<\/a> start first\./);
+  assert.match(html, /id="work-standing-title">3rd in line</);
+  assert.match(html, /<a href="#work\/7">Fix &lt;b&gt;<\/a> and <a href="#work\/8">Work Item 8<\/a> start first\./);
   assert.match(html, /raise its priority in ClickUp/);
   assert.doesNotMatch(html, /No worker has picked this up/);
   assert.match(page(queued({ place: 1, ahead: [] })), /No worker has picked this up for 3 h/);
@@ -79,8 +80,8 @@ test('the Work Item page links what starts first and blames no worker for a busy
 
 test('Now, the Queued lane and the live view say the same place', () => {
   const { item } = queued(third);
-  const html = nowMarkup({ data: { demo: false, waiting: [], running: [], recent: [], active: [item], errors: {}, fetchedAt: item.createdAt }, error: null, loading: false, summary: { data: null, error: null } } as any, { userName: 'op' } as any, now);
-  assert.match(html, /now-flight-state" title="“Fix &lt;b&gt;” and “Work Item 8” start first\.">3rd in line</);
+  const html = nowPage({ data: { demo: false, waiting: [], running: [], recent: [], active: [item], errors: {}, fetchedAt: item.createdAt }, error: null, summary: { data: null, error: null } } as any, { snoozes: [] } as any, now);
+  assert.match(html, /3rd in line\. “Fix &lt;b&gt;” and “Work Item 8” start first\./);
   assert.match(workRow(item, { lane: 'queued', team: '' }), /3rd in line/);
   assert.deepEqual(liveSentence(liveModel({ detail: queued(third), now })), { head: '3rd in line.', sub: '“Fix <b>” and “Work Item 8” start first.', tone: 'neutral' });
 });

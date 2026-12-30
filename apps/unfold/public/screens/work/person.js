@@ -32,12 +32,12 @@ function ownWorkCommands(item, own, busy) {
   const stage = ownWorkStage(item);
   if (!own.mine || stage === 'reading') return { actions: '', more: '' };
   const command = (name, options) => button({ size: 'sm', action: 'own-work-command', data: { id: item.id, command: name }, disabled: busy, ...options });
-  const other = (action, options) => button({ size: 'sm', action, data: { id: item.id }, disabled: busy, ...options });
+  const other = options => button({ size: 'sm', data: { id: item.id }, disabled: busy, ...options });
   return {
     actions: own.canReview && ['open', 'turn'].includes(stage) ? command('review', { label: own.reviewRequestedAt ? 'Have it read again' : 'Have Ploeg read it', icon: 'eye', size: 'md', busy }) : '',
     more: [
-      other('own-work-name', { label: stage === 'working' ? 'Name the pull request' : 'Use another pull request', icon: 'pull-request' }),
-      other('own-work-hand-over', { label: 'Let agents finish it', icon: 'bot' }),
+      other({ action: 'own-work-name', label: stage === 'working' ? 'Name the pull request' : 'Use another pull request', icon: 'pull-request' }),
+      other({ action: 'own-work-hand-over', label: 'Let agents finish it', icon: 'bot' }),
       stage === 'open' ? '' : command('finish', { label: 'It is done', icon: 'check' }),
     ].join(''),
   };

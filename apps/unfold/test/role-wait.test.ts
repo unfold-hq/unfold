@@ -7,6 +7,7 @@ import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { roleWaitSentence } from '../public/core/role-wait.js';
 import { workerWait } from '../public/core/slow-start.js';
 import { detailMarkup } from '../public/screens/work/detail.js';
+import { nowPage } from '../public/screens/now/page.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
 
@@ -26,9 +27,8 @@ const page = (detail: any) => detailMarkup(detail, { lane: 'leased', team: '', d
 
 test('the Work Item page links the work that comes first and never sends anyone to the workers', () => {
   const html = page(waiting());
-  assert.match(html, /id="work-status-headline">Waiting for the reviewer · Round 3</);
+  assert.match(html, /id="work-standing-title">Waiting for the reviewer</);
   assert.match(html, /The Team’s reviewer works on <a href="#work\/105">Fix the &lt;total&gt;<\/a> \(since \d\d:\d\d\) first\. Ploeg starts this by itself after that\./);
-  assert.match(html, /Nothing is needed now\./);
   assert.doesNotMatch(html, /No worker has picked this up|is waiting for a worker/);
   assert.equal(workerWait(waiting(), now), null);
 });
@@ -50,9 +50,8 @@ test('the live view and Now say the same, and a Work Item that runs says nothing
   assert.match(sentence.sub, /The Team’s reviewer works on “Fix the <total>”/);
   assert.doesNotMatch(liveSentence(liveModel({ detail: waiting(busy, 'running'), now })).head, /Waiting/);
   const { item } = waiting();
-  const html = nowMarkup({ data: { demo: false, waiting: [], running: [], recent: [], active: [item], errors: {}, fetchedAt: asked }, error: null, loading: false, summary: { data: null, error: null } } as any, { userName: 'op' } as any, now);
-  assert.match(html, /now-flight-state">Waiting for the reviewer/);
-  assert.match(html, /works on “Fix the &lt;total&gt;”/);
+  const html = nowPage({ data: { demo: false, waiting: [], running: [], recent: [], active: [item], errors: {}, fetchedAt: asked }, error: null, summary: { data: null, error: null } } as any, { snoozes: [] } as any, now);
+  assert.match(html, /The Team’s reviewer works on “Fix the &lt;total&gt;”/);
   assert.doesNotMatch(html, /Between Runs/);
 });
 

@@ -34,7 +34,7 @@ function boardSwitch(sources, queue, board) {
   return segmented({ label: 'Board', action: 'start-board', items: [{ id: '', label: 'All', count: queue.length }, ...boards].map(item => ({ ...item, selected: item.id === board })) });
 }
 
-const toggle = (action, label) => button({ id: action, label, size: 'sm', variant: 'ghost', action });
+const toggle = ({ action, label }) => button({ id: action, label, size: 'sm', variant: 'ghost', action });
 
 const unreadable = new Set(['unknown_connection', 'permission_required']);
 const onlyANumber = /^List \d{6,}$/;
@@ -79,8 +79,8 @@ function queueParts({ queue, sources, board, all, include }) {
       ? rows(shown.map(entry => startRow(entry, sources.length > 1 && !chosen ? names.get(entry.sourceId) : '', !marked)), { label: 'Tasks to hand off', framed: true })
       : emptyState({ icon: 'help-circle', compact: true, title: 'No task agents can take right now', body: `${plural(held, 'open task')} ${held === 1 ? 'needs' : 'need'} something first. Include ${held === 1 ? 'it' : 'them'} to see why.` }),
     cluster([
-      visible.length > startLimit ? toggle('start-all', all ? `Show the first ${formatCount(startLimit)}` : `Show all ${formatCount(visible.length)}`) : '',
-      held ? toggle('start-include', include ? 'Hide tasks agents cannot take' : `Include tasks agents cannot take (${formatCount(held)})`) : '',
+      visible.length > startLimit ? toggle({ action: 'start-all', label: all ? `Show the first ${formatCount(startLimit)}` : `Show all ${formatCount(visible.length)}` }) : '',
+      held ? toggle({ action: 'start-include', label: include ? 'Hide tasks agents cannot take' : `Include tasks agents cannot take (${formatCount(held)})` }) : '',
     ]),
   ];
 }

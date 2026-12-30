@@ -59,6 +59,7 @@ function readNote({ points, files, truncated }, byPerson) {
  * @returns {string}
  */
 export function lookFirstPart(entry, { id, canSendBack = false, address = '', byPerson = false }) {
+  if (entry?.error) return section({ id: 'work-look-first', title: 'Look here first', level: 3, body: note({ text: `Unfold could not work out where to look first. ${entry.error.message}` }) });
   if (!entry?.data) return '';
   const { points } = entry.data;
   const drawn = points.map(point => pointRow(point, { sendBackId: canSendBack ? id : '', address }));

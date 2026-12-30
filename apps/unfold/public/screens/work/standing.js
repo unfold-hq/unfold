@@ -96,14 +96,14 @@ function forReview(detail, plan, sendsBack) {
   };
 }
 
-function working(live) {
+function working(live, heldBack) {
   const role = live.running.role.toLowerCase();
   const warning = healthWarning(live.health);
   const doing = moveWords(currentMove(live)?.title ?? '');
   const now = doing ? `Now: ${doing}${/[.!?…]$/.test(doing) ? '' : '.'}` : live.transcriptMissing ?? '';
   return {
     head: warning ? `The ${role} is at work, but look at this` : `The ${role} is at work`, tone: healthTone(live.health), live: !warning,
-    subHtml: escape([warning, now, warning ? '' : 'Nothing is needed from you.'].filter(Boolean).join(' ')),
+    subHtml: escape([warning, now, warning || heldBack ? '' : 'Nothing is needed from you.'].filter(Boolean).join(' ')),
   };
 }
 
@@ -149,7 +149,7 @@ export function standingOf(detail, model, { reason = null, plan = null, sendsBac
   const astray = offCourseStanding(detail, model);
   if (astray) return astray;
   if (item.state === 'leased' && betweenRuns(detail) && filmBeingMade(model.changeProof)) return filmStanding;
-  return live.running ? working(live) : waits(detail, model, live);
+  return live.running ? working(live, Boolean(detail.brokenConnection)) : waits(detail, model, live);
 }
 
 /** What happened to a Work Item before it came to stand where it does, each as one quiet line. */

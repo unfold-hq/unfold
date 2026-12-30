@@ -27,9 +27,8 @@ function handedRow({ sourceId, taskId, title, team, at, busy }, context) {
 }
 
 function queuedRow(entry, explainsBudget, context) {
-  const { what, why } = queuedWords(entry, { explainsBudget });
   const leased = entry.state === 'leased';
-  return thingRow({ key: `q-${entry.id}`, id: `now-row-q-${entry.id}`, href: workHref(entry.id), title: entry.title || `Work Item ${entry.id}`, icon: leased ? 'circle-half' : 'circle-dashed', text: why || `${what}.`, time: leased ? '' : timed(entry.updatedAt ?? entry.createdAt, context) }, context);
+  return thingRow({ key: `q-${entry.id}`, id: `now-row-q-${entry.id}`, href: workHref(entry.id), title: entry.title || `Work Item ${entry.id}`, icon: leased ? 'circle-half' : 'circle-dashed', text: queuedWords(entry, { explainsBudget }), time: leased ? '' : timed(entry.updatedAt ?? entry.createdAt, context) }, context);
 }
 
 function notPickedUp(entry, pending, now) {
@@ -41,7 +40,7 @@ const unlistedTitle = ({ origin }) => origin?.taskId ? `Task ${origin.taskId}` :
 
 /**
  * What agents have in hand and nobody has to act on: each Work Item once, first what runs, then what the person just
- * handed over, then what waits for a worker.
+ * handed over, then what waits for an agent.
  * @returns {{ rows: string[], agents: number, waits: number, ids: Set<string> }}
  */
 export function workRows(view, options, context) {
@@ -63,7 +62,7 @@ export function workRows(view, options, context) {
 
 /** One sentence on what agents do, `clear` when nothing waits for the person. */
 export function calmLine({ agents, waits }, clear) {
-  const parts = [agents ? `${format.plural(agents, 'agent')} ${agents === 1 ? 'is' : 'are'} at work` : '', waits ? `${format.plural(waits, 'task')} ${waits === 1 ? 'waits' : 'wait'} for a worker` : ''].filter(Boolean);
+  const parts = [agents ? `${format.plural(agents, 'agent')} ${agents === 1 ? 'is' : 'are'} at work` : '', waits ? `${format.plural(waits, 'task')} ${waits === 1 ? 'waits' : 'wait'} for an agent` : ''].filter(Boolean);
   if (!parts.length) return 'No agent is at work.';
   return `${format.listed(parts)}. ${clear ? 'You see it here when they need you.' : 'You do not have to do anything for that.'}`;
 }

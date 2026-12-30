@@ -24,7 +24,7 @@ const listLooks = {
 };
 
 const standingOf = (looks, state) => looks[state] ? badge({ ...looks[state], size: 'sm' }) : '';
-const takeOff = (name, action, data) => iconButton({ icon: 'x', label: `Take ${name} off this project`, size: 'sm', action, data: { ...data, name } });
+const takeOff = ({ name, action, data }) => iconButton({ icon: 'x', label: `Take ${name} off this project`, size: 'sm', action, data: { ...data, name } });
 const adds = (label, href) => button({ label, size: 'sm', href });
 
 /** Whether commits on a repository name the page of the session that made them, for whoever may change that; everybody who reads the repository then sees the address of this Unfold. */
@@ -44,7 +44,7 @@ function codeSection(project, { repositories, lists, manage }, mayEditProject) {
   const items = repositories.map((entry, index) => row({
     title: entry.name, icon: 'code', badge: standingOf(repositoryLooks, entry.state), textHtml: routeWords(repositories, lists, index),
     extra: mayEditProject && manage ? sessionLinksChoice(entry, index) : '',
-    controls: mayEdit && (index || !lists.length) ? takeOff(entry.name, 'project-repository-remove', { key: entry.key }) : '',
+    controls: mayEdit && (index || !lists.length) ? takeOff({ name: entry.name, action: 'project-repository-remove', data: { key: entry.key } }) : '',
   }));
   return section({ id: 'project-code', title: 'Code', actions: mayEdit ? adds('Add a repository', `#projects/${project.id}/code`) : '', body: rows(items, { label: 'Code', framed: true, empty: 'Any ready repository.' }) });
 }
@@ -58,7 +58,7 @@ function assignWords(lists) {
 function tasksSection(project, { lists, manage, repositories, team }, mayEdit) {
   const items = lists.map(entry => row({
     title: entry.name, icon: 'tasks', badge: standingOf(listLooks, entry.state),
-    controls: manage && mayEdit ? takeOff(entry.name, 'project-list-remove', { list: entry.id }) : '',
+    controls: manage && mayEdit ? takeOff({ name: entry.name, action: 'project-list-remove', data: { list: entry.id } }) : '',
   }));
   return section({
     id: 'project-tasks', title: 'Tasks', description: assignWords(lists), actions: manage && mayEdit && repositories.length && team ? adds('Add a List', `#projects/${project.id}/tasks`) : '',

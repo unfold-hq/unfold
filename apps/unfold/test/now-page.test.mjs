@@ -59,7 +59,7 @@ test('every Work Item stands on the page once, whatever Ploeg also lists it unde
   }, { handed: [{ id: 1, at: ago(5), channel: 'browser', prepared: null, team: 'delivery', origin: { kind: 'task', sourceId: 's', taskId: '1' }, workItem: waiting[0], note: '' }] });
   const found = titles(html);
   assert.deepEqual(found, ['Work 1', 'Work 2', 'Work 5', 'Work 6', 'Work 7']);
-  assert.match(html, /1 agent is at work and 1 task waits for a worker\. You do not have to do anything for that\./);
+  assert.match(html, /1 agent is at work and 1 task waits for an agent\. You do not have to do anything for that\./);
 });
 
 test('a row says in one sentence what is needed and keeps the rest behind its arrow', () => {

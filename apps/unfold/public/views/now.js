@@ -529,7 +529,6 @@ async function openCancel(element) {
   dialog.innerHTML = cancelDialogMarkup(detail, { demo });
   dialog.returnValue = '';
   dialog.addEventListener('close', () => {
-    dialog.className = previousClass;
     if (dialog.returnValue === 'cancel' && !demo) void submitCancel(entry);
     else document.getElementById(element.id)?.focus({ preventScroll: true });
   }, { once: true });

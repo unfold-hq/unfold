@@ -5,6 +5,7 @@ import { headingMeta } from '../screens/work/heading.js';
 import { answerDialogMarkup, answerField, resumeDialogMarkup } from '../screens/work/question.js';
 import { talkField } from '../screens/work/talk.js';
 import { stepDialogMarkup } from '../screens/work/trace.js';
+import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../screens/work/open-in.js';
 import { contextErrors } from '../core/context-files.js';
 import { ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, laneBackLabel } from '../screens/work/lanes.js';
 import { workItemRef } from '../screens/work/records.js';
@@ -1908,7 +1909,6 @@ export default {
   render: renderWork,
   actions: {
     'ploeg-refresh': () => state.ploegLoading || work.refreshing ? null : Promise.all([loadOverview({ fresh: true, quiet: Boolean(state.ploeg?.available), spinner: true }).catch(error => notify(error.message, true)), work.detailId ? loadDetail(work.detailId, { fresh: true, quiet: Boolean(state.ploegDetail) }).catch(error => notify(error.message, true)) : null]),
-    'ploeg-close': () => closeDetail(),
     'ploeg-lane': selectLane,
     'ploeg-more': () => loadMore(),
     'work-detail-retry': () => work.detailId && loadDetail(work.detailId, { fresh: true }),

@@ -7,8 +7,8 @@ import { workItemRef } from '../work/records.js';
 import { taskChip } from '../../core/trackers.js';
 import { blockerNames } from '../../core/blockers.js';
 import { budgetSentence } from '../../core/budget-wait.js';
-import { placeWord } from '../../core/queue-line.js';
-import { roleWaitOf, roleWaitSentence } from '../../core/role-wait.js';
+import { placeReason, placeWord } from '../../core/queue-line.js';
+import { roleWaitSentence } from '../../core/role-wait.js';
 import { trackerReference } from '../../core/terms.js';
 import { ownWorkOf, ownWorkWords } from '../../core/own-work.js';
 import { amount, moment } from './reading.js';
@@ -124,18 +124,25 @@ export function leftoverLine(entry, context) {
   return note({ icon: 'alert', html: `Run ${escape(run.id)}${who ? ` (${who})` : ''} is still marked running: Ploeg did not close it when it stopped this Work Item. ${hold} until the Work Item runs again or is cancelled.` });
 }
 
+const inFlightWords = { ingested: 'Received', leased: 'Between Runs' };
+
 /**
- * What a Work Item in flight without a running Run waits for: `what` in a few words and `why` as a sentence, '' when the
- * words say it all.
+ * What a Work Item in flight without a running Run waits for, as one or two sentences. `explainsBudget` holds the rows
+ * that say how a Team's budget stands.
+ * @param {object} entry
+ * @param {{ explainsBudget?: Set<string> }} [context]
+ * @returns {string}
  */
-export function queuedWords(entry, context = {}) {
-  const leased = entry.state === 'leased';
+export function queuedWords(entry, { explainsBudget } = {}) {
   const blockedBy = blockerNames(entry);
   const unfunded = blockedBy ? '' : budgetSentence(entry);
+  const own = ownWorkOf(entry);
+  if (unfunded) return `Waiting for budget.${explainsBudget?.has(String(entry.id)) ? ` ${unfunded}` : ''}`;
+  if (own) return `${ownWorkWords(entry).chip}.`;
+  if (blockedBy) return `Waiting for ${blockedBy}.`;
   const place = placeWord(entry);
-  const behind = blockedBy || unfunded || place ? null : roleWaitOf(entry);
-  const what = unfunded ? 'Waiting for budget' : ownWorkOf(entry) ? ownWorkWords(entry).chip : behind ? `Waiting for the ${behind.role}` : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : place || 'Waiting for a worker';
-  return { what, place, why: context.explainsBudget?.has(String(entry.id)) ? unfunded : behind ? roleWaitSentence(entry) : '' };
+  if (place) return `${place}. ${placeReason(entry)}`;
+  return roleWaitSentence(entry) || `${inFlightWords[entry.state] ?? 'Waiting for a worker'}.`;
 }
 
 /** The first row with each explanation of a Team that waits for budget, so that no Team reads the same one twice. */
