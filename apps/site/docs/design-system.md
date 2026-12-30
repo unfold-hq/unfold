@@ -63,6 +63,10 @@ A link is text with a red line under it. Red text appears only on hover, so red 
 
 `on-dark`, `on-accent`, `panel--ink` and `yours` set the tokens for what is inside them, so a component works on any ground.
 
+## Motion
+
+Motion answers something the reader did or shows the one thing a page is about. It takes `--duration-fast` for a press or a hover, `--duration-base` for something that appears and `--duration-slow` for a drawing, always with `--ease-out`. From page to page the text fades while the header stays where it is, in browsers that can do that. With reduced motion everything stands in its end state at once, so the end state must tell the same story.
+
 ## Shared parts
 
 | Part                    | Use                                                                                                                                                     |
