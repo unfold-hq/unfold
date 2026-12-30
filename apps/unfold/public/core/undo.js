@@ -1,7 +1,5 @@
-import { escape, safeUrl } from './dom.js';
-import { button } from './ui.js';
+import { safeUrl } from './dom.js';
 
-const revertButtonOn = Object.freeze({ gitlab: 'GitLab', github: 'GitHub' });
 const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 /**
@@ -41,23 +39,3 @@ Done when:
   return { title: `Undo: ${name}`, brief, team, repository: target?.owner && target?.repo ? `${target.owner}/${target.repo}` : '', baseBranch: target?.baseBranch ?? '' };
 }
 
-const outLink = (url, label) => `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${label}<span class="sr-only"> (opens in a new tab)</span></a>`;
-
-/** Names the pull request that took a merged change out again, with a link where the change's own link gives the address. */
-export function revertLink(detail) {
-  const number = detail.revertedBy?.number;
-  if (!Number.isInteger(number)) return 'a later pull request';
-  const { pullRequest } = detail.item;
-  const own = safeUrl(pullRequest?.url) ?? '';
-  const label = `pull request #${number}`;
-  return own.endsWith(`/${pullRequest?.number}`) ? outLink(own.replace(/\d+$/, String(number)), label) : label;
-}
-
-/** The Done box's offer to take out a change that went in and was wrong after all; empty when nothing was merged. */
-export function undoOffer(detail) {
-  const change = mergedChange(detail);
-  if (!change) return '';
-  const forge = revertButtonOn[change.forge];
-  const quicker = forge && change.url ? ` May you merge there yourself? Then <strong>Revert</strong> on ${outLink(change.url, `pull request #${change.number} in ${forge}`)} is quicker.` : '';
-  return `<div class="work-undo"><p><strong>Wrong after all?</strong> Agents can take this change out again and keep what was merged later. You review it before it goes in.${quicker}</p>${button({ label: 'Undo this change', icon: 'undo', variant: 'secondary', size: 'sm', action: 'work-undo' })}</div>`;
-}

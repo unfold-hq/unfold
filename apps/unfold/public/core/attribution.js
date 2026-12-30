@@ -1,5 +1,3 @@
-import { escape } from './dom.js';
-import { dateTime, percent, plural } from './format.js';
 
 /** How many open attributions one bug may have: more than that is a systemic bug, not a card's (Ploeg ADR-0052). */
 export const maxCracksPerBug = 3;

@@ -1,6 +1,6 @@
 import { escape } from './core/dom.js';
 import { icon } from './core/icons.js';
-import { dateTime, namedDate, plural, relativeWords, time } from './core/format.js';
+import { dateTime, namedDate, relativeWords, time } from './core/format.js';
 import { auditEvent } from './core/states.js';
 import * as ui from './core/ui.js';
 import { actionPhrase } from './controls/action-phrases.js';
@@ -235,30 +235,6 @@ export function exportButtons({ action, shown = true, what = 'what is listed', c
 /** The rows of one Work Item, newest first: Unfold's records and the Ploeg events that name their person. */
 export function workActionRows(records, detail) {
   return newestFirst(withoutEchoes((records || []).map(recordRow), engineRows(detail.events, detail.item.id)));
-}
-
-/**
- * The Work Item page's "Who did what" card. `model.actions` is `{ records, nextBefore, error }` or null while loading;
- * `detail.events` adds Ploeg's attributed events, marked as from the engine.
- */
-export function workActionsMarkup(detail, model) {
-  const loaded = model.actions;
-  const rows = workActionRows(loaded?.records, detail);
-  const admin = model.userRole === 'admin';
-  const hint = `<p class="meta action-log-hint">${escape(visibilityHint({ admin, engine: true }))}</p>`;
-  const demo = model.demoMode ? ui.demoNote('Demo workbench · only what was done here, nothing invented, no model calls, no spend') : '';
-  let body;
-  if (!loaded) body = `<div aria-busy="true">${ui.skeleton({ rows: 2, variant: 'table' })}</div>`;
-  else if (loaded.error && !rows.length) body = ui.emptyState({ icon: 'x-circle', tone: 'danger', compact: true, title: 'Could not load who did what', body: `<p role="alert">${escape(loaded.error)}</p>`, actions: ui.button({ label: 'Try again', action: 'work-actions-retry', data: { id: detail.item.id } }) });
-  else if (!rows.length) body = ui.emptyState({ icon: 'user', compact: true, title: admin ? 'Nobody has acted on this Work Item yet' : 'You have not acted on this Work Item yet', body: `<p>${escape('Approving, rejecting, stopping, asking or adding context here, or through an editor or MCP client, shows up in this list.')}</p>` });
-  else {
-    const partial = loaded.error ? `<p class="meta" role="alert">${icon('alert')} ${escape(`Unfold’s records could not be read: ${loaded.error}`)}</p>` : '';
-    const more = loaded.nextBefore ? `<p class="meta">${escape(`Showing the latest ${plural(loaded.records.length, 'action')} from Unfold.`)} <a href="#activity/actions">${escape('See them all on Activity')}</a></p>` : '';
-    body = `${partial}${actionTable(rows, { caption: 'Who did what on this Work Item', now: model.now, userId: model.userId })}${more}`;
-  }
-  const actions = exportButtons({ action: 'work-actions-export', shown: rows.length > 0 });
-  const note = !loaded ? '' : loaded.error && !rows.length ? 'Could not be loaded' : rows.length ? 'What people did, newest first' : admin ? 'Nobody has acted on it yet' : 'You have not acted on it yet';
-  return ui.foldCard({ id: 'work-actions', title: 'Who did what', total: rows.length || null, note, body: `<div class="action-log-body">${demo}${hint}${body}${actions ? `<div class="card-actions">${actions}</div>` : ''}</div>`, open: Boolean(model.openSections?.has('work-actions')) });
 }
 
 /** The two Activity pages as one switch: Ploeg's events and who did what. */

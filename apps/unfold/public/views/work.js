@@ -29,7 +29,6 @@ import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../core/run-log.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { workToOpen } from '../core/open-in.js';
-import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../core/open-in-view.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
 import { answerLimit, answerNote, answeredNotResumed, optionAnswer, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
@@ -1326,13 +1325,9 @@ function openCheckout() {
   const card = work.card?.id === work.detailId ? work.card.data : null;
   const offered = detail && workToOpen(detail, { card });
   if (!offered) return;
-  const dialog = $('#confirm-dialog');
-  const previousClass = dialog.className;
   openIn = { work: offered, listening: undefined, opening: null };
-  dialog.className = 'dialog work-checkout-dialog';
-  dialog.innerHTML = openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin });
-  dialog.addEventListener('close', () => { openIn = null; dialog.className = previousClass; $('[data-action="work-checkout"]')?.focus(); }, { once: true });
-  dialog.showModal();
+  const dialog = openPloegDialog(openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin }));
+  dialog.addEventListener('close', () => { openIn = null; }, { once: true });
   void findListeningApps(openIn);
 }
 

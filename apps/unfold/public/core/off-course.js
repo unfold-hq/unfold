@@ -1,11 +1,6 @@
 import { escape } from './dom.js';
-import { button, callout } from './ui.js';
 import { compactDuration, dateTime } from './format.js';
 const secondsSince = (since, now) => { const at = Date.parse(since ?? ''); return Number.isFinite(at) ? Math.max(0, (now - at) / 1000) : null; };
-const sentence = text => text ? `${text}${/[.!?]$/.test(text) ? '' : '.'}` : '';
-/** What the agent wrote that raised an alert, quoted. */
-export const words = (wrote, element, className) => wrote ? `<${element} class="${className}" dir="auto">It wrote: “${escape(wrote)}”</${element}>` : '';
-
 const people = many => `${many}\u00a0${many === 1 ? 'person' : 'people'}`;
 
 /**
@@ -46,23 +41,6 @@ export function lasting(problem, now) {
 /** The Runs of a course response whose alerts still stand, without the ones answered in this tab. */
 export function strayingRuns(runs, answered = null) {
   return offCourseRuns({ offCourse: (runs ?? []).map(run => ({ runId: run.runId, told: run.told ?? null, problems: (run.alerts ?? []).filter(alert => alert.endedAt === null) })) }, answered);
-}
-
-/**
- * The box at the top of a Work Item whose running agent went off course: what is wrong, for how long, the measured
- * fact or the agent's own words, what to do, who was told, and the ways to do it. `correct` is the page's button that corrects the agent, when
- * the person can, and `actions` its other ones, such as a note.
- * @param {{ runId: string, told?: { now: number, later: number, missed: number }|null, alerts?: object[] }[]} runs The runs of a course answer.
- * @param {{ workItemId: string, now?: number, answered?: Set<string>|null, busy?: boolean, correct?: string, actions?: string[] }} options
- * @returns {string}
- */
-export function offCourseBox(runs, { workItemId, now = Date.now(), answered = null, busy = false, correct = '', actions = [] }) {
-  return strayingRuns(runs, answered).map(({ runId, told, problems: [first, ...rest] }) => {
-    const also = rest.length ? `<p>Also: ${escape(rest.map(alert => alert.title.toLowerCase()).join('; '))}.</p>` : '';
-    const fine = button({ label: 'It is fine', icon: 'check', variant: 'ghost', size: 'sm', action: 'work-course-fine', disabled: busy, data: { id: workItemId, run: runId } });
-    const look = button({ label: 'See what it does', icon: 'eye', size: 'sm', action: 'work-run', data: { id: runId } });
-    return `<section class="work-off-course" aria-label="Going off course">${callout({ tone: 'danger', icon: 'alert', title: `The agent ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}`, body: `<p>For ${lasting(first, now)} now. ${escape([sentence(first.reason), first.ask].filter(Boolean).join(' '))}</p>${words(first.wrote, 'p', 'work-off-course-wrote')}${also}${told ? `<p class="work-off-course-told">${escape(toldSentence(told))}${toNobody(told) ? ` ${tellMe}` : ''}</p>` : ''}`, actions: [correct, look, ...actions, fine].filter(Boolean) })}</section>`;
-  }).join('');
 }
 
 /** The alerts a person answered in this tab, by {@link alertKey}. */
