@@ -99,6 +99,8 @@ export type TicketRow = TicketRef & { identifier: string; title: string; url: st
 export type TicketList = { id: string; name: string; tracker: string; tickets: TicketRow[]; more: boolean; problem: string };
 /** A ticket a person reads before they do something with it. `conditions` is its Definition of Done, as far as it is a list. */
 export type TicketView = TicketRow & { text: string; facts: { ok: boolean; text: string }[]; conditions: string[]; revision: string };
+/** What a person already did on a ticket before agents go on with it: the branch it is on, and its open pull request, 0 for none. */
+export type WorkSoFar = { branch: string; pullRequest: number };
 /** A Team that can take a ticket, with what it may spend. */
 export type TicketTeam = { id: string; spend: string };
 export type TicketTeams = { teams: TicketTeam[]; problem: string };
@@ -127,10 +129,12 @@ export type Requests = {
   'project-here': { input: { path: string; name: string; chosen: string }; output: ProjectHere };
   'project-tickets': { input: { id: string }; output: { lists: TicketList[] } };
   ticket: { input: TicketRef; output: TicketView };
+  /** The id is '' for a ticket that is still to be made. */
   'ticket-teams': { input: TicketRef & { project: string }; output: TicketTeams };
   'ticket-make': { input: { source: string; title: string; text: string }; output: TicketRef & { url: string } };
   'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };
-  'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string }; output: { said: string; workItemId: string } };
+  'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar }; output: { said: string; workItemId: string } };
+  'work-bring-back': { input: { id: string }; output: { said: string } };
   'project-say': { input: { id: string; text: string }; output: ProjectView };
   'project-stop': { input: { id: string }; output: ProjectView };
   'project-decide': { input: { id: string; offer: string; yes: boolean; agreed: string }; output: ProjectView };

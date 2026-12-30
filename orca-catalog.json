@@ -18,6 +18,63 @@
       ],
       "releases": [
         {
+          "version": "0.7.0",
+          "commit": "ca0d7353e41f6029c01954bd44f8d795cbb3f783",
+          "contentHash": "0a437b673a66d6d18943fca0d80c99214fdda744f96289fe92ece2418fa8cfa0",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.274",
+          "name": "Unfold",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Unfold"
+            },
+            {
+              "kind": "commands",
+              "name": "Unfold: Show what waits for you"
+            },
+            {
+              "kind": "commands",
+              "name": "Unfold: Start work"
+            },
+            {
+              "kind": "commands",
+              "name": "Unfold: Refresh"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "hooks",
+              "name": "agent.launch.before"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Unfold"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "workspace:create",
+            "agent:launch",
+            "notifications:show",
+            "storage:own",
+            "secrets:own",
+            "settings:own"
+          ],
+          "images": {
+            "icon": {
+              "path": "apps/unfold/extensions/orca/assets/icon.png",
+              "alt": "Unfold",
+              "sha256": "1a35abbe728e77cc45752e188e5e997116f7ceb2b398ce15955dbbffe33b9b02",
+              "width": 256,
+              "height": 256
+            }
+          }
+        },
+        {
           "version": "0.6.0",
           "commit": "6b9551e44548a9216c99134e577767a31a609d3a",
           "contentHash": "e49ef4b40cedd74d700d521a1692aeaec0762047b0ad59dace5f681037ee4246",

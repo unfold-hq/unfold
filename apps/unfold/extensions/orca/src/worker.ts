@@ -12,7 +12,7 @@ import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
 import { plannedStart, startForm } from './start.ts';
 import { Steps } from './steps.ts';
-import { giveTicket, makeTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
+import { bringBack, giveTicket, makeTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
 import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
@@ -128,7 +128,8 @@ export class UnfoldPlugin {
     handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
     handle('ticket-make', ticket => makeTicket(this.#unfold, ticket));
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
-    handle('ticket-give', ({ project, team, revision, doneWhen, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim() }));
+    handle('ticket-give', ({ project, team, revision, doneWhen, note, work, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}) }));
+    handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
     handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
     handle('project-decide', async ({ id, offer, yes, agreed }) => { await decideIn(this.#unfold, id, offer, yes, agreed); void this.#lookAgain(); return this.#project(id); });
@@ -297,10 +298,13 @@ export class UnfoldPlugin {
     return { workItemId, path, said, message };
   }
 
-  async #give(asked: Parameters<typeof giveTicket>[1]): Promise<{ said: string; workItemId: string }> {
-    const given = await giveTicket(this.#unfold, asked);
+  #give(asked: Parameters<typeof giveTicket>[1]): Promise<{ said: string; workItemId: string }> { return this.#andLook(giveTicket(this.#unfold, asked)); }
+
+  /** Answers once the board shows what a person just did. */
+  async #andLook<Done>(doing: Promise<Done>): Promise<Done> {
+    const done = await doing;
     await this.#lookAgain();
-    return given;
+    return done;
   }
 
   /** Shows an open panel how the answer in a project comes along, until it is there. */

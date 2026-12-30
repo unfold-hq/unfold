@@ -97,6 +97,17 @@ test('a ticket that agents get without an Assignment is one Work Item that they 
   assert.deepEqual((await work()).map(({ id }) => id), ['900']);
 });
 
+test('agents go on from the branch and pull request of somebody who began, and bringing it back gives it to them again', async t => {
+  const { ask, ploeg, project, work } = await atWork(t), ref = { source: 'board', id: '7' }, branch = 'round-half-cents';
+  assert.deepEqual((await ask('ticket-teams', { ...ref, id: '', project })).teams, (await ask('ticket-teams', { ...ref, project })).teams);
+  const given = await ask('ticket-give', { ...ref, project, team: 'delivery', revision: '', doneWhen: '', note: 'Half cents go up.', work: { branch, pullRequest: 57 } });
+  assert.deepEqual(ploeg.calls.map(({ path, body }) => [path, body.branch ?? body.number ?? body.text]), [['own-work', branch], ['work-items/900/own-work/pull-request', 57], ['work-items/900/own-work/hand-over', undefined], ['work-items/900/notes', 'Half cents go up.']]);
+  assert.deepEqual((await work()).map(({ id, by }) => [id, by]), [['900', 'agents']]);
+  assert.deepEqual(await ask('work-bring-back', { id: given.workItemId }), { said: 'Work Item 900 is yours again, and no agent works on it.' });
+  assert.deepEqual(ploeg.calls.slice(4).map(({ path, body }) => [path, body.workItemId]), [['work-items/900/cancel', undefined], ['own-work', '900']]);
+  assert.deepEqual((await work()).map(({ id, by }) => [id, by]), [['900', 'you']]);
+});
+
 test('something that comes up becomes a ticket in the List, and no agent starts on it', async t => {
   const { ask, ploeg, filed } = await atWork(t);
   const ticket = await ask('ticket-make', { source: 'board', title: 'Show the total on the button', text: 'Seen in **checkout**.' });
