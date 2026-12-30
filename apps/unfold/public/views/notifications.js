@@ -1,9 +1,10 @@
-import { state, onForget } from '../core/state.js';
+import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify } from '../core/dom.js';
 import { badge, button, callout, card, cluster, columns, copyLine, field, fieldset, form, note, openRow, row, rows, stack, timeAt, toggle } from '../components/index.js';
 import { failureOf } from '../core/failure.js';
-import { followingPreferences, proposedTriggers } from '../core/push-offer.js';
+import { proposedTriggers } from '../core/push-offer.js';
+import { noticesPath as path, ownNotices as view, pushSupported, subscribeBrowser } from '../core/own-notices.js';
 import { confirmAction } from './dialogs.js';
 import { administers, notReadYet, renderSettings } from './settings-page.js';
 import { administrator } from '../core/administrators.js';
@@ -12,10 +13,6 @@ import { whyNotSent } from '../core/notice-trouble.js';
 import { awayCard, dayInWords } from '../core/away.js';
 import { plural } from '../core/format.js';
 
-const view = { data: null, error: null, busy: '' };
-onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
-
-const path = '/api/me/notifications';
 const testSettlesMs = 6000;
 const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Not sent', 'neutral'] };
 const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours', away: 'You were away' };
@@ -25,20 +22,6 @@ const channelHelp = {
   'web-push': 'Notices arrive in this browser even when Unfold is closed. On iPhone and iPad, add Unfold to the Home Screen first.',
   slack: 'Notices arrive as direct messages from the Unfold app. Give the email address of your Slack account; Slack then asks you there to confirm the link.',
 };
-
-/** Whether this browser can subscribe to Web Push. */
-export function pushSupported(scope = globalThis) {
-  return Boolean(scope.navigator?.serviceWorker && scope.PushManager && scope.Notification);
-}
-
-/** The application server key of `PushManager.subscribe` from a base64url VAPID public key. */
-export function applicationServerKey(publicKey) {
-  const base64 = String(publicKey).replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
-  return Uint8Array.from(binary, char => char.charCodeAt(0));
-}
-
-const sameKey = (held, key) => !held || (held.byteLength === key.byteLength && new Uint8Array(held).every((byte, index) => byte === key[index]));
 
 /** The preferences once this browser is subscribed: Web Push on, with the proposed moments for a person who chose nothing yet. */
 export function subscribedPreferences({ preferences, triggers }) {
@@ -193,35 +176,7 @@ async function showArrival() {
   list.innerHTML = recentNotices(recent);
 }
 
-/** The person's notifications as this page last read or saved them, or null when they never opened it. */
-export const savedNotices = () => view.data;
-
 const show = data => { view.data = data; state.silence = { ...state.silence ?? silenceFrom(null), away: data.preferences?.away?.until ?? null }; if (state.view === 'notifications' && state.bootstrap) render(); };
-
-/**
- * Asks the browser for permission, which it shows only after the tap that called this, subscribes it through the
- * service worker and registers the subscription. A subscription made with an earlier key of this server receives
- * nothing any more, so it is replaced. Returns the Notifications view, or null when the browser refused.
- */
-export async function subscribeBrowser(publicKey) {
-  if (await Notification.requestPermission() !== 'granted') return null;
-  const registration = await navigator.serviceWorker.register('/sw.js');
-  await navigator.serviceWorker.ready;
-  const key = applicationServerKey(publicKey);
-  const held = await registration.pushManager.getSubscription();
-  const current = held && !sameKey(held.options?.applicationServerKey, key) ? (await held.unsubscribe(), null) : held;
-  const subscription = current ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  return api(`${path}/channels/web-push/subscriptions`, { method: 'POST', body: JSON.stringify(subscription.toJSON()) });
-}
-
-/**
- * Turns messages on in this browser for what the person started or reported themselves, with no other moment chosen for
- * them. Takes the Notifications view that offered it and returns the new one, or null when this browser cannot get messages.
- */
-export async function followHere({ channels }) {
-  const subscribed = await subscribeBrowser(channels.find(channel => channel.id === 'web-push').publicKey).catch(problem => { if (problem instanceof DOMException) return null; throw problem; });
-  return subscribed && api(path, { method: 'PUT', body: JSON.stringify(followingPreferences(subscribed.preferences)) });
-}
 
 async function subscribe() {
   const push = view.data?.channels.find(channel => channel.id === 'web-push');
