@@ -48,8 +48,8 @@ function select(name, items, selected, extra = '') {
 }
 
 /**
- * Marks the field `id` of an open dialog form invalid with `message`, or clears it when `message` is empty.
- * Returns the field so the caller can focus it.
+ * Marks the field or the set of choices `id` of an open dialog form invalid with `message`, or clears it when `message`
+ * is empty. Returns what the caller can focus: the field, or the first choice.
  * @param {HTMLFormElement} form
  * @param {string} id
  * @param {string} [message]
@@ -57,14 +57,15 @@ function select(name, items, selected, extra = '') {
  */
 export function fieldError(form, id, message = '') {
   const control = form.querySelector(`#${CSS.escape(id)}`);
+  const group = control?.matches('fieldset') ?? false;
   const error = form.querySelector(`[data-error-for="${id}"]`) ?? form.querySelector(`#${CSS.escape(id)}-error`) ?? errorLine(control, id, message);
-  if (control) { if (message) control.setAttribute('aria-invalid', 'true'); else control.removeAttribute('aria-invalid'); }
+  if (control && !group) { if (message) control.setAttribute('aria-invalid', 'true'); else control.removeAttribute('aria-invalid'); }
   if (error) { error.textContent = message; error.hidden = !message; }
-  return control;
+  return group ? control.querySelector('input') : control;
 }
 
 function errorLine(control, id, message) {
-  const holder = control?.closest('.field, .composer');
+  const holder = control?.closest('.field, .composer, .choices');
   if (!holder || !message) return null;
   const line = Object.assign(document.createElement('p'), { id: `${id}-error`, className: 'field-error' });
   line.setAttribute('role', 'alert');

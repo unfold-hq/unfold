@@ -189,10 +189,11 @@ function renderNow() {
   const options = pageOptions();
   const begins = Boolean(beginning.step) && nothingYet(view.data) && !hasOtherWork(view, options);
   const offered = pushOfferMarkup(offerKind(), { moment: momentNow() ?? undefined, busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
-  const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks }) : nowPage(view, options);
+  const waits = Boolean(view.data?.waiting?.length || view.data?.refused?.length || hasOtherWork(view, options));
+  const newcomer = prefs.get('lastVisit') === null && !prefs.get('practised') && (Boolean(view.data?.demo) || !waits);
+  const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks }) : nowPage(view, { ...options, newcomer });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : '';
   const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}${awayNotice(state.silence?.away)}`;
-  const waits = Boolean(view.data?.waiting?.length || view.data?.refused?.length || hasOtherWork(view, options));
   const offersLast = begins || waits;
   renderHtml(shell(`${offersLast ? '' : offered}${broken}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${refreshButton()}${begins ? '' : startWorkButton({ quiet: waits })}` }));
   restoreFocus();

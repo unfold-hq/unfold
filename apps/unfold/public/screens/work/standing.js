@@ -85,6 +85,7 @@ function settled(detail, model, landed) {
 
 function stoppedFor(detail, reason) {
   if (reason.code === 'approved_to_merge') return { head: 'Ready to merge', tone: reason.tone || 'review', subHtml: '' };
+  if (reason.code === 'unknown') return { head: 'Stopped, for a reason Unfold does not know', tone: 'attention', subHtml: whatStopped(detail) };
   return { head: `Stopped: ${reason.chip.charAt(0).toLowerCase()}${reason.chip.slice(1)}`, tone: reason.tone || 'attention', subHtml: whatStopped(detail) };
 }
 

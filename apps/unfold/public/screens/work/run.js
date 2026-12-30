@@ -68,7 +68,10 @@ export function runLogsMarkup(run, entry) {
   return disclosure({ summary: 'Pod logs', id: `work-run-logs-${run.id}`, body: `<div data-run-logs="${escape(run.id)}">${runLogsBody(run, entry)}</div>` });
 }
 
-const signalNames = Object.freeze({ quiet: 'Quiet', pace: 'Pace', time: 'Time', budget: 'Budget', repeat: 'Repeat' });
+const signalNames = Object.freeze({
+  tripwire: 'Tripwire', quiet: 'Quiet', pace: 'Pace', time: 'Time', out_of_role: 'Its Role', failing_ship: 'Tests when it shipped', order: 'Testing before it shipped', bent_test: 'Tests it changed',
+  first_change: 'First change', overstay: 'Reading', churn: 'Going in circles', checks: 'Decider checks', budget: 'Budget', repeat: 'Repeat',
+});
 
 /** Whole minutes since a Run's health was last computed, when it is shown from an older read (`entry.error`, or Ploeg's transcript unreadable); otherwise 0. */
 export function healthAge(entry, now = Date.now()) {
@@ -115,7 +118,7 @@ export function runHealthPart(run, entry, { now = Date.now() } = {}) {
   if (run.state !== 'running' || !data?.health) return '';
   const signals = healthMeta(data.health);
   const measured = (data.signals || []).map(signal => `${signalNames[signal.key] ?? signal.key}: ${healthMeta(signal.health).label}, ${signal.reason}`);
-  return section({ level: 4, title: 'How it goes', body: stack([
+  return section({ id: `work-run-course-${run.id}`, level: 4, title: 'How it goes', body: stack([
     rows([
       row({ icon: signals.glyph, tone: signals.tone, title: signals.label, text: data.reason, meta: measured.map(escape) }),
       data.judge ? judgeRow(run, entry, data.judge) : '',
@@ -176,7 +179,7 @@ function whyItEnded(run, { live, attempts, runs }) {
   const printed = output ? printedText(consoleSections(output), { label: `${outputLabel} in Run ${run.id}` }) : '';
   const next = handedOver || (failure ? [failureNote(failure, { live: live && !again }), again ? `Ploeg ran it again as Run ${again}.` : ''].filter(Boolean).join(' ') : '');
   return stack([
-    callout({ tone: stuck ? 'attention' : failure?.tone || 'danger', title, body: [reason ? logLike.test(reason) ? printedText(reason, { label: 'Why it ended' }) : text(reason) : '', text(next)] }),
+    callout({ tone: stuck ? 'attention' : failure?.tone || 'danger', title, body: [reason ? logLike.test(reason) ? printedText(reason, { label: 'Why it ended' }) : `<p data-private>${escape(reason)}</p>` : '', text(next)] }),
     output ? disclosure({ summary: outputLabel, body: printed, plain: true, open: !failure?.foldOutput }) : '',
   ]);
 }

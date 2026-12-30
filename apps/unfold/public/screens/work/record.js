@@ -52,7 +52,7 @@ function eventTitle(entry, meta, detail) {
 
 function eventRow(entry, detail, userId) {
   const meta = auditEvent(entry);
-  return row({ icon: meta.glyph, tone: meta.tone, titleHtml: eventTitle(entry, meta, detail), text: meta.detail, meta: [escape(actorName(entry.actor, { userId, personName: entry.actorName }))], time: timeAgo(entry.at) });
+  return row({ icon: meta.glyph, tone: meta.tone, titleHtml: eventTitle(entry, meta, detail), textHtml: meta.detail ? `<span data-private>${escape(meta.detail)}</span>` : '', meta: [escape(actorName(entry.actor, { userId, personName: entry.actorName }))], time: timeAgo(entry.at) });
 }
 
 function activityPart(detail, model) {

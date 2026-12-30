@@ -66,7 +66,7 @@ test('a waiting row says why it waits and what to do, and opens to the whole rea
   const html = draw();
   assert.match(words(rowOf(html, '108')), /Every Round ran, no result\. Open the Work Item/, 'plan_exhausted in needs_human says what happened, without hedging');
   assert.match(words(rowOf(html, '112')), /Cluster kept stopping the writer\. Look at the cluster \(evictions, node pressure, image pulls\), not the ticket\./);
-  assert.match(words(rowOf(html, '101')), /Stopped; open for details\. Open the Work Item and read its history\./, 'a row without the reason fields still says something');
+  assert.match(words(rowOf(html, '101')), /Stopped; open for details\. Read its history to see what happened\./, 'a row without the reason fields still says something');
   assert.match(words(opened('112')), /the cluster stopped the writer 10 times before it could finish, so the work was never really tried\./);
   assert.match(words(opened('107')), /Clarifies “Define the research brief”\./, 'a proposal says where it came from');
   assert.match(words(opened('107')), /No routing rule matched a repository/);

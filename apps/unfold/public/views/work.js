@@ -1479,8 +1479,9 @@ function refuse(form, id, message) {
 
 /** The same for a whole form, `{ fieldId: message }`: every wrong field says so and the first one gets the cursor. */
 function refuseAll(form, problems) {
-  const wrong = Object.entries(problems).filter(([id, message]) => { fieldError(form, id, message ?? ''); return Boolean(message); });
-  if (wrong.length) form.querySelector(`#${CSS.escape(wrong[0][0])}`)?.focus();
+  const marked = Object.entries(problems).map(([id, message]) => ({ field: fieldError(form, id, message ?? ''), wrong: Boolean(message) }));
+  const wrong = marked.filter(entry => entry.wrong);
+  wrong[0]?.field?.focus();
   return wrong.length > 0;
 }
 

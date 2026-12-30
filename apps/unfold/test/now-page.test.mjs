@@ -173,3 +173,14 @@ test('titles and agent text are escaped', () => {
   const html = draw({ waiting: [review(1, { title: '<img src=x>', change: '<b>bold</b>' })] }, { openRow: 'w-1' });
   assert.doesNotMatch(html, /<img src=x>|<b>bold/);
 });
+
+test('running work Ploeg could not give is told beside the work that waits for its turn, with a way to ask again', () => {
+  const html = draw({ active: [item(6, 'queued')], errors: { running: 'Ploeg did not answer.' } });
+  assert.match(html, /id="now-retry-running"/);
+  assert.deepEqual(titles(html), ['Work 6']);
+});
+
+test('somebody who opens Now for the first time is offered the practice round, once', () => {
+  assert.match(draw({}, { newcomer: true }), /id="now-practice"/);
+  assert.doesNotMatch(draw({}), /id="now-practice"/);
+});

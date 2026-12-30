@@ -27,6 +27,7 @@ import { logPart } from './log.js';
 import { lookFirstPart } from './look.js';
 import { linkButton, openInButton } from './parts.js';
 import { takenOverPart } from './person.js';
+import { sessionsPart } from './session.js';
 import { recordPart } from './record.js';
 import { canStop, prLink, runAttempts, runResult, settledByItsTask, stopped, viewerOf } from './records.js';
 import { awaitsReviewer, canSendBack, mergeStateView, reviewPlan, sendBackButton } from './review.js';
@@ -97,6 +98,7 @@ function decisionsPart(detail, model, { reason, plan, viewer }) {
   return stack([
     model.session?.decision ?? '',
     taken ? takenOverPart(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null }) : reason ? decisionPart(detail, model, reason, withoutPrimary(plan)) : '',
+    sessionsPart(detail, model.sessions),
   ], { gap: 'lg' });
 }
 

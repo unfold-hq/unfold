@@ -6,6 +6,7 @@ import { answeredAlerts, offCourseRuns } from '../../core/off-course.js';
 import { waitingLinked } from '../../core/linked-waiting.js';
 import { takeable } from '../../core/start-queue.js';
 import { startBody } from './up-next.js';
+import { practiceOffer } from './beginning.js';
 import { failures, loopCounts, splitRunning, staleCount, stateTruncated, unsnoozed, visibleNow, waitingStates } from './reading.js';
 import { errorState, failureMarkup, showNew, staleBanner, unsettledBanner } from './trouble.js';
 import { quietFolds } from './snoozed.js';
@@ -41,11 +42,11 @@ function endedFold(recent, hidden, context) {
 }
 
 function workSection(work, errors) {
-  if (errors.running && !work.rows.length) return section({ id: 'now-work', title: 'At work', body: errorState('running', 'Could not load what is running', errors.running) });
-  if (!work.rows.length) return '';
+  const failed = errors.running ? errorState('running', 'Could not load what is running', errors.running) : '';
   const shown = first(work.rows);
+  const listed = shown.length ? rows(shown, { label: 'At work', framed: true }) : '';
   const all = work.rows.length > shown.length ? note({ html: `<a href="#work">See all ${format.count(work.rows.length)} in Work</a>` }) : '';
-  return section({ id: 'now-work', title: 'At work', body: stack([rows(shown, { label: 'At work', framed: true }), all]) });
+  return failed || listed ? section({ id: 'now-work', title: 'At work', body: stack([failed, listed, all]) }) : '';
 }
 
 /**
@@ -82,9 +83,10 @@ function readNow(input, options, now) {
  * the rest behind the arrow of the row. Then what agents have in hand, with nothing to do for the person; and folded, the
  * tasks that could start next and the work that ended. It shows no money. New rows stay behind a button while the page is open.
  * @param {object} input `state.now` plus `shown` (the ids on screen, see `visibleNow`) and `summary` ({ data, error } of the 24-hour summary).
- * @param {{ start?: Parameters<typeof startBody>[0] | null, pending?: object[], handed?: object[], linked?: object[], permissions?: object[], prepared?: object[] | null, reports?: object | null, unfinished?: object | null, mayStart?: boolean, retryHere?: boolean, retryTogether?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, snoozes?: object[], snoozeOpen?: string | null, openRow?: string | null, showAll?: boolean, sections?: Set<string> }} [options]
+ * @param {{ start?: Parameters<typeof startBody>[0] | null, pending?: object[], handed?: object[], linked?: object[], permissions?: object[], prepared?: object[] | null, reports?: object | null, unfinished?: object | null, newcomer?: boolean, mayStart?: boolean, retryHere?: boolean, retryTogether?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, snoozes?: object[], snoozeOpen?: string | null, openRow?: string | null, showAll?: boolean, sections?: Set<string> }} [options]
  *   `start` is what `startBody` takes, `pending` the hand-offs made here that can be taken back, `handed` the rows of
  *   `GET /api/handoffs`, `openRow` the key of the row that stands open and `sections` the folds the person left open.
+ *   `newcomer` offers the practice round to somebody who opens Now for the first time.
  * @param {number} [now]
  * @returns {string}
  */
@@ -101,6 +103,7 @@ export function nowPage(input, options = {}, now = Date.now()) {
   return page([
     staleBanner(state, now),
     standing({ id: headId, head: headline(needYou, { capped: waitingStates.some(name => stateTruncated(data, name)), also: also.length }), sub: errors.running ? 'Unfold cannot tell which agents are at work.' : calmLine(work, needYou === 0) }),
+    options.newcomer ? practiceOffer : '',
     errors.waiting ? errorState('waiting', 'Could not load what waits on you', errors.waiting) : '',
     errors.refused ? errorState('refused', 'Could not load tasks Ploeg could not start', errors.refused) : '',
     held.waiting ? showNew(format.plural(held.waiting, 'new Work Item')) : '',

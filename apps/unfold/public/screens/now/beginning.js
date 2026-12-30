@@ -2,7 +2,8 @@ import { escape } from '../../core/dom.js';
 import { firstStepOffer } from '../../core/first-steps.js';
 import { button, page, row, rows, section, standing } from '../../components/index.js';
 
-const practice = rows([row({
+/** One made-up task to try, for somebody who has never seen what agents ask of them. */
+export const practiceOffer = rows([row({
   title: 'See how it goes first', icon: 'play', text: 'Give a made-up task away, answer a question and decide on the result. It takes about a minute and costs nothing.',
   controls: button({ id: 'now-practice', label: 'Try it', size: 'sm', href: '#practice' }),
 })], { framed: true });
@@ -28,6 +29,6 @@ export function beginningMarkup(step, { practised = false, tasks = [] } = {}) {
   return page([
     standing({ id: 'now-begin-step', head: title, subHtml: `<span data-private>${escape(about)}</span>`, actions: button({ id: 'now-begin', label, variant: shown.length ? 'secondary' : 'primary', href, action }) }),
     shown.length ? section({ id: 'now-begin-tasks', title: 'Good ones to start with', body: rows(shown.map(taskRow), { label: 'Good ones to start with', framed: true }) }) : '',
-    practised ? '' : practice,
+    practised ? '' : practiceOffer,
   ]);
 }

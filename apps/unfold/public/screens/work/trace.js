@@ -42,7 +42,7 @@ function crackRow(crack, viewer, { now, side, busy }) {
   const other = side === 'bug' ? crack.card : crack.bug;
   return row({
     id: `trace-crack-${crack.id}`, icon: meta.glyph, tone: meta.tone, ...workRef(other), badge: badge({ tone: meta.tone, label: meta.label, title: meta.detail, size: 'sm' }),
-    text: crack.note ? `“${crack.note}”` : '', meta: [side === 'bug' ? 'may have caused this' : 'a bug', escape(crackFacts(crack)), crack.steward ? `owner ${person(crack.steward)}` : '', outsideRef(other)],
+    textHtml: crack.note ? `<span data-private>${escape(`“${crack.note}”`)}</span>` : '', meta: [side === 'bug' ? 'may have caused this' : 'a bug', escape(crackFacts(crack)), crack.steward ? `owner ${person(crack.steward)}` : '', outsideRef(other)],
     extra: stack([...crackHistory(crack, now).map(line => note({ html: line })), cluster(actions), why && !actions.length ? note({ text: why }) : ''], { gap: 'xs' }),
   });
 }
@@ -77,7 +77,7 @@ function candidateList(found, viewer, { open, bug }) {
   if (!candidates?.length) return '';
   const when = since && until ? ` merged between ${dateTime(since)} and ${dateTime(until)}` : '';
   return section({
-    title: 'Candidates Ploeg found', count: candidates.length, level: 4,
+    id: 'work-trace-candidates', title: 'Candidates Ploeg found', count: candidates.length, level: 4,
     description: `Earlier pull requests of this Team${when} that touched a file this bug’s fix touched, most shared files first. A shared file is a lead, not proof.${fixFilesTruncated ? ' The fix touched more files than Ploeg keeps, so the list may miss a cause.' : ''}`,
     body: rows(candidates.map(candidate => candidateRow(candidate, viewer, { open, fixFiles, bug })), { framed: true, ordered: true }),
   });

@@ -47,7 +47,7 @@ function evidenceRow(run, reason, detail) {
   const printed = split.output || (raw ? split.reason : '');
   const clone = reason.variant === 'clone_failed';
   const line = {
-    icon: result.glyph || 'circle', tone: result.tone, title: `${run.role || 'Agent'}${run.round ? ` · Round ${run.round}` : ''}`, textHtml: raw ? '' : escape(split.reason),
+    icon: result.glyph || 'circle', tone: result.tone, title: `${run.role || 'Agent'}${run.round ? ` · Round ${run.round}` : ''}`, textHtml: raw || !split.reason ? '' : `<span data-private>${escape(split.reason)}</span>`,
     meta: [result.title || result.label, failure && result.label !== failure.label ? failure.label : ''].filter(Boolean).map(escape), time: when ? timeAgo(when) : '',
   };
   if (!printed) return row({ ...line, controls: runJump(run) });
@@ -211,7 +211,7 @@ export function decisionPart(detail, model, reason, plan) {
   const shift = latestShift(detail);
   const steps = plan.entries.length ? stepsPart(plan.entries) : '';
   return section({ id: 'work-decision', title: question ? questionTitle(question) : 'What you can do', body: stack([
-    sentence ? `<p>${escape(sentence)}</p>` : '',
+    sentence ? `<p${reason.code === 'unknown' || driving ? ' data-private' : ''}>${escape(sentence)}</p>` : '',
     answered.length ? answeredPart(answered) : '',
     question ? askedNow(detail, model, question) : '',
     headlineQuote(detail, reason, { question, answered, evidence }),

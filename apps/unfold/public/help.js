@@ -238,7 +238,7 @@ const answers = {
     none: 'No agent is working now and no task is waiting.',
     all: facts.working.length ? '#work?lane=leased' : '#work?lane=queued',
     row: entry => ({ detail: entry.state === 'queued' ? 'It waits for an agent.' : entry.run?.role ? `The ${entry.run.role} is working on it.` : 'An agent is working on it.', actions: [{ label: 'Open', href: pageOf(entry) }] }),
-    onItem: entry => ({ note: entry.run?.role ? `The ${entry.run.role} is working on this now.` : 'An agent is working on this now.', actions: [{ label: 'Show the steps', press: '#work-rounds' }] }),
+    onItem: entry => ({ note: entry.run?.role ? `The ${entry.run.role} is working on this now.` : 'An agent is working on this now.', actions: [{ label: 'Show the steps', press: '#work-log' }] }),
   }),
   answer: facts => listed(facts.questions, facts, {
     about: 'question',
@@ -268,7 +268,7 @@ const answers = {
       about: 'stopped',
       none: 'No work is stopped now.',
       row: entry => ({ detail: reason(entry)?.sentence ?? '', actions: [{ label: 'See what to do', href: pageOf(entry) }] }),
-      onItem: entry => ({ note: [reason(entry)?.sentence, reason(entry)?.fix].filter(Boolean).join(' '), actions: [{ label: 'Try again', icon: 'refresh', press: '[data-action="work-retry"]' }, { label: 'Show the reason', press: '#work-decision' }] }),
+      onItem: entry => ({ note: [reason(entry)?.sentence, reason(entry)?.fix].filter(Boolean).join(' '), actions: [{ label: 'Try again', icon: 'refresh', press: '[data-action="work-retry"]' }, { label: 'Show the reason', press: '#work-decision, #work-standing' }] }),
     });
   },
   'not-started': facts => {
@@ -281,7 +281,7 @@ const answers = {
   },
   stop: facts => {
     const moving = [...facts.working, ...facts.queued];
-    const cancel = { label: 'Cancel Work Item', press: '[data-action="work-cancel"]' };
+    const cancel = { label: 'Cancel this work', press: '[data-action="work-cancel"]' };
     if (facts.item && facts.item.situation !== 'closed') return { note: 'You are asked to confirm first.', actions: [cancel] };
     return listed(moving, facts, { none: 'Nothing is running or waiting now.', all: '#take-on', row: entry => ({ detail: entry.state === 'leased' ? 'Agents are working on it.' : 'It waits for an agent.', actions: [{ label: 'Open', href: pageOf(entry) }] }) });
   },
