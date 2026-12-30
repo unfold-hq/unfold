@@ -9,23 +9,26 @@ import { fitsWords, goesAfter } from '../../core/look-first.js';
 import { grafanaTeam } from '../../core/observability.js';
 import { workToOpen } from '../../core/open-in.js';
 import { ownWorkOf } from '../../core/own-work.js';
+import { sessionReason } from '../../core/reasons.js';
 import { reconcileDetail } from '../../core/progress.js';
 import { reviewProof } from '../../core/review-proof.js';
 import { displayState } from '../../core/states.js';
 import { takeOverOf } from '../../core/take-over.js';
+import { closedAgent } from '../../core/work-agents.js';
 import { liveModel } from '../../live/model.js';
 import { workView } from '../../live/work-view.js';
 import { foldTranscript } from '../../core/run-transcript.js';
 import { alarmsPart } from './alarms.js';
+import { answersTask } from './answer.js';
 import { alsoOffCourse, correctButton, correctionNotice, takeControlButton } from './course.js';
 import { decisionPart, nextStep, withoutPrimary } from './decision.js';
 import { tookPart } from './figures.js';
 import { disagreementsPart, findingsPart } from './findings.js';
-import { answersTask, judgePart } from './judge.js';
+import { judgePart } from './judge.js';
 import { workList } from './list.js';
 import { logPart } from './log.js';
 import { lookFirstPart } from './look.js';
-import { linkButton, openInButton } from './parts.js';
+import { goOnButton, linkButton } from './parts.js';
 import { takenOverPart } from './person.js';
 import { sessionsPart } from './session.js';
 import { recordPart } from './record.js';
@@ -75,7 +78,7 @@ function seldomUsed(detail, model, { shown, viewer }) {
   const has = action => shown.includes(`data-action="${action}"`);
   const cancels = model.canCancel && (canStop(detail) || settledByItsTask(detail)) && !has('cancel') && !has('work-cancel');
   return [
-    model.session?.more ?? '', workToOpen(detail, { card: model.card }) && !has('work-checkout') ? openInButton(small) : '',
+    model.session?.more ?? '', workToOpen(detail, { card: model.card }) && !has('work-checkout') ? goOnButton(small) : '',
     model.agentsWindow && !detail.demo ? agentsWindowButton('work-items', item.id) : '',
     correcting(detail) || has('work-correct-open') ? '' : correctButton(detail, viewer, { ...small, busy: Boolean(model.writeBusy) }), takeControlButton(detail, model),
     button({ label: 'Copy link', icon: 'copy', ...small, action: 'work-copy-link', data: { id: item.id } }),
@@ -84,12 +87,23 @@ function seldomUsed(detail, model, { shown, viewer }) {
   ].join('');
 }
 
+const waitsForAPerson = new Set(['needs_human', 'stale', 'awaiting_review']);
+
+/** Whether going on with the work themselves is one of the first things to offer this person: it waits for one, and nobody else has it. */
+function offersGoingOn(detail, model, { reason, viewer }) {
+  const own = ownWorkOf(detail.item);
+  const taken = takeOverOf(detail);
+  if (viewer?.role === 'viewer' || !waitsForAPerson.has(detail.item.state) || sessionReason(reason)) return false;
+  if (own && !own.mine || taken?.state === 'taken_over' && taken.by !== viewer?.id) return false;
+  return Boolean(workToOpen(detail, { card: model.card }));
+}
+
 function topPart(detail, model, context) {
   const { primary, reviewing, sendsBack } = context;
   const approve = detail.item.state === 'proposed' && !primary ? button({ label: 'Approve or reject it', icon: 'proposed', variant: 'primary', href: '#proposed' }) : '';
   const facts = standingOf(detail, model, context);
-  const actions = `${primary}${approve}${reviewing && sendsBack ? sendBackButton(detail) : ''}${model.session?.actions ?? ''}`;
-  return standingPart(facts, { actions, more: seldomUsed(detail, model, { ...context, shown: `${actions}${facts.actions ?? ''}` }), notes: historyLines(detail, model) });
+  const actions = `${primary}${approve}${reviewing && sendsBack ? sendBackButton(detail) : ''}${offersGoingOn(detail, model, context) && !primary.includes('data-action="work-checkout"') ? goOnButton() : ''}${model.session?.actions ?? ''}`;
+  return standingPart(detail, facts, { actions, more: seldomUsed(detail, model, { ...context, shown: `${actions}${facts.actions ?? ''}` }), notes: historyLines(detail, model) });
 }
 
 /** What a person has to decide, or how to hand back what they took over. '' while the top of the page says it all. */
@@ -131,9 +145,10 @@ const notices = (detail, model) => [
 ];
 
 /**
- * A Work Item, from what a person needs first to what they seldom need: where it stands with the one thing to do, the
- * steps it went through, what waits for a decision, whether the change is good, what happened, a place to talk to the
- * agents, and what is on record.
+ * A Work Item, from what a person needs first to what they seldom need: where it stands with the one thing it is about,
+ * be that an agent's question or its answer, and what to do about it; the steps it went through, what helps to decide,
+ * whether the change is good, what happened, a place to talk to the agents, and what is on record. What an agent is
+ * built from stays closed while there is a change to judge.
  * @param {object} recordedDetail The Work Item as Ploeg sent it.
  * @param {object} model See `workMarkup`.
  * @returns {string}
@@ -145,7 +160,7 @@ export function detailMarkup(recordedDetail, model) {
   return page([
     stack([
       ...notices(detail, model), topPart(detail, model, context), correctionNotice(detail, { viewer, busy: Boolean(model.writeBusy) }), alsoOffCourse(detail, model), alarmsPart(live),
-      stepRows(detail, { card: model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, now: live.now, openAgent: model.openAgent, roles: model.teamRoles, health: model.runHealth }),
+      stepRows(detail, { card: model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, now: live.now, openAgent: model.openAgent ?? (context.judged ? closedAgent : null), roles: model.teamRoles, health: model.runHealth, transcripts: model.runTranscripts }),
     ], { gap: 'lg' }),
     decisionsPart(detail, model, context), versionsPart(model.versions, detail.item.id), ...middleParts(detail, model, context),
     talkPart(view, { asks: model.asks, asksEnabled: model.asksEnabled !== false, mode: model.talkMode ?? undefined, draft: model.askDraft, viewer, addingFile: Boolean(model.contextBusy) }),

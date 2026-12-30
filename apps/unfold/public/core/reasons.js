@@ -47,9 +47,9 @@ const copy = {
     fix: 'Open the Work Item to see whether the writer changed nothing or the reviewer still wants changes.',
   },
   nothing_changed: {
-    chip: 'An answer, no change',
+    chip: 'Answer for you',
     sentence: 'The agent changed nothing and wrote its answer instead, so there is no pull request to review.',
-    fix: 'Read the answer. If it settles the task, close the task; otherwise say in the task what is missing.',
+    fix: 'Read the answer. If it settles the task, finish it; otherwise say what is missing.',
   },
   fix_round_cap_reached: {
     chip: 'Reviewer still wants changes',
@@ -312,7 +312,7 @@ function sentenceFor(code, text, item, demo) {
 
 const reasonGlyphs = Object.freeze({
   plan_exhausted: 'pull-request',
-  nothing_changed: 'pull-request',
+  nothing_changed: 'info',
   fix_round_cap_reached: 'eye',
   budget_exhausted: 'coins',
   budget_exhausted_before_fix_round: 'coins',

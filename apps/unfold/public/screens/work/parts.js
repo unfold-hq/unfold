@@ -28,7 +28,8 @@ export const quote = (text, at, who = 'Ploeg') => messageList([message({ who, te
 /** The button that shows a Run in the log. */
 export const runJump = (run, label = 'Show this Run', { size = 'sm', variant = 'ghost' } = {}) => button({ label, icon: 'eye', size, variant, action: 'work-run', data: { id: run.id } });
 
-export const openInButton = (options = {}) => button({ label: 'Open in…', icon: 'branch', action: 'work-checkout', ...options });
+/** The button that lists the apps a person goes on with the work in themselves. */
+export const goOnButton = (options = {}) => button({ label: 'Go on yourself', icon: 'terminal', action: 'work-checkout', ...options });
 
 const short = sha => escape(String(sha ?? '').slice(0, 12));
 

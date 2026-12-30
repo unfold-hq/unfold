@@ -1,13 +1,11 @@
 import { button, callout, copyLine, figures, note, row, rows, section, stack } from '../../components/index.js';
 import { escape } from '../../core/dom.js';
 import { money, plural } from '../../core/format.js';
-import { sessionEstimate, takeOverCommand, workCost, workItemBranch } from '../../core/linked-handoff.js';
+import { sessionEstimate, workCost } from '../../core/linked-handoff.js';
 import { harnessName, linkedHow, sessionTitle } from '../../core/linked-sessions.js';
 import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
-import { ownWorkOf } from '../../core/own-work.js';
 import { outLink } from './parts.js';
 
-const closed = new Set(['done', 'withdrawn']);
 const amount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const marked = usage => usage && amount(usage.billableUsd) && usage.markupPercent && usage.markupPercent !== '0';
 
@@ -77,22 +75,10 @@ function startPart(detail, model) {
   ]) });
 }
 
-function goOnPart(detail, model) {
-  const { item } = detail;
-  if (closed.has(item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(item)) return '';
-  const own = ownWorkOf(item);
-  if (own && !own.mine) return '';
-  const where = item.target ? ` in a clone of ${item.target.owner}/${item.target.repo}` : '';
-  const lead = own ? `Work on your own branch in your own Claude Code. Run this${where}:` : workItemBranch(detail) ? `Continue on Ploeg’s branch in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
-  return section({ title: 'Continue in my Claude Code', level: 3, body: stack([
-    `<p>${escape(lead)}</p>`, copyLine({ text: takeOverCommand(detail), multiline: true }), note({ text: 'Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.' }),
-  ]) });
-}
-
-/** How a person goes on with a Work Item in their own Claude Code, and what the sessions people linked to it cost. */
+/** What the sessions people linked to a Work Item cost, and how its person starts a Run that waits for their own Claude Code. */
 export function claudeCodePart(detail, model = {}) {
-  const parts = [costPart(detail, model.linkedSessions), startPart(detail, model), goOnPart(detail, model)].filter(Boolean);
+  const parts = [costPart(detail, model.linkedSessions), startPart(detail, model)].filter(Boolean);
   if (!parts.length) return '';
   const due = Boolean(detail.item.waitingForClient) && !waitsForOwnComputer(detail.item);
-  return section({ id: 'work-linked-handoff', title: 'Your own Claude Code', level: 3, fold: true, note: 'Go on with this work yourself', body: stack(parts, { gap: 'lg' }), open: due || Boolean(model.openSections?.has('work-linked-handoff')) });
+  return section({ id: 'work-linked-handoff', title: 'Your own Claude Code', level: 3, fold: true, note: due ? 'Start the Run that waits for you' : 'What linked sessions cost', body: stack(parts, { gap: 'lg' }), open: due || Boolean(model.openSections?.has('work-linked-handoff')) });
 }

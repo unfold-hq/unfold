@@ -144,9 +144,8 @@
   line-height: 1.5rem;
 }
 
-.agent-build-chips > .is-more {
-  background: none;
-  color: var(--text-muted);
+.agent-build-rest > .agent-build-chips {
+  margin-block-start: var(--space-2);
 }
 
 .agent-build-part {
@@ -297,34 +296,37 @@
   flex-basis: 100%;
 }
 
-.agent-build-everything > summary {
+.agent-build-everything:not([open]) > summary {
+  justify-content: flex-end;
+}
+
+.agent-build-rest {
+  font-size: var(--text-sm);
+}
+
+:is(.agent-build-everything, .agent-build-rest) > summary {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-1);
   color: var(--text-muted);
   cursor: pointer;
   list-style: none;
 }
 
-.agent-build-everything > summary::-webkit-details-marker {
+:is(.agent-build-everything, .agent-build-rest) > summary::-webkit-details-marker {
   display: none;
 }
 
-.agent-build-everything > summary:hover {
+:is(.agent-build-everything, .agent-build-rest) > summary:hover {
   color: var(--text);
 }
 
-.agent-build-everything > summary .icon {
+:is(.agent-build-everything, .agent-build-rest) > summary .icon {
   width: 1rem;
   height: 1rem;
 }
 
-.agent-build-everything[open] > summary {
-  justify-content: flex-start;
-}
-
-.agent-build-everything[open] > summary .icon {
+:is(.agent-build-everything, .agent-build-rest)[open] > summary .icon {
   rotate: 180deg;
 }
 

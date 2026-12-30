@@ -1,4 +1,4 @@
-import { button, callout, cluster, copyButton, disclosure, guidedSteps, note, printedText, openRow, row, rows, section, stack, timeAgo } from '../../components/index.js';
+import { button, callout, cluster, copyButton, guidedSteps, note, printedText, openRow, row, rows, section, stack, timeAgo } from '../../components/index.js';
 import { answeredNotResumed, earlierAnswers, resumeOffer, waitingQuestion, waitingQuestions } from '../../core/blackboard.js';
 import { changeRequest } from '../../core/change-request.js';
 import { correcting } from '../../core/correction.js';
@@ -7,16 +7,16 @@ import { readBeforeBuild } from '../../core/early-read.js';
 import { money } from '../../core/format.js';
 import { workToOpen } from '../../core/open-in.js';
 import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
-import { asksItsPerson, offersOwnWork, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
+import { asksItsPerson, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
 import { detailReason, retryable, routingWarning, sessionReason } from '../../core/reasons.js';
-import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../../core/session-outcome.js';
+import { askedForChanges } from '../../core/session-outcome.js';
 import { runFailure, runFailureText } from '../../core/states.js';
 import { heldByTracker, trackerReference } from '../../core/terms.js';
 import { commentsAnswerQuestions, trackerOf, trackerOr } from '../../core/trackers.js';
-import { linkButton, openInButton, quote, runJump, trackerTarget } from './parts.js';
-import { ownWorkButton } from './person.js';
-import { answeredPart, questionPart, questionTitle } from './question.js';
-import { drivingSession, latestShift, newestFirst, overlaps, prLink, pullRequestPath, runResult, shiftMeter, viewerOf } from './records.js';
+import { answersTask, askOnButton, takeAnswerButton } from './answer.js';
+import { goOnButton, linkButton, quote, runJump, trackerTarget } from './parts.js';
+import { answeredPart, questionPart } from './question.js';
+import { drivingSession, latestShift, newestFirst, overlaps, prLink, pullRequestPath, runResult, shiftMeter } from './records.js';
 import { reviewPlan } from './review.js';
 
 export const logLike = /\n|log tail|exit(?:ed)? (?:with )?(?:status|code)|traceback|stack trace|^\s*[[{$>#]/i;
@@ -66,12 +66,13 @@ function lastReaderRun(detail) {
  * and waits on no question, and names the tracker as the other way. Try again is primary when no link-out is and its
  * confirmation adds no caution (`reason.caution`); with a caution it is secondary everywhere. When Ploeg
  * reported no link, the tracker step names the task to find and offers to copy its key.
- * `primary` is the control the status panel and the phone action bar carry: the primary one, or a Try again that a
- * caution made secondary; '' when there is none.
+ * `primary` is the control the top of the page carries: the primary one, or a Try again that a caution made secondary;
+ * '' when there is none, and while a question waits, because its own field stands at the top.
  */
 export function decisionPlan(detail, model, reason) {
   const item = detail.item;
   if (sessionReason(reason)) return sessionPlan(detail, model, reason);
+  if (reason.code === 'nothing_changed') return answeredPlan(detail, model);
   const warning = routingWarning(item);
   const pr = safeUrl(prLink(detail));
   const prNumber = pullRequestPath.exec(pr)?.[1] || '';
@@ -97,7 +98,7 @@ export function decisionPlan(detail, model, reason) {
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
   const resume = answered.length ? resumeOffer(detail) : null;
   if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
-  if (question) primary = { kind: 'answer', html: button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
+  if (question) primary = { kind: 'answer', html: '' };
   const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : ['clone_failed', 'agent_failed', 'repository_refused', 'not_delivered'].includes(reason.variant) ? undefined : reasonLinks[reason.code];
   const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
   const requeue = { text: escape(heldByTracker(item) ? reason.requeue : ''), actions: [] };
@@ -126,6 +127,17 @@ export function decisionPlan(detail, model, reason) {
   }
   if (retry) requeue.actions.unshift(retry);
   return { entries: entries.filter(entry => entry.text || entry.actions.length), primary: primary?.html || '' };
+}
+
+/**
+ * What a person can do about an answer in place of a change, all of it at the top of the page: take it, which finishes
+ * the work, or say what it misses. A Ploeg that cannot finish work on an answer leaves the first to the tracker.
+ */
+function answeredPlan({ item }, model) {
+  const tracker = heldByTracker(item) ? trackerTarget(item, model) : {};
+  const takes = model.canWrite && item.awaitsAnswerTaken === true;
+  const first = takes ? takeAnswerButton(item, { busy: Boolean(model.writeBusy) }) : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: 'primary', linkOut: 'tracker' }) : '';
+  return { entries: [], primary: `${first}${model.canWrite ? askOnButton(item, { variant: first ? 'secondary' : 'primary' }) : ''}` };
 }
 
 /**
@@ -163,14 +175,10 @@ function stepsPart(entries) {
   return guidedSteps(entries.map(entry => ({ body: stepBody(entry) })), { all: true, label: 'What you can do' });
 }
 
-function sentenceOf(detail, reason, { question, answered, driving }) {
-  if (question?.typed && !question.beforeStart) return '';
-  const sentBack = askedForChanges(driving);
-  if (sentBack) return `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}`;
-  return answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence;
-}
-
-function askedNow(detail, model, question) {
+/** The question a Work Item waits on with the way to answer it, for the top of the page; '' when nobody asks. */
+export function askedNow(detail, model, reason) {
+  const question = waitingQuestion(detail, reason);
+  if (!question) return '';
   const { item } = detail;
   const inTracker = commentsAnswerQuestions(item.provider) ? trackerOr(item.provider) : '';
   return questionPart(question, {
@@ -189,10 +197,12 @@ function headlineQuote(detail, reason, { question, answered, evidence }) {
 
 const aboutMoney = new Set(['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held']);
 
+const partTitle = (question, steps) => question ? 'Other ways to go on' : steps ? 'What you can do' : 'What was reported';
+
 /**
- * What a person has to decide and what they need for it: the agent's question with its answers, or why the work stopped
- * with the evidence for it, and then the steps that go on from there. Work that waits for a person's own computer says
- * all of that at the top of the page, so this is empty then.
+ * What a person needs to decide, under what the top of the page says: the evidence for why the work stopped and the
+ * steps that go on from there. A question folds the other ways to go on. Empty when the top says all there is: work
+ * that waits for a person's own computer, and an answer in place of a change.
  * @param {object} detail
  * @param {object} model
  * @param {object} reason Why a person has to decide.
@@ -202,24 +212,22 @@ const aboutMoney = new Set(['budget_exhausted', 'budget_exhausted_before_fix_rou
 export function decisionPart(detail, model, reason, plan) {
   const { item } = detail;
   if (waitsForOwnComputer(item)) return '';
+  const answersIt = reason.code === 'nothing_changed' && answersTask(detail);
   const warning = routingWarning(item);
   const question = waitingQuestion(detail, reason);
-  const evidence = evidenceRuns(detail, reason).filter(run => !question || String(run.id) !== question.runId);
-  const driving = reason.code === 'operator_failed' ? drivingSession(detail, model.sessions) : null;
+  const evidence = answersIt ? [] : evidenceRuns(detail, reason).filter(run => !question || String(run.id) !== question.runId);
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
-  const sentence = sentenceOf(detail, reason, { question, answered, driving });
   const shift = latestShift(detail);
   const steps = plan.entries.length ? stepsPart(plan.entries) : '';
-  return section({ id: 'work-decision', title: question ? questionTitle(question) : 'What you can do', body: stack([
-    sentence ? `<p${reason.code === 'unknown' || driving ? ' data-private' : ''}>${escape(sentence)}</p>` : '',
+  const parts = [
     answered.length ? answeredPart(answered) : '',
-    question ? askedNow(detail, model, question) : '',
-    headlineQuote(detail, reason, { question, answered, evidence }),
+    answersIt ? '' : headlineQuote(detail, reason, { question, answered, evidence }),
     shift && aboutMoney.has(reason.code) ? shiftMeter(shift, detail.demo) : '',
     rows(evidence.map(run => evidenceRow(run, reason, detail)), { label: 'Evidence', framed: true }),
     warning ? callout({ tone: warning.tone, icon: warning.glyph, title: warning.chip, body: `<p>${escape(warning.sentence)}</p>` }) : '',
-    question && steps ? disclosure({ summary: 'Other ways to go on', plain: true, id: `work-other-ways-${item.id}`, body: steps }) : steps,
-  ]) });
+    steps,
+  ].filter(Boolean);
+  return parts.length ? section({ id: 'work-decision', title: partTitle(question, steps), fold: Boolean(question), body: stack(parts) }) : '';
 }
 
 /** The steps of a decision without the button that already stands at the top of the page. */
@@ -228,28 +236,20 @@ export function withoutPrimary(plan) {
   return { ...plan, entries: plan.entries.map(entry => ({ ...entry, actions: entry.actions.filter(action => action !== plan.primary) })).filter(entry => entry.text || entry.actions.length) };
 }
 
-const settledElsewhere = new Set(['merged_untracked', 'approved_to_merge', 'start_from_claude_code']);
-
-/** The plan of a stopped Work Item with the way to finish it yourself as its last step, for a person who may. */
-function withOwnWork(plan, detail, model, reason) {
-  if (sessionReason(reason) || settledElsewhere.has(reason.code) || !offersOwnWork(detail, viewerOf(model))) return plan;
-  return { ...plan, entries: [...plan.entries, { text: 'Or finish it yourself, by hand or with an agent in your own app. No agent of Ploeg starts.', actions: [ownWorkButton(detail.item, { size: 'md' })] }] };
-}
-
 /** The primary button of the page and, where a person decides, the steps it belongs to. */
 export function nextStep(detail, model) {
   const { item } = detail;
   const own = ownWorkOf(item);
   const reason = own || correcting(detail) ? null : detailReason(detail);
   if (reason) {
-    const plan = withOwnWork(decisionPlan(detail, model, reason), detail, model, reason);
+    const plan = decisionPlan(detail, model, reason);
     return { reason, plan, primary: plan.primary };
   }
   if (item.state === 'awaiting_review') {
     const plan = reviewPlan(detail, model.card);
     return { reason, plan, primary: plan.primary };
   }
-  if (own?.mine && ownWorkStage(item) === 'working' && workToOpen(detail, { card: model.card })) return { reason, plan: null, primary: openInButton({ variant: 'primary' }) };
+  if (own?.mine && ownWorkStage(item) === 'working' && workToOpen(detail, { card: model.card })) return { reason, plan: null, primary: goOnButton({ variant: 'primary' }) };
   if (asksItsPerson(item)) return { reason, plan: null, primary: linkButton({ href: safeUrl(own.pullRequest.url), label: `Open ${changeRequest(own.pullRequest.url, own.pullRequest.number).name}`, glyph: 'pull-request', variant: 'primary', linkOut: 'pr' }) };
   return { reason, plan: null, primary: '' };
 }
