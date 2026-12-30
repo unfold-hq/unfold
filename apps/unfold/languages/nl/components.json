@@ -100,7 +100,7 @@
   "{held} held": "{held} gereserveerd",
   "{label}{detail}: {start} to {end}, {end#2}": "{label}{detail}: {start} tot {end}, {end#2}",
   "{length} of {lines}": "{length} van {lines}",
-  "{more items} did not fit in the record.": "{more items} pasten niet in het verslag.",
+  "{more items} did not fit in the record.": "Voor {more items} was geen plek in het verslag.",
   "{name} cannot be connected from this screen yet": "{name} kun je nog niet vanaf dit scherm koppelen",
   "{opens} (opens in a new tab)": "{opens} (opent in een nieuw tabblad)",
   "{spent} over": "{spent} erboven",

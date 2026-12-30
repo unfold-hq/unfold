@@ -11,6 +11,7 @@ import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
 const firstPageScriptBudget = 170_000;
+const dutchFirstPageScriptBudget = 175_000;
 const firstPageStyleBudget = 29_000;
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -70,6 +71,22 @@ test('the image serves the browser app as a few files that browsers keep', { tim
     const style = await weight(styles);
     assert.ok(script <= firstPageScriptBudget, `the first page loads ${script} bytes of script, more than ${firstPageScriptBudget}`);
     assert.ok(style <= firstPageStyleBudget, `the first page loads ${style} bytes of style, more than ${firstPageStyleBudget}`);
+  });
+
+  await t.test('a browser that chose Dutch gets the app in Dutch without the English texts, and any other gets it in English', async () => {
+    const inDutch = await get(server.url, '/', { cookie: 'unfold_csrf=x; unfold_language=nl' });
+    const dutch = inDutch.body.toString('utf8');
+    assert.match(dutch, /<html lang="nl" data-languages="en nl">/);
+    assert.match(html, /<html lang="en" data-languages="en nl">/);
+    assert.match(String(inDutch.headers.vary), /Cookie/, 'nothing between browser and server hands one language to a person who chose the other');
+    const own = [...dutch.matchAll(/<(?:script|link)[^>]*?(?:src|href)="\.\/(assets\/[^"]+\.js)"/g)].map(match => match[1]);
+    assert.notDeepEqual(own, scripts);
+    const words = (await Promise.all(own.map(async name => (await get(server.url, `/${name}`)).body.toString('utf8')))).join('\n');
+    assert.match(words, /Werk starten/);
+    assert.doesNotMatch(words, /Start work\b/);
+    const script = (await Promise.all(own.map(async name => (await get(server.url, `/${name}`, { 'accept-encoding': 'br' })).body.length))).reduce((sum, size) => sum + size, 0);
+    assert.ok(script <= dutchFirstPageScriptBudget, `the first page in Dutch loads ${script} bytes of script, more than ${dutchFirstPageScriptBudget}`);
+    for (const cookie of ['unfold_language=en', 'unfold_language=xx', 'unfold_language=../nl', 'other=nl']) assert.equal((await get(server.url, '/', { cookie })).body.toString('utf8'), html, cookie);
   });
 
   await t.test('a file of another release is missing and nobody keeps that answer', async () => {

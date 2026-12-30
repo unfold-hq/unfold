@@ -45,6 +45,7 @@ const flows = [
   ['prepared-start', 'work an AI client asked for where it could not show a form: the link opens it at 390 pixels with who prepared it, Now lists it, what the person changed is kept, putting it away, and the start names what it was prepared as'],
   ['handed', 'following handed-off work: what a person handed off first among the work of its kind on Now, with the app it came from and why it waits in the opened row, agent text kept as text, at desktop and 390px, and the deep link a notification opens answering the Work Item\'s question in place by keyboard at 390px'],
   ['dictation', 'speaking under Send back with a made-up microphone and a stand-in for the model: the words land behind what was typed, nothing can be sent while it records, a silence keeps the text, closing the dialog throws the recording away and a refused microphone says what to do, at 1440 and 390px'],
+  ['language', 'Unfold in Dutch: chosen in Preferences and on the sign-in page, kept over a reload, and every page opened in it with its Dutch heading at desktop and 390px without a script error or horizontal scrolling, a command found by its Dutch name, and back to English'],
   ['login', 'live login with a failed attempt that keeps the account name, the password reveal, logout, an expired session that keeps its deep link, and a sign-out after which the next person never sees the previous Now page'],
 ];
 

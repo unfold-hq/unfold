@@ -9,7 +9,7 @@
   "Follows your first line until you change it.": "Volgt je eerste regel tot je hem verandert.",
   "From {name}: {files}": "Van {name}: {files}",
   "It waits until you press Run here in your cockpit, or type /unfold:work in Claude Code. The other steps run on the cluster. It ends in a pull request for your review. Nothing merges without you.": "Het wacht tot je in je cockpit op Run here drukt, of in Claude Code /unfold:work typt. De andere stappen lopen op het cluster. Je krijgt een pull request om te bekijken. Er wordt niets gemerged zonder jou.",
-  "Its brief, files and budget go along with your text.": "De brief, de bestanden en het budget gaan mee met je tekst.",
+  "Its brief, files and budget go along with your text.": "De briefing, de bestanden en het budget gaan mee met je tekst.",
   "No agents run in the demo, so nothing starts and nothing is spent": "In de demo draaien geen agents, dus er begint niets en het kost niets",
   "No files": "Geen bestanden",
   "No files of your own": "Geen bestanden van jou",

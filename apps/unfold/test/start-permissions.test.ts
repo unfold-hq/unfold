@@ -71,6 +71,9 @@ test('a person allows exactly the text they read, and changing it replaces it wi
   assert.equal(second.startedToday, 1);
   await assert.rejects(service.give(robin, checkout, agreed({ perDay: 5 })), code('start_permission_changed'), 'a text for other limits is not what is stored');
   await assert.rejects(service.give(robin, checkout, agreed({ statement: undefined })), code('start_permission_changed'));
+  const inDutch = startPermissionText({ project: 'Checkout', team: 'delivery', repositories: ['example/order-service'], ...limits }, 'nl');
+  assert.match(inDutch, /^AI-programma’s die ik aan Unfold koppel, .* Ze starten hoogstens 2 opdrachten per dag, /);
+  assert.equal((await service.give(robin, checkout, agreed({ statement: inDutch })))[0].statement, inDutch, 'a person agrees in the language they read, and Unfold keeps those words');
 });
 
 test('limits outside what Unfold allows are refused, and so is a project that leaves open where work may start', async () => {

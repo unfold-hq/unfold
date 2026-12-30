@@ -8,7 +8,7 @@
   "Cannot start a Work Item here": "Hier kan geen Work Item starten",
   "Claude Code has reported no cost for this session.": "Claude Code meldde geen kosten voor deze sessie.",
   "Claude Code sent none to the stores this workbench reads.": "Claude Code stuurde niets naar de opslag die deze werkbank leest.",
-  "Claude Code sessions only: {other sessions} reported no cost. A Claude plan is not billed this.": "Alleen sessies van Claude Code: {other sessions} meldden geen kosten. Bij een abonnement op Claude betaal je dit niet.",
+  "Claude Code sessions only: {other sessions} reported no cost. A Claude plan is not billed this.": "Alleen sessies van Claude Code: van {other sessions} zijn de kosten niet bekend. Bij een abonnement op Claude betaal je dit niet.",
   "Claude Code’s own estimate. A Claude plan is not billed this.": "Een schatting van Claude Code zelf. Bij een abonnement op Claude betaal je dit niet.",
   "Claude account": "Claude-account",
   "Commits": "Commits",

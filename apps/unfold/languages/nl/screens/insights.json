@@ -124,11 +124,11 @@
   "{opened} of {sent}": "{opened} van {sent}",
   "{opened} of {sent} opened": "{opened} van {sent} geopend",
   "{right} right": "{right} terecht",
-  "{searches} found no answer.": "{searches} vonden geen antwoord.",
+  "{searches} found no answer.": "{searches} zonder antwoord.",
   "{started} started.": "{started} begonnen.",
   "{unanswered} not answered": "{unanswered} niet beantwoord",
   "{untold} agents": "{untold} agents",
   "{usd} of {Runs} not settled yet": "{usd} van {Runs} nog niet definitief",
   "{usd} so far": "{usd} tot nu toe",
-  "{went} went off course while nobody who can see the work had asked for a notice, so only somebody who happened to look could step in. Everybody chooses it for themselves: <strong>A running agent goes off course</strong> under <a>Notifications</a>.": "{went} dwaalden af terwijl niemand die het werk kan zien om een bericht had gevraagd. Alleen wie toevallig keek kon ingrijpen. Iedereen kiest dit zelf: <strong>Een lopende agent dwaalt af</strong> bij <a>Berichten</a>."
+  "{went} went off course while nobody who can see the work had asked for a notice, so only somebody who happened to look could step in. Everybody chooses it for themselves: <strong>A running agent goes off course</strong> under <a>Notifications</a>.": "{went} afgedwaald terwijl niemand die het werk kan zien om een bericht had gevraagd. Alleen wie toevallig keek kon ingrijpen. Iedereen kiest dit zelf: <strong>Een lopende agent dwaalt af</strong> bij <a>Berichten</a>."
 }

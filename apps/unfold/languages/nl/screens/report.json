@@ -78,8 +78,8 @@
   "{length} failed": "{length} mislukt",
   "{live in|coming in} {url}": "{staat live in|komt in} {url}",
   "{news} with news": "{news} met nieuws",
-  "{other people} hit it before you.": "{other people} hadden er eerder last van dan jij.",
-  "{other people} hit this too": "{other people} hadden dit ook",
+  "{other people} hit it before you.": "Dit overkwam {other people} al eerder dan jou.",
+  "{other people} hit this too": "Dit overkwam ook {other people}",
   "{seconds} h ago": "{seconds} u geleden",
   "{seconds} min ago": "{seconds} min geleden",
   "{seconds} s ago": "{seconds} s geleden"
