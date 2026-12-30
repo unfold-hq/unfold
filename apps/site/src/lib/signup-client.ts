@@ -29,6 +29,17 @@ async function send(form: HTMLFormElement, extra: Record<string, string> = {}): 
   return response.ok && answer.ok ? '' : (answer.error ?? 'unavailable');
 }
 
+const HAS_A_CURSOR = '(hover: hover) and (pointer: fine)';
+
+/** Puts the cursor in the address field for somebody who follows a link to the form, except on a touch screen, where the keyboard would cover the words. */
+function takeAddressAtOnce(email: HTMLInputElement): void {
+  if (!matchMedia(HAS_A_CURSOR).matches) return;
+  const focus = () => requestAnimationFrame(() => email.focus({ preventScroll: true }));
+  for (const link of document.querySelectorAll('a[href$="#signup"]'))
+    link.addEventListener('click', focus);
+  if (location.hash === '#signup') focus();
+}
+
 /** Submits sign-up forms with fetch, says under the field what is wrong with an address, confirms inline and then asks one question unless the page already asked it; the plain POST keeps working without it. */
 export function enhanceSignupForms(): void {
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-signup]')) {
@@ -61,6 +72,7 @@ export function enhanceSignupForms(): void {
     };
 
     form.noValidate = true;
+    if (email) takeAddressAtOnce(email);
     email?.addEventListener('input', () => {
       if (email.hasAttribute('aria-invalid') && email.validity.valid) report('');
     });

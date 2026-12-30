@@ -409,6 +409,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0107](../../apps/unfold/docs/adrs/0107-a-project-is-a-conversation-that-puts-work-ready.md) | A project is a conversation that puts work ready | 2026-12-30 | unknown | — |
 | Unfold | [0108](../../apps/unfold/docs/adrs/0108-the-menu-holds-projects-and-tasks-and-the-rest-is-under-more.md) | The menu holds projects and tasks, and the rest is under More | 2026-12-30 | unknown | — |
 | Unfold | [0109](../../apps/unfold/docs/adrs/0109-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) | A person's own computer runs the cluster's agent in closed containers | 2026-12-30 | unknown | — |
+| Unfold | [0110](../../apps/unfold/docs/adrs/0110-every-action-of-an-agent-is-one-quiet-line.md) | Every action of an agent is one quiet line | 2026-12-30 | unknown | — |
 
 ## Other statuses
 

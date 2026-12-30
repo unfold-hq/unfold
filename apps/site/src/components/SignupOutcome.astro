@@ -1,9 +1,10 @@
 ---
-import { CONTROLLER, DEMO_REPLAY_PATH } from '../config/site.ts';
+import { CONTROLLER } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
 import Mark from './Mark.astro';
+import PracticeTask from './PracticeTask.astro';
 
 interface Props {
   locale: Locale;
@@ -11,31 +12,31 @@ interface Props {
 }
 
 const { locale, outcome } = Astro.props;
-const { signup, thanks, problem } = dictionary(locale);
-const copy =
-  outcome === 'thanks'
-    ? {
-        title: thanks.title,
-        text: signup.next,
-        mail: thanks.withdraw,
-        action: signup.nextAction,
-        href: DEMO_REPLAY_PATH,
-      }
-    : {
-        title: problem.title,
-        text: problem.text,
-        mail: problem.contact,
-        action: problem.retry,
-        href: `${routePath('home', locale)}#signup`,
-      };
+const { thanks, problem } = dictionary(locale);
+const signedUp = outcome === 'thanks';
 ---
 
 <section class="section page-top">
   <div class="container">
-    <h1>{outcome === 'thanks' && <Mark crop />}{copy.title}</h1>
-    <p class="lede">{copy.text}</p>
-    <p class="action"><a class="button button--primary" href={copy.href}>{copy.action}</a></p>
-    <p class="mail">{copy.mail} <a href={`mailto:${CONTROLLER.email}`}>{CONTROLLER.email}</a>.</p>
+    <h1>{signedUp && <Mark crop />}{signedUp ? thanks.title : problem.title}</h1>
+    {signedUp ? (
+      <div class="action">
+        <PracticeTask locale={locale} />
+      </div>
+    ) : (
+      <>
+        <p class="lede">{problem.text}</p>
+        <p class="action">
+          <a class="button button--primary" href={`${routePath('home', locale)}#signup`}>
+            {problem.retry}
+          </a>
+        </p>
+      </>
+    )}
+    <p class="mail">
+      {signedUp ? thanks.withdraw : problem.contact}
+      <a href={`mailto:${CONTROLLER.email}`}>{CONTROLLER.email}</a>.
+    </p>
   </div>
 </section>
 

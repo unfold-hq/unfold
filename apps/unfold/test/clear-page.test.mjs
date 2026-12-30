@@ -5,7 +5,8 @@ import { detailMarkup } from '../public/ploeg.js';
 import { reviewProof } from '../public/core/review-proof.js';
 import { earlierAttempts } from '../public/core/work-steps.js';
 import { costWords } from '../public/live/clear-page.js';
-import { logLines, logText } from '../public/live/work-log.js';
+import { logText } from '../public/live/work-log.js';
+import { actionLines } from '../public/core/action-lines.js';
 import { stepRows } from '../public/live/step-row.js';
 
 const day = '2026-09-20';
@@ -119,8 +120,8 @@ const call = (key, minute, extra = {}) => ({ type: 'tool', key, at: Date.parse(a
 
 test('a failed command is marked, and calls that only read become one line', () => {
   const read = (key, minute) => call(key, minute, { toolKind: 'read', input: '', title: 'Read a file', paths: ['src/a.ts'] });
-  const lines = logLines([read('a', 1), read('b', 2), read('c', 3), call('d', 4, { status: 'failed', outputs: ['1 failing'] })], Date.parse(at('10:06')));
-  assert.deepEqual(lines.map(line => line.type), ['quiet', 'call']);
+  const lines = actionLines([read('a', 1), read('b', 2), read('c', 3), call('d', 4, { status: 'failed', outputs: ['1 failing'] })], Date.parse(at('10:06')));
+  assert.deepEqual(lines.map(line => line.type), ['group', 'call']);
   assert.equal(lines[0].calls, 3);
   assert.deepEqual([lines[1].trouble, lines[1].seconds, lines[1].output], [true, 120, '1 failing']);
 });
@@ -131,6 +132,17 @@ test('the copied log names every agent that started, also one without a record',
   assert.match(text, /^Work Item 50: Fix rounding\n/);
   assert.match(text, /No log was recorded\./);
   assert.ok(text.indexOf('Run 12') < text.indexOf('Run 13') && text.indexOf('Run 13') < text.indexOf('Run 14'));
+});
+
+test('the log as text says what each action was, with its whole command, its files and its output', () => {
+  const entries = [
+    { seq: 1, at: at('08:02'), kind: 'tool_call', toolCallId: 'a', title: 'bash', toolKind: 'execute', input: 'cd /w && npm test', status: 'failed' },
+    { seq: 2, at: at('08:03'), kind: 'tool_output', toolCallId: 'a', text: 'fail 1' },
+    { seq: 3, at: at('08:04'), kind: 'tool_call', toolCallId: 'b', title: 'Read', toolKind: 'read', paths: ['/w/src/cart/total.js'], status: 'completed' },
+  ];
+  const text = logText(work(), new Map([['12', { data: { available: true }, entries }]]));
+  assert.match(text, /08:02:00\.000Z FAILED Ran tests \$ cd \/w && npm test\n {4}fail 1\n/);
+  assert.match(text, /08:04:00\.000Z Read cart\/total\.js \/w\/src\/cart\/total\.js\n/);
 });
 
 test('a title or a role from outside is written as text', () => {
