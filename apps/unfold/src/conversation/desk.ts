@@ -56,6 +56,7 @@ export class ProjectConversations {
   private readonly options: ProjectConversationOptions;
   private readonly running = new Map<string, Running>();
   private readonly acting = new Set<string>();
+  private closing = false;
   constructor(options: ProjectConversationOptions) { this.options = options; }
 
   private at(): string { return (this.options.now?.() ?? new Date()).toISOString(); }
@@ -133,10 +134,13 @@ export class ProjectConversations {
     return this.shown(user, projectId);
   }
 
+  /** Ends every answer that is being written because Unfold stops. The next start says so in the conversation. */
+  close(): void { this.closing = true; for (const { abort } of this.running.values()) abort.abort(); }
+
   private async answer(user: User, project: ClientProject, record: ChatRecord, running: Running): Promise<void> {
     const { chats, chat } = this.options;
     const { turn } = running;
-    const add = (part: Part) => { if (part.kind === 'offer') this.replace(record.id, part); turn.responseParts.push(part); if (chats.get(record.id)) chats.saveTurn(turn); };
+    const add = (part: Part) => { if (this.closing) return; if (part.kind === 'offer') this.replace(record.id, part); turn.responseParts.push(part); if (chats.get(record.id)) chats.saveTurn(turn); };
     let outcome: TurnOutcome;
     try { outcome = chat.demo ? { state: 'complete' } : await this.ask(user, project, record, running, add); }
     catch (error) {
@@ -146,6 +150,7 @@ export class ProjectConversations {
     if (outcome.state === 'error') add({ kind: 'problem', code: outcome.error.errorType, text: outcome.error.message });
     if (chat.demo) add({ kind: 'said', text: inTheDemo });
     if ((chat.demo || outcome.state === 'error') && !partsOf(turn).some(part => part.kind === 'offer')) await this.wordForWord(user, project.id, turn.text, add);
+    if (this.closing) return;
     Object.assign(turn, { state: outcome.state, finishedAt: this.at() });
     this.running.delete(record.id);
     if (!chats.get(record.id)) return;
