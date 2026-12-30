@@ -272,6 +272,8 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `choice_replaced` | 409 | Somebody chose another version of this task since. | Reload the page to see where it stands now, then decide again. |
 | `version_not_opened` | 502 | The forge did not let Ploeg open the pull request of the chosen version again, so nothing changed. | Look at the pull request on the forge, then choose the version once more. |
 | `ploeg_choice_unsupported` | 501 | The connected Ploeg version cannot go on with one version before it is merged. | Merge the pull request you want on the forge, or ask an administrator to update Ploeg. |
+| `no_answer_to_take` | 409 | The Work Item does not wait on an agent's answer any more. | Reload the page to see where it stands now, then decide again. |
+| `ploeg_answer_taken_unsupported` | 501 | The connected Ploeg version cannot finish work on an answer. | Finish the task in its tracker, or cancel the work, and ask an administrator to update Ploeg. |
 | `target_not_ready` | 409 | The repository is registered but not ready. | Open Connections to see why and fix it. |
 | `team_not_dispatched` | 409 | The Team has no Plan, so Ploeg cannot run work for it. | Ask an administrator to give the Team a Plan in Ploeg. |
 | `request_conflict` | 409 | Ploeg already admitted a different Work Item under this request. | Send the form again. |

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "order",
+    "title": "Keep orders",
+    "brief": "Add the command `order`.\n\n`node shop.js order Ann \"2x Coffee 4.50\" \"1x Cake 12.00\"` keeps an order for Ann and prints its number, a whole number that starts at 1 and goes up. An item is the amount, the name (which may have spaces) and the price of one, VAT of 21% included.\n\nDone when:\n- the command prints only the number;\n- an order is still there when the program runs again;\n- an item that is not written like this is refused with exit code 2 and nothing is kept;\n- there are tests."
+  },
+  {
+    "id": "total",
+    "title": "Say what an order costs",
+    "brief": "Add the command `total`.\n\n`node shop.js total 1` prints what order 1 costs, for example `Total 21.00, of which VAT 3.64`. Prices include 21% VAT. Orders are kept by the command `order`, which another task of this project builds at the same time.\n\nDone when:\n- `total` works on an order that the command `order` kept;\n- a number that is no order is refused with exit code 2;\n- there are tests."
+  },
+  {
+    "id": "packing",
+    "title": "Print a packing list",
+    "brief": "Add the command `packing`.\n\n`node shop.js packing 1` prints the packing list of order 1: first the line `Order 1 for Ann`, then a line per item such as `[ ] 2 Coffee`, without prices. Orders are kept by the command `order`, which another task of this project builds at the same time.\n\nDone when:\n- `packing` works on an order that the command `order` kept;\n- a number that is no order is refused with exit code 2;\n- there are tests."
+  }
+]

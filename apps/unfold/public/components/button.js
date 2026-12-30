@@ -18,7 +18,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {Record<string, string|number|boolean>} [options.data] Extra `data-*` attributes; camelCase keys become kebab-case.
  * @param {string} [options.href] Renders an `<a>`.
  * @param {boolean} [options.external] Opens `href` in a new tab with `rel="noopener noreferrer"`.
- * @param {boolean} [options.opensApp] `href` opens VS Code, T3 Code or the ntfy app on the reader's device; without this such an address renders disabled.
+ * @param {boolean} [options.opensApp] `href` opens Claude Code, the Claude app, VS Code, T3 Code or the ntfy app on the reader's device; without this such an address renders disabled.
  * @param {boolean|string} [options.download] Saves `href` as a file; a string names it.
  * @param {boolean} [options.disabled]
  * @param {boolean} [options.busy] Shows a spinner, sets `aria-busy` and disables the button.

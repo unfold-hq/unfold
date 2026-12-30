@@ -57,7 +57,7 @@ test('the page tells the person what they can ask for in each place, and others 
 
 test('the Work Item page shows the work as the person’s, and offers nothing that steers an agent', () => {
   const page = (shown, fields = {}) => detailMarkup(shown, { ...model, ...fields });
-  assert.match(page(detail('needs_human', null)), /data-action="own-work-open"/, 'a Work Item agents stopped on can be taken on');
+  assert.match(byId(page(detail('needs_human', null)), 'work-standing'), /data-action="work-checkout"/, 'a Work Item agents stopped on can be taken on, from the dialog of that button');
   assert.doesNotMatch(page(detail('needs_human', null), { userRole: 'viewer', canWrite: false, canCancel: false, canAddContext: false }), /own-work-open/);
   const working = page(stages.working());
   assert.match(words(byId(working, 'work-standing')), /^You’re on it No agent works on this\./);

@@ -43,14 +43,13 @@ test('the cost of the work is what its agents cost, and each linked session stan
   assert.equal(workCost(detail(), { sessions: [{ id: 'b' }] }).sessionsUsd, null);
 });
 
-test('Start in my Claude shows the plugin command only to the person the Run acts for, and a viewer gets no take-over', () => {
+test('Start in my Claude shows the plugin command only to the person the Run acts for', () => {
   const waiting = detail({ waitingForClient: { reason: 'start_from_claude_code', message: 'Start this from your Claude Code, op.', actsFor: 'op', runId: '9', role: 'implementer', round: 1, writes: true } });
   assert.match(claudeCodePart(waiting, { userId: 'op' }), /\/unfold:start 184/);
   const theirs = claudeCodePart(waiting, { userId: 'sam' });
   assert.doesNotMatch(theirs, /\/unfold:start/);
   assert.match(theirs, /Start this from your Claude Code, op\./);
-  assert.doesNotMatch(claudeCodePart(detail(), { userRole: 'viewer' }), /Continue in my Claude Code/);
-  assert.match(claudeCodePart(detail(), { userRole: 'operator' }), /Continue in my Claude Code/);
+  assert.equal(claudeCodePart(detail(), { userRole: 'operator' }), '', 'going on with the work has one place, the button at the top of the page');
   assert.equal(claudeCodePart(detail({ state: 'done' }), { userRole: 'operator' }), '');
 });
 

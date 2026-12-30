@@ -1,5 +1,6 @@
 import { confirmationText, outcomes, outcomeText, recordRow, targetLink, visibilityHint } from '../../action-log.js';
 import { escape } from '../../core/dom.js';
+import { failureCallout } from '../../core/failure.js';
 import { plural } from '../../core/format.js';
 import { badge, button, callout, emptyState, field, note, page, row, rows, skeleton, timeAgo, toolbar } from '../../core/ui.js';
 import { choiceFilter, listEnd } from '../feeds/filters.js';
@@ -62,11 +63,11 @@ function nothing(view, admin) {
 export function actionsPage(view, { admin, userId }) {
   const found = (view.records ?? []).map(recordRow);
   const above = [filters(view, { admin, userId }), admin ? '' : note({ text: visibilityHint({ admin }) })], tabs = activityTabs('actions');
-  if (view.records === null) return tabs + page([...above, view.error ? `<div role="alert">${emptyState({ icon: 'x-circle', tone: 'danger', title: 'Could not load who did what', body: `<p>${escape(view.error)}</p>`, actions: button({ label: 'Try again', action: 'actions-retry' }) })}</div>` : `<div aria-busy="true">${skeleton({ rows: 4, variant: 'list' })}</div>`]);
+  if (view.records === null) return tabs + page([...above, view.error ? `<div role="alert">${failureCallout({ title: 'Could not load who did what', failure: view.error, action: 'actions-retry' })}</div>` : `<div aria-busy="true">${skeleton({ rows: 4, variant: 'list' })}</div>`]);
   if (!found.length) return tabs + page([...above, nothing(view, admin)]);
   return tabs + page([
     ...above, rows(found.map(entry => actionRow(entry, { userId, withTarget: true })), { framed: true, label: 'Who did what, newest first' }),
-    view.error ? `<div role="alert">${callout({ tone: 'attention', title: 'Could not load older actions', body: `<p>${escape(view.error)}</p>` })}</div>` : '',
+    view.error ? `<div role="alert">${callout({ tone: 'attention', title: 'Could not load older actions', body: `<p>${escape(view.error.message)}</p>` })}</div>` : '',
     listEnd({ id: 'actions-older', action: 'actions-older', more: Boolean(view.nextBefore), covered: false, busy: Boolean(view.loadingOlder), filling: false, outside: '', last: 'No older actions in this period.', loaded: `${plural(found.length, 'action')} loaded` }),
   ], { id: 'actions-list' });
 }

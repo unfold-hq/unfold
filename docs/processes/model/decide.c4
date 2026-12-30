@@ -43,6 +43,15 @@ model {
         }
       }
 
+      take-answer = step 'Take the answer of an agent' {
+        description 'A task that asked a question ends without a change. The page shows the answer, and one press finishes the work. Another press sends the agents on with what is missing.'
+        metadata {
+          certainty 'implemented'
+          source ['unfold:apps/unfold/src/ploeg.ts#takeAnswer', 'unfold:apps/unfold/public/screens/work/answer.js#answerPart']
+          test 'unfold:apps/unfold/test/answer-taken.test.ts#"a person finishes a Work Item with the answer its agent gave, as themselves"'
+        }
+      }
+
       merge = step 'Merge the pull request' {
         description 'Only a person does this. There is no merge button in Unfold.'
         metadata {
@@ -179,6 +188,8 @@ model {
   decide.judge.evidence -[uses]-> product.unfold
   developer -[does]-> decide.judge.choose-version
   decide.judge.choose-version -[uses]-> product.unfold
+  developer -[does]-> decide.judge.take-answer
+  decide.judge.take-answer -[uses]-> product.unfold
   developer -[does]-> decide.judge.merge
   decide.judge.merge -[uses]-> forge
   developer -[does]-> decide.judge.ask-changes
@@ -216,6 +227,9 @@ views {
     }
     developer -> product.unfold 'Choose which version goes on' {
       notes '[[decide.judge.choose-version]]'
+    }
+    developer -> product.unfold 'Take the answer of an agent' {
+      notes '[[decide.judge.take-answer]]'
     }
     developer -> forge 'Merge the pull request' {
       notes '[[decide.judge.merge]]'

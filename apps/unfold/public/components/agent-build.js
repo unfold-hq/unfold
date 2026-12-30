@@ -24,9 +24,15 @@ function drawnPart({ name, mark = '', note, missing }) {
 
 const kind = (name, { about, change = '' }) => `<div class="agent-build-kind">${partTag(name)}${quiet(about)}${change}</div>`;
 
-function drawnInside({ label, items = [], more = 0, note, data }) {
-  const list = items.length ? `<ul class="agent-build-chips">${items.map(({ name, take = '' }) => `<li>${escape(name)}${take}</li>`).join('')}${more > 0 ? `<li class="is-more">${more} more</li>` : ''}</ul>` : quiet(note ?? 'None');
-  return `<div class="agent-build-inside"${dataAttrs(data)}>${present(label) ? `<span class="agent-build-inside-label">${escape(label)}</span>` : ''}${list}</div>`;
+const chips = items => `<ul class="agent-build-chips">${items.map(({ name, take = '' }) => `<li>${escape(name)}${take}</li>`).join('')}</ul>`;
+
+function drawnRest({ id, summary, items }) {
+  return `<details class="agent-build-rest" id="${escape(id)}"><summary>${escape(summary)}${icon('chevron-down')}</summary>${chips(items)}</details>`;
+}
+
+function drawnInside({ label, items = [], rest, note, data }) {
+  const about = present(note) || !items.length && !rest?.items.length ? quiet(note ?? 'None') : '';
+  return `<div class="agent-build-inside"${dataAttrs(data)}>${present(label) ? `<span class="agent-build-inside-label">${escape(label)}</span>` : ''}<div class="agent-build-held">${about}${items.length ? chips(items) : ''}${rest?.items.length ? drawnRest(rest) : ''}</div></div>`;
 }
 
 function machine({ runsOn, ownHardware } = {}) {
@@ -54,7 +60,7 @@ const where = place => place?.runsOn ? place.ownHardware ? ' is-own' : ' is-outs
  * @param {object} drawing
  * @param {DrawnPart} drawing.harness
  * @param {DrawnPart} drawing.model
- * @param {{ label?: string, items?: { name: string, take?: string }[], more?: number, note?: string, data?: Record<string, string> }[]} [drawing.inside] What the harness holds. `take` is the HTML of the button that takes an item out, `note` what to say without items.
+ * @param {{ label?: string, items?: { name: string, take?: string }[], rest?: { id: string, summary: string, items: { name: string }[] }, note?: string, data?: Record<string, string> }[]} [drawing.inside] What the harness holds. `take` is the HTML of the button that takes an item out, `note` a sentence above the items or in their place, and `rest` the items a person opens.
  * @param {{ runsOn: string, ownHardware: boolean }|null} [drawing.place] The machine of the model.
  * @param {boolean} [drawing.gateway] Every call to the model goes through LiteLLM.
  * @returns {string}
@@ -65,12 +71,27 @@ export function agentParts({ harness, model, inside = [], place = null, gateway 
 }
 
 const toolNames = equipment => [...new Set([...equipment.tools, ...equipment.plugins].map(entry => entry.name))];
-const given = (label, names) => ({ label, items: names.slice(0, shownSkills).map(name => ({ name: readableName(name) })), more: names.length - shownSkills });
+const named = names => names.map(name => ({ name: readableName(name) }));
 
-function insideOf(agent) {
+function given(label, names, id) {
+  const shown = names.length > shownSkills + 1 ? shownSkills : names.length;
+  return { label, items: named(names.slice(0, shown)), rest: { id, summary: `Show ${names.length - shown} more`, items: named(names.slice(shown)) } };
+}
+
+/** The skills an agent opened, with the ones it left closed behind one press; all it was given while nobody knows which it opened. */
+function skillsOf({ equipment, skillUse, status }, id) {
+  const names = equipment.skills.map(skill => skill.name);
+  if (!skillUse || !names.length) return given('Skills', names, id);
+  const { opened, closed } = skillUse;
+  const soFar = status === 'current' ? ' so far' : '';
+  const note = opened.length ? `Opened ${opened.length} of ${opened.length + closed.length}${soFar}` : `Opened none of its ${closed.length}${soFar}`;
+  return { label: 'Skills', note, items: named(opened), rest: { id, summary: opened.length ? `Show the ${closed.length} it did not open` : 'Show them', items: named(closed) } };
+}
+
+function insideOf(agent, id) {
   const { equipment } = agent;
   if (agent.own) return [{ note: 'That person’s own agent, with its own skills and tools. Ploeg does not see them.' }];
-  if (equipment) return [given('Skills', equipment.skills.map(skill => skill.name)), given('Tools', toolNames(equipment))];
+  if (equipment) return [skillsOf(agent, `${id}-skills`), given('Tools', toolNames(equipment), `${id}-tools`)];
   return agent.waiting ? [] : [{ note: 'Which skills and tools it had was not recorded for this Run.' }];
 }
 
@@ -80,12 +101,12 @@ function modelNote(model) {
   return modelName(model.gatewayName) === model.name ? '' : model.gatewayName;
 }
 
-function drawingOf(agent) {
+function drawingOf(agent, id) {
   const { harness, model } = agent, later = 'Known once it starts', silent = 'Not reported';
   return agentParts({
     harness: harness ? { name: harness.name, mark: harnessMark(harness.key), note: harness.version ? `Version ${harness.version}` : '' } : { missing: agent.waiting ? later : silent },
     model: model ? { name: model.name, mark: modelMark(model.gatewayName || model.name), note: modelNote(model) } : { missing: agent.own ? 'Chosen in that person’s own app' : agent.waiting ? later : silent },
-    inside: insideOf(agent), place: model, gateway: agent.gateway,
+    inside: insideOf(agent, id), place: model, gateway: agent.gateway,
   });
 }
 
@@ -110,7 +131,7 @@ function group(title, items) {
   return items.length ? `<section><h4>${title}</h4><ul>${items.join('')}</ul></section>` : '';
 }
 
-const named = (name, note = '') => `<li><strong>${escape(readableName(name))}</strong>${note ? `<span class="agent-build-note">${escape(note)}</span>` : ''}</li>`;
+const recorded = (name, note = '') => `<li><strong>${escape(readableName(name))}</strong>${note ? `<span class="agent-build-note">${escape(note)}</span>` : ''}</li>`;
 
 function everything(agent, id) {
   const { equipment, limits } = agent;
@@ -118,9 +139,9 @@ function everything(agent, id) {
   const most = [limits.usd === null ? '' : money(limits.usd), limits.seconds === null ? '' : span(limits.seconds)].filter(Boolean).join(' and ');
   const rules = [...equipment.instructions.map(path => `<li><code data-private>${escape(path)}</code></li>`), most ? `<li>At most ${escape(most)} for one Run</li>` : ''].filter(Boolean);
   const body = [
-    group('Skills', equipment.skills.map(skill => named(skill.name, sourceOf(skill)))),
-    group('Tools', equipment.tools.map(tool => named(tool.name, tool.source === 'gateway' ? 'From the model gateway' : 'From your Team'))),
-    group('Plugins', equipment.plugins.map(plugin => named(plugin.name, plugin.version ? `Version ${plugin.version}` : ''))),
+    group('Skills', equipment.skills.map(skill => recorded(skill.name, sourceOf(skill)))),
+    group('Tools', equipment.tools.map(tool => recorded(tool.name, tool.source === 'gateway' ? 'From the model gateway' : 'From your Team'))),
+    group('Plugins', equipment.plugins.map(plugin => recorded(plugin.name, plugin.version ? `Version ${plugin.version}` : ''))),
     group('Rules', rules),
   ].join('');
   const missing = equipment.omitted ? `<p class="agent-build-note">${escape(plural(equipment.omitted, 'more item', 'more items'))} did not fit in the record.</p>` : '';
@@ -131,7 +152,7 @@ function everything(agent, id) {
  * What an agent is built from, drawn as its parts are connected: the harness holds its skills and tools, LiteLLM is the
  * line to the model, and the model stands on the machine it runs on. Under that what the Run took and everything it was
  * given. A part nobody reported says so.
- * @param {object} agent A `workAgent` result.
+ * @param {object} agent A `workAgent` result. Its `skillUse`, when the transcript was read, says which skills it opened.
  * @param {{ id: string, now?: number, doing?: string, actions?: string }} options `id` is the id of the block, `doing` the line, as markup, about what the agent is at now, and `actions` the markup of its buttons.
  * @returns {string}
  */
@@ -140,5 +161,5 @@ export function agentBuild(agent, { id, now = Date.now(), doing = '', actions = 
   const name = agent.made ? `<a href="#agents/${escape(agent.made.id)}">${escape(agent.made.name)}</a>` : escape(agent.role);
   const about = [agent.made ? agent.role : '', agent.task, agent.round ? `Round ${agent.round}` : '', agent.tries > 1 ? plural(agent.tries, 'try', 'tries') : ''].filter(Boolean).join(' · ');
   const said = [agent.did ? `<strong>${escape(agent.did)}.</strong>` : '', agent.why ? escape(agent.why) : ''].filter(Boolean).join(' ');
-  return `<section class="agent-build" id="${escape(id)}" data-run="${escape(agent.runId)}" aria-labelledby="${own}"><header class="agent-build-head"><div><h3 class="agent-build-name" id="${own}">${name}</h3><p class="agent-build-note">${escape(about)}</p></div>${said ? `<p class="agent-build-did">${said}</p>` : ''}${actions ? `<div class="agent-build-actions">${actions}</div>` : ''}</header>${doing}${drawingOf(agent)}<footer class="agent-build-foot">${figures(agent, now)}${everything(agent, own)}</footer></section>`;
+  return `<section class="agent-build" id="${escape(id)}" data-run="${escape(agent.runId)}" aria-labelledby="${own}"><header class="agent-build-head"><div><h3 class="agent-build-name" id="${own}">${name}</h3><p class="agent-build-note">${escape(about)}</p></div>${said ? `<p class="agent-build-did">${said}</p>` : ''}${actions ? `<div class="agent-build-actions">${actions}</div>` : ''}</header>${doing}${drawingOf(agent, own)}<footer class="agent-build-foot">${figures(agent, now)}${everything(agent, own)}</footer></section>`;
 }

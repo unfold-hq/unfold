@@ -16,23 +16,24 @@ const refused = (title, error) => error ? `<div role="alert">${callout({ tone: '
  * The Try again dialog of a stopped Work Item: what it costs, an optional note for the next Runs and one button.
  * Ploeg restarts it from Round 1 on the same Team; nothing in the tracker changes. Now and the Work Item page share it:
  * `form` names the submit handler of the page that opens it (`loop-retry` on Now, `work-retry` on the Work Item page),
- * and `caution` is one more sentence for a restart that is likely to end the same way (`retryCaution`).
+ * and `caution` is one more sentence for a restart that is likely to end the same way (`retryCaution`). With `answered` the
+ * agents gave an answer in place of a change, and the person says what it misses.
  * @param {object} entry A waiting Work Item of the Now response, or a Work Item detail's item with its latest Shift.
- * @param {{ demo?: boolean, busy?: boolean, error?: string, form?: 'loop-retry' | 'work-retry', caution?: string }} [options]
+ * @param {{ demo?: boolean, busy?: boolean, error?: string, form?: 'loop-retry' | 'work-retry', caution?: string, answered?: boolean }} [options]
  * @returns {string}
  */
-export function retryMarkup(entry, { demo = false, busy = false, error = '', form = 'loop-retry', caution = '' } = {}) {
+export function retryMarkup(entry, { demo = false, busy = false, error = '', form = 'loop-retry', caution = '', answered = false } = {}) {
   const title = entry.title || `Work Item ${entry.id}`;
   const cost = attemptCost(entry, demo);
   return dialogFrame({
-    title: `Try “${title}” again?`, form: retryForms.has(form) ? form : 'loop-retry',
+    title: answered ? 'What does the answer miss?' : `Try “${title}” again?`, form: retryForms.has(form) ? form : 'loop-retry',
     body: [
-      `<input type="hidden" name="id" value="${escape(entry.id)}"><p>Ploeg starts it over from Round 1 with Team ${escape(entry.team)}, as a new attempt of the same Work Item. Its history stays. ${escape(cost)}</p>`,
+      `<input type="hidden" name="id" value="${escape(entry.id)}"><p>${answered ? `The agents of Team ${escape(entry.team)} read what you write and start again.` : `Ploeg starts it over from Round 1 with Team ${escape(entry.team)}, as a new attempt of the same Work Item. Its history stays.`} ${escape(cost)}</p>`,
       caution ? `<p>${escape(caution)}</p>` : '',
-      field({ id: 'loop-retry-note', name: 'note', label: 'What should the next attempt know?', optional: true, type: 'textarea', rows: 4, maxlength: 4096, placeholder: 'For example: the file moved to docs/operate/observability.md' }),
+      field({ id: 'loop-retry-note', name: 'note', type: 'textarea', rows: 4, maxlength: 4096, ...(answered ? { label: 'What is missing?', required: true, placeholder: 'For example: also look at orders from before 2024' } : { label: 'What should the next attempt know?', optional: true, placeholder: 'For example: the file moved to docs/operate/observability.md' }) }),
       refused('Ploeg did not restart it', error),
     ],
-    actions: [button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' }), button({ type: 'submit', variant: 'primary', label: busy ? 'Starting…' : 'Try again', busy, id: 'loop-retry-submit' })],
+    actions: [button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' }), button({ type: 'submit', variant: 'primary', label: busy ? 'Starting…' : answered ? 'Send and start again' : 'Try again', busy, id: 'loop-retry-submit' })],
   });
 }
 

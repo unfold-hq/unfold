@@ -4,6 +4,7 @@ import { elapsedTag } from '../../core/elapsed.js';
 import { compactDuration, dayKey, dayLabel, plural } from '../../core/format.js';
 import { harnessMark, modelMark } from '../../core/harnesses.js';
 import { starting } from '../../core/latest-output.js';
+import { skillUse } from '../../core/opened-skills.js';
 import { openAgent, workAgents } from '../../core/work-agents.js';
 import { earlierAttempts, workSteps } from '../../core/work-steps.js';
 
@@ -79,20 +80,24 @@ export function agentDoing(health, now) {
   return note({ html: [said ? `<span data-private>${escape(said)}</span>` : '', output ? `${elapsedTag(output.at, now, 'Came')} since its last output` : ''].filter(Boolean).join(' · ') });
 }
 
+function withSkillUse(agent, transcripts) {
+  return agent?.equipment ? { ...agent, skillUse: skillUse(agent.equipment.skills, transcripts?.get(agent.runId)) } : agent;
+}
+
 /**
  * The steps a Work Item went through, one row per attempt: the wait, every agent, your review and the merge. A press on
  * an agent of the latest attempt opens what it is built from under the row; where Ploeg does not say that, and in an
  * earlier attempt, it opens the log. The latest attempt comes last; more than two earlier attempts fold their oldest.
  * @param {object} detail A Ploeg Work Item detail.
- * @param {{ card?: object|null, now: number, openAgent?: string|null, roles?: object[], health?: Map<string, object>|null }} options `card` holds the delivery facts, when they loaded; `openAgent` is the Run a person opened, `roles` are the Roles of the Team and `health` has what Unfold read about every working Run.
+ * @param {{ card?: object|null, now: number, openAgent?: string|null, roles?: object[], health?: Map<string, object>|null, transcripts?: Map<string, object>|null }} options `card` holds the delivery facts, when they loaded; `openAgent` is the Run a person opened, `roles` are the Roles of the Team, `health` has what Unfold read about every working Run and `transcripts` what every agent did, as far as it was read.
  * @returns {string}
  */
-export function stepRows(detail, { card = null, now, openAgent: chosen = null, roles = [], health = null }) {
+export function stepRows(detail, { card = null, now, openAgent: chosen = null, roles = [], health = null, transcripts = null }) {
   const opened = shift => Date.parse(shift.openedAt ?? '') || 0;
   const ordered = { ...detail, shifts: [...(detail.shifts ?? [])].sort((a, b) => opened(b) - opened(a)) };
   const work = workSteps(ordered, card, now, row);
   const agents = workAgents(work.steps, detail, roles);
-  const agent = openAgent(agents, chosen);
+  const agent = withSkillUse(openAgent(agents, chosen), transcripts);
   const earlier = earlierAttempts(ordered, now, row);
   const latest = timedSteps(work.steps.map(step => drawn(step, { agents, open: agent?.runId ?? null })), { label: earlier.length ? `Steps of attempt ${earlier.length + 1}, the latest` : 'Steps', now });
   const log = agent && !agent.waiting ? button({ label: 'See what it did', icon: 'eye', size: 'sm', action: 'work-run', data: { id: agent.runId } }) : '';

@@ -510,6 +510,21 @@
     {
       "contract": "operator-api",
       "method": "POST",
+      "path": "/api/v1/operator/work-items/{id}/take-answer",
+      "response": "answerTakenResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/answerTaken", "types": ["object"], "required": true},
+        {"pointer": "/answerTaken/workItemId", "types": ["string"], "required": true},
+        {"pointer": "/answerTaken/state", "types": ["string"], "required": true},
+        {"pointer": "/answerTaken/by", "types": ["string"], "required": true},
+        {"pointer": "/answerTaken/taskDone", "types": ["boolean"], "required": true},
+        {"pointer": "/answerTaken/replayed", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "POST",
       "path": "/api/v1/operator/work-items/{id}/take-over",
       "request": {"definition": "takeOverRequest", "example": {"commandId": "take-over-command-1", "expectedShiftId": "12"}},
       "response": "takeOverResponse",

@@ -103,7 +103,7 @@ export async function run({ page, app, assert, screenshot }) {
 
     await page.setViewportSize({ width: 1440, height: 1040 });
     await opener('109').click();
-    await page.getByRole('heading', { name: 'Stopped: reviewer still wants changes' }).waitFor();
+    await page.getByRole('heading', { name: 'The reviewer still wants changes' }).waitFor();
     assert.equal(await page.locator('#work-list-pane').isVisible(), false, 'the Work Item takes the whole Work area');
     assert.equal(await page.locator('#work-standing').getByRole('link', { name: /Open pull request #7/ }).isVisible(), true, 'the top of the page carries the action to take');
     await page.locator('#work-decision [data-action="work-run"][data-id="44"]').first().click();
@@ -181,7 +181,7 @@ export async function run({ page, app, assert, screenshot }) {
     await page.getByText('This is the demo: nothing restarted and nothing was spent.').first().waitFor();
     await retryDialog.waitFor({ state: 'detached' });
     await page.waitForFunction(() => document.activeElement?.dataset.action === 'work-retry');
-    assert.equal(await page.locator('#work-standing-title').textContent(), 'Stopped: reviewer still wants changes', 'the demo restarted nothing, so the Work Item still waits');
+    assert.equal(await page.locator('#work-standing-title').textContent(), 'The reviewer still wants changes', 'the demo restarted nothing, so the Work Item still waits');
     assert(sessionReads.length <= 1, `Work reads the sessions at most once, read ${sessionReads.length} times`);
 
     await page.reload();

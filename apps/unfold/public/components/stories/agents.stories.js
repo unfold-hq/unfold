@@ -17,6 +17,11 @@ export const WhatAnAgentIsMadeOf = story(() => agentParts({
   harness: harnessPart('claude-code'), model: modelPart('claude-sonnet-5-6'), place: { runsOn: 'Anthropic', ownHardware: false },
   inside: [{ label: 'Skills', items: ['Money and rounding', 'House style'].map(name => ({ name, take: take(name) })) }, { label: 'Tools', note: 'Everything the step has' }, { label: 'Rules', items: [{ name: 'At most 100 min' }] }],
 }));
+const many = ['Forms', 'Invoices', 'Mail', 'Order flow', 'Queue jobs', 'Search', 'Translations'].map(name => ({ name }));
+export const WhatItOpened = story(() => stack([
+  agentParts({ harness: harnessPart('claude-code'), model: modelPart('claude-sonnet-5-6'), inside: [{ label: 'Skills', note: 'Opened 2 of 9', items: [{ name: 'Money and rounding' }, { name: 'Testing' }], rest: { id: 'story-closed-skills', summary: 'Show the 7 it did not open', items: many } }, { label: 'Tools', items: [{ name: 'Issue tracker' }] }] }),
+  agentParts({ harness: harnessPart('openhands'), model: modelPart('glm-5.3-flash'), inside: [{ label: 'Skills', items: many.slice(0, 3), rest: { id: 'story-more-skills', summary: 'Show 4 more', items: many.slice(3) } }] }),
+], { gap: 'lg' }));
 export const OnYourOwnHardware = story(() => agentParts({
   harness: harnessPart('acp/pi'), model: modelPart('qwen3.8-27b'), place: { runsOn: 'the office server', ownHardware: true }, inside: [{ label: 'Skills', note: 'Everything the step has' }],
 }));

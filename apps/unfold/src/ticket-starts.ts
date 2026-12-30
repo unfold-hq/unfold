@@ -47,6 +47,12 @@ export function failuresInARow(running: PloegRunRow[], finished: PloegRunRow[], 
   return running.some(run => time(run.startedAt) > time(failed[0].finishedAt) && now - time(run.startedAt) >= proof) ? [] : failed;
 }
 
+/** How many seconds ago a Run of this Role, or of any Role, last worked: 0 while one runs, and Infinity when none did in the last day. */
+export function quietSeconds(running: PloegRunRow[], finished: PloegRunRow[], now: number, role?: string): number {
+  const counts = (run: PloegRunRow) => role === undefined || run.role === role;
+  return running.some(counts) ? 0 : Math.min(...finished.filter(run => counts(run) && now - time(run.finishedAt) < dayMs).map(run => (now - time(run.finishedAt)) / 1000), Infinity);
+}
+
 function itemsOf(runs: PloegRunRow[]): TicketItem[] {
   return [...new Map(runs.map(run => [run.workItemId, { id: run.workItemId, title: run.workItemTitle }])).values()];
 }
@@ -71,10 +77,7 @@ export function teamStarts(input: { team: string; running: PloegRunRow[]; finish
     return { team, state: stopped ? 'down' : 'degraded', reason: `${meta.label}. The last ${failed.length === 1 ? 'Run' : `${failed.length} Runs`} failed, and none has worked since.`, next: meta.remedy ?? meta.next, last: { event: 'failed', at: failed[0].finishedAt! }, items };
   }
   if (capped && !running.length) return { team, state: 'budget', reason: capped.reason, next: capped.next, last: null, items: capped.items };
-  const quietFor = (role?: string) => {
-    const counts = (run: PloegRunRow) => role === undefined || run.role === role;
-    return running.some(counts) ? 0 : Math.min(...recent.filter(counts).map(run => (now - time(run.finishedAt)) / 1000), Infinity);
-  };
+  const quietFor = (role?: string) => quietSeconds(running, recent, now, role);
   const stuck = waiting.map(item => ({ ...item, seconds: Math.min(item.seconds, quietFor(item.role)) })).filter(item => item.seconds > slowStartSeconds);
   if (stuck.length) {
     const othersWork = quietFor() <= slowStartSeconds;

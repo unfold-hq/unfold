@@ -1,7 +1,7 @@
 import { state, disconnect, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { notify, renderHtml } from '../core/dom.js';
-import { failureCallout } from '../core/failure.js';
+import { failureCallout, failureOf } from '../core/failure.js';
 import { page } from '../components/index.js';
 import { sessionTitle } from '../core/linked-sessions.js';
 import { collisions, collisionsOf, isLiveSession, runningRunsOf } from '../core/collisions.js';
@@ -55,7 +55,7 @@ async function loadSession(id) {
       if (request !== view.request) return;
       view.options = options; view.readiness = readiness;
     }
-  } catch (error) { if (request === view.request) view.error = error.message; }
+  } catch (error) { if (request === view.request) view.error = failureOf(error); }
   if (request === view.request && state.view === 'linked-sessions') renderLinked();
 }
 
@@ -129,7 +129,7 @@ async function enterLinked(params) {
   const request = ++view.request;
   void loadDigest();
   try { const { sessions } = await api('/api/linked-sessions'); if (request === view.request) view.sessions = sessions; }
-  catch (error) { if (request === view.request) view.error = error.message; }
+  catch (error) { if (request === view.request) view.error = failureOf(error); }
   if (request === view.request && state.view === 'linked-sessions') renderLinked();
 }
 

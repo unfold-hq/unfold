@@ -682,6 +682,7 @@ export class WorkItemSessions {
 
   private async reconcile(viewers: User[]): Promise<void> {
     this.reconciledAt = Date.now();
+    this.ploeg.readRowsAgain();
     for (const user of viewers) {
       let entries: WorkItemRecord[];
       try { entries = await this.collect(user); }

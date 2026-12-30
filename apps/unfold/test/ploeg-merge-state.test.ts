@@ -63,7 +63,7 @@ test('the Now projection carries the CI on a review row’s pull request head fr
   let served: unknown[] = [];
   Object.assign(client, {
     factsSupported: async () => true,
-    workItemFacts: async (id: string) => { facts.push(id); return { pullRequests: served }; },
+    workItemFacts: async (id: string) => { facts.push(id); return { runs: [{ writes: true }], pullRequests: served }; },
   });
   const cancelled = { state: 'failure', checks: [{ context: 'e2e / flux-local', state: 'failure' }], headSha: 'abc123', capturedAt: '2026-10-18T08:00:00Z' };
   served = [pull(cancelled)];
@@ -72,11 +72,11 @@ test('the Now projection carries the CI on a review row’s pull request head fr
   assert.equal(red?.pullRequestUrl, conflicted.url);
   assert.deepEqual(facts, ['105'], 'one facts read for the review row');
   served = [pull(cancelled, 'def456')];
-  assert.equal((await client.now(admin)).waiting.find(entry => entry.id === '105')?.ci, null, 'CI captured on an older head is not the head’s CI');
+  assert.equal((await client.now(admin, true)).waiting.find(entry => entry.id === '105')?.ci, null, 'CI captured on an older head is not the head’s CI');
   served = [pull(null)];
-  assert.equal((await client.now(admin)).waiting.find(entry => entry.id === '105')?.ci, null, 'no CI reported stays unreported');
+  assert.equal((await client.now(admin, true)).waiting.find(entry => entry.id === '105')?.ci, null, 'no CI reported stays unreported');
   Object.assign(client, { workItemFacts: async () => { throw new Error('facts unavailable'); } });
-  const unread = (await client.now(admin)).waiting.find(entry => entry.id === '105');
+  const unread = (await client.now(admin, true)).waiting.find(entry => entry.id === '105');
   assert.equal(unread?.ci, null, 'unreadable facts never invent a blocker');
   assert.equal(unread?.pullRequestUrl, conflicted.url);
   assert.equal(detailReads(paths), 1, `only the writer’s account comes from the detail, once: ${paths.join(' ')}`);
@@ -113,7 +113,7 @@ test('an unsupported merge state is read as not reported, and a malformed pull r
 test('with more work to review than Now reads facts for, every row keeps its pull request and the latest changed are read', async t => {
   const { client } = await ploegWith(t, {});
   const facts: string[] = [];
-  Object.assign(client, { factsSupported: async () => true, workItemFacts: async (id: string) => { facts.push(id); return { pullRequests: [] }; } });
+  Object.assign(client, { factsSupported: async () => true, workItemFacts: async (id: string) => { facts.push(id); return { runs: [], pullRequests: [] }; } });
   const items = client.items.bind(client);
   const minutes = Array.from({ length: reviewRowsRead + 4 }, (_, index) => index);
   const template = (await items(admin, 'delivery', 'awaiting_review', '0')).items[0];
@@ -135,7 +135,7 @@ test('changes that wait for a review and touch the same code file name each othe
   const target = { forge: 'gitlab', owner: 'acme', repo: 'shop', baseBranch: 'main' };
   const waiting = Object.keys(files).map(id => ({ ...template, id, title: `Work ${id}`, target, updatedAt: `2026-10-03T09:0${id.at(-1)}:00Z` }));
   Object.assign(client, {
-    factsSupported: async () => true, workItemFacts: async (id: string) => ({ pullRequests: files[id] ? [facts(id)] : [] }),
+    factsSupported: async () => true, workItemFacts: async (id: string) => ({ runs: [], pullRequests: files[id] ? [facts(id)] : [] }),
     items: async (...read: Parameters<typeof items>) => read[1] === 'delivery' && read[2] === 'awaiting_review' ? { ...await items(...read), items: waiting, nextCursor: null } : items(...read),
     detail: async (user: typeof admin, id: string) => { const found = structuredClone(await detail(user, '105')); found.runs = found.runs.map(run => ({ ...run, solution: run.writes ? `Change ${id}.` : '' })); return found; },
   });
@@ -174,7 +174,7 @@ test('a row on Now names the order that Ploeg found, from both sides, and a coll
   const waiting = Object.keys(fits).map(id => ({ ...template, id, title: `Work ${id}`, target, pullRequest: { url: address(Number(id)), number: Number(id), mergeState: 'clean', baseBranch: 'main', headSha: `head-${id}`, checkedAt: null, fit: fits[id] } }));
   const facts = (id: string) => ({ forge: 'gitlab', owner: 'acme', repo: 'shop', number: Number(id), url: address(Number(id)), state: 'open', baseBranch: 'main', headSha: `head-${id}`, commitStatus: null, changedPaths: { headSha: `head-${id}`, truncated: false, capturedAt: '2026-10-03T09:00:00Z', paths: [{ path: 'src/cart.ts', status: 'modified' }] } });
   Object.assign(client, {
-    factsSupported: async () => true, workItemFacts: async (id: string) => ({ pullRequests: fits[id] || id === '901' ? [facts(id)] : [] }),
+    factsSupported: async () => true, workItemFacts: async (id: string) => ({ runs: [], pullRequests: fits[id] || id === '901' ? [facts(id)] : [] }),
     items: async (...read: Parameters<typeof items>) => read[1] === 'delivery' && read[2] === 'awaiting_review' ? { ...await items(...read), items: waiting, nextCursor: null } : items(...read),
   });
   const rows = Object.fromEntries((await client.now(admin)).waiting.map(entry => [entry.id, entry]));

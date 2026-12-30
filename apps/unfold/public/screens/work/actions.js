@@ -1,15 +1,16 @@
 import { button, callout, emptyState, note, rows, section, skeleton, stack } from '../../components/index.js';
 import { exportButtons, visibilityHint, workActionRows } from '../../action-log.js';
 import { escape } from '../../core/dom.js';
+import { failureCallout, notRecorded } from '../../core/failure.js';
 import { plural } from '../../core/format.js';
 import { actionRow } from '../activity/actions.js';
 
 function listOf(loaded, found, { admin, userId, workItemId }) {
   if (!loaded) return `<div aria-busy="true">${skeleton({ rows: 2, variant: 'list' })}</div>`;
-  if (loaded.error && !found.length) return emptyState({ icon: 'x-circle', tone: 'danger', compact: true, title: 'Could not load who did what', body: `<p role="alert">${escape(loaded.error)}</p>`, actions: button({ label: 'Try again', action: 'work-actions-retry', data: { id: workItemId } }) });
+  if (loaded.error && !found.length) return `<div role="alert">${failureCallout({ title: 'Could not load who did what', failure: loaded.error, action: 'work-actions-retry', data: { id: workItemId } })}</div>`;
   if (!found.length) return emptyState({ icon: 'user', compact: true, title: admin ? 'Nobody has acted on this Work Item yet' : 'You have not acted on this Work Item yet', body: '<p>Approving, rejecting, stopping, asking or adding a file here, or through an editor or MCP client, shows up in this list.</p>' });
   return stack([
-    loaded.error ? callout({ tone: 'attention', title: 'Unfold’s records could not be read', body: `<p role="alert">${escape(loaded.error)}</p>` }) : '',
+    loaded.error ? callout({ tone: 'attention', title: 'Unfold’s records could not be read', body: `<p role="alert">${escape(loaded.error.message)}</p>` }) : '',
     rows(found.map(entry => actionRow(entry, { userId })), { label: 'Who did what on this Work Item', framed: true }),
     loaded.nextBefore ? note({ html: `${escape(`Showing the latest ${plural(loaded.records.length, 'action')} from Unfold.`)} <a href="#activity/actions">See them all on Activity</a>` }) : '',
   ]);
@@ -17,7 +18,7 @@ function listOf(loaded, found, { admin, userId, workItemId }) {
 
 function said(loaded, found, admin) {
   if (!loaded) return '';
-  if (loaded.error && !found.length) return 'Could not be loaded';
+  if (loaded.error && !found.length) return notRecorded(loaded.error) ? 'Not in this recording' : 'Could not be loaded';
   if (found.length) return 'What people did, newest first';
   return admin ? 'Nobody has acted on it yet' : 'You have not acted on it yet';
 }

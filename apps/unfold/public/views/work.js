@@ -15,8 +15,12 @@ import { state, onForget } from '../core/state.js';
 import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, clearTyped, notify, announce, safeUrl, download } from '../core/dom.js';
+import { failureOf } from '../core/failure.js';
 import { buildHash, keepInAddress } from '../core/route.js';
 import { live } from '../core/live.js';
+import { takeOverCommand } from '../core/linked-handoff.js';
+import { offersOwnWork } from '../core/own-work.js';
+import { answersTask, answerTakenNotice } from '../screens/work/answer.js';
 import { itemPace, moves, restingPace, spendPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
 import { money, plural } from '../core/format.js';
@@ -651,10 +655,10 @@ async function loadActions(id) {
   let data;
   try {
     const result = await api(`/api/actions?${new URLSearchParams({ workItemId: id, limit: '100' })}`);
-    data = { records: result.actions, nextBefore: result.nextBefore ?? null, error: '' };
+    data = { records: result.actions, nextBefore: result.nextBefore ?? null, error: null };
   } catch (error) {
     if (work.actions?.id === id && work.actions.data && !work.actions.data.error) return;
-    data = { records: [], nextBefore: null, error: error.message || 'Unfold could not list the actions.' };
+    data = { records: [], nextBefore: null, error: failureOf(error) };
   }
   if (request !== work.actionsRequest || work.detailId !== id) return;
   const next = signature(data);
@@ -890,8 +894,15 @@ async function loadRunTranscript(runId) {
 
 const openLogRuns = () => [...document.querySelectorAll('#app details[data-log-run][open]')].map(element => element.dataset.logRun);
 
+/** The Run whose agent shows what it is built from, once it has skills: its transcript says which it opened. */
+function openAgentRun() {
+  const runId = document.getElementById('work-agent')?.dataset.run;
+  const run = (state.ploegDetail?.runs || []).find(entry => String(entry.id) === runId);
+  return run?.startedAt && run.equipment?.skills?.length ? [runId] : [];
+}
+
 function followedTranscripts() {
-  return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
+  return [...new Set([...openLogRuns(), ...runningRuns().slice(-1), ...openAgentRun()])];
 }
 
 function transcriptIsLive(runId) {
@@ -1325,16 +1336,15 @@ function openCheckout() {
   const card = work.card?.id === work.detailId ? work.card.data : null;
   const offered = detail && workToOpen(detail, { card });
   if (!offered) return;
-  openIn = { work: offered, listening: undefined, opening: null };
-  const dialog = openPloegDialog(openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin }));
+  openIn = { work: offered, listening: undefined, opening: null, claudeCommand: takeOverCommand(detail), ownWork: offersOwnWork(detail, state.bootstrap?.user) ? detail.item : null };
+  const dialog = openPloegDialog(openInDialogMarkup(offered, workItemRef(detail.item), { ...openIn, origin: location.origin }));
   dialog.addEventListener('close', () => { openIn = null; }, { once: true });
   void findListeningApps(openIn);
 }
 
 function drawOpenIn(current) {
   if (current !== openIn) return;
-  const { work: offered, listening, opening } = current;
-  $('[data-open-in-choices]').innerHTML = openInChoicesMarkup(offered, { origin: location.origin, listening, opening });
+  $('[data-open-in-choices]').innerHTML = openInChoicesMarkup(current.work, { ...current, origin: location.origin });
 }
 
 async function findListeningApps(current) {
@@ -1415,7 +1425,7 @@ function openAnswer(filled = null) {
   const budget = detail.shifts?.[0]?.budgetUsd ?? detail.item.latestShift?.budgetUsd;
   const dialog = openPloegDialog(answerDialogMarkup(detail, questions, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), budget: typeof budget === 'number' && budget > 0 ? money(budget) : '', resume: resumeOffer(detail), filled }));
   dialog.querySelector('#work-answer-text-0')?.focus();
-  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-own"], [data-action="work-answer-open"]')?.focus(); }, { once: true });
+  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-own"]')?.focus(); }, { once: true });
 }
 
 function focusQuestion() {
@@ -1581,7 +1591,7 @@ async function submitResume(_data, form) {
 
 function retryDialog(detail) {
   const entry = { ...detail.item, latestShift: detail.shifts?.[0] ?? detail.item.latestShift ?? null };
-  const options = { form: 'work-retry', demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), caution: detailReason(detail)?.caution || '' };
+  const options = { form: 'work-retry', demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), caution: detailReason(detail)?.caution || '', answered: answersTask(detail) };
   return { entry, markup: extra => retryMarkup(entry, { ...options, ...extra }) };
 }
 
@@ -1591,6 +1601,26 @@ function openRetry(control) {
   const dialog = openPloegDialog(retryDialog(detail).markup());
   dialog.querySelector('#loop-retry-note')?.focus();
   dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-retry"]'))?.focus({ preventScroll: true }); }, { once: true });
+}
+
+/** Finishes the open Work Item on the answer its agent gave, in the name of the person who presses. */
+async function takeAnswer() {
+  const detail = currentDetail();
+  if (!detail || work.writeBusy || !canAddContext()) return;
+  if (detail.demo) { notify('This is the demo: nothing is finished and nothing is recorded.'); return; }
+  const id = detail.item.id;
+  work.writeBusy = true;
+  renderWork();
+  let problem = null;
+  try {
+    const { answerTaken } = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/take-answer`, { method: 'POST', body: '{}' });
+    notify(answerTakenNotice(detail.item, answerTaken));
+  } catch (error) { problem = error; } finally { work.writeBusy = false; }
+  if (problem) notify(problem.message, true);
+  if (!visible() || work.detailId !== id) return;
+  await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
+  renderWork();
+  if (!document.activeElement || document.activeElement === document.body) focusTitle();
 }
 
 function sendBackDialog(detail) {
@@ -1973,13 +2003,12 @@ export default {
     'work-log-download': downloadLog,
     fold: rememberFold,
     'work-context-add': () => openContext(),
-    'work-answer-open': () => { if (!focusQuestion()) openAnswer(); },
     'work-answer-own': () => openAnswer(),
     'work-answer-use': useAnswer,
     'work-choose': chooseAnswer,
     'work-choose-undo': undoChoice,
     'work-resume': control => openResume(control),
-    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-send-back-unseen': openSendBackUnseen, 'work-film-at': control => playFilmAt(Number(control.dataset.id)), 'work-own-account': linkForWording,
+    'work-retry': openRetry, 'work-take-answer': () => void takeAnswer(), 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-send-back-unseen': openSendBackUnseen, 'work-film-at': control => playFilmAt(Number(control.dataset.id)), 'work-own-account': linkForWording,
     'work-correct-open': () => openCorrect(),
     dictate,
     'work-take-control': () => openTakeControl(),

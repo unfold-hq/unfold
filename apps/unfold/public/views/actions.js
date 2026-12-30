@@ -2,6 +2,7 @@ import { actionsCsv, actionsJson, exportButtons, recordRow } from '../action-log
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, download, notify, renderHtml } from '../core/dom.js';
+import { failureOf } from '../core/failure.js';
 import { buildHash } from '../core/route.js';
 import { dayKey, plural } from '../core/format.js';
 import { actionsPage } from '../screens/activity/actions.js';
@@ -15,7 +16,7 @@ const downloadPageSize = 200;
 /** The period the page shows when its address names none: long enough that a person who acts now and then sees something. */
 const usualRange = Object.freeze({ from: 'now-30d', to: 'now' });
 const outcomeValues = ['done', 'refused', 'failed'];
-const page = { person: '', outcome: '', channel: '', records: null, nextBefore: null, error: '', loadingOlder: false, facets: null, request: 0, from: '', to: '', collecting: '' };
+const page = { person: '', outcome: '', channel: '', records: null, nextBefore: null, error: null, loadingOlder: false, facets: null, request: 0, from: '', to: '', collecting: '' };
 let range = null;
 
 const user = () => state.bootstrap?.user || {};
@@ -53,7 +54,7 @@ async function loadFacets() {
 async function load() {
   const request = ++page.request;
   const period = range?.resolved();
-  Object.assign(page, { records: null, nextBefore: null, error: '', loadingOlder: false, collecting: '', from: period ? new Date(period.from).toISOString() : '', to: listStart(period, Date.now()) || '' });
+  Object.assign(page, { records: null, nextBefore: null, error: null, loadingOlder: false, collecting: '', from: period ? new Date(period.from).toISOString() : '', to: listStart(period, Date.now()) || '' });
   renderActions();
   try {
     const result = await api(`/api/actions?${query()}`);
@@ -61,7 +62,7 @@ async function load() {
     Object.assign(page, { records: result.actions, nextBefore: result.nextBefore ?? null });
   } catch (error) {
     if (request !== page.request) return;
-    page.error = error.message || 'Unfold did not answer.';
+    page.error = failureOf(error);
   }
   renderActions();
   announce(page.records ? `${plural(page.records.length, 'action')}${page.nextBefore ? ' loaded, more are older' : ''}` : 'Could not load who did what');
@@ -75,11 +76,11 @@ async function loadOlder() {
   try {
     const result = await api(`/api/actions?${query(page.nextBefore)}`);
     if (request !== page.request) return;
-    Object.assign(page, { records: [...page.records, ...result.actions], nextBefore: result.nextBefore ?? null, error: '' });
+    Object.assign(page, { records: [...page.records, ...result.actions], nextBefore: result.nextBefore ?? null, error: null });
     announce(`${plural(result.actions.length, 'older action')} shown`);
   } catch (error) {
     if (request !== page.request) return;
-    page.error = error.message || 'Unfold did not answer.';
+    page.error = failureOf(error);
   } finally {
     if (request === page.request) { page.loadingOlder = false; renderActions(); }
   }

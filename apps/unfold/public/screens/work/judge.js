@@ -5,7 +5,7 @@ import { plural, timeHtml } from '../../core/format.js';
 import { markdown } from '../../core/markdown.js';
 import { undeliveredWork } from '../../core/reasons.js';
 import { accountParts, writerAccount } from '../../core/writer-account.js';
-import { latestShift } from './records.js';
+import { answersTask } from './answer.js';
 
 const longTask = 700;
 const prose = text => text ? `<div class="prose" data-private>${markdown(text, { baseLevel: 4 })}</div>` : '';
@@ -60,33 +60,25 @@ function asked(view, { viewer, unnamed }) {
   ]);
 }
 
-function caveatOf(account, { answered, undelivered }) {
+function caveatOf(account, undelivered) {
   if (undelivered) return 'The agent says this, but the change was never handed in.';
-  if (answered) return 'The agent’s own answer. Nobody checked it.';
   return `Written by the ${account.role || 'agent'} itself${account.earlierShift ? ' in an earlier attempt' : ''}. Compare it with the change.`;
-}
-
-/** Whether the agent changed nothing and answered the task instead, so its words are what a person has to judge. */
-export function answersTask(detail) {
-  const account = writerAccount(detail);
-  return Boolean(account) && !account.earlierShift && latestShift(detail)?.closeReason === 'nothing_changed';
 }
 
 /** The writer's account: what changed, what was wrong before and the part for developers folded, and whose words they are. */
 function delivered(detail) {
   const account = writerAccount(detail);
-  if (!account) return '';
+  if (!account || answersTask(detail)) return '';
   const { id } = detail.item;
   const problem = accountParts(account.problem);
   const solution = accountParts(account.solution);
-  const answered = answersTask(detail);
   const undelivered = undeliveredWork((detail.runs || []).find(run => String(run.id) === String(account.runId)))?.kind;
   const technical = [problem.developers, solution.developers].filter(Boolean).join('\n\n');
-  return section({ title: answered ? 'Answer' : 'Delivered', level: 3, body: stack([
+  return section({ title: 'Delivered', level: 3, body: stack([
     prose(solution.plain) || note({ text: 'The agent did not say what it changed.' }),
-    problem.plain && !answered ? disclosure({ summary: 'What was wrong before', plain: true, id: `work-why-${id}`, body: prose(problem.plain) }) : '',
+    problem.plain ? disclosure({ summary: 'What was wrong before', plain: true, id: `work-why-${id}`, body: prose(problem.plain) }) : '',
     technical ? disclosure({ summary: 'For developers', plain: true, id: `work-developers-${id}`, body: prose(technical) }) : '',
-    note({ text: caveatOf(account, { answered, undelivered }) }),
+    note({ text: caveatOf(account, undelivered) }),
   ]) });
 }
 
@@ -111,7 +103,7 @@ const proofCheck = ({ key, about, answer, tone, evidence, runId }) => ({
 export function judgePart(view, detail, { proof = [], shown = '', unnamed = null, look = '', findings = '', viewer = null }) {
   const task = asked(view, { viewer, unnamed });
   const done = delivered(detail);
-  return section({ id: 'work-proof', title: answersTask(detail) ? 'Does this answer it?' : !proof.length ? 'The task' : view.live.landed ? 'What went in' : 'Is it good?', body: stack([
+  return section({ id: 'work-proof', title: answersTask(detail) ? 'What was asked' : !proof.length ? 'The task' : view.live.landed ? 'What went in' : 'Is it good?', body: stack([
     proof.length ? checks(proof.map(proofCheck), { label: 'What speaks for and against it' }) : '',
     done ? columns([section({ title: 'Asked', level: 3, body: task }), done], { min: 'lg' }) : task,
     shown, look, findings,
