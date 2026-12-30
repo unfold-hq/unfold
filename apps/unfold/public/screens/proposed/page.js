@@ -4,7 +4,7 @@ import { emptyState, page, rows, skeleton, standing } from '../../core/ui.js';
 import { readFailure, staleNotice } from '../feeds/notices.js';
 import { proposalRow } from './proposal.js';
 
-const actions = Object.freeze({ approve: 'ploeg-approve', reject: 'ploeg-reject' });
+const answers = Object.freeze({ approveAction: 'ploeg-approve', rejectAction: 'ploeg-reject' });
 
 function waiting({ items, truncated }, decide) {
   const what = plural(items.length, 'proposal waits', 'proposals wait');
@@ -27,6 +27,6 @@ export function proposedPage(view, user, now = Date.now()) {
   const decide = canDecide(user);
   return page([
     staleNotice(view), waiting(view, decide),
-    rows(view.items.map(entry => proposalRow(entry, { actions: decide ? actions : undefined, expand: 'proposal-fold', open: Boolean(view.unfolded?.has(String(entry.id))), busy: view.busy, now })), { framed: true, label: 'Proposals' }),
+    rows(view.items.map(entry => proposalRow(entry, { ...(decide ? answers : {}), expandAction: 'proposal-fold', open: Boolean(view.unfolded?.has(String(entry.id))), busy: view.busy, now })), { framed: true, label: 'Proposals' }),
   ]);
 }

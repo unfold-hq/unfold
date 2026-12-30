@@ -12,7 +12,7 @@ export function handBackDialog(detail, offer) {
   const { item } = detail, enabled = Boolean(offer?.enabled), label = offer?.actFor ? `Hand back for ${offer.actFor}` : 'Hand back';
   const shift = (detail.shifts ?? []).find(entry => !entry.closedAt) ?? item.latestShift ?? null;
   return dialogFrame({
-    title: `${label}?`, subtitle: [item.title || `Work Item ${item.id}`, workItemRef(item)].filter(Boolean).join(' · '), form: 'take-on-hand-back', data: { id: item.id }, closeAction: 'ploeg-dialog-close',
+    form: 'take-on-hand-back', title: `${label}?`, subtitle: [item.title || `Work Item ${item.id}`, workItemRef(item)].filter(Boolean).join(' · '), data: { id: item.id }, closeAction: 'ploeg-dialog-close',
     body: [
       '<p>Ploeg resumes the Round that stopped on the same branch, from your latest commit, with the budget the attempt had left. Its Runs spend from that budget again. Commit and push your changes first.</p>',
       shift ? dl([['Spend so far', meter({ settled: shift.spentUsd, reserved: shift.reservedUsd, authorized: shift.budgetUsd, demo: Boolean(detail.demo), label: '' })]], { rows: true }) : '',

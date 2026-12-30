@@ -44,9 +44,9 @@ function details(entry) {
  * One proposal: what an agent suggests, why in one sentence, and the answer a person can give. It opens into the whole
  * brief and where it came from.
  * @param {object} entry
- * @param {{ actions?: { approve: string, reject?: string }, expand?: string, open?: boolean, busy?: string|false, size?: 'sm'|'md', now?: number }} [options] `actions` names what the buttons run and is left out for somebody who may not decide.
+ * @param {{ approveAction?: string, rejectAction?: string, expandAction?: string, open?: boolean, busy?: string|false, size?: 'sm'|'md', now?: number }} [options] What the buttons run; left out for somebody who may not decide.
  */
-export function proposalRow(entry, { actions, expand, open = false, busy = false, size = 'sm', now = Date.now() } = {}) {
+export function proposalRow(entry, { approveAction, rejectAction, expandAction, open = false, busy = false, size = 'sm', now = Date.now() } = {}) {
   const id = String(entry.id), title = entry.title || `Work Item ${id}`, titleId = `proposal-${id}-title`, waits = Boolean(busy), { missing } = repositoryOf(entry);
   const answer = (name, options) => button({ id: `${name}-${id}`, action: name, data: { id }, size, disabled: waits, ariaLabel: `${options.label}: ${title}`, ...options });
   return row({
@@ -54,7 +54,7 @@ export function proposalRow(entry, { actions, expand, open = false, busy = false
     badge: entry.ready === false ? badge({ tone: 'attention', label: 'Needs refinement', title: 'It needs refining before a worker can pick it up.', size: 'sm' }) : missing ? badge({ tone: 'attention', label: 'Not routed', title: missing, size: 'sm' }) : '',
     textHtml: firstWords(entry) ? `<span data-private>${escape(firstWords(entry))}</span>` : '',
     meta: [escape(entry.team ?? ''), escape(kindOf(entry)), escape(entry.sourceTitle ? `found while working on “${entry.sourceTitle}”` : '')], time: timeHtml(entry.createdAt, { now }),
-    controls: actions ? [actions.reject ? answer(actions.reject, { label: 'Reject', variant: 'ghost' }) : '', answer(actions.approve, { label: 'Approve', icon: 'check', busy: busy === entry.id })] : '',
-    expand: expand ? { action: expand, data: { id }, label: `The whole proposal: ${title}` } : undefined, open, more: open ? details(entry) : '',
+    controls: approveAction ? [rejectAction ? answer(rejectAction, { label: 'Reject', variant: 'ghost' }) : '', answer(approveAction, { label: 'Approve', icon: 'check', busy: busy === entry.id })] : '',
+    expand: expandAction ? { action: expandAction, data: { id }, label: `The whole proposal: ${title}` } : undefined, open, more: open ? details(entry) : '',
   });
 }

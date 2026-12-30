@@ -38,7 +38,7 @@ const parts = Object.freeze([
 function part({ kind, title, description, from }, items, context, errors) {
   const failed = errors?.[from];
   if (!items.length && !failed) return '';
-  const line = item => kind === 'approve' ? proposalRow(item, { actions: context.decide ? { approve: 'take-on-approve' } : undefined, size: 'md', now: context.now }) : workRow(item, kind, context);
+  const line = item => kind === 'approve' ? proposalRow(item, { ...(context.decide ? { approveAction: 'take-on-approve' } : {}), size: 'md', now: context.now }) : workRow(item, kind, context);
   return section({
     id: `take-on-${kind}`, title, count: items.length, description,
     body: [failed ? callout({ tone: 'attention', title: 'Could not read this part', body: `<p>${escape(failed)}</p>` }) : '', rows(items.map(line), { framed: true })],
