@@ -5,4 +5,5 @@ ready = "http://127.0.0.1:4080/"
 
 [web]
 tests = "apps/unfold/proof/web"
+from_head = ["apps/unfold/proof/web"]
 base_url = "http://127.0.0.1:4080"
