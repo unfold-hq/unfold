@@ -6,6 +6,8 @@ export interface Database {
   acquire?(key: string): (() => void) | undefined;
   onLeadership?(start: () => void): void;
   healthy?(): boolean;
+  readable?(): boolean;
+  waitForWriter?(): Promise<boolean>;
   readonly isTransaction: boolean;
   location(): string | null;
   close(): void;

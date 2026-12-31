@@ -267,6 +267,20 @@ export class ClientProjects {
     });
   }
 
+  filesForTenant(tenant: string): Map<string, ProjectFile[]> {
+    const files = new Map<string, ProjectFile[]>();
+    const rows = this.db.prepare(`SELECT client_project_id, id, name, bytes, sha256, on_demand, added_at AS addedAt, added_by AS addedBy
+      FROM client_project_files WHERE client_project_id IN (SELECT id FROM client_projects WHERE tenant=?)
+      ORDER BY client_project_id, name`).all(tenant);
+    for (const { client_project_id, on_demand, ...row } of rows) {
+      const id = String(client_project_id);
+      const group = files.get(id) ?? [];
+      group.push({ ...row, ...(on_demand ? { onDemand: true } : {}) } as ProjectFile);
+      files.set(id, group);
+    }
+    return files;
+  }
+
   /** The files on a Client Project, by name. */
   files(id: string): ProjectFile[] {
     return this.db.prepare('SELECT id, name, bytes, sha256, on_demand, added_at AS addedAt, added_by AS addedBy FROM client_project_files WHERE client_project_id=? ORDER BY name').all(id).map(({ on_demand, ...row }) => ({ ...row, ...(on_demand ? { onDemand: true } : {}) }) as ProjectFile);

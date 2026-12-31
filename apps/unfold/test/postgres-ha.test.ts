@@ -61,6 +61,8 @@ test('a verified PostgreSQL import serves three replicas and elects one schedule
     const replicaProjects = new ClientProjects(app.store.db, config);
     assert.equal(replicaProjects.project(project.id)?.brief, 'Always read this.');
     assert.equal(replicaProjects.files(project.id)[0]?.onDemand, true);
+    assert.deepEqual(replicaProjects.filesForTenant('default').get(project.id), [document]);
+    assert.equal(replicaProjects.filesForTenant('other').size, 0);
     assert.deepEqual(replicaProjects.content(project.id, document.id), bytes);
     assert.ok(app.store.db instanceof Postgres);
     return { app, db: app.store.db, base };
@@ -68,6 +70,27 @@ test('a verified PostgreSQL import serves three replicas and elects one schedule
   process.env.UNFOLD_ROLLOUT_ROLE = 'candidate';
   const candidate = await replica();
   assert.equal(candidate.db.leader, false);
+  const writable = candidate.db.healthy;
+  const readable = candidate.db.readable;
+  const waitForWriter = candidate.db.waitForWriter;
+  try {
+    candidate.db.healthy = () => false;
+    candidate.db.readable = () => true;
+    const ready = await fetch(candidate.base + '/readyz');
+    assert.equal(ready.status, 200);
+    assert.equal((await ready.json()).status, 'read_only');
+    candidate.db.readable = () => false;
+    assert.equal((await fetch(candidate.base + '/readyz')).status, 503);
+    candidate.db.waitForWriter = async () => false;
+    const blocked = await fetch(candidate.base + '/api/client-projects', { method: 'POST' });
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.headers.get('retry-after'), '1');
+    assert.equal((await fetch(candidate.base + '/healthz')).status, 200);
+  } finally {
+    candidate.db.healthy = writable;
+    candidate.db.readable = readable;
+    candidate.db.waitForWriter = waitForWriter;
+  }
   process.env.UNFOLD_ROLLOUT_ROLE = 'candidate-primary';
   const first = await replica();
   first.app.resumeRefinements();

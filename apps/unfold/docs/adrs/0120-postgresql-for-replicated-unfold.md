@@ -27,13 +27,13 @@ review-by: 2027-03-31
 
 Chosen option: "Replicated PostgreSQL with the Node driver `pg`", because it provides transactions, synchronous replication and session locks across servers. The owner requested PostgreSQL, application replicas and progressive delivery together. The choice of storage is accepted. A live transition still requires the [qualification gates](../operations/high-availability.md).
 
-A dedicated worker owns one session per process so that existing synchronous transaction boundaries hold. Unfold serializes startup, elects a scheduler on the stable version and uses transaction-scoped locks for explicit write transactions. Flagger directs HTTP traffic to the candidate. PostgreSQL schema changes must work with both versions until the rollback window closes.
+A dedicated worker owns a writer session per process so that existing synchronous transaction boundaries hold. In the replicated deployment it also keeps two read-only sessions to distinct database members. Unfold serializes startup, elects a scheduler on the stable version and uses transaction-scoped locks for explicit write transactions. Flagger directs HTTP traffic to the candidate. PostgreSQL schema changes must work with both versions until the rollback window closes.
 
 ### Consequences
 
 * Good, because replicas can read the same project files and a departing worker releases its session locks.
 * Bad, because a slow database call blocks the application event loop up to the timeout. A failed session holding a transaction or chat lock cannot reconnect safely. Queue leases and downstream idempotency still matter.
-* Bad, because the SQL adapter, operator, backup policy, routing controller and metrics collection all need qualification. A snapshot alone cannot migrate an active writer without losing intervening changes.
+* Bad, because the SQL adapter, operator, backup policy, routing controller and metrics collection all need qualification. The migration bridge uses a SQLite revision journal and a durable write fence. A snapshot alone cannot migrate an active writer without losing intervening changes. Read continuity during promotion requires two agreeing sessions and synchronous apply. New writes depend on the current primary.
 
 ### Confirmation
 

@@ -4,12 +4,12 @@ import type { Store } from '../store.ts';
 import type { Postgres } from './postgres.ts';
 import type { Row } from './database.ts';
 
-function identifier(name: string) {
+export function identifier(name: string) {
   if (!/^[a-z][a-z0-9_]*$/i.test(name)) throw new Error('Unsupported database identifier');
   return '"' + name + '"';
 }
 
-function copy(source: DatabaseSync, target: Postgres, table: string, withoutRowid: boolean) {
+export function copy(source: DatabaseSync, target: Postgres, table: string, withoutRowid: boolean) {
   const name = identifier(table);
   const fields = source.prepare('PRAGMA table_info(' + name + ')').all().map(row => String(row.name));
   if (!withoutRowid) fields.push('rowid');

@@ -196,11 +196,7 @@ export class AuditTrail {
     for (const fact of facts) this.record({ fact, actor, ...(fact.kind !== 'membership' ? { tenants: allTenants.length ? allTenants : [defaultTenant] } : {}) });
   }
 
-  /**
-   * Watches one request and records what it did once the response finishes: the server's request listener calls it
-   * first. `inputs` returns the parsed JSON body, if the handler read one.
-   */
-  watch(req: IncomingMessage, res: ServerResponse, auth: Auth, inputs: () => Record<string, unknown> | undefined): void {
+  watch(req: IncomingMessage, res: ServerResponse, auth: Auth, inputs: () => Record<string, unknown> | undefined, outcomeEvent: 'finish' | 'unfold:outcome' = 'finish'): void {
     try {
       const method = req.method || 'GET';
       const url = requestUrl(req);
@@ -210,7 +206,7 @@ export class AuditTrail {
       const firstScope = first ? auth.scope(req) : undefined;
       const firstSignIn = first ? auth.signIn(req) : undefined;
       const owner = method === 'GET' ? undefined : this.owner(url.pathname);
-      res.once('finish', () => {
+      res.once(outcomeEvent, () => {
         try {
           let user: User | undefined | null = null;
           let scope: ReturnType<Auth['scope']> | null = first ? firstScope : null;

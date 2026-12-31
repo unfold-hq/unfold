@@ -254,7 +254,11 @@ export class ProjectDesk {
 
   /** The projects of every Tenant the person reaches, Own work first. */
   list(user: User): TenantProjects[] {
-    return this.reach.reachedTenants(user).map(tenant => ({ tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects: this.projects.list(tenant).map(project => this.present(project)) }));
+    return this.reach.reachedTenants(user).map(tenant => {
+      const files = this.projects.filesForTenant(tenant);
+      const projects = this.projects.list(tenant).map(project => presented(project, files.get(project.id) ?? []));
+      return { tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects };
+    });
   }
 
   /** The projects a person has at hand, for the menu: those with the newest work, and every one of `waiting` Work Items that belongs to a project they reach, with that project. */

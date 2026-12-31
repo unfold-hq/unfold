@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { MessageChannel, receiveMessageOnPort, Worker } from 'node:worker_threads';
 import type { Database, Parameter, Row } from './database.ts';
 import { postgresQuery } from './sql.ts';
@@ -34,7 +35,7 @@ export class Postgres implements Database {
     else this.leadership.push(start);
   }
   isTransaction = false;
-  constructor(importing = false) {
+  constructor(importing = false, recovering?: string) {
     this.worker.unref();
     this.worker.on('error', () => this.abort());
     try {
@@ -45,9 +46,12 @@ export class Postgres implements Database {
         this.query("CREATE SCHEMA unfold; COMMENT ON SCHEMA unfold IS 'importing'");
       } else {
         const status = this.query("SELECT obj_description(oid,'pg_namespace') AS marker FROM pg_namespace WHERE nspname='unfold'").rows[0];
-        if (!status && process.env.UNFOLD_POSTGRES_BOOTSTRAP === 'empty') {
+        if (recovering) {
+          if (!/^[0-9a-f-]{36}$/.test(recovering) || ![`sealed-${recovering}`, `unfold-v1:${recovering}`].includes(String(status?.marker))) throw new Error('SQLite ownership changed');
+          this.importing = true;
+        } else if (!status && process.env.UNFOLD_POSTGRES_BOOTSTRAP === 'empty') {
           this.query("CREATE SCHEMA unfold; COMMENT ON SCHEMA unfold IS 'unfold-v1'");
-        } else if (status?.marker !== 'unfold-v1') throw new Error('PostgreSQL requires a verified import or explicit empty bootstrap');
+        } else if (!/^unfold-v1(?::[0-9a-f-]{36})?$/.test(String(status?.marker))) throw new Error('PostgreSQL requires a verified import or explicit empty bootstrap');
       }
     } catch (error) { this.abort(); throw error; }
   }
@@ -56,9 +60,10 @@ export class Postgres implements Database {
     if (!this.importing || this.isTransaction) throw new Error('Import requires a new schema');
     this.exec('BEGIN IMMEDIATE');
   }
-  finishImport() {
+  finishImport(id?: string) {
     if (!this.importing || !this.isTransaction) throw new Error('No import in progress');
-    this.query("COMMENT ON SCHEMA unfold IS 'unfold-v1'");
+    if (id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error('SQLite ownership changed');
+    this.query("COMMENT ON SCHEMA unfold IS 'unfold-v1" + (id ? ':' + id : '') + "'");
     this.exec('COMMIT');
     this.importing = false;
   }
@@ -66,7 +71,9 @@ export class Postgres implements Database {
     this.query('SELECT pg_advisory_unlock(840107, 1)');
     this.ready = true;
     const tick = () => {
-      if (!this.healthy()) throw new Error('PostgreSQL primary unavailable');
+      const probe = this.probe();
+      if (probe.recovering || Date.now() < (probe.electionAfter ?? 0)) return;
+      if (probe.rows[0]?.ok !== 1) throw new Error('PostgreSQL primary unavailable');
       if (this.elected || (this.role !== undefined && !this.role.endsWith('-primary'))) return;
       if (this.query('SELECT pg_try_advisory_lock(840107, 2)::int AS elected').rows[0]?.elected !== 1) return;
       this.elected = true;
@@ -78,9 +85,32 @@ export class Postgres implements Database {
       catch { clearInterval(this.heartbeat); onLoss(); }
     }, 1000).unref();
   }
+  private probe() { return this.request('probe', 'SELECT 1 AS ok WHERE NOT pg_is_in_recovery()'); }
   healthy() {
-    try { return this.request('read', 'SELECT 1 AS ok WHERE NOT pg_is_in_recovery()').rows[0]?.ok === 1; }
+    try { return this.probe().rows[0]?.ok === 1; }
     catch { return false; }
+  }
+  readable() {
+    try { return this.request('read', "SELECT 1 AS ok FROM pg_namespace WHERE nspname='unfold' AND obj_description(oid,'pg_namespace') ~ '^unfold-v1(:[0-9a-f-]{36})?$'").rows[0]?.ok === 1; }
+    catch { return false; }
+  }
+  private waiting?: Promise<boolean>;
+  private queued = 0;
+  async waitForWriter() {
+    if (this.closed || this.queued >= 256) return false;
+    this.queued++;
+    try {
+      if (!this.waiting) this.waiting = this.waitUntilWritable().finally(() => { this.waiting = undefined; });
+      return await this.waiting;
+    } finally { this.queued--; }
+  }
+  private async waitUntilWritable() {
+    const deadline = Date.now() + 8500;
+    while (!this.closed && Date.now() < deadline) {
+      if (this.healthy()) return true;
+      await wait(80);
+    }
+    return false;
   }
   location() { return null; }
   private abort() {
@@ -93,7 +123,7 @@ export class Postgres implements Database {
     if (this.closed) return;
     try { this.request('close'); } finally { this.abort(); }
   }
-  private request(command: string, text?: string, values?: unknown[]): { rows: Row[]; changes: number } {
+  private request(command: string, text?: string, values?: unknown[]): { rows: Row[]; changes: number; recovering?: boolean; electionAfter?: number } {
     if (this.closed) throw new Error('PostgreSQL connection is closed');
     Atomics.store(this.signal, 0, 0);
     const reconnect = this.ready && !this.isTransaction && !this.activeLocks;

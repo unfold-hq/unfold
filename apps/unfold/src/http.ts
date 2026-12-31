@@ -205,6 +205,10 @@ const written = (res: ServerResponse, value: unknown): string => (spokenTo.has(r
 
 function json(res: ServerResponse, status: number, value: unknown): void {
   const answer = Buffer.from(written(res, value));
+  if (res.listenerCount('unfold:outcome')) {
+    res.statusCode = status;
+    res.emit('unfold:outcome');
+  }
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   if (answer.length < smallestCompressedAnswer) { res.writeHead(status, headers); res.end(answer); return; }
   res.setHeader('Vary', 'Accept-Encoding');
@@ -738,7 +742,11 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       const method = req.method || 'GET';
       if (path === '/healthz' || path === '/readyz') {
         if (method !== 'GET') return json(res, 405, { error: { code: 'method', message: 'GET required.' } });
-        if (path === '/readyz') store.ping();
+        if (path === '/readyz' && store.db.healthy && !store.db.healthy()) {
+          if (store.db.readable?.()) return json(res, 200, { status: 'read_only', version: applicationVersion });
+          return json(res, 503, { status: 'unavailable', version: applicationVersion });
+        }
+        if (path === '/readyz' && !store.db.healthy) store.ping();
         return json(res, 200, { status: 'ok', version: applicationVersion, ...(path === '/healthz' && ploegs.links.length ? { ploegContract: ploegs.status } : {}) });
       }
       if (method === 'POST' && path === '/share') { res.writeHead(303, { Location: '/#shared' }).end(); return; }
@@ -1766,12 +1774,14 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       json(res, status, sanitize({ error: { code, message } }));
     }
   };
-  const server = createServer((req, res) => {
+  const dispatch = (req: IncomingMessage, res: ServerResponse) => {
     if (computerRelay.handles(req)) { void computerRelay.serve(req, res); return; }
     const reader = spokenLanguages.of(req);
     if (reader) spokenTo.set(res, reader);
-    audit.watch(req, res, auth, () => parsedBodies.get(req));
     const method = req.method || 'GET';
+    const outcomeEvent = store.db.waitForWriter && !['GET', 'HEAD', 'OPTIONS'].includes(method) ? 'unfold:outcome' : 'finish';
+    if (outcomeEvent !== 'finish') res.once('finish', () => res.emit(outcomeEvent));
+    audit.watch(req, res, auth, () => parsedBodies.get(req), outcomeEvent);
     const requested = requestUrl(req);
     const path = requested.pathname;
     if (!isAction(method, path)) { void handle(req, res); return; }
@@ -1782,16 +1792,25 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     const context: ActionContext = { via: channel, confirmation: confirmationOf(req.headers['x-unfold-confirmation']), ...(scope ? { scope } : {}), ...(scope === 'browser' && signIn ? { signIn } : {}), ...(proof ? { proof } : {}) };
     const { action, target, alsoNamed } = describeAction(method, path);
     const removed = method === 'DELETE' && target?.kind === 'project' ? trackerConnections.projects.project(target.id)?.name : undefined;
-    res.once('finish', () => {
-      const user = auth.user(req);
-      if (!user || res.statusCode === 401) return;
-      const outcome = outcomeOf(res.statusCode);
-      const named = context.target && target ? [target.id, ...alsoNamed] : alsoNamed;
-      const made = res.statusCode === 201 ? res.getHeader('Location') : undefined;
-      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: context.target ?? target ?? (typeof made === 'string' ? describeAction(method, made).target : null), inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(removed && outcome === 'done' ? { name: removed } : {}), ...(named.length ? { alsoNamed: named } : {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome }); }
-      catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
+    res.once(outcomeEvent, () => {
+      try {
+        const user = auth.user(req);
+        if (!user || res.statusCode === 401) return;
+        const outcome = outcomeOf(res.statusCode);
+        const named = context.target && target ? [target.id, ...alsoNamed] : alsoNamed;
+        const made = res.statusCode === 201 ? res.getHeader('Location') : undefined;
+        store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: context.target ?? target ?? (typeof made === 'string' ? describeAction(method, made).target : null), inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(removed && outcome === 'done' ? { name: removed } : {}), ...(named.length ? { alsoNamed: named } : {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome });
+      } catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
     });
     void actionContext.run(context, () => handle(req, res));
+  };
+  const server = createServer((req, res) => {
+    if (!store.db.waitForWriter || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return dispatch(req, res);
+    void store.db.waitForWriter().then(writable => {
+      if (res.destroyed || req.destroyed) return;
+      if (!writable) { res.writeHead(503, { 'Retry-After': '1', Connection: 'close' }).end(); return; }
+      dispatch(req, res);
+    }).catch(() => { if (!res.headersSent) res.writeHead(503).end(); else res.destroy(); });
   });
   limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req));
   server.headersTimeout = 10000;

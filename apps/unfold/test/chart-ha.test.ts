@@ -52,6 +52,7 @@ test('PostgreSQL replicas drain before shutdown, spread over nodes and leave two
   const env = (name: string) => container.env.find((entry: { name: string }) => entry.name === name);
   assert.equal(env('UNFOLD_STORAGE').value, 'postgres');
   assert.equal(env('PGHOST').value, 'demo-db-rw');
+  assert.equal(env('UNFOLD_POSTGRES_STANDBY').value, 'demo-db-r');
   assert.equal(env('PGPASSWORD').valueFrom.secretKeyRef.name, 'demo-db-app');
   assert.equal(env('PGSSLROOTCERT').value, '/etc/postgres/ca.crt');
   assert.equal(env('UNFOLD_POSTGRES_BOOTSTRAP'), undefined);
@@ -82,6 +83,7 @@ test('a separate database release pins the image and waits for one of two synchr
   const cluster = get('Cluster');
   assert.equal(cluster.metadata.annotations['helm.sh/resource-policy'], 'keep');
   assert.equal(cluster.spec.instances, 3);
+  assert.equal(cluster.spec.postgresql.parameters.synchronous_commit, 'remote_apply');
   assert.equal(cluster.spec.affinity.podAntiAffinityType, 'required');
   assert.deepEqual(cluster.spec.postgresql.synchronous, { method: 'any', number: 1, dataDurability: 'required', failoverQuorum: true });
 });

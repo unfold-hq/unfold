@@ -25,7 +25,9 @@ import { TrackerConnections } from './tracker-connections.ts';
 import { ErrorReporter } from './error-reports.ts';
 import type { AppConfig } from './types.ts';
 
-export async function createApplication(config: AppConfig, importFile?: string) {
+type ImportSource = string | { resume: string } | ((store: Store, target: Postgres) => Promise<void>);
+
+export async function createApplication(config: AppConfig, importFile?: ImportSource) {
   if (!['sqlite', 'postgres'].includes(process.env.UNFOLD_STORAGE ?? 'sqlite')) throw new Error('Unknown UNFOLD_STORAGE');
   const databasePath = join(config.dataDir, 'unfold.sqlite');
   const keys = storeKeysFromEnvironment();
@@ -37,12 +39,12 @@ export async function createApplication(config: AppConfig, importFile?: string) 
   if (postgres && (!process.env.PGHOST || !process.env.PGDATABASE)) throw new Error('Set PGHOST and PGDATABASE for PostgreSQL');
   if (postgres && !process.env.PGHOST?.startsWith('/') && !process.env.PGSSLROOTCERT) throw new Error('Set PGSSLROOTCERT for network connections');
   if (postgres && !importFile && process.env.UNFOLD_POSTGRES_BOOTSTRAP === 'empty' && existsSync(databasePath)) throw new Error('Refusing to bypass SQLite data');
-  const database = postgres ? new Postgres(Boolean(importFile)) : undefined;
+  const database = postgres ? new Postgres(Boolean(importFile) && typeof importFile !== 'object', typeof importFile === 'object' ? importFile.resume : undefined) : undefined;
   try { return await openApplication(config, databasePath, keys, database, importFile); }
   catch (error) { database?.close(); throw error; }
 }
 
-async function openApplication(config: AppConfig, databasePath: string, keys: ReturnType<typeof storeKeysFromEnvironment>, database?: Postgres, importFile?: string) {
+async function openApplication(config: AppConfig, databasePath: string, keys: ReturnType<typeof storeKeysFromEnvironment>, database?: Postgres, importFile?: ImportSource) {
   const postgres = Boolean(database);
   const adopted = postgres ? undefined : adoptRenamedDatabase(databasePath);
   if (adopted) console.error(JSON.stringify({ level: 'info', event: 'store.renamed', message: `Moved the database from ${adopted} to ${databasePath}.` }));
@@ -60,13 +62,20 @@ async function openApplication(config: AppConfig, databasePath: string, keys: Re
   const ploegs = new Ploegs(config, store, applicationVersion);
   const agentHost = new AgentHost(config, store, ploegs);
   const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, agentHost, links, new Oidc(config), errors, ploegs, connections);
-  if (importFile && database) {
+  if (typeof importFile === 'string' && database) {
     const { importSnapshot } = await import('./storage/import-snapshot.ts');
     importSnapshot(importFile, store, database);
-  } else database?.initialized(() => {
-    console.error(JSON.stringify({ level: 'error', event: 'postgres.session_lost' }));
-    process.exit(1);
-  });
+  } else {
+    if (typeof importFile === 'function' && database) await importFile(store, database);
+    if (typeof importFile === 'object' && database) {
+      database.beginImport();
+      database.finishImport(importFile.resume);
+    }
+    database?.initialized(() => {
+      console.error(JSON.stringify({ level: 'error', event: 'postgres.session_lost' }));
+      process.exit(1);
+    });
+  }
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
   async function close() {
@@ -119,6 +128,10 @@ async function main() {
   const config = loadConfig();
   if (process.env.UNFOLD_STORAGE !== 'postgres') await prepareDatabase(config);
   const app = await createApplication(config);
+  await serve(config, app);
+}
+
+export async function serve(config: AppConfig, app: Awaited<ReturnType<typeof createApplication>>) {
   if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
     await app.close();
     throw new Error('Set UNFOLD_ADMIN_PASSWORD to a password of at least 12 characters for the first launch, or create an account with npm run user:add.');

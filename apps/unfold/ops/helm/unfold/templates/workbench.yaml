@@ -8,7 +8,7 @@
 {{- if and $ha.canary.enabled .Values.ingress.enabled }}{{ fail "Flagger requires sole ownership of the route" }}{{ end }}
 {{- if and $ha.canary.enabled (hasSuffix "-primary" $name) }}{{ fail "The -primary suffix is reserved for Flagger" }}{{ end }}
 {{- range .Values.extraEnv }}
-{{- if or (hasPrefix "PG" .name) (has .name (list "UNFOLD_STORAGE" "UNFOLD_POSTGRES_BOOTSTRAP" "UNFOLD_ROLLOUT_ROLE" "UNFOLD_METRICS" "UNFOLD_STORE_KEY")) }}{{ fail "HA owns the storage and rollout environment" }}{{ end }}
+{{- if or (hasPrefix "PG" .name) (has .name (list "UNFOLD_STORAGE" "UNFOLD_POSTGRES_STANDBY" "UNFOLD_POSTGRES_BOOTSTRAP" "UNFOLD_ROLLOUT_ROLE" "UNFOLD_METRICS" "UNFOLD_STORE_KEY")) }}{{ fail "HA owns the storage and rollout environment" }}{{ end }}
 {{- end }}
 {{- if hasKey .Values.podLabels "app" }}{{ fail "HA owns the app selector" }}{{ end }}
 {{- end }}
@@ -148,6 +148,8 @@ spec:
             {{- end }}
             - name: PGHOST
               value: {{ $ha.cluster }}-rw
+            - name: UNFOLD_POSTGRES_STANDBY
+              value: {{ $ha.cluster }}-r
             - name: PGDATABASE
               value: unfold
             - name: PGSSLROOTCERT

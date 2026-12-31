@@ -6,6 +6,7 @@
     { "name": "UNFOLD_METRICS", "type": "true | false", "description": "Serve PostgreSQL installation traffic metrics on internal port 9099." },
     { "name": "UNFOLD_ROLLOUT_ROLE", "type": "string", "description": "Flagger app label. When set, only a primary can run recurring work." },
     { "name": "UNFOLD_POSTGRES_BOOTSTRAP", "type": "empty", "description": "Opt in to a new empty PostgreSQL schema during initial provisioning only." },
+    { "name": "UNFOLD_POSTGRES_STANDBY", "type": "string", "description": "Service covering all members of a three-node remote_apply cluster for read-only failover sessions." },
     { "name": "PGDATABASE", "type": "string", "description": "Dedicated PostgreSQL database." },
     { "name": "PGHOST", "type": "string", "description": "PostgreSQL primary service or local test socket directory." },
     { "name": "PGUSER", "type": "string", "description": "PostgreSQL application role." },

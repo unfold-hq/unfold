@@ -29,7 +29,7 @@ spec:
       dataDurability: required
       failoverQuorum: true
     parameters:
-      synchronous_commit: "on"
+      synchronous_commit: "remote_apply"
   storage:
     storageClass: {{ required "Set storageClass for each database volume" .Values.storageClass | quote }}
     size: {{ .Values.size | quote }}

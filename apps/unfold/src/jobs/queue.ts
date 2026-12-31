@@ -153,6 +153,7 @@ export class JobQueue {
    * Each leased job counts one attempt and is held until `now + leaseMs`.
    */
   lease<P = unknown>(kind: string, now: number, limit: number, leaseMs: number = jobDefaults.leaseMs): Job<P>[] {
+    if (this.store.db.healthy && !this.store.db.healthy()) return [];
     this.expire(now);
     const at = iso(now);
     const until = iso(now + leaseMs);
