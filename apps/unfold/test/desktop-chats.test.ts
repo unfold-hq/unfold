@@ -173,6 +173,49 @@ test('two offline messages use the original host in order and cancellation canno
   await assert.rejects(ask('receipt', { ...firstSend, message: 'two', state: 'approve' }), { status: 400 });
 });
 
+test('cancelling after admission closes one grant without releasing its key or repeating inference', async () => {
+  let calls = 0, grants = 0, finished = 0;
+  const key = randomUUID();
+  let admission = '';
+  const authority: ChatAuthority = {
+    teams: async () => [], allowance: async () => null,
+    admit: async (_, team, chatId) => {
+      grants++;
+      admission = chatId;
+      return { team, chatId, key, runId: randomUUID(), models: ['alpha','beta'], budgetUsd: 1, expiresAt: '', allowance: null };
+    },
+    finish: async () => { finished++; },
+  };
+  let notify!: () => void;
+  const started = new Promise<void>(resolve => { notify = resolve; });
+  const service = new ChatService(authority, undefined, { demo: false, gatewayUrl: 'https://gateway.invalid', secrets: [],
+    fetch: async (_, init) => {
+      calls++;
+      notify();
+      return new Promise<Response>((_, reject) => {
+        init!.signal!.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+      });
+    } });
+  const { ask } = fixture({ service });
+  const { generation } = await ask('link', { confirmed: true });
+  assert.equal((await ask('status')).offers[1].model, 'beta');
+  await assert.rejects(ask('managed', { generation, team: 'another', model: 'beta' }), { status: 403 });
+  const { chat, revision } = await ask('managed', { generation, team: 'team1', model: 'beta' });
+  assert.equal(grants, 0);
+  const send = { message: 'm', revision, chat, text: 'private' };
+  await ask('send', send, first, '');
+  await ask('accept', { generation, message: 'm', revision, ready: true });
+  await started;
+  await ask('cancel', { chat, message: 'm' }, first, '');
+  await new Promise(resolve => setImmediate(resolve));
+  const result = await ask('read', { chat }, first, '');
+  assert.equal(result.messages[0].state, 'cancelled');
+  assert.equal(JSON.stringify(result).includes(key), false);
+  assert.ok(admission);
+  await assert.rejects(ask('accept', { generation, message: 'm', revision, ready: true }), { status: 409 });
+  assert.deepEqual([calls, grants, finished], [1, 1, 1]);
+});
+
 test('an uncertain managed admission settles once by its original ID, without another inference', async () => {
   let calls = 0, grants = 0, finished = 0, settled = false;
   let admission = '';

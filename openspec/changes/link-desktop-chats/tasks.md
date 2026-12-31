@@ -22,7 +22,7 @@
 
 - [x] 4.1 Add Team-scoped model configuration and a read-only picker endpoint. Test denied membership, empty offers and discovery with no admission. Wire the Desktop picker alongside existing accounts.
 - [x] 4.2 Extend [ChatService](../../../apps/unfold/src/chat/service.ts#L175) for explicit validated aliases and isolated chat context. Exercise the second model, changed grant, refused Budget, missing gateway and demo with a fake gateway.
-- [ ] 4.3 Persist the admission mapping before dispatch and reconcile interrupted turns by ID. Test cancellation, timeout, restart, delayed settlement, no fallback and no key in client payloads or diagnostics.
+- [x] 4.3 Persist the admission mapping before dispatch and reconcile interrupted turns by ID. Test cancellation, timeout, restart, delayed settlement, no fallback and no key in client payloads or diagnostics.
 
 ## 5. Explain usage
 
