@@ -1,6 +1,6 @@
 # 0011 — Sandboxes dial out through a relay instead of exposing a port
 
-Date: 2026-09-10. Status: accepted; the Docker pull transport is qualified locally, the Kubernetes pull transport by fixture only.
+Date: 2026-09-10. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 

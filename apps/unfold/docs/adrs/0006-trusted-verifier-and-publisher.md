@@ -1,6 +1,6 @@
 # 0006 — Verify and publish outside the agent workspace
 
-Date: 2026-09-09. Status: proposed; current writer evidence does not satisfy this decision.
+Date: 2026-09-09. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 

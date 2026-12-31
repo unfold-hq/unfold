@@ -2,12 +2,30 @@
   "manifestVersion": 2,
   "id": "unfold",
   "name": "Unfold",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "What waits for you in Unfold, beside your own agents: say in a project what should change, answer, approve, start and stop work, open an agent's branch as a workspace, run the agent of a step on your computer in closed containers, and do a whole task yourself.",
   "license": "Apache-2.0",
   "homepage": "https://unfoldhq.dev",
   "repository": "https://github.com/unfold-hq/unfold",
   "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.webp",
+    "alt": "Unfold's paper plane beside the panel that shows what waits for you"
+  },
+  "screenshots": [
+    {
+      "path": "assets/panel-light.webp",
+      "alt": "What waits for you in Unfold, and a question an agent asks",
+      "caption": "What waits for you, and an agent's question you answer in the panel",
+      "theme": "light"
+    },
+    {
+      "path": "assets/panel-dark.webp",
+      "alt": "What waits for you in Unfold, and a question an agent asks, on a dark theme",
+      "caption": "What waits for you, and an agent's question you answer in the panel",
+      "theme": "dark"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.274"
   },

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 decision-makers: Ryan Grippeling
 review-by: 2027-03-31

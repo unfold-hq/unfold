@@ -1,6 +1,6 @@
 # 0015 — Ploeg exposes a read-only operator API and Unfold projects it
 
-Date: 2026-09-10. Status: proposed; nothing implemented on either side.
+Date: 2026-09-10. Status: accepted.
 
 ## Context
 

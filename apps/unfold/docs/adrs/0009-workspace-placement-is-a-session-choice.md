@@ -1,6 +1,6 @@
 # 0009 — Workspace placement is a per-session choice between a container and a pod
 
-Date: 2026-09-09. Status: accepted for 0.3.0; the Docker backend is qualified locally, the Kubernetes backend remains unqualified on a target cluster.
+Date: 2026-09-09. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 

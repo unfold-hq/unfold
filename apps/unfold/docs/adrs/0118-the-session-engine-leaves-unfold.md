@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 decision-makers: Ryan Grippeling
 review-by: 2027-03-30
@@ -82,5 +82,5 @@ Chosen option: **remove the engine with everything that existed for it, and acce
 ## More Information
 
 * Finishes [system ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md), and does what [ADR 0023](0023-unfold-submits-work-to-ploeg-and-never-executes-it.md) decided.
-* Retires, once accepted: [ADR 0005](0005-one-work-authority.md), [0009](0009-workspace-placement-is-a-session-choice.md), [0011](0011-sandboxes-dial-out-through-a-relay.md), [0013](0013-sandbox-crd-placement-with-warm-kata-pools.md), [0014](0014-signed-candidates.md), [0017](0017-delegate-interactive-execution-to-ploeg.md), [0018](0018-bind-tracker-imports-to-existing-ploeg-work.md), [0019](0019-verify-canonical-candidates-outside-agent-workspaces.md), [0040](0040-accept-opens-a-pull-request-through-the-trusted-publisher-in-the-unfold-control-service.md), [0044](0044-sessions-run-in-ploeg-with-a-harness-chosen-per-session-and-interaction-kept.md) and [0051](0051-a-running-session-survives-a-workbench-restart.md); of [0003](0003-runtime-workspace-and-credential-seams.md) the harness and workspace seams, of [0006](0006-trusted-verifier-and-publisher.md) the verifier and publisher in Unfold, of [0008](0008-task-connections-and-candidate-handoff.md) the candidate, and of [0053](0053-a-work-item-and-the-session-that-started-it-are-one-page.md) the session half.
+* Retires: [ADR 0005](0005-one-work-authority.md), [0009](0009-workspace-placement-is-a-session-choice.md), [0011](0011-sandboxes-dial-out-through-a-relay.md), [0013](0013-sandbox-crd-placement-with-warm-kata-pools.md), [0014](0014-signed-candidates.md), [0017](0017-delegate-interactive-execution-to-ploeg.md), [0018](0018-bind-tracker-imports-to-existing-ploeg-work.md), [0019](0019-verify-canonical-candidates-outside-agent-workspaces.md), [0040](0040-accept-opens-a-pull-request-through-the-trusted-publisher-in-the-unfold-control-service.md), [0044](0044-sessions-run-in-ploeg-with-a-harness-chosen-per-session-and-interaction-kept.md), [0051](0051-a-running-session-survives-a-workbench-restart.md) and [0052](0052-agent-workspaces-reach-the-forge-in-cluster-never-through-a-gateway.md); of [0003](0003-runtime-workspace-and-credential-seams.md) the harness and workspace seams, of [0006](0006-trusted-verifier-and-publisher.md) the verifier and publisher in Unfold, of [0008](0008-task-connections-and-candidate-handoff.md) the candidate, and of [0053](0053-a-work-item-and-the-session-that-started-it-are-one-page.md) the session half.
 * The last commit on `development` that holds the engine is `c8a9de5f3`.

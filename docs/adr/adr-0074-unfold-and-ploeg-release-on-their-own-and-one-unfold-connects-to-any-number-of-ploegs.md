@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 decision-makers: Ryan Grippeling
 ---
@@ -106,7 +106,7 @@ Points 1 to 7 came with this record, and points 8 to 12 with the change after it
 
 ## More Information
 
-* This record is proposed until the owner accepts it.
+* 2026-12-30: proposed, and accepted by the owner.
 * Changes [ADR-0039](adr-0039-unfold-depends-on-a-released-ploeg-through-its-contract-bundle-and-go-module.md) (a pin move releases nothing), [ADR-0041](adr-0041-a-ploeg-release-opens-unfolds-pin-pull-request-by-running-unfolds-recipe.md) (its pull request still opens, and cuts no candidate), [ADR-0043](adr-0043-an-unfold-release-is-one-chart-that-carries-the-ploeg-it-was-tested-with.md) (the pair is the default, not the only combination) and the skew window of [ADR-0044](adr-0044-unfold-refuses-a-ploeg-that-does-not-serve-the-contract-majors-it-requires.md) (a tested range instead of the minor before).
 * Answers [ADR-0018](adr-0018-ploeg-releases-on-its-own-schedule-behind-a-tested-contract-version.md), which proposed separate schedules behind a tested contract version.
 * Look at it again when Ploeg has its first stable release, because the oldest supported release then becomes a stable one.
