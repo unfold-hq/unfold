@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Desktop app to run coding agents next to each other",
   "homepage": "https://unfoldhq.dev/desktop",
   "license": {
@@ -8,8 +8,8 @@
   },
   "architecture": {
     "64bit": {
-      "url": "https://unfoldhq.dev/desktop/download/Unfold-Desktop-0.2.0-windows.exe#/installer.7z",
-      "hash": "1b9be5c852a09a9668bf8b809fb6f64abe329442f5e4db42a46899d1b5b69e42",
+      "url": "https://unfoldhq.dev/desktop/download/Unfold-Desktop-0.4.0-windows.exe#/installer.7z",
+      "hash": "6746191d34c39e975276032759d7a0d657734f15cf6a8139c9d184a32697c7f8",
       "installer": {
         "script": [
           "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-64.7z\" \"$dir\"",
