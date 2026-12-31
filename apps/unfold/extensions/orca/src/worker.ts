@@ -236,6 +236,15 @@ export class UnfoldPlugin {
     handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
     handle('ticket-make', ticket => makeTicket(this.#unfold, ticket));
     handle('ticket-add', words => addToTicket(this.#unfold, words));
+    handle('desktop-choice', async input => {
+      const result = input ? await this.#unfold.post('/api/insight/desktop', { revision: input.revision, enabled: input.enabled }) : await this.#unfold.get('/api/insight/desktop');
+      if (!result || typeof result.revision !== 'string' || typeof result.enabled !== 'boolean') throw new Error('Desktop measurements are unavailable.');
+      return { revision: result.revision, enabled: result.enabled };
+    });
+    handle('desktop-samples', async ({ revision, samples }) => {
+      const result = await this.#unfold.post('/api/insight/desktop', { revision, samples: samples.map(({ action, outcome, ms }) => ({ action, outcome, ms })) });
+      return { accepted: Number(result?.accepted ?? 0) };
+    });
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
     handle('ticket-give', ({ project, team, revision, doneWhen, note, work, picture, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}), ...(picture ? { picture } : {}) }));
     handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));

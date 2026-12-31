@@ -382,3 +382,15 @@ test('project choices and cached tracker details stay on their own server', asyn
     assert.equal((await ask('ticket', { source: row.source, id: row.id })).title, choice.server);
   }
 });
+
+test('the connected desktop can grant and withdraw consent without sharing any conversation', async t => {
+  const { ask, server } = await atPloeg(t);
+  const initial = await ask('desktop-choice', null);
+  assert.equal(initial.enabled, false);
+  const { revision } = await ask('desktop-choice', { revision: initial.revision, enabled: true });
+  const samples = [{ action: 'folder_open', outcome: 'ok', ms: 14 }];
+  assert.deepEqual(await ask('desktop-samples', { revision, samples }), { accepted: 1 });
+  assert.equal((await ask('desktop-choice', { revision, enabled: false })).enabled, false);
+  await assert.rejects(ask('desktop-samples', { revision, samples }));
+  assert.equal(server.app.store.db.prepare('SELECT count(*) n FROM desktop_sample').get()?.n, 0);
+});
