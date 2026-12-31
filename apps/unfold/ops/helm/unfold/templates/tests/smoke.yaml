@@ -71,6 +71,10 @@ spec:
           value: {{ .Chart.AppVersion | quote }}
         - name: UNFOLD_SMOKE_DEADLINE_SECONDS
           value: "90"
+      readinessProbe:
+        exec:
+          command: [node, -e, "process.kill(1, 0)"]
+        timeoutSeconds: 3
       command:
         - node
         - --input-type=module

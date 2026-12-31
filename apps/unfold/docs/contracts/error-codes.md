@@ -515,6 +515,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `prepared_start_not_found` | 404 | The start an AI client prepared was put away, or it waited longer than a week. | Ask the AI client for the work again. |
 | `prepared_start_waits` | 409 | An AI client asked how work goes that nobody started yet. | Open the link in the message and press Start work, or put it away there. |
 | `project_file_empty` | 400 | The file holds nothing. | Choose a file with content. |
+| `project_file_exists` | 409 | A file already has this name. | Choose another name. |
 | `project_file_too_large` | 413 | The file is larger than one project file may be. | Shorten it, or keep it in the repository and name its path in the brief. |
 | `project_files_full` | 409, 413 | The project holds as many files, or as much together, as Unfold keeps on one project. | Remove a file from the project first. |
 | `project_file_not_found` | 404 | The project has no such file; a colleague may have removed or replaced it. | Reload the project to see its files. |
@@ -523,6 +524,14 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
+| `desktop_invalid` | 400 | The Desktop message is incomplete or too large. | Check the message and update Desktop. |
+| `desktop_missing` | 404 | This chat is unavailable to this account or device. | Check the workspace link and your sign-in. |
+| `desktop_conflict` | 409 | The conversation or its queue has changed. | Refresh the conversation before continuing. |
+| `desktop_version` | 409 | This version of Desktop chat sync is unsupported. | Update Desktop and the plugin. |
+| `desktop_read_only` | 409 | Desktop sync is paused. | Read or erase your copy, or contact the operator. |
+| `desktop_full` | 409 | The workspace has reached the chat limit. | Erase a synced copy you no longer need. |
+| `desktop_model` | 403 | This Team cannot use the selected model. | Refresh the list of Team models. |
+| `desktop_unavailable` | 404 | Private Desktop chats are unavailable. | Check server support and sign in again. |
 | `linked_session_id` | 400 | The session id is not a harness session id. | Send the id the harness printed: 8 to 128 letters, digits, - or _. |
 | `linked_event` | 400 | The session event is not one Unfold knows. | Send an event the message lists. |
 | `linked_harness` | 400, 409 | The harness is unknown, or another harness already reported this session. | Report the session with the harness that runs it. |

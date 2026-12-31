@@ -1,0 +1,9 @@
+{
+  "Desktop chat key unavailable.": "Sleutel voor desktopchats niet beschikbaar.",
+  "Desktop chat ledger unavailable.": "Register voor desktopchats niet beschikbaar.",
+  "Desktop chat request refused.": "Verzoek voor desktopchat geweigerd.",
+  "UNFOLD_DESKTOP_CHAT_DB requires an absolute path": null,
+  "UNFOLD_DESKTOP_CHAT_LEDGER requires a separate absolute path": null,
+  "WHERE generation=?": null,
+  "WHERE principal=?": null
+}

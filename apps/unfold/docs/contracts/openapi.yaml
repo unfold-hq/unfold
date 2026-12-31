@@ -1174,6 +1174,96 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/insight/desktop:
+    get:
+      tags: [Workbench]
+      operationId: getDesktopChoice
+      summary: Read the current account’s desktop measurement choice and revision
+      x-unfold-role: operator
+      responses:
+        '200': { description: A boolean enabled flag and an opaque revision. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Desktop measurements are unavailable. }
+    post:
+      tags: [Workbench]
+      operationId: postDesktopMeasurements
+      summary: Change consent or submit a batch under the current revision
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              oneOf:
+                - required: [enabled]
+                - required: [samples]
+              properties:
+                revision: { type: string }
+                enabled: { type: boolean }
+                samples:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [action, outcome, ms]
+                    properties:
+                      action: { type: string, enum: [folder_open, folder_close, folder_menu, folder_create, project, session, chat, cli, input_frame, startup, long_frame, output_frame] }
+                      outcome: { type: string, enum: [ok, failed, cancelled, timeout] }
+                      ms: { type: integer, minimum: 0, maximum: 120000 }
+      responses:
+        '200': { description: Updated enabled flag and revision. }
+        '202': { description: The number of accepted samples. }
+        '400': { description: Invalid measurement batch. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Access is denied or the current consent is missing. }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/insight/desktop/mine/api/v1/query:
+    get:
+      tags: [Workbench]
+      operationId: getDesktopMine
+      summary: Read only the caller’s desktop measurements including today
+      x-unfold-role: viewer
+      security:
+        - grafanaBearer: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, const: desktop_summary }
+      responses:
+        '200': { description: Prometheus instant vector of counts and p95 milliseconds by action and outcome. }
+        '400': { description: Unsupported query. }
+        '403': { description: Missing or invalid Grafana identity. }
+
+  /api/insight/desktop/shared/api/v1/query:
+    get:
+      tags: [Workbench]
+      operationId: getDesktopShared
+      summary: Read seven complete days for groups of at least five consenting accounts
+      x-unfold-role: viewer
+      security:
+        - grafanaBearer: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, const: desktop_summary }
+      responses:
+        '200': { description: Prometheus instant vector of counts and p95 milliseconds by action and outcome. }
+        '400': { description: Unsupported query. }
+        '403': { description: Missing or invalid Grafana identity. }
+
   /api/insight/events:
     post:
       tags: [Workbench]
@@ -4492,6 +4582,38 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/references:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: addClientProjectReference
+      summary: 'Save a document for use on request'
+      description: 'A download-only reference. Duplicate names return 409. It is never attached automatically. A project holds at most 10 files of at most 5 MiB (413 `project_file_too_large`), 20 MiB together (`project_files_full`). A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, contentEncoding: binary }
+      responses:
+        '201':
+          description: '`{project}` with its files'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -5197,6 +5319,45 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/desktop-chats:
+    post:
+      tags: [Linked Sessions]
+      operationId: desktopChat
+      summary: 'Sync or continue a private Desktop chat'
+      description: 'Version 1. See the HTTP contract for owner, generation, host and delivery constraints. No Action Record.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, op]
+              properties:
+                version: { type: integer, const: 1 }
+                op: { type: string, enum: [status, link, unlink, sync, managed, pending, accept, receipt, list, usage, read, send, cancel, erase, open, opened] }
+                generation: { type: string }
+                chat: { type: string }
+                workspace: { type: string }
+                session: { type: string }
+                message: { type: string }
+      responses:
+        '200':
+          description: 'Authorized operation result or receipt'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/linked-sessions/events:
     post:
       tags: [Linked Sessions]
@@ -11543,6 +11704,10 @@ paths:
 
 components:
   securitySchemes:
+    grafanaBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
     sessionCookie:
       type: apiKey
       in: cookie
@@ -12372,6 +12537,7 @@ components:
               id: { type: string }
               name: { type: string }
               bytes: { type: integer }
+              onDemand: { type: boolean, default: false, description: Available for download only when true. }
               sha256: { type: string }
               addedAt: { type: string, format: date-time }
               addedBy: { type: string }

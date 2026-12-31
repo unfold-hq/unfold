@@ -43,6 +43,7 @@ export function knownSecrets(config: AppConfig): string[] {
     config.decider ? process.env[config.decider.keyEnv] : undefined,
     config.dictation?.keyEnv ? process.env[config.dictation.keyEnv] : undefined,
     ...(config.refiner ? [config.refiner, ...config.refiner.others ?? []].map(({ keyEnv }) => process.env[keyEnv]) : []),
+    process.env.UNFOLD_DESKTOP_CHAT_KEY, process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS, process.env.LITELLM_MASTER_KEY,
     config.auth.bootstrapPassword,
     ...configuredPloegs(config).flatMap(ploeg => [ploeg.tokenEnv, ploeg.personTokens?.clientSecretEnv].map(name => name ? process.env[name] : undefined)),
     config.knowledge ? process.env[config.knowledge.personTokens.clientSecretEnv] : undefined,

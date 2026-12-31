@@ -5,6 +5,7 @@ export default defineCheck({
   'signed out': { requests: { state: signedOut } },
   'waiting for approval': { requests: { state: approving } },
   'sign in with a password': { requests: { state: password } },
+  'two servers': { requests: { state: { ...signedIn, spaces: [{ connection: { phase: 'ready', server: 'https://other.example.com', user: 'Ada', demo: true }, projects: [{ id: 'second', name: 'Shop', waiting: 0 }], board: null, problem: '' }] } } },
   board: { requests: { state: signedIn } },
   'nothing waits': { requests: { state: nothingWaits } },
   'out of reach': { requests: { state: outOfReach } },

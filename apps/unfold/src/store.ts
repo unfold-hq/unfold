@@ -52,7 +52,7 @@ export function storeKeyFromEnvironment(env: Record<string, string | undefined> 
   return parsedStoreKey('UNFOLD_STORE_KEY', env.UNFOLD_STORE_KEY);
 }
 
-function parsedStoreKey(variable: string, text: string | undefined): Buffer | undefined {
+export function parsedStoreKey(variable: string, text: string | undefined): Buffer | undefined {
   const value = text?.trim();
   if (!value) return undefined;
   const key = /^[0-9a-fA-F]{64}$/.test(value) ? Buffer.from(value, 'hex') : /^[A-Za-z0-9+/_-]{43}=?$/.test(value) ? Buffer.from(value.replace(/=$/, ''), 'base64url') : undefined;
@@ -68,7 +68,7 @@ export function storeKeysFromEnvironment(env: Record<string, string | undefined>
   return { ...(key ? { key } : {}), ...(previousKey ? { previousKey } : {}) };
 }
 
-function seal(key: Buffer, id: string, plaintext: string): string {
+export function seal(key: Buffer, id: string, plaintext: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(id));
@@ -76,7 +76,7 @@ function seal(key: Buffer, id: string, plaintext: string): string {
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
 }
 
-function open(key: Buffer, id: string, ciphertext: string): string {
+export function open(key: Buffer, id: string, ciphertext: string): string {
   const bytes = Buffer.from(ciphertext, 'base64');
   const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
   decipher.setAAD(Buffer.from(id));
@@ -148,6 +148,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS editor_credentials_user ON editor_credentials(user_id);
       CREATE TABLE IF NOT EXISTS internal_state (id TEXT PRIMARY KEY, ciphertext TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS status_notes (id TEXT PRIMARY KEY, severity TEXT NOT NULL, text TEXT NOT NULL, author TEXT NOT NULL, created_at TEXT NOT NULL, resolved_at TEXT, resolved_by TEXT);
+      CREATE TABLE IF NOT EXISTS desktop_sample (day INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, outcome TEXT NOT NULL, ms INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day,actor,action,outcome,ms)) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS desktop_sample_actor ON desktop_sample(actor,day);
       CREATE TABLE IF NOT EXISTS product_event (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, actor TEXT NOT NULL, session TEXT NOT NULL, name TEXT NOT NULL, screen TEXT NOT NULL DEFAULT '', work_item_id INTEGER, shift_id INTEGER, props TEXT NOT NULL DEFAULT '{}', at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS product_event_at ON product_event(at);
       CREATE TABLE IF NOT EXISTS product_event_daily (tenant_id TEXT NOT NULL, day TEXT NOT NULL, name TEXT NOT NULL, screen TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL, actors INTEGER NOT NULL, PRIMARY KEY (tenant_id, day, name, screen));

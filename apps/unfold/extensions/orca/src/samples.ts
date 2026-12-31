@@ -81,10 +81,10 @@ export const ownDraft: StartInput = { project: '', repository: '', team: '', age
 const offered: ProjectOffer = { kind: 'offer', id: 'of-1', label: 'Start', title: 'Wrap a gift', brief: 'A person can have an order wrapped.', facts: 'example/order-service · at most $3.00', text: 'Start "Wrap a gift" with Team delivery?', state: 'open', said: '', workItemId: '' }
 
 export const shop: ProjectView = {
-  id: 'cp-1', name: 'Web shop', page: `${server}/#projects/cp-1`, goal: 'Customers see the right total.', notes: ['Prices show VAT.'], problem: '', older: false, answering: false, mayTalk: true,
+  id: 'cp-1', about: { brief: '', repositories: [], files: [], team: '' }, name: 'Web shop', page: `${server}/#projects/cp-1`, goal: 'Customers see the right total.', notes: ['Prices show VAT.'], problem: '', older: false, answering: false, mayTalk: true,
   groups: [
-    { key: 'waiting', title: 'Waiting on you', tone: 'warning', rows: [{ id: '109', title: 'Reject negative quantities in the cart API', waitsFor: 'Which status should a negative quantity get?', where: 'ada', at: at - hour }] },
-    { key: 'working', title: 'Working', tone: 'accent', rows: [{ id: '110', title: 'Show VAT per line', waitsFor: '', where: 'From Sprint 12', at: at - hour }] },
+    { key: 'waiting', title: 'Waiting on you', tone: 'warning', rows: [{ holder: { by: 'person', name: 'Ada', chip: 'Ada', tone: 'neutral' }, id: '109', title: 'Reject negative quantities in the cart API', waitsFor: 'Which status should a negative quantity get?', where: 'ada', at: at - hour }] },
+    { key: 'working', title: 'Working', tone: 'accent', rows: [{ holder: { by: 'agents', name: '', chip: 'Agents', tone: 'accent' }, id: '110', title: 'Show VAT per line', waitsFor: '', where: 'From Sprint 12', at: at - hour }] },
   ],
   turns: [
     { id: 't-1', text: 'People can wrap a gift and add a message.', stopped: false, doing: '', parts: [offered, { ...offered, id: 'of-2', title: 'Add a gift message', brief: 'A person can add a message to a gift.', text: 'Start "Add a gift message" with Team delivery?' }, { kind: 'said', text: 'Both are ready.' }] },

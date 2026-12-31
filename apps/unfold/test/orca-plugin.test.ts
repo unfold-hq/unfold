@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { StartInput } from '../extensions/orca/src/contract.ts';
 import { machineName } from '../extensions/orca/src/openings.ts';
 import { sharedDrift } from '../scripts/shared-modules.mjs';
-import { application, request } from './api-support.ts';
+import { application, request, login } from './api-support.ts';
 import { fakeOrca, plugin, scripted, told } from './orca-support.ts';
 import { credential, fakePloeg } from './ploeg-actions-support.ts';
 
@@ -316,4 +316,184 @@ test('a command shows the panel where it should start', async t => {
   await orca.commands.get('start')!();
   assert.equal((await told(orca, state => Boolean(state.asked))).asked!.view, 'start');
   assert.match(run.lines.at(-1)!, / plugin open unfold-hq\.unfold --panel unfold$/);
+});
+
+test('two servers with identical work ids stay separate across restart and sign-out', async t => {
+  const other = await application('demo');
+  t.after(() => other.close());
+  const visited: string[] = [];
+  const options = { fetch: async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    visited.push(new URL(String(input)).origin);
+    return fetch(input, init);
+  } };
+  const { ask, orca, server, worker, vault } = await atTheDemo(t, fakeOrca(), options);
+  const first = await ask('state');
+  const second = await ask('space-connect', { server: other.url });
+  assert.equal(second.connection.server, server.url);
+  assert.equal(second.spaces?.[0]?.connection.phase, 'ready');
+  const row = first.board!.groups[0]!.rows[0]!;
+  const scoped = second.spaces![0]!.board!.groups[0]!.rows[0]!;
+  assert.notEqual(row.id, scoped.id);
+  worker.stop();
+  const restored = await plugin(t, orca, { ...options, vault });
+  await restored.ask('refresh');
+  visited.length = 0;
+  await restored.ask('work', { id: scoped.id });
+  assert.deepEqual([...new Set(visited)], [other.url]);
+  visited.length = 0;
+  await assert.rejects(restored.ask('ticket-give', { source: scoped.id, id: '1', project: 'primary', team: '', revision: '', doneWhen: '' }), /different/);
+  assert.deepEqual(visited, []);
+  await restored.ask('space-remove', { server: other.url });
+  await assert.rejects(restored.ask('work', { id: scoped.id }), /disconnected/);
+  assert.equal((await restored.ask('state')).connection.server, server.url);
+});
+
+test('project choices and cached tracker details stay on their own server', async t => {
+  const fetcher: typeof fetch = async input => {
+    const { origin, pathname } = new URL(String(input));
+    const project = { id: 'same', name: 'Shop', targets: [] };
+    const task = { id: '1', sourceId: 'list', revision: '1', title: origin, text: '' };
+    switch (pathname) {
+      case '/api/bootstrap': return answered(200, { user: { name: 'Ada' } });
+      case '/api/ploeg/now': return answered(200, { projects: [project], waiting: [], items: [] });
+      case '/api/ploeg/start-options': return answered(200, { projects: [project], targets: [] });
+      case '/api/client-projects/same': return answered(200, { project });
+      case '/api/client-projects/same/links': return answered(200, { lists: [{ id: 'list' }] });
+      case '/api/task-sources': return answered(200, [{ id: 'list', name: 'Work', provider: 'clickup' }]);
+      case '/api/task-sources/list/tasks': return answered(200, { tasks: [{ ...task, titleOnly: true }] });
+      case '/api/task-sources/list/tasks/1': return answered(200, { task });
+      default: return answered(404, {});
+    }
+  };
+  const { ask } = await plugin(t, fakeOrca(), { fetch: fetcher });
+  await ask('connect', { server: 'https://one.example' });
+  await ask('space-connect', { server: 'https://two.example' });
+  const here = { path: '/app', name: 'Shop', chosen: '' };
+  const { choices, id } = await ask('project-here', here);
+  assert.equal(id, '');
+  assert.equal(choices.length, 2);
+  for (const choice of choices) {
+    const selected = await ask('project-here', { ...here, chosen: choice.id });
+    assert.equal(selected.id, choice.id);
+    const { lists } = await ask('project-tickets', { id: selected.id });
+    const row = lists[0]!.tickets[0]!;
+    assert.equal(row.title, choice.server);
+    assert.equal(row.source, lists[0]!.id);
+    assert.equal((await ask('ticket', { source: row.source, id: row.id })).title, choice.server);
+  }
+});
+
+test('the connected desktop can grant and withdraw consent without sharing any conversation', async t => {
+  const { ask, server } = await atPloeg(t);
+  const initial = await ask('desktop-choice', null);
+  assert.equal(initial.enabled, false);
+  const { revision } = await ask('desktop-choice', { revision: initial.revision, enabled: true });
+  const samples = [{ action: 'folder_open', outcome: 'ok', ms: 14 }];
+  assert.deepEqual(await ask('desktop-samples', { revision, samples }), { accepted: 1 });
+  assert.equal((await ask('desktop-choice', { revision, enabled: false })).enabled, false);
+  await assert.rejects(ask('desktop-samples', { revision, samples }));
+  assert.equal(server.app.store.db.prepare('SELECT count(*) n FROM desktop_sample').get()?.n, 0);
+});
+
+test('Desktop does not expose a chat link when the server does not offer storage', async t => {
+  const { ask } = await atTheDemo(t);
+  await assert.rejects(ask('desktop-chats', { id: 'project', version: 1, workspace: 'folder', op: 'sync', server: 'https://other.invalid/' }), /linked Unfold server/);
+  await assert.rejects(ask('desktop-chats', { id: 'project', version: 1, workspace: 'folder', op: 'status' }), /unavailable/);
+});
+
+test('the signed-in plugin and browser exchange private history and receipts outside the relay', async t => {
+  const keys = ['UNFOLD_DESKTOP_CHAT_DB','UNFOLD_DESKTOP_CHAT_LEDGER','UNFOLD_DESKTOP_CHAT_KEY'];
+  const previous = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key, index) => {
+    if (previous[index] === undefined) delete process.env[key];
+    else process.env[key] = previous[index];
+  }));
+  const ploeg = await fakePloeg(t);
+  const server = await application('live', config => {
+    config.ploeg = ploeg.config;
+    process.env.UNFOLD_DESKTOP_CHAT_DB = config.dataDir + '/private.db';
+    process.env.UNFOLD_DESKTOP_CHAT_LEDGER = config.dataDir + '/ledger.db';
+    process.env.UNFOLD_DESKTOP_CHAT_KEY = randomBytes(32).toString('base64');
+  });
+  t.after(() => server.close());
+  const { cookie, user } = await login(server.url, 'admin', server.config.auth.bootstrapPassword!);
+  const project = await request(server.url, '/api/client-projects', { method: 'POST', cookie, body: { name: 'Chat test' } });
+  assert.equal(project.status, 201);
+  const token = credential(server, user.id);
+  const vault = { async read() { return JSON.stringify({ server: server.url, user: 'admin', demo: false, token }); }, async write() {}, async forget() {} };
+  const { ask } = await plugin(t, fakeOrca(), { vault });
+  const base = { version: 1 as const, id: project.body.project.id, workspace: 'folder' };
+  const { page } = await ask('desktop-chats', { ...base, op: 'status' });
+  assert.equal(page, server.url + '/#settings/agent-sessions');
+  const { generation } = await ask('desktop-chats', { ...base, op: 'link', confirmed: true, server: page });
+  const host = { ...base, server: page, generation, session: 'local-chat' };
+  const marker = 'private-message-sentinel';
+  const synced = await ask('desktop-chats', { ...host, op: 'sync', agent: 'codex', sequence: 1, entries: [{ id: 'item', text: marker, kind: 'prompt', at: Date.now(), revision: 1 }] });
+  const web = (op: string, extra = {}) => request(server.url, '/api/desktop-chats', { method: 'POST', cookie, body: { version: 1, chat: synced.chat, op, ...extra } });
+  assert.equal((await web('read')).body.entries[0].text, marker);
+  assert.equal((await web('send', { revision: synced.revision, message: 'followup', text: marker })).body.messages[0].state, 'waiting');
+  assert.equal((await ask('desktop-chats', { ...host, op: 'accept', revision: synced.revision, message: 'followup', ready: true })).revision, synced.revision);
+  await ask('desktop-chats', { ...host, op: 'receipt', message: 'followup', state: 'complete' });
+  assert.equal((await web('read')).body.messages[0].state, 'complete');
+  assert.doesNotMatch(JSON.stringify(server.app.store.actionRecords({ limit: 100 })), /private-message-sentinel/);
+  assert.doesNotMatch((await request(server.url, '/api/linked-sessions?all=1', { cookie })).text, /private-message-sentinel/);
+  server.app.store.deleteEditorCredentialByToken(sha(token));
+  assert.equal((await web('read')).status, 404);
+});
+
+test('gateway credentials are encrypted, scoped to one origin and forgotten on removal', async t => {
+  const orca = fakeOrca({ protection: 'os-keyring' });
+  const server = 'https://other.example';
+  const received: string[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const value = new Headers(init?.headers).get('x-example-access');
+    if (value) received.push(url.origin + '/' + init?.redirect + '/' + value);
+    if (url.origin === server && !value) return new Response(null, { status: 302, headers: { location: 'https://gate.example/' } });
+    return url.pathname === '/api/bootstrap' ? answered(200, { user: { name: 'Ada' } }) : answered(404, {});
+  };
+  const { ask } = await plugin(t, orca, { fetch: fetcher });
+  await ask('connect', { server: 'https://first.example' });
+  await ask('space-connect', { server });
+  const name = 'X-Example-Access';
+  assert.deepEqual(await ask('space-gateway', { server, name, value: 'sample-only' }), [name]);
+  assert.deepEqual(await ask('space-gateway', { server }), [name]);
+  await assert.rejects(ask('space-gateway', { server, name: 'Cookie', value: 'invalid' }));
+  await assert.rejects(ask('space-gateway', { server, name, value: 'a\r\nb' }));
+  const state = await ask('space-connect', { server });
+  assert.equal(state.spaces?.[0]?.connection.phase, 'ready');
+  await ask('refresh');
+  assert.ok(received.length > 0);
+  assert.deepEqual([...new Set(received)], [server + '/manual/sample-only']);
+  assert.ok(!JSON.stringify([state, orca.posted, orca.logged, [...orca.kept]]).includes('sample-only'));
+  await ask('space-remove', { server });
+  assert.ok(!JSON.stringify([...orca.secrets]).includes('sample-only'));
+});
+
+test('gateway headers require the system keychain and never fall back to a file', async t => {
+  const orca = fakeOrca({ protection: 'unavailable' });
+  const { ask } = await plugin(t, orca, { fetch: async () => answered(403, {}) });
+  const server = 'https://locked.example';
+  await ask('connect', { server });
+  await assert.rejects(ask('space-gateway', { server, name: 'X-Test', value: 'sample' }), /keychain/);
+  assert.equal(orca.secrets.size, 0);
+});
+
+test('gateway headers survive a restart and never follow a redirect or change of port', async () => {
+  const { Gateway } = await import('../extensions/orca/src/gateway.ts');
+  const { host } = fakeOrca({ protection: 'os-keyring' });
+  const server = 'https://one.example';
+  const first = new Gateway(host);
+  await first.change(server, { name: 'X-Example', value: 'old' });
+  await first.change(server, { name: 'x-example', value: 'replacement' });
+  const restored = new Gateway(host);
+  const send = restored.forServer(server, async (_, init) => {
+    assert.equal(new Headers(init?.headers).get('x-example'), 'replacement');
+    assert.equal(init?.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } });
+  });
+  assert.equal((await send(server)).status, 302);
+  await assert.rejects(send(server + ':8443'), /Unexpected/);
+  assert.deepEqual(await restored.change(server, { name: 'X-Example' }), []);
+  assert.deepEqual(await new Gateway(host).change(server, {}), []);
 });

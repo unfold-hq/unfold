@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { User } from '../types.ts';
 import { ChatAllowanceUsedUp, PloegError, type PloegChatAllowance, type PloegChatGrant } from '../ploeg.ts';
+import { rememberSecret } from '../redaction.ts';
 import { cleanText, gatewayFailure } from '../ask/service.ts';
 import type { AskFailureCode } from '../ask/types.ts';
 import type { ChatAllowanceView } from './types.ts';
@@ -44,6 +45,8 @@ export interface ToolView {
 }
 
 /** Where one turn of the chat shows what happens. */
+export type ManagedTurn = { id: string; model: string; allowed: readonly string[]; active: () => boolean; usage: (reported: string, input: number | null, output: number | null) => void };
+
 export interface TurnView {
   say(markdown: string): void;
   tool(call: { name: string; title: string; input: string }): ToolView;
@@ -138,21 +141,25 @@ export class ChatService {
   private clean(value: string, max: number): string { return cleanText(value, max, this.options.secrets); }
 
   /** Answers one message in `view`, with `history` as the earlier exchanges. `signal` stops the turn. */
-  async respond(user: User, team: string, text: string, history: readonly ChatHistoryEntry[], view: TurnView, signal: AbortSignal): Promise<TurnOutcome> {
+  async respond(user: User, team: string, text: string, history: readonly ChatHistoryEntry[], view: TurnView, signal: AbortSignal, managed?: ManagedTurn): Promise<TurnOutcome> {
     if (this.options.demo) { view.say(demoChatReply); return { state: 'complete', allowance: null }; }
-    if (!this.authority || !this.options.gatewayUrl || !this.toolbox) return { state: 'error', error: { errorType: 'chat_unavailable', message: 'Chat needs a connected Ploeg and model gateway. An administrator must configure them.' } };
+    if (!this.authority || !this.options.gatewayUrl || (!this.toolbox && !managed)) return { state: 'error', error: { errorType: 'chat_unavailable', message: 'Chat needs a connected Ploeg and model gateway. An administrator must configure them.' } };
     if (!team) return { state: 'error', error: { errorType: 'chat_no_team', message: 'Choose a Team whose chat allowance pays for this chat. Your account has no Ploeg Team yet; ask an administrator.' } };
     let grant: PloegChatGrant;
-    try { grant = await this.admit(user, team, text); }
+    if (managed && (!managed.allowed.includes(managed.model) || !managed.active() || signal.aborted)) return { state: 'error', error: { errorType: 'model_unavailable', message: failureMessages.model_unavailable! } };
+    try { grant = managed ? await this.authority.admit(user, team, managed.id, text) : await this.admit(user, team, text); }
     catch (error) {
       if (error instanceof ChatAllowanceUsedUp) return { state: 'error', error: { errorType: 'allowance_exhausted', message: `Team ${team}'s chat allowance is used up, so nothing was asked or charged. It resets on ${resetDay(error.resetAt)}.` }, allowance: viewOf(error.allowance) };
       if (error instanceof PloegError && error.status < 500) return { state: 'error', error: { errorType: error.code, message: error.message } };
       return { state: 'error', error: { errorType: 'ploeg_unavailable', message: 'Ploeg did not admit the message: it could not be reached or failed. Try again in a minute.' } };
     }
-    view.admitted(team, grant.chatId);
+    rememberSecret(grant.key);
     const allowance = viewOf(grant.allowance);
     try {
-      const outcome = await this.loop(user, grant, text, history, view, signal);
+      view.admitted(team, grant.chatId);
+      if (managed && (grant.team !== team || grant.chatId !== managed.id || !grant.models.includes(managed.model))) throw new TurnFailure('model_unavailable', failureMessages.model_unavailable!);
+      if (signal.aborted || (managed && !managed.active())) return { state: 'cancelled', allowance };
+      const outcome = await this.loop(user, grant, text, history, view, signal, managed);
       return { ...outcome, allowance };
     } catch (error) {
       if (signal.aborted) return { state: 'cancelled', allowance };
@@ -171,16 +178,17 @@ export class ChatService {
     }
   }
 
-  private async loop(user: User, grant: PloegChatGrant, text: string, history: readonly ChatHistoryEntry[], view: TurnView, signal: AbortSignal): Promise<{ state: 'complete' | 'cancelled' }> {
-    const model = grant.models[0];
+  private async loop(user: User, grant: PloegChatGrant, text: string, history: readonly ChatHistoryEntry[], view: TurnView, signal: AbortSignal, managed?: ManagedTurn): Promise<{ state: 'complete' | 'cancelled' }> {
+    const model = managed?.model ?? grant.models[0];
     if (!model) throw new TurnFailure('no_model', failureMessages.no_model!);
-    const tools = (await this.toolbox!.list()).filter(tool => !chatExcludedTools.includes(tool.name));
+    const tools = managed ? [] : (await this.toolbox!.list()).filter(tool => !chatExcludedTools.includes(tool.name));
     const definitions = tools.map(tool => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }));
     const messages: Json[] = [{ role: 'system', content: this.options.instructions ?? instructions }, ...history.map(entry => ({ role: entry.role, content: entry.content })), { role: 'user', content: text }];
-    const rounds = this.options.maxRounds ?? chatMaxRounds;
+    const rounds = managed ? 0 : this.options.maxRounds ?? chatMaxRounds;
     for (let round = 0; round <= rounds; round++) {
-      const reply = await this.complete(grant.key, model, messages, round < rounds ? definitions : undefined, signal);
+      const reply = await this.complete(grant.key, model, messages, round < rounds ? definitions : undefined, signal, managed);
       if (signal.aborted) return { state: 'cancelled' };
+      if (managed && reply.calls.length) throw new TurnFailure('bad_response', failureMessages.bad_response!);
       const said = this.clean(reply.text, answerLimit);
       if (!reply.calls.length) {
         if (!said) throw new TurnFailure(reply.finish === 'length' ? 'cut_off' : reply.finish === 'content_filter' ? 'filtered' : 'empty', failureMessages[reply.finish === 'length' ? 'cut_off' : reply.finish === 'content_filter' ? 'filtered' : 'empty']!);
@@ -221,12 +229,12 @@ export class ChatService {
     return this.toolbox!.run(user, tool.name, args).then(settle, failed);
   }
 
-  private async complete(key: string, model: string, messages: Json[], tools: Json[] | undefined, signal: AbortSignal): Promise<{ text: string; finish: string | null; calls: { id: string; name: string; arguments: string }[] }> {
+  private async complete(key: string, model: string, messages: Json[], tools: Json[] | undefined, signal: AbortSignal, managed?: ManagedTurn): Promise<{ text: string; finish: string | null; calls: { id: string; name: string; arguments: string }[] }> {
     const base = this.options.gatewayUrl!.replace(/\/$/, '');
     const call = async (reasoning: boolean) => {
       try {
         return await (this.options.fetch ?? fetch)(`${base}/chat/completions`, {
-          method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(this.options.timeoutMs ?? 90_000)]),
+          method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(this.options.timeoutMs ?? 90_000)]),
           body: JSON.stringify({ model, temperature: 0.2, max_tokens: this.options.maxOutputTokens ?? 1500, ...(reasoning ? { reasoning_effort: 'low' } : {}), messages, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}) }),
         });
       } catch (error) {
@@ -235,12 +243,16 @@ export class ChatService {
         throw name === 'TimeoutError' || name === 'AbortError' ? new TurnFailure('timeout', failureMessages.timeout!) : new TurnFailure('gateway_unreachable', failureMessages.gateway_unreachable!);
       }
     };
-    let response = await call(true);
+    let response = await call(!managed);
     let body = await response.text().catch(() => '');
-    if (response.status === 400 && /reasoning/i.test(body)) { response = await call(false); body = await response.text().catch(() => ''); }
+    if (!managed && response.status === 400 && /reasoning/i.test(body)) { response = await call(false); body = await response.text().catch(() => ''); }
     if (!response.ok) { const code = gatewayFailure(response.status, body); throw new TurnFailure(code, failureMessages[code] ?? failureMessages.provider_error!); }
     let data: any;
     try { data = JSON.parse(body); } catch { throw new TurnFailure('bad_response', failureMessages.bad_response!); }
+    if (managed) {
+      const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
+      managed.usage(typeof data?.model === 'string' ? this.clean(data.model, 128) : '', count(data?.usage?.prompt_tokens), count(data?.usage?.completion_tokens));
+    }
     const choice = data?.choices?.[0];
     if (!choice || typeof choice !== 'object') throw new TurnFailure('bad_response', failureMessages.bad_response!);
     const calls = (Array.isArray(choice.message?.tool_calls) ? choice.message.tool_calls : [])

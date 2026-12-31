@@ -401,6 +401,10 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   }
   validateRepositoryOwners(repositories);
   const baseUrl = process.env.UNFOLD_BASE_URL || raw.baseUrl;
+  const desktopModels = raw.litellm?.desktopModels;
+  if (desktopModels !== undefined && (!desktopModels || typeof desktopModels !== 'object' || Array.isArray(desktopModels) ||
+    Object.entries(desktopModels).some(([team, values]) => !/^[a-zA-Z0-9_.-]{1,128}$/.test(team) || !Array.isArray(values) || values.length > 100 ||
+      values.some(model => typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,127}$/.test(model)) || new Set(values).size !== values.length))) throw new Error('Invalid litellm.desktopModels');
   const litellmBase = process.env.LITELLM_BASE_URL || raw.litellm?.baseUrl;
   if (raw.litellm?.masterKey) throw new Error('Set LITELLM_MASTER_KEY in the environment, not in a configuration file');
   let links: AppConfig['links'];
@@ -468,7 +472,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     runHealth: runHealthSettings(raw.runHealth),
     judgement: judgementSettings(raw.judgement),
     flags: flagSettings(raw.flags, loadRegistry()),
-    ...(mode === 'live' && litellmBase ? { litellm: { baseUrl: configuredUrl(litellmBase, 'litellm.baseUrl'), adminUrl: configuredUrl(process.env.LITELLM_ADMIN_URL || raw.litellm?.adminUrl || litellmBase.replace(/\/v1\/?$/, ''), 'litellm.adminUrl') } } : {}),
+    ...(mode === 'live' && litellmBase ? { litellm: { ...(desktopModels ? { desktopModels } : {}), baseUrl: configuredUrl(litellmBase, 'litellm.baseUrl'), adminUrl: configuredUrl(process.env.LITELLM_ADMIN_URL || raw.litellm?.adminUrl || litellmBase.replace(/\/v1\/?$/, ''), 'litellm.adminUrl') } } : {}),
   };
   const agentHostOrigins = (raw.auth ?? {}).agentHostOrigins;
   if (agentHostOrigins !== undefined) {

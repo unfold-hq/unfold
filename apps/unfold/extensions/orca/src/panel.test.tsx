@@ -236,3 +236,33 @@ test('the work of a project stands beside its conversation, and a Work Item lead
   assert.ok(view.find({ text: 'Web shop' }))
   await close()
 })
+
+test('adding a server keeps the first connection and disconnects only the chosen server', async () => {
+  const server = 'https://other.example.com'
+  const both: PanelState = { ...signedIn, spaces: [{ connection: { phase: 'ready', server, user: 'Ada', demo: true }, projects: [], board: null, problem: '' }] }
+  const { view, sent, close } = await open(signedIn, { 'space-connect': both, 'space-remove': signedIn })
+  await view.press({ role: 'button', text: 'Add Unfold server' })
+  await view.type({ label: 'Another Unfold address' }, server)
+  await view.press({ role: 'button', text: 'Connect' })
+  assert.deepEqual(sent('space-connect'), [{ server }])
+  await view.press({ role: 'button', text: 'Disconnect Ada' })
+  assert.deepEqual(sent('space-remove'), [{ server }])
+  assert.deepEqual(sent('sign-out'), [])
+  await close()
+})
+
+test('a blocked additional server can store a masked gateway header and reconnect', async () => {
+  const server = 'https://other.example.com'
+  const blocked: PanelState = { ...signedIn, spaces: [{ connection: { phase: 'signed-out', server, error: 'Access required' }, projects: [], board: null, problem: '' }] }
+  const { view, sent, close } = await open(blocked, { 'space-gateway': input => input.name ? [input.name] : [], 'space-connect': blocked })
+  await view.press({ role: 'button', text: 'Access gateway headers for other.example.com' })
+  await view.type({ label: 'Header name' }, 'X-Test')
+  await view.type({ label: 'Header value' }, 'example')
+  await view.press({ role: 'button', text: 'Save header' })
+  assert.deepEqual(sent('space-gateway'), [{ server }, { server, name: 'X-Test', value: 'example' }])
+  await view.press({ role: 'button', text: 'Remove X-Test' })
+  await view.press({ role: 'button', text: 'Done' })
+  await view.press({ role: 'button', text: 'Reconnect' })
+  assert.deepEqual(sent('space-connect'), [{ server }])
+  await close()
+})

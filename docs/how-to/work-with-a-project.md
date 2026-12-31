@@ -43,6 +43,8 @@ Say it in the conversation: *From now on every price shows VAT.* Press **Keep th
 
 A longer explanation belongs in the brief (**Edit**), and a document in the files (**Settings**).
 
+Choose **Add files on request** to keep a document available to people with access to this project. Download it and attach it to the task where it is needed. **Attach to every start** sends a file with each new Work Item. Existing files keep their previous behaviour. Both lists share the limit of 10 files, 5 MiB each and 20 MiB in total. Remove a reference before reusing its name.
+
 ## Work with colleagues
 
 The project, its work and what every agent knows are shared. Your conversation is yours: nobody else reads it. Put what a colleague has to know in the piece of work itself.
