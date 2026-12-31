@@ -97,7 +97,12 @@ jobs:
       - name: Allow the app once, as a person does in System Settings, and start it
         run: |
           xattr -dr com.apple.quarantine /Applications/Unfold.app
+          security dump-keychain | grep 'Safe Storage' | sort > keychain-before.txt || true
           node scripts/try-desktop-app.mjs --app /Applications/Unfold.app/Contents/MacOS/Unfold --picture picture-mac.png
+      - name: See that the app left the keychain alone, so macOS never asks for a password
+        run: |
+          security dump-keychain | grep 'Safe Storage' | sort > keychain-after.txt || true
+          diff keychain-before.txt keychain-after.txt
       - name: Remove it again
         run: |
           brew uninstall --cask unfold-hq/unfold/unfold-desktop
