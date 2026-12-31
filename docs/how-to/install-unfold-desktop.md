@@ -19,6 +19,10 @@ Unfold Desktop is the app you run your own coding agents in, next to each other,
 
 There is no version for a Mac with an Intel chip.
 
+To try the [Desktop alpha](https://github.com/unfold-hq/unfold-client/releases) on Apple silicon, quit Unfold and back up `~/Library/Application Support/unfold-desktop`. Both versions use that folder and install as `Unfold.app`. If Homebrew manages the stable app, run `brew uninstall --cask unfold-desktop` without `--zap`. If you installed it by hand, move the app out of Applications first.
+
+With the tap above configured, run `brew update` and then `brew install --cask unfold-hq/unfold/unfold-desktop@alpha`. Check the version in Settings under About Unfold. The first alpha may offer 0.5.0 from the stable feed. Dismiss that offer and use `brew upgrade --cask unfold-hq/unfold/unfold-desktop@alpha` for alpha updates.
+
 Apple does not know the app yet, so a Mac refuses the first start, also after Homebrew. Open the app once and choose **Done**, not **Move to Trash**. Then choose **Open Anyway** in **System Settings › Privacy & Security** within an hour. With Scoop, Windows shows no warning.
 
 Homebrew installs from another list than its own only after you say that you trust it. With the full name in the command you trust this one app and nothing else.
