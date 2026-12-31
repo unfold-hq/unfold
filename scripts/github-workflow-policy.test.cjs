@@ -212,18 +212,25 @@ test('the page of a change goes online through a job that installs its tools fro
 
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
   assert.deepEqual(Object.keys(pr.on).sort(), ['merge_group', 'pull_request', 'workflow_dispatch']);
-  assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'ploeg-docs', 'ploeg-pin', 'process-map', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
+  assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'benchmark', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'ploeg-pin', 'release-policy', 'vscode-integration', 'warnings']);
   for (const workflow of [pr, source, train]) {
     const job = workflow.jobs['checks-unfold'];
     assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { shard: [1, 2] } });
     assert.equal(job.steps.at(-1).with.shard, '${{ matrix.shard }}');
   }
   assert.equal(actions.verify.runs.steps.find(step => step.run?.includes('mise run verify')).env.UNFOLD_TEST_SHARD, '${{ inputs.shard }}');
-  const withoutCondition = ({ if: _, ...job }) => job;
+  const withoutCondition = ({ if: _, needs, ...job }) => job;
   for (const name of ['checks', 'checks-unfold']) assert.deepEqual(withoutCondition(pr.jobs[name]), withoutCondition(source.jobs[name]), name);
-  for (const name of ['warnings', 'ploeg-pin']) assert.deepEqual(pr.jobs[name], source.jobs[name], name);
+  assert.deepEqual(pr.jobs.warnings, source.jobs.warnings);
+  const pin = pr.jobs['ploeg-pin'].steps.map(step => step.run).filter(Boolean);
+  for (const step of source.jobs['ploeg-pin'].steps.filter(step => step.run)) assert.ok(pin.includes(step.run));
+  assert.equal(pin.filter(command => command.includes('ploeg-contract.py fetch')).length, 1);
+  assert.ok(pin.some(command => command.includes('docs.py --domain-check')));
+  assert.ok(pin.some(command => command.includes('docs.py --stage-only')));
+  assert.ok(pr.jobs['agents-check'].steps.some(step => step.run === 'mise run agents-check'));
+  assert.ok(pr.jobs['release-policy'].steps.some(step => step.uses === './.github/actions/release-policy'));
   for (const [name, job] of Object.entries(pr.jobs)) {
-    assert.equal(job.permissions, undefined, `${name} keeps the read-only default`);
+    assert.deepEqual(job.permissions, name === 'benchmark' ? { actions: 'read' } : undefined);
     const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]);
     assert.deepEqual(secrets, [], name);
   }
@@ -261,8 +268,8 @@ test('a pull request and a merge group count only the CVE findings the base comm
 });
 
 test('a pull request that changes Unfold for people carries a release note, and every image ships the notes of its release', () => {
-  assert.ok(pr.jobs.gate.needs.includes('release-notes'));
-  assert.match(pr.jobs['release-notes'].steps.at(-1).run, /apps\/unfold\/scripts\/changelog\.ts require --base/);
+  assert.ok(pr.jobs.gate.needs.includes('release-policy'));
+  assert.match(pr.jobs['release-policy'].steps.at(-1).run, /apps\/unfold\/scripts\/changelog\.ts require --base/);
   const published = read('.github/workflows/on_release_published.yml');
   const steps = published.jobs['unfold-release-build'].steps;
   assert.equal(steps[0].with['fetch-depth'], 0, 'resolving the notes reads every release tag');
@@ -271,9 +278,9 @@ test('a pull request that changes Unfold for people carries a release note, and 
 });
 
 test('a pull request scans only the commits it adds for secrets, with the repository\'s gitleaks rules and the docs scan\'s pinned image', () => {
-  const job = pr.jobs.gitleaks;
+  const job = pr.jobs['release-policy'];
   assert.equal(job.steps[0].with['fetch-depth'], 0, 'the base commit must be in the clone for the range to resolve');
-  const scan = job.steps.at(-1);
+  const scan = job.steps.find(step => step.run?.includes('ghcr.io/gitleaks/'));
   assert.deepEqual(scan.env, range);
   assert.match(scan.run, /--network none/);
   assert.match(scan.run, / git \/repo --config \/repo\/\.gitleaks\.toml --log-opts="\$\{BASE:-origin\/development\}\.\.\$\{HEAD_SHA:-HEAD\}"/);
@@ -284,7 +291,8 @@ test('a pull request scans only the commits it adds for secrets, with the reposi
 
 test('a merge group runs the pull request checks against the queue\'s base and head, and the gate reports on it', () => {
   assert.equal(pr.on.merge_group, null);
-  for (const name of ['agent-trace', 'release-notes', 'gitleaks']) assert.deepEqual(pr.jobs[name].steps.at(-1).env, range, name);
+  assert.deepEqual(pr.jobs['agent-trace'].steps.at(-1).env, range);
+  assert.deepEqual(pr.jobs['release-policy'].steps.at(-1).env, range);
   assert.doesNotMatch(pr.jobs.gate.if, /event_name|pull_request/, 'the gate reports on every event, the merge group included');
 });
 
@@ -302,17 +310,26 @@ const events = [
 
 test('a pull request to development runs the fast jobs, and the merge queue, a manual run, a full-ci label or a pull request to main run every job', () => {
   assert.deepEqual(pr.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'labeled'], 'adding the full-ci label starts a full run');
-  for (const [name, job] of Object.entries(pr.jobs).filter(([name]) => name !== 'gate' && name !== 'warnings')) {
-    if (heavy.includes(name)) {
-      assert.equal(job.if, `${guard} && (${fullRun})`, name);
-      for (const [event, full] of events) assert.equal(evaluateFull(job.if, event), full, `${name} on ${JSON.stringify(event)}`);
-    } else {
-      assert.equal(job.if, guard, `${name} runs on every event`);
+  assert.equal(pr.jobs.benchmark.if, `${guard} && github.event_name == 'workflow_dispatch'`);
+  for (const [name, job] of Object.entries(pr.jobs)) {
+    if (['benchmark', 'gate', 'warnings'].includes(name)) continue;
+    assert.deepEqual(job.needs, ['benchmark']);
+    for (const [event, full] of events) {
+      const allowed = duplicate => evaluate(job.if.replace('github.event.pull_request.labels.*.name', 'labels'), {
+        github: event, labels: event.labels ?? [], contains: (list, value) => list.includes(value),
+        cancelled: () => false, needs: { benchmark: { outputs: { duplicate } } },
+      });
+      const manual = event.event_name === 'workflow_dispatch';
+      assert.equal(allowed(manual ? 'false' : ''), full || !heavy.includes(name), name);
+      if (manual) {
+        assert.equal(allowed('true'), false);
+        assert.equal(allowed(''), false);
+      }
     }
   }
-  const fast = pr.jobs.typecheck.steps.at(-1);
+  const fast = pr.jobs['ploeg-pin'].steps.at(-1);
   for (const [event, full] of events) assert.equal(evaluateFull(fast.if, event), !full);
-  assert.match(fast.run, /ploeg-contract\.py fetch[\s\S]+npm run design:check/);
+  assert.ok(fast.run.includes('npm ci'));
   for (const task of ['test/dutch.test.mjs', 'scripts/scheduled-ci.test.mjs', 'design:check', 'icons:check', 'license:check', 'npm run typecheck']) assert.ok(fast.run.includes(task), task);
   assert.deepEqual(pr.jobs['vscode-integration'].steps.at(-1), { if: "steps.scope.outputs.run == 'true'", uses: './.github/actions/vscode-integration' }, 'the pull request runs the suite through the same action as the weekly run');
   assert.equal(actions['vscode-integration'].runs.steps.find(step => step.id === 'suite').run, 'xvfb-run -a mise run vscode-integration', 'the extension runs in a real, headless VS Code');
@@ -335,27 +352,54 @@ test('the VS Code integration suite also runs weekly and on command against the 
 
 test('the process map is checked on a pull request against the Ploeg it names, and every week against the Ploeg Unfold is pinned to', () => {
   const commands = job => job.steps.map(step => step.run).filter(Boolean);
-  const onPullRequest = commands(pr.jobs['process-map']);
+  const onPullRequest = commands(pr.jobs['agents-check']);
   assert.ok(onPullRequest.includes('mise exec node -- npm --prefix scripts/process-map test'));
   assert.ok(onPullRequest.includes('mise exec node -- npm --prefix scripts/process-map run check'));
   assert.ok(commands(workflows['on_schedule.yml'].jobs['process-map']).includes('mise exec node -- node scripts/process-map/build.mjs --check --pinned-ploeg'));
+});
+
+test('manual benchmarks defer to active full checks without cancelling an earlier run', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  assert.match(pr.concurrency.group, /github.event_name == 'workflow_dispatch' && github.run_id/);
+  const step = pr.jobs.benchmark.steps[0];
+  assert.match(step.run, /runs\?head_sha=\$GITHUB_SHA/);
+  const simulate = (runs, skipped = 'false') => {
+    const script = `gh() {
+      if [[ "$*" == *"/jobs?"* ]]; then echo "$SKIPPED"; else printf '%s' "$RUNS"; fi
+    }
+    ${step.run}`;
+    const env = { ...process.env, RUNS: runs, SKIPPED: skipped, GITHUB_RUN_ID: '20', GITHUB_OUTPUT: path.join(directory, 'output'), GITHUB_STEP_SUMMARY: path.join(directory, 'summary') };
+    fs.writeFileSync(env.GITHUB_OUTPUT, '');
+    const result = spawnSync('bash', ['-c', script], { env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim();
+  };
+  assert.equal(simulate(''), 'duplicate=false');
+  assert.equal(simulate('20 workflow_dispatch self\n21 workflow_dispatch later'), 'duplicate=false');
+  assert.equal(simulate('19 workflow_dispatch earlier'), 'duplicate=true');
+  assert.equal(simulate('21 merge_group queue'), 'duplicate=true');
+  assert.equal(simulate('19 pull_request fast', 'true'), 'duplicate=false');
+  assert.equal(simulate('19 pull_request full'), 'duplicate=true');
 });
 
 test('the pull request gate waits for every job except the advisory ones, and passes only when each that had to run succeeded', () => {
   const gate = pr.jobs.gate;
   const advisory = ['agent-trace', 'warnings'];
   assert.deepEqual([...gate.needs].sort(), Object.keys(pr.jobs).filter(name => name !== 'gate' && !advisory.includes(name)).sort());
-  assert.equal(gate.if, `${guard} && always()`);
+  assert.equal(gate.if, `${guard} && always() && needs.benchmark.outputs.duplicate != 'true'`);
   const step = gate.steps.find(candidate => candidate.run);
   assert.equal(step.env.FULL, `\${{ ${fullRun} }}`, 'the gate asks for the heavy jobs exactly when they run');
   for (const [event, full] of events) assert.equal(evaluateFull(step.env.FULL, event), full, JSON.stringify(event));
   const run = (needs, full) => spawnSync('bash', ['-eo', 'pipefail', '-c', step.run], { env: { ...process.env, FULL: String(full), NEEDS: JSON.stringify(needs, null, 2) }, encoding: 'utf8' }).status;
   const all = value => Object.fromEntries(gate.needs.map(name => [name, { result: value, outputs: {} }]));
+  assert.equal(run({ ...all('success'), benchmark: { result: 'skipped' } }, true), 0);
+  assert.equal(run({ ...all('success'), benchmark: { result: 'failure' } }, true), 1);
   const fast = Object.fromEntries(Object.entries(all('success')).map(([name, need]) => [name, heavy.includes(name) ? { ...need, result: 'skipped' } : need]));
   for (const full of [true, false]) {
     assert.equal(run(all('success'), full), 0, `full=${full}`);
     for (const failed of ['failure', 'cancelled', 'skipped']) {
-      assert.equal(run({ ...all('success'), gitleaks: { result: failed, outputs: {} } }, full), 1, `fast job ${failed}, full=${full}`);
+      assert.equal(run({ ...all('success'), 'release-policy': { result: failed, outputs: {} } }, full), 1, `fast job ${failed}, full=${full}`);
     }
     for (const failed of ['failure', 'cancelled']) {
       for (const name of heavy) assert.equal(run({ ...all('success'), [name]: { result: failed, outputs: {} } }, full), 1, `${name} ${failed}, full=${full}`);
