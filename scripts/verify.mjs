@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { gateKey, resultCache } from './verify-cache.mjs';
+import { affectedGroups, changedFiles, groupKey, resultCache } from './verify-cache.mjs';
 import { runGate } from './verify-gate.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -60,6 +60,7 @@ const groups = [
   { name: 'brand', inputs: ['scripts/build-brand.mjs', 'docs/brand', 'apps/site/src/brand', 'apps/site/src/styles/brand.css', 'README.md', 'apps/unfold/public/core/brand.js', 'apps/unfold/public/favicon.svg', 'apps/unfold/public/index.html'], gates: [gate('.', process.execPath, ['scripts/build-brand.mjs', '--check'])] },
 ];
 
+const allGroups = [...groups];
 const groupList = name => (process.env[name] ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
 const only = groupList('UNFOLD_VERIFY_ONLY');
 const except = groupList('UNFOLD_VERIFY_EXCEPT');
@@ -83,20 +84,27 @@ const shared = results && {
   tools: Object.fromEntries(['.', 'apps/unfold', 'apps/site'].map(scope => [scope, toolVersions(scope)])),
   env: { UNFOLD_TEST_SHARD: shard, GOFLAGS: process.env.GOFLAGS ?? '', UNFOLD_TEST_TIMEOUT_SCALE: process.env.UNFOLD_TEST_TIMEOUT_SCALE ?? '' },
 };
-if (shared) for (const group of groups) for (const step of group.gates) {
-  if (group.inputs) step.key = gateKey(root, { scope: step.scope, command: step.command === process.execPath ? 'node' : step.command, args: step.args, inputs: group.inputs }, shared);
+if (shared) {
+  if (process.env.CI) {
+    const files = changedFiles(root, process.env.UNFOLD_VERIFY_BASE);
+    console.log('Predicted affected groups:', affectedGroups(allGroups, files, shared.paths).join(', ') || 'none');
+    shared.env.tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim();
+    shared.env.image = process.env.ImageVersion;
+    shared.env.cpus = cpus;
+  }
+  for (const group of groups) group.key = groupKey(root, group, shared);
 }
 
 const running = new Set();
 let failed = false;
 
-function execute(step) {
+function execute(step, cached) {
   step.label = `${step.command === process.execPath ? 'node' : step.command} ${step.args.join(' ')}`;
   if (failed) {
     step.status = 'skipped';
     return Promise.resolve();
   }
-  if (step.key && results.passed(step.key)) {
+  if (cached) {
     step.status = 'cached';
     step.seconds = 0;
     return Promise.resolve();
@@ -116,7 +124,6 @@ function execute(step) {
     step.output = output;
     if (step.emptyStdout && stdout.trim()) step.output += `${step.label} reported files that need formatting\n`;
     if (step.status !== 'cancelled') step.status = status === 0 && !error && !orphaned && !(step.emptyStdout && stdout.trim()) ? 'passed' : 'failed';
-    if (step.status === 'passed' && step.key) results.record(step.key, `${step.scope}: ${step.label}`);
     if (step.status === 'failed' && !failed) cancel();
   });
 }
@@ -133,7 +140,9 @@ function cancel() {
 
 async function runGroup(group) {
   const started = performance.now();
-  for (const step of group.gates) await execute(step);
+  const cached = group.key && results.passed(group.key);
+  for (const step of group.gates) await execute(step, cached);
+  if (group.key && group.gates.every(step => step.status === 'passed')) results.record(group.key, group.name);
   group.seconds = (performance.now() - started) / 1000;
 }
 

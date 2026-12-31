@@ -99,8 +99,8 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/unfold-verify
-        key: unfold-verify-${{ runner.os }}-${{ github.job }}-${{ inputs.shard || 'all' }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: unfold-verify-${{ runner.os }}-${{ github.job }}-${{ inputs.shard || 'all' }}-
+        key: unfold-groups-v1-${{ github.event_name }}-${{ runner.os }}-${{ github.job }}-${{ inputs.shard || 'all' }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: unfold-groups-v1-${{ github.event_name }}-${{ runner.os }}-${{ github.job }}-${{ inputs.shard || 'all' }}-
     - run: set -o pipefail; mise run "$SETUP" 2>&1 | tee "${RUNNER_TEMP:-/tmp}/unfold-output/setup.log"
       shell: bash
       env:
@@ -113,7 +113,8 @@ runs:
         GOFLAGS: -count=1
         UNFOLD_TEST_TIMEOUT_SCALE: '2'
         UNFOLD_VERIFY_RESULTS: ~/.cache/unfold-verify
-        UNFOLD_VERIFY_REUSE: ${{ github.event_name == 'pull_request' }}
+        UNFOLD_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/development' }}
+        UNFOLD_VERIFY_REUSE: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' && github.workflow_ref == format('{0}/.github/workflows/on_pull_request.yml@{1}', github.repository, github.ref) }}
         UNFOLD_VERIFY_CPUS: '4'
         UNFOLD_VERIFY_GROUPS: '2'
         UNFOLD_VERIFY_ONLY: ${{ inputs.only }}

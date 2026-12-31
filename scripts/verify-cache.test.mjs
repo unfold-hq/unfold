@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gateKey, resultCache } from './verify-cache.mjs';
+import { gateKey, resultCache, affectedGroups, groupKey } from './verify-cache.mjs';
 
 function repository(t) {
   const root = mkdtempSync(join(tmpdir(), 'verify-cache-'));
@@ -68,4 +68,25 @@ test('recorded passes are reused only when reuse is enabled, and stale markers a
   resultCache(directory, { reuse: true, retentionDays: 14 });
   assert.equal(existsSync(join(directory, 'stale')), false);
   assert.equal(existsSync(join(directory, 'fresh')), true);
+});
+
+const groups = [{ name: 'app', inputs: ['apps/unfold'], gates: [unfoldTest] }, { name: 'site', inputs: ['apps/site'] }, { name: 'release' }];
+
+test('impact includes unscoped checks and falls back to all groups for unknown or shared inputs', () => {
+  assert.deepEqual(affectedGroups(groups, ['apps/site/index.ts'], shared.paths), ['site', 'release']);
+  for (const files of [undefined, ['mise.toml'], ['apps/unfolded/file'], ['apps/site/index.ts', 'new-tool']]) {
+    assert.deepEqual(affectedGroups(groups, files, shared.paths), ['app', 'site', 'release']);
+  }
+});
+
+test('a group key covers every command, shard and input and rejects dirty inputs', t => {
+  const repo = repository(t);
+  const group = groups[0];
+  const key = groupKey(repo.root, group, shared);
+  assert.ok(key);
+  assert.notEqual(key, groupKey(repo.root, { ...group, gates: [unfoldTest, unfoldTest] }, shared));
+  assert.notEqual(key, groupKey(repo.root, group, { ...shared, env: { UNFOLD_TEST_SHARD: '2' } }));
+  repo.write('apps/unfold/index.ts', 'changed');
+  assert.equal(groupKey(repo.root, group, shared), undefined);
+  assert.equal(groupKey(repo.root, groups[2], shared), undefined);
 });
