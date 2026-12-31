@@ -1,6 +1,6 @@
 ---
-status: proposed
-date: 2026-10-24
+status: accepted
+date: 2026-12-30
 decision-makers: Ryan Grippeling
 ---
 
@@ -77,3 +77,4 @@ Chosen option: "**Check the served contract majors at start and every minute, st
 * Technical story: VIK-2398.
 * 2026-10-24: proposed.
 * 2026-10-24: owner decision on VIK-2398 Q2: Unfold stays ready on a mismatch and refuses only the calls to Ploeg behind a visible banner, because failing `/readyz` on a single `Recreate` replica takes the screens that fix the mismatch offline. Decision Outcome, Consequences, Confirmation and the options updated; the readiness option is now the one considered and not chosen.
+* 2026-12-30: accepted by the owner together with [ADR-0074](adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md), which keeps the check and replaces the skew window by a tested range.

@@ -1,8 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-30
 decision-makers: Ryan Grippeling
-review-by: 2026-10-30
+review-by: 2027-05-31
 ---
 
 # Unfold opens on Now, names every state one way and draws from one token system
@@ -77,7 +77,7 @@ Chosen option: "Rebuild on the existing module application", because it removes 
 
 ### Confirmation
 
-Implemented on the redesign branch and still proposed, waiting for the owner's decision. Every screen renders on `states.js`, `format.js` and `ui.js`; `public/styles/legacy.css` is gone; and the Work Item page has Cancel Work Item. The [UI reference](../browser-ui.md#screens) describes each screen as built.
+Implemented. Every screen renders on `states.js`, `format.js` and `ui.js`; `public/styles/legacy.css` is gone; and the Work Item page has Cancel Work Item. The [UI reference](../browser-ui.md#screens) describes each screen as built.
 
 In `apps/unfold`, `mise exec -- npm test` pins the decision:
 
@@ -128,3 +128,4 @@ Re-evaluate if a screen needs client-side state that string-built markup cannot 
 * 2026-09-30 — Proposed for the owner's decision, with the foundation implemented and the screens being rebuilt. The build took some choices in the owner's absence (sidebar dark, "Insights" as a page name, Proposed as its own page, a command palette, opt-in desktop notifications); the redesign pull request lists them for review.
 * 2026-09-30 — Implemented on the redesign branch: every screen rebuilt and the legacy stylesheet deleted. Still proposed. One choice departs from the redesign brief: the Work Item page quotes Ploeg's own `needs_human` sentence under Unfold's explanation instead of making it the headline, and leaves it out for `plan_exhausted`.
 * 2026-10-01 — The owner's screenshot of a Work Item that read "Budget ran out" with US$ 0,00 spent led to these changes. Ploeg's sentence is no longer quoted for the budget reasons either, because it only restates Unfold's. A budget stop with more held than spent gets its own reason, **Budget held, not spent**, which names the failure behind the hold. The page no longer says that starting again from Unfold is proposed Ploeg work; that stays a fact of the decision, not something on screen. Work is counted in one word, Runs ("Run 4 of 5"), instead of attempts and tries, and `plan_exhausted` reads "Every Round ran, no result".
+* 2026-12-30 — Accepted after review. What stands: one vocabulary, one formatter, one set of tokens, the cascade layers and the view registry. Two triggers happened, and later records took those parts over: the number of modules slowed the first load, so a release carries built files ([ADR 0113](0113-the-release-carries-the-browser-app-as-a-few-built-files.md)), and Dutch copy came ([ADR 0116](0116-the-browser-app-is-built-once-for-each-language-from-its-english-source.md)). The navigation is now [ADR 0108](0108-the-menu-holds-projects-and-tasks-and-the-rest-is-under-more.md), the Now page [ADR 0088](0088-now-is-one-list-of-what-waits-for-you.md) and the look of a screen [ADR 0109](0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md). The next review is due when Ploeg serves a structured reason why a Work Item needs a person.

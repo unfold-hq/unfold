@@ -1,6 +1,6 @@
 # 0013 — Kubernetes placement through the Sandbox CRDs with warm Kata pools
 
-Date: 2026-09-10. Status: accepted as a provisioner option; unqualified on the homelab cluster, which does not run the agent-sandbox controller yet.
+Date: 2026-09-10. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 

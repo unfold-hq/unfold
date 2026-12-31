@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0118
 date: 2026-09-11
 decision-makers: Ryan Grippeling
 ---
