@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { startRequestId } from '../shared/public/core/start-request.js';
 import { definitionOfReady } from '../shared/public/core/ticket-ready.js';
-import { confirmationFor, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
+import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import { startSpend, teamSpendCap } from '../shared/src/hand-off-spend.ts';
 import { notePlan, ownWorkPlan, ownWorkStartPlan, stopPlan, takeOverPlan, WorkRefused, type SendChange, type WorkPlan } from '../shared/src/work-plans.ts';
 import { holderOf, type Standing } from './holder.ts';
@@ -101,10 +101,15 @@ export function messageOf({ title, identifier, url, text }: TicketView): string 
   return [`${identifier ? `${identifier}: ` : ''}${title}`, text.trim(), url ? `Ticket: ${url}` : ''].filter(Boolean).join('\n\n');
 }
 
-/** Makes a ticket in a List, in Markdown. No agent starts on it. */
-export async function makeTicket(unfold: Unfold, { source, title, text }: { source: string; title: string; text: string }): Promise<TicketRef & { url: string }> {
-  const { task } = await unfold.post(`/api/task-sources/${encodeURIComponent(source)}/tasks`, { title, description: text }) as Json;
-  return { source, id: String(task.id), url: String(task.url ?? '') };
+const noPictures = 'Your Unfold takes no pictures for a ticket yet, so this one has none.';
+
+/** Makes a ticket in a List, in Markdown. No agent starts on it. An Unfold from before pictures refuses a large request or ignores the picture, so the ticket is then made without it. */
+export async function makeTicket(unfold: Unfold, { source, title, text, picture }: { source: string; title: string; text: string; picture?: string }): Promise<TicketRef & { url: string; problem?: string }> {
+  const path = `/api/task-sources/${encodeURIComponent(source)}/tasks`, words = { title, description: text };
+  const tooLarge = (error: unknown): boolean => error instanceof UnfoldError && error.status === 413;
+  const { task, warnings } = await unfold.post(path, picture ? { ...words, picture } : words).catch(error => { if (picture && tooLarge(error)) return unfold.post(path, words); throw error; }) as Json;
+  const problem = picture ? (warnings ?? [noPictures]).join(' ') : '';
+  return { source, id: String(task.id), url: String(task.url ?? ''), ...(problem ? { problem } : {}) };
 }
 
 /** Records that the person does a ticket of `project` themselves. Answers the Work Item that Unfold follows it with. */
@@ -116,8 +121,8 @@ export async function takeTicket(unfold: Unfold, ref: TicketRef, project: string
 }
 
 type Given = { said: string; workItemId: string };
-/** A ticket somebody gives to agents: the project it is work of, the Team and the revision they read. `doneWhen` is what they added because the ticket does not say when it is done, `note` is what else they tell the agents, and `work` is what they already did on it. */
-type Giving = { ref: TicketRef; project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar };
+/** A ticket somebody gives to agents: the project it is work of, the Team and the revision they read. `doneWhen` is what they added because the ticket does not say when it is done, `note` is what else they tell the agents, `picture` is what they show them, and `work` is what they already did on it. */
+type Giving = { ref: TicketRef; project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar; picture?: string };
 
 /** Gives a ticket to a Team by assigning it in the tracker, as a person would there. */
 async function assign(unfold: Unfold, { ref, project, team, revision }: Giving): Promise<Given> {
@@ -125,26 +130,37 @@ async function assign(unfold: Unfold, { ref, project, team, revision }: Giving):
   return { said: [`Team ${team} has it.`, ...(status.warnings ?? [])].join(' '), workItemId: String(status.workItems?.[0]?.id ?? '') };
 }
 
+const pictureKinds: Record<string, string> = { iVBORw: 'png', '/9j/': 'jpg', UklGR: 'webp' };
+
+/** Puts a picture with a Work Item, for the agents that start on it. Answers why it did not come along, or ''. */
+async function showAgents(unfold: Unfold, workItemId: string, picture: string): Promise<string> {
+  const kind = Object.entries(pictureKinds).find(([start]) => picture.startsWith(start))?.[1] ?? 'png';
+  const about = new URLSearchParams({ name: `what-they-saw.${kind}`, note: 'A picture of what the person who asked for this was looking at.' });
+  try { await unfold.upload(`/api/ploeg/work-items/${workItemId}/context?${about}`, Buffer.from(picture, 'base64')); return ''; }
+  catch (error) { return `The agents do not see your picture: ${error instanceof Error ? error.message : String(error)}`; }
+}
+
 /** Gives a ticket to a Team where nobody can be assigned in the tracker: Ploeg makes its Work Item and the agents start. */
-async function handOver(unfold: Unfold, { ref, project, team, doneWhen, note, work }: Giving): Promise<Given> {
+async function handOver(unfold: Unfold, { ref, project, team, doneWhen, note, work, picture }: Giving): Promise<Given> {
   const task = await readTask(unfold, ref);
   const start = ownWorkStartPlan({ named: named(task), body: { project, team, task: { source: ref.source, id: ref.id }, ...(work ? { branch: work.branch } : {}) } }, false);
   const { result } = await start.perform(send(unfold), confirmationFor(start.message), startRequestId(String(task.title), randomUUID()));
   const workItemId = String(result.workItem.id), detail = () => unfold.get(`/api/ploeg/work-items/${workItemId}`) as Promise<Json>;
+  const unseen = picture ? await showAgents(unfold, workItemId, picture) : '', given = (said: string): Given => ({ said: [said, unseen].filter(Boolean).join(' '), workItemId });
   const over = ownWorkPlan(await detail(), 'hand_over', work?.pullRequest || null, false);
   await over.perform(send(unfold), confirmationFor(over.message), randomUUID());
   const words = [doneWhen && `Done when: ${doneWhen}`, note].filter(Boolean).join('\n\n');
-  if (!words) return { said: `Team ${team} has it.`, workItemId };
+  if (!words) return given(`Team ${team} has it.`);
   const told = notePlan(await detail(), words, false);
   await told.perform(send(unfold), confirmationFor(told.message), randomUUID());
-  return { said: `Team ${team} has it, with what you added.`, workItemId };
+  return given(`Team ${team} has it, with what you added.`);
 }
 
-/** Gives a ticket to agents: assigned in the tracker where that starts them, or else as a Work Item they get at once. An Assignment cannot name a branch, so work somebody already did always goes as a Work Item. */
+/** Gives a ticket to agents: assigned in the tracker where that starts them, or else as a Work Item they get at once. An Assignment cannot name a branch or carry a picture, so work somebody already did and work with a picture always go as a Work Item. */
 export async function giveTicket(unfold: Unfold, giving: Giving): Promise<Given> {
   const status = await unfold.get(`${taskPath(giving.ref)}/ploeg`) as Json;
   if (status.demo) throw new WorkRefused('ploeg_demo', 'This is the demo, so no agent starts.');
-  return status.handoff.allowed && !giving.doneWhen && !giving.note && !giving.work ? assign(unfold, giving) : handOver(unfold, giving);
+  return status.handoff.allowed && !giving.doneWhen && !giving.note && !giving.work && !giving.picture ? assign(unfold, giving) : handOver(unfold, giving);
 }
 
 /** Takes work back from agents. A running agent stops at its next safe point, and then the work waits for the person. Work no agent is on yet is the person's own again at once, on the same branch. */

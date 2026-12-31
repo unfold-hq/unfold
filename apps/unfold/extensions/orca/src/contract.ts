@@ -163,9 +163,11 @@ export type Requests = {
   ticket: { input: TicketRef; output: TicketView };
   /** The id is '' for a ticket that is still to be made. */
   'ticket-teams': { input: TicketRef & { project: string }; output: TicketTeams };
-  'ticket-make': { input: { source: string; title: string; text: string }; output: TicketRef & { url: string } };
+  /** `picture` is a PNG, JPEG or WebP in base64, of at most 3 MiB. `problem` says why a ticket that was made has no picture. */
+  'ticket-make': { input: { source: string; title: string; text: string; picture?: string }; output: TicketRef & { url: string; problem?: string } };
   'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };
-  'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar }; output: { said: string; workItemId: string } };
+  /** The agents see `picture`, a PNG, JPEG or WebP in base64. */
+  'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar; picture?: string }; output: { said: string; workItemId: string } };
   'work-bring-back': { input: { id: string }; output: { said: string } };
   'work-look': { input: { id: string }; output: WorkLook };
   /** Says something to the agents of a Work Item, as its `say` tells. `questionId` is the question that was on screen. */

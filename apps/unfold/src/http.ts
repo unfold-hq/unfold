@@ -126,7 +126,7 @@ import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
-import { makeTicket, newTicket } from './new-ticket.ts';
+import { makeTicket, newTicket, newTicketLimit } from './new-ticket.ts';
 import { OwnWorkDesk, isOwnWorkRoute, ownWorkRoute } from './own-work.ts';
 import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
 import { ComputerRelay } from './computer-relay.ts';
@@ -1261,9 +1261,10 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           const source = tenants.source(user, taskRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
           if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Making a ticket needs a Developer or Admin membership of the Tenant that owns this connection.');
-          const ticket = newTicket(await body(req));
+          const ticket = newTicket(await body(req, newTicketLimit));
+          if (ticket.picture) parsedBodies.set(req, { ...parsedBodies.get(req), picture: `${ticket.picture.name}, ${ticket.picture.bytes.length} bytes` });
           const writing = isHeld(source!) ? { ...(await linkedSource(config, links, user.id, source.provider, source.project)).source, name: source.name } : await withUserToken(source!);
-          return json(res, 201, sanitize({ task: await makeTicket(writing, ticket) }));
+          return json(res, 201, sanitize(await makeTicket(writing, ticket)));
         }
         if (method === 'GET' && taskRoute) {
           const source = tenants.source(user, taskRoute[1]);

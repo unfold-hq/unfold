@@ -13,6 +13,7 @@ What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in 
 - **Hand your session over, in Unfold Desktop.** What you worked out with your own agent becomes the ticket, and Unfold's agents go on from your branch and pull request. **Bring it back** stops them and gives it to you again.
 - **Follow several agents, in Unfold Desktop.** Point at an agent to see what it does right now, press it to talk to it with your own session beside it, or say something once to all of them.
 - **Walk through a change before it goes in, in Unfold Desktop.** See before and after and what the ticket asked, go past every changed place with the agent's words beside it, and send it back with your remarks or merge it. Several that are ready go in one after another.
+- **Say it where you see it, in Unfold Desktop.** Drag the plane at the edge of your screen to what is wrong, on any page. It becomes a ticket with a picture of that place, or agents start on it at once.
 
 You need Orca 1.4.274 or newer and an account at an Unfold. To look around without one, run the demo with `npm run demo` in [`apps/unfold`](https://github.com/unfold-hq/unfold/tree/development/apps/unfold) and connect to `http://localhost:4080`.
 

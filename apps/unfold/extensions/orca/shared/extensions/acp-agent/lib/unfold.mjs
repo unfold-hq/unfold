@@ -66,6 +66,14 @@ export class Unfold {
     return parsed;
   }
 
+  /** Uploads one file, as its bytes. */
+  async upload(path, bytes) {
+    const response = await this.send('POST', path, { accept: 'application/json', 'content-type': 'application/octet-stream', 'x-unfold-request': '1' }, bytes);
+    const parsed = parsedJson(await response.text());
+    this.refuse(response, parsed);
+    return parsed;
+  }
+
   /** What a route that answers with a file gives, such as a picture: its media type and its bytes. */
   async file(path) {
     const response = await this.send('GET', path, { accept: '*/*' });
@@ -75,7 +83,7 @@ export class Unfold {
 
   async send(method, path, headers, body) {
     const sent = { ...headers, 'x-unfold-client': this.client, ...(this.token ? { authorization: `Bearer ${this.token}` } : this.cookie ? { cookie: this.cookie } : {}) };
-    try { return await this.fetcher(`${this.base}${path}`, { method, headers: sent, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs) }); }
+    try { return await this.fetcher(`${this.base}${path}`, { method, headers: sent, ...(body ? { body: body instanceof Uint8Array ? body : JSON.stringify(body) } : {}), redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs) }); }
     catch (error) {
       const name = error?.name;
       throw new UnfoldError(0, 'unreachable', name === 'TimeoutError' || name === 'AbortError' ? `Unfold did not answer within ${Math.round(this.timeoutMs / 1000)} seconds.` : `Unfold is unreachable at ${this.base}.`);
