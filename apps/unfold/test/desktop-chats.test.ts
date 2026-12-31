@@ -1,3 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { freeze, publish, restore, recover } from '../extensions/claude-code/scripts/unfold-transfer.mjs';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -444,4 +451,141 @@ test('host discovery needs no paired machine and never exposes a device or priva
   assert.deepEqual((await ask('portable', read, second, 'android')).hosts, []);
   revoke();
   assert.deepEqual((await ask('portable', read, first, 'android')).hosts, []);
+});
+
+test('a reviewed private transfer survives partitions without starting twice', async t => {
+  const { call, source, target, chat } = await portableFixture();
+  const root = mkdtempSync(join(tmpdir(), 'personal-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'source');
+  const dest = join(root, 'destination');
+  const remote = join(root, 'independent-clone');
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  git(root, 'init', '-q', repo);
+  git(repo, 'remote', 'add', 'origin', 'https://example.org/repo.git');
+  const file = join(repo, 'a');
+  writeFileSync(file, 'original');
+  git(repo, 'add', '--', 'a');
+  git(repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'initial');
+  git(root, 'clone', '-q', '--no-local', repo, remote);
+  git(remote, 'remote', 'set-url', 'origin', 'https://example.org/repo.git');
+  writeFileSync(file, 'staged');
+  git(repo, 'add', '--', 'a');
+  writeFileSync(file, 'working');
+  writeFileSync(join(repo, 'new'), 'untracked');
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const session = { source, target, chat, epoch: 1, project: context.id };
+  const notes = { conversation: 'Summary', decisions: 'Keep', tasks: 'Test' };
+  const send = (generation: string) => (action: string, fields: Record<string, unknown>) => call(action, generation, fields);
+  const from = send(source);
+  const to = send(target);
+  const prepare = () => freeze(repo, session, notes, publicKey, from, async () => true);
+  await assert.rejects(freeze(repo, session, notes, publicKey, from, async () => false));
+  symlinkSync(file, join(repo, 'link'));
+  await assert.rejects(prepare());
+  rmSync(join(repo, 'link'));
+  writeFileSync(join(repo, '.env'), 'fixture');
+  await assert.rejects(prepare());
+  rmSync(join(repo, '.env'));
+  await assert.rejects(freeze(repo, session, { ...notes, tasks: 'sk-' + 'x'.repeat(40) }, publicKey, from, async () => true));
+  const preview = await prepare();
+  await assert.rejects(publish(repo, session, notes, publicKey, from, preview.digest, async () => false));
+  writeFileSync(file, 'changed');
+  await assert.rejects(publish(repo, session, notes, publicKey, from, preview.digest, async () => true));
+  writeFileSync(file, 'working');
+  const packet = await publish(repo, session, notes, publicKey, from, preview.digest, async () => true);
+  assert.equal(packet.includes('untracked'), false);
+  await assert.rejects(call('download', source), { status: 404 });
+  assert.equal((await call('inspect', target)).packet, undefined);
+  assert.equal((await call('download', target)).packet, packet);
+  await assert.rejects(restore(remote, dest, session, privateKey, to, packet + 'x'));
+  await assert.rejects(restore(remote, repo, session, privateKey, to, packet));
+  const drop = (after: boolean) => async (action: string, fields: Record<string, unknown>) => {
+    if (action !== 'ready') return to(action, fields);
+    if (after) await to(action, fields);
+    throw new Error('offline');
+  };
+  await assert.rejects(restore(remote, dest, session, privateKey, drop(false), undefined), /offline/);
+  assert.equal((await call('inspect')).phase, 'restoring');
+  await assert.rejects(recover(dest, session, privateKey, drop(true), packet), /offline/);
+  const receipt = await recover(dest, session, privateKey, to, packet);
+  await assert.rejects(call('download', target), { status: 404 });
+  assert.equal(receipt.grant, false);
+  assert.equal(receipt.holder, target);
+  assert.equal(receipt.epoch, 2);
+  assert.deepEqual(receipt.notes, notes);
+  assert.equal(git(dest, 'show', ':a'), 'staged');
+  assert.equal(readFileSync(join(dest, 'a'), 'utf8'), 'working');
+  assert.equal(readFileSync(join(dest, 'new'), 'utf8'), 'untracked');
+  await assert.rejects(call('cancel', source, { confirmed: true }), { status: 409 });
+  const back = { ...session, source: target, target: source, epoch: 2 };
+  const local = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  writeFileSync(join(dest, 'new'), 'updated remotely');
+  const review = await freeze(dest, back, notes, local.publicKey, to, async () => true);
+  const returning = await publish(dest, back, notes, local.publicKey, to, review.digest, async () => true);
+  const returned = join(root, 'returned');
+  await assert.rejects(restore(repo, returned, back, privateKey, from, returning));
+  const result = await restore(repo, returned, back, local.privateKey, from, returning);
+  assert.equal(result.grant, true);
+  assert.equal(result.epoch, 3);
+  assert.equal(result.holder, source);
+  assert.equal(readFileSync(join(returned, 'new'), 'utf8'), 'updated remotely');
+  assert.equal(readFileSync(join(repo, 'new'), 'utf8'), 'untracked');
+});
+
+test('steering and transfers serialize across devices, including a lost claim response', async () => {
+  const { call, source, target, ask, chat, create } = await portableFixture();
+  const steer = { ...context, op: 'portable', protocol: 1, action: 'steer', epoch: 1, holder: source,
+    operation: 'phone', chat, text: 'review the latest edits' };
+  await assert.rejects(ask('portable', steer, second, 'android'), { status: 404 });
+  const directory = { protocol: 1, action: 'sessions' };
+  const sessions = (await ask('portable', directory, first, 'android')).sessions;
+  assert.deepEqual(sessions, [{ chat, holder: source, epoch: 1, phase: 'active' }]);
+  assert.deepEqual((await ask('portable', directory, second, 'android')).sessions, []);
+  const results = await Promise.allSettled([
+    ask('portable', steer, first, 'android'),
+    call('move', source, { target, confirmed: true }),
+  ]);
+  assert.deepEqual(results.map(r => r.status), ['fulfilled', 'rejected']);
+  assert.equal((await ask('portable', steer, first, 'android')).replayed, true);
+  await assert.rejects(ask('portable', { ...steer, text: 'changed' }, first, 'android'), { status: 409 });
+  assert.equal((await call('inspect', target)).delivery, undefined);
+  const fields = { command: 'phone' };
+  await assert.rejects(call('claim', target, fields), { status: 409 });
+  const claimed = await call('claim', source, fields);
+  assert.equal(claimed.delivery, steer.text);
+  const retry = await create().request(first, 'host1', { ...context, op: 'portable', protocol: 1, action: 'claim',
+    operation: 'claim', epoch: 1, generation: source, chat, ...fields });
+  assert.equal(retry.replayed, true);
+  assert.equal(retry.delivery, undefined);
+  await assert.rejects(call('claim', source, { ...fields, operation: 'repeat' }), { status: 409 });
+  await assert.rejects(call('move', source, { target, confirmed: true }), { status: 409 });
+  await call('settle', source, { ...fields, drained: true });
+  await call('move', source, { target, confirmed: true });
+  const checkpoint = 'e'.repeat(64);
+  await call('stopped', source, { checkpoint, drained: true });
+  await call('ready', target, { checkpoint, verified: true });
+  await assert.rejects(ask('portable', { ...steer, operation: 'late' }, first, 'android'), { status: 409 });
+  assert.equal((await ask('portable', steer, first, 'android')).delivery, undefined);
+  await assert.rejects(call('claim', source, { ...fields, operation: 'old' }), { status: 409 });
+  const next = await ask('portable', { ...steer, epoch: 2, holder: target, operation: 'next' }, first, 'android');
+  assert.equal(next.pending, 'next');
+});
+
+test('unclaimed steering expires while a claimed command fences a move until reconciliation', async () => {
+  const { call, source, target, advance } = await portableFixture();
+  const steer = (operation: string) => call('steer', target, { holder: source, text: 'review', operation });
+  await steer('unused');
+  advance(1);
+  assert.equal((await call('inspect')).pending, undefined);
+  assert.equal((await steer('unused')).replayed, true);
+  await assert.rejects(call('claim', source, { command: 'unused' }), { status: 409 });
+  await steer('active');
+  await call('claim', source, { command: 'active' });
+  advance(1);
+  await assert.rejects(call('move', source, { target, confirmed: true }), { status: 409 });
+  await assert.rejects(call('settle', target, { command: 'active', drained: true }), { status: 409 });
+  await call('settle', source, { command: 'active', drained: true });
+  await call('move', source, { target, confirmed: true });
+  await assert.rejects(steer('late'), { status: 409 });
 });

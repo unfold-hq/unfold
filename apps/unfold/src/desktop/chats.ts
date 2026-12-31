@@ -56,6 +56,10 @@ function visible(chat: Chat) {
   return { ...view, messages: chat.messages.map(({ admission, ...message }) => message) };
 }
 function expire(link: Link, now: number) {
+  for (const control of Object.values(link.controls ?? {})) {
+    if (control.command && !control.command.claimed && now >= control.command.expires) delete control.command;
+    if (control.expires && now >= control.expires) delete control.packet;
+  }
   for (const chat of link.chats) {
     const keep = now - 30 * day;
     if (chat.entries.some(e => e.at <= keep)) chat.truncated = true;
@@ -163,10 +167,20 @@ export class DesktopChats {
     const tenant = this.options.tenant(user, project);
     if (!tenant) return missing();
     const rows = this.links(user.id).filter(({ link }) => link.owner === user.id && link.project === project && link.tenant === tenant);
+    if (data.action === 'sessions') {
+      const hosts = new Set(rows.filter(({ link }) => link.personal).map(({ link }) => link.generation));
+      return { protocol: 1, sessions: rows.flatMap(({ link }) => link.chats.flatMap(({ chat, team }) => {
+        const control = link.controls?.[chat];
+        if (team || !link.personal || !control || !hosts.has(control.holder)) return [];
+        const { holder, epoch, phase } = control;
+        return [{ chat, holder, epoch, phase }];
+      })) };
+    }
     const actor = rows.find(({ link }) => link.generation === data.generation && link.device === device && link.workspace === data.workspace);
-    if (!actor) return missing();
+    const steering = data.action === 'steer';
+    if (!actor && !steering) return missing();
     const now = this.options.clock();
-    if (data.action === 'register') {
+    if (actor && data.action === 'register') {
       const kind = data.kind;
       if ((kind !== 'local' && kind !== 'kubernetes') || data.confirmed !== true) fail();
       if (actor.link.personal && actor.link.personal.kind !== kind) conflict();
@@ -174,7 +188,7 @@ export class DesktopChats {
       this.save(actor.link, actor.secret);
       return { protocol: 1, generation: actor.link.generation };
     }
-    if (!actor.link.personal) return missing();
+    if (!steering && !actor?.link.personal) return missing();
     const hosts = rows.map(row => row.link).filter(link => link.personal);
     if (data.action === 'hosts') return { protocol: 1, hosts: hosts.map(link => ({ generation: link.generation, ...link.personal })) };
     const origin = rows.find(({ link }) => link.chats.some(chat => chat.chat === data.chat && !chat.team));
@@ -183,9 +197,19 @@ export class DesktopChats {
     const current = origin.link.controls?.[chat.chat];
     if (!current && origin !== actor) return missing();
     if (current && !hosts.some(host => host.generation === current.holder)) return missing();
+    if (data.action === 'download') {
+      if (!current?.packet || current.phase !== 'restoring' || current.target !== actor?.link.generation ||
+          !current.expires || current.expires <= now || current.epoch !== data.epoch) return missing();
+      return { packet: current.packet };
+    }
+    if (data.packet !== undefined && !current?.packet &&
+        Object.values(origin.link.controls ?? {}).filter(c => c.packet).length >= 4) conflict();
     if (data.action === 'inspect') return current ? inspect(current) : missing();
     if (!current && chat.messages.some(m => ['waiting','blocked','accepted','running','uncertain'].includes(m.state))) conflict();
-    const { control, result } = transition(current, actor.link, hosts, data, now);
+    const sender = steering ? { generation: 'editor-' + fingerprint(device) } : actor?.link;
+    if (!sender) return missing();
+    const fields = steering ? { ...data, text: text(data.text, this.options.secrets ?? []) } : data;
+    const { control, result } = transition(current, sender, hosts, fields, now);
     if (!result.replayed) {
       origin.link.controls ??= {};
       origin.link.controls[chat.chat] = control;
