@@ -52,6 +52,8 @@ The workflow runs at two depths ([ADR-0061](../adr/adr-0061-development-merges-t
 
 [on_change_film.yml](../../.github/workflows/on_change_film.yml) runs [changeproof](https://github.com/webgrip/changeproof), a public MIT tool, when a pull request adds or changes a Playwright test in [apps/unfold/proof/web](../../apps/unfold/proof/web/). It starts the deterministic demo at the base and at the head, runs the tests in that folder against both, and writes a table with a result per test to the job summary. The film, a page to step through the change and the screens before and after are in the run's `changeproof` artifact for 30 days. This job is read-only, reads no secret and is no part of `gate`. It is red when a proof fails on the head.
 
+The page has a tab *Learn more*: the patterns and technologies in the change, each with a text and a source for a junior, a medior, a senior and a staff engineer. Rules in changeproof find them in the diff; no model runs.
+
 A second job, `page`, puts the page and the film online at an address of the pull request's own, `pr-<number>` of the Worker `unfold-changes` on workers.dev, and waits until the address serves this run's page. One click opens it, without a download. It holds the Cloudflare deploy token, so it installs wrangler from the base commit's lockfile, runs none of the change and makes a [preview](https://developers.cloudflare.com/workers/previews/), never a deployment. The address is public and stays after the merge. A Worker keeps 100 previews on Cloudflare's free plan and 500 on a paid one; delete an old one with `wrangler preview delete --worker-name unfold-changes --name pr-<number>`.
 
 A third job, `comment`, puts the result on top of the pull request's description, which the next run replaces: a picture of the old screen next to the new one that opens the page, links to the page and the film, and what the old and the new code did. The text the author wrote stays as it is. The job may write, so it checks nothing out and runs none of the change. GitHub's API takes no pictures, so it commits them to the branch `changeproof-pictures`, which shares no history with the code. When the page could not go online, the links lead to the run's artifacts. A pull request from a fork gets neither.
@@ -60,7 +62,7 @@ For a result that opens with your own criteria, give the pull request a `## Done
 
 Name a test after what must be true when the change is done, and put each thing a person does in a `test.step`; the steps become the text in the film. Use invented data only. [changeproof.toml](../../changeproof.toml) says how the demo is built and started, and installs the `@playwright/test` that matches Unfold's `playwright`.
 
-changeproof is the one `webgrip` name a workflow may hold, and only in this file: [the policy test](../../scripts/github-workflow-policy.test.cjs) requires it to be pinned to a commit, with the release it installs beside it. No other workflow, and no release, waits for it, so without changeproof only the film is missing.
+changeproof is the one `webgrip` name a workflow may hold, and only in this file: [the policy test](../../scripts/github-workflow-policy.test.cjs) requires it to be pinned to a commit, with the release it installs beside it. Renovate moves both together: the commit through its own GitHub Actions manager, the release through a rule in [renovate.json](../../renovate.json). No other workflow, and no release, waits for it, so without changeproof only the film is missing.
 
 ## Shared checks and the Ploeg pin
 
