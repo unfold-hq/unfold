@@ -19,6 +19,6 @@ cask "unfold-desktop@alpha" do
 
   caveats <<~EOS
     This alpha shares the stable app's profile. Back it up before switching.
-    Ignore the in-app offer for 0.5.0. Use Homebrew to update the alpha.
+    Use Homebrew to update the alpha.
   EOS
 end

@@ -142,7 +142,11 @@ To add one, add its id and its picture to `src/data/audiences.ts`, its texts to 
 
 `/desktop` and `/nl/desktop` show the app that puts a person's own agents and the work they gave away in one window. It is a `StoryPage.astro` like the feature pages, with two parts more: a button beside the title and, once there is something to download, the section `#download`. [The design record](design/desktop-2026-12.md) says why it is told this way.
 
-The download page reads the reviewed GitHub release in `src/data/desktop-alpha.json`. The app's update feed is independent. Update the manifest, Homebrew cask and Scoop package together after checking the release against SHA256SUMS. The installer workflow tests the five files. A malformed manifest fails the site build. [Refresh the site](deploy.md#every-morning) after merging.
+The download page and `/updates/desktop/alpha.json` read the same reviewed GitHub release in `src/data/desktop-alpha.json`. The feed contains only the channel and version. A merge to development that changes the manifest triggers a [site refresh](deploy.md#every-morning). The previous site stays online if the build fails.
+
+Every half hour, [On Desktop Alpha](../../../.github/workflows/on_desktop_alpha.yml) looks for a newer published alpha in the latest 50 GitHub releases of unfold-hq/unfold-client. It requires the five desktop installers, the Android APK and SHA256SUMS. The script compares the six GitHub digests with SHA256SUMS before updating the site manifest, Homebrew cask and Scoop package on a versioned branch. It never promotes a build or changes the stable channel.
+
+When GitHub disallows opening pull requests from Actions, open the comparison link in the job summary and submit the pull request from that branch. The failed scheduled run appears in the workflow issue. Check the native installer jobs before merging. For a retry, use the manual workflow on development. A closed pull request stays closed. If the branch is stale, review the newest version instead.
 
 The five pictures in `public/media/desktop` are the only ones of Unfold that are committed, because neither app can run in the site's build.
 
