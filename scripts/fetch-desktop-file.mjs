@@ -3,7 +3,6 @@ import { createReadStream, createWriteStream, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-const DOWNLOADS = 'https://unfoldhq.dev/desktop/download';
 const [ending, target] = process.argv.slice(2);
 if (!ending || !target) {
   console.error('usage: fetch-desktop-file.mjs <ending, such as .deb> <file to write>');
@@ -16,8 +15,8 @@ async function download(url) {
   return answer;
 }
 
-const { version } = JSON.parse(readFileSync(new URL('../bucket/unfold-desktop.json', import.meta.url), 'utf8'));
-const release = await (await download(`${DOWNLOADS}/release-${version}.json`)).json();
+const release = JSON.parse(readFileSync(new URL('../apps/site/src/data/desktop-alpha.json', import.meta.url), 'utf8'));
+const { version } = release;
 const file = [...release.files, ...release.channels].find(({ url }) => url?.endsWith(ending));
 if (!file) throw new Error(`Version ${version} has no file that ends in ${ending}`);
 

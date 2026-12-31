@@ -28,7 +28,7 @@ export interface DesktopRelease {
   channels: Channel[];
 }
 
-const DOWNLOAD_HOST = 'unfoldhq.dev';
+const DOWNLOAD_ROOT = 'https://github.com/unfold-hq/unfold-client/releases/download/';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -66,8 +66,8 @@ function weightOf(file: Record<string, unknown>, name: string): { bytes: number;
 function installerOf(file: Record<string, unknown>): Installer {
   const system = systemOf(file['system']);
   const url = addressOf(file['url'], `The address for ${system}`);
-  if (url.hostname !== DOWNLOAD_HOST)
-    throw new Error(`The file for ${system} is not on ${DOWNLOAD_HOST}: ${url.href}`);
+  if (!url.href.startsWith(DOWNLOAD_ROOT))
+    throw new Error(`The file for ${system} is not under ${DOWNLOAD_ROOT}: ${url.href}`);
   return {
     system,
     url: url.href,
@@ -87,6 +87,8 @@ function channelOf(channel: Record<string, unknown>): Channel {
     };
   const address = addressOf(url, `The address of ${name}`);
   const isOurFile = bytes !== undefined || sha256 !== undefined;
+  if (isOurFile && !address.href.startsWith(DOWNLOAD_ROOT))
+    throw new Error('Unexpected package source.');
   return {
     ...known,
     url: address.href,

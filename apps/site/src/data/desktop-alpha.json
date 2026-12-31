@@ -1,0 +1,54 @@
+{
+  "version": "0.1.0-alpha.1",
+  "date": "2026-12-31",
+  "files": [
+    {
+      "system": "mac",
+      "sha256": "1b8e5386b1313d780cc2704d6c084e92b4a865e91c70dfb7fe00c0a0204ab89f",
+      "bytes": 271384392,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.1/Unfold-Desktop-0.1.0-alpha.1-mac-arm64.zip"
+    },
+    {
+      "system": "windows",
+      "sha256": "2341824d76e98dcf8a136611298d462dc30160784a0d9b2a6aa93a3b0de63b97",
+      "bytes": 178479570,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.1/Unfold-Desktop-0.1.0-alpha.1-windows.exe"
+    },
+    {
+      "system": "linux",
+      "sha256": "a1fd1c6661647123c959e319e448801b2267f8927989a67b979e3a3b86aaaeaf",
+      "bytes": 283996113,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.1/Unfold-Desktop-0.1.0-alpha.1-linux.AppImage"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Homebrew",
+      "system": "mac",
+      "command": "brew tap unfold-hq/unfold https://github.com/unfold-hq/unfold && brew install --cask unfold-hq/unfold/unfold-desktop@alpha"
+    },
+    {
+      "name": "Scoop",
+      "system": "windows",
+      "command": "scoop bucket add unfold https://github.com/unfold-hq/unfold; scoop install unfold/unfold-desktop-alpha"
+    },
+    {
+      "name": "Debian / Ubuntu",
+      "system": "linux",
+      "sha256": "ec20eea38216cdd38d360287dac5aaf3b9869f6884d20a4973d8bedb06273557",
+      "bytes": 243362220,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.1/Unfold-Desktop-0.1.0-alpha.1-linux.deb"
+    },
+    {
+      "name": "Fedora",
+      "system": "linux",
+      "sha256": "f478a8db1fe04b2b62f7c835bde68ae8c537c493e459fcfab4eedbe767c53633",
+      "bytes": 229654505,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.1/Unfold-Desktop-0.1.0-alpha.1-linux.rpm"
+    },
+    {
+      "name": "SHA256SUMS",
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.1/SHA256SUMS"
+    }
+  ]
+}

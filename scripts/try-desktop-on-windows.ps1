@@ -26,13 +26,14 @@ function Wait-UntilGone($Path) {
   Assert (-not (Test-Path $Path)) 'removing takes the app away'
 }
 
-$file = (Resolve-Path (Join-Path $PSScriptRoot '../bucket/unfold-desktop.json')).Path
+$file = (Resolve-Path (Join-Path $PSScriptRoot '../bucket/unfold-desktop-alpha.json')).Path
 $manifest = Get-Content $file | ConvertFrom-Json
 $windows = $manifest.architecture.'64bit'
 
 if ($With -eq 'installer') {
-  $installer = Join-Path ([IO.Path]::GetTempPath()) 'unfold-desktop.exe'
-  curl.exe -fsS --retry 3 -o $installer $windows.url.Split('#')[0]
+  $installer = Join-Path ([IO.Path]::GetTempPath()) 'unfold-desktop-alpha.exe'
+  curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o $installer $windows.url.Split('#')[0]
+  Assert ($LASTEXITCODE -eq 0) 'the GitHub release download completes'
   Assert ((Get-FileHash $installer).Hash -eq $windows.hash) 'the installer has the checksum of the manifest'
   $install = Start-Process $installer -ArgumentList '/S' -PassThru -Wait
   Assert ($install.ExitCode -eq 0) 'the installer ends well'
@@ -56,11 +57,11 @@ if ($With -eq 'scoop') {
   $repository = Split-Path $PSScriptRoot
   git -C $repository checkout -q -B development
   scoop bucket add unfold "file:///$($repository.Replace('\', '/'))"
-  scoop install unfold-desktop
-  $app = "$scoop\apps\unfold-desktop\current\Unfold.exe"
+  scoop install unfold-desktop-alpha
+  $app = "$scoop\apps\unfold-desktop-alpha\current\Unfold.exe"
   Assert (Test-Path $app) 'Scoop puts the app in its own folder'
   Start-Once $app
   Test-Command "$scoop\shims\orca.exe"
-  scoop uninstall unfold-desktop
+  scoop uninstall unfold-desktop-alpha
   Wait-UntilGone $app
 }

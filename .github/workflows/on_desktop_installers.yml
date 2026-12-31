@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'Casks/**'
+      - 'apps/site/src/data/desktop-alpha.json'
       - 'bucket/**'
       - 'scripts/try-desktop-*'
       - 'scripts/fetch-desktop-file.mjs'
@@ -92,8 +93,11 @@ jobs:
         run: |
           git checkout -q -B development
           brew tap unfold-hq/unfold "$PWD"
-          brew install --cask unfold-hq/unfold/unfold-desktop
+          brew install --cask unfold-hq/unfold/unfold-desktop@alpha
           codesign --verify --deep --strict /Applications/Unfold.app
+          version=$(brew list --cask --versions unfold-desktop@alpha | awk '{print $2}')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          grep -aFq "$version" /Applications/Unfold.app/Contents/Resources/app.asar
       - name: Allow the app once, as a person does in System Settings, and start it
         run: |
           xattr -dr com.apple.quarantine /Applications/Unfold.app
@@ -105,21 +109,11 @@ jobs:
           diff keychain-before.txt keychain-after.txt
       - name: Remove it again
         run: |
-          brew uninstall --cask unfold-hq/unfold/unfold-desktop
-          test ! -e /Applications/Unfold.app
-      - name: Install and remove the alpha with Homebrew
-        run: |
-          cask=unfold-hq/unfold/unfold-desktop@alpha
-          brew install --cask "$cask"
-          codesign --verify --deep --strict /Applications/Unfold.app
-          version=$(brew list --cask --versions unfold-desktop@alpha | awk '{print $2}')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
-          grep -aFq "$version" /Applications/Unfold.app/Contents/Resources/app.asar
-          brew uninstall --cask "$cask"
+          brew uninstall --cask unfold-hq/unfold/unfold-desktop@alpha
           test ! -e /Applications/Unfold.app
       - name: Check how the cask is written
         if: always()
-        run: brew style --cask unfold-hq/unfold/unfold-desktop
+        run: brew style --cask unfold-hq/unfold/unfold-desktop@alpha
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
