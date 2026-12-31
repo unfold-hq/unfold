@@ -142,16 +142,7 @@ To add one, add its id and its picture to `src/data/audiences.ts`, its texts to 
 
 `/desktop` and `/nl/desktop` show the app that puts a person's own agents and the work they gave away in one window. It is a `StoryPage.astro` like the feature pages, with two parts more: a button beside the title and, once there is something to download, the section `#download`. [The design record](design/desktop-2026-12.md) says why it is told this way.
 
-What can be downloaded comes from `https://unfoldhq.dev/desktop/download/release.json`, which the release of the app publishes. `scripts/write-desktop-release.ts` reads it in every build and writes `src/data/generated/desktop-release.json`, which Git ignores:
-
-| Field      | Holds                                                                                                                                                                                                                                    |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`  | The version, such as `1.5.0`                                                                                                                                                                                                             |
-| `date`     | The day of the release                                                                                                                                                                                                                   |
-| `files`    | One file per system: `system` (`mac`, `windows` or `linux`), `url` on `unfoldhq.dev`, `bytes`, `sha256`, and `signed: true` when Apple or Microsoft knows who made it                                                                    |
-| `channels` | Optional: other places that have the app, with a `name` and either a `url` or the `command` to type. `system` says which system it is for. A file on our own host also has `bytes` and `sha256`, and its checksum stands with the others |
-
-An answer of 404 means that there is no public version. The page then says so and asks for an email address. `src/lib/desktop-release.ts` refuses everything the page could not show as it is meant, such as a file on another host. `build:release` stops on that and on any other answer, and the site that is live stays; a local build goes on without downloads. A new version is on the site the next morning, or at once when somebody [refreshes the site by hand](deploy.md#every-morning).
+The download page reads the reviewed GitHub release in `src/data/desktop-alpha.json`. The app's update feed is independent. Update the manifest, Homebrew cask and Scoop package together after checking the release against SHA256SUMS. The installer workflow tests the five files. A malformed manifest fails the site build. [Refresh the site](deploy.md#every-morning) after merging.
 
 The five pictures in `public/media/desktop` are the only ones of Unfold that are committed, because neither app can run in the site's build.
 

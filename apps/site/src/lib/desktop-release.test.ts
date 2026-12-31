@@ -5,7 +5,7 @@ import { readDesktopRelease } from './desktop-release.ts';
 
 const file = (system: string, more = {}) => ({
   system,
-  url: `https://unfoldhq.dev/desktop/download/Unfold-Desktop-1.5.0-${system}`,
+  url: `https://github.com/unfold-hq/unfold-client/releases/download/v1.5.0/Unfold-Desktop-1.5.0-${system}`,
   bytes: 268_129_528,
   sha256: 'a'.repeat(64),
   ...more,
@@ -67,6 +67,12 @@ describe('the release of Unfold Desktop', () => {
     'a release without files': release({ files: [] }),
     'two files for one system': release({ files: [file('mac'), file('mac')] }),
     'a system without words on the page': release({ files: [file('android')] }),
+    'a legacy installer': release({
+      files: [file('mac', { url: 'https://unfoldhq.dev/desktop/download/old.zip' })],
+    }),
+    'another repository': release({
+      files: [file('mac', { url: 'https://github.com/other/app/releases/download/v1/a.zip' })],
+    }),
     'a file on another host': release({ files: [file('mac', { url: 'https://example.com/a' })] }),
     'a file without encryption': release({
       files: [file('mac', { url: 'http://unfoldhq.dev/a' })],
