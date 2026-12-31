@@ -587,7 +587,7 @@ test('a site or Unfold release candidate deploys to staging and a stable site re
     const edge = job.steps.at(-1);
     assert.equal(edge.uses, './.github/actions/edge-verify');
     assert.equal(edge.with.origin, origin);
-    assert.deepEqual(edge.with['smoke-paths'].trim().split('\n'), ['/', '/nl', '/try', '/changes', '/media/share/en/home.png', '/robots.txt', '/sitemap-index.xml', '/favicon.svg', '/demo/', '/demo/replay/replay.json', '/privacy', '/nl/privacy']);
+    assert.deepEqual(edge.with['smoke-paths'].trim().split('\n'), ['/', '/nl', '/try', '/changes', '/media/share/en/home.png', '/robots.txt', '/sitemap-index.xml', '/favicon.svg', '/demo/', '/privacy', '/nl/privacy']);
     assert.equal(edge.with['not-found-path'], '/this-page-does-not-exist');
     assert.equal(job.steps[0].with['fetch-depth'], 0, `${name}: the build reads the release tags to say what is new`);
   }
