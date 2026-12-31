@@ -1,14 +1,14 @@
 import { escape } from '../core/dom.js';
 import { dateTime, plural, time as clock } from '../core/format.js';
 import { icon } from '../core/icons.js';
-import { commonFields, logExtent, logLevels, logLineShown, logVolume, parseLogLine, podLabels } from '../core/run-log.js';
+import { commonFields, logExtent, logLevels, logLineShown, logSummaryFields, logVolume, parseLogLine, podLabels } from '../core/run-log.js';
 import { button } from './button.js';
 import { dl } from './facts.js';
 import { segmented } from './segmented.js';
 
 const toMs = value => { const at = Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 
-function highlight(text, query) {
+function highlight(text, query, firstOnly = false) {
   const needle = query.trim().toLowerCase();
   if (!needle) return escape(text);
   const lower = text.toLowerCase();
@@ -17,6 +17,7 @@ function highlight(text, query) {
   for (let found = lower.indexOf(needle); found !== -1; found = lower.indexOf(needle, at)) {
     out += `${escape(text.slice(at, found))}<mark>${escape(text.slice(found, found + needle.length))}</mark>`;
     at = found + needle.length;
+    if (firstOnly) break;
   }
   return out + escape(text.slice(at));
 }
@@ -37,16 +38,29 @@ function fieldsText(fields, query) {
   return fields.map(([key, value]) => `<span class="log-field"><span class="log-field-key">${highlight(key, query)}=</span>${highlight(/\s/.test(value) || value === '' ? JSON.stringify(value) : value, query)}</span>`).join(' ');
 }
 
+function matchInDetail(line, query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return '';
+  const source = line.text.toLowerCase().includes(needle) ? line.text : line.stream || '';
+  const index = source.toLowerCase().indexOf(needle);
+  if (index < 0) return '';
+  const start = Math.max(0, index - 18), end = index + needle.length + 18;
+  return `<span class="log-match">${start ? '…' : ''}${highlight(source.slice(start, end), query)}${end < source.length ? '…' : ''}</span>`;
+}
+
 function lineMarkup(run, line, parsed, { index, lines, view, hidden, several, pods, continued }) {
   const level = logLevels.find(entry => entry.id === parsed.level);
-  const fields = parsed.fields.filter(([key, value]) => !hidden.some(([other, text]) => other === key && text === value));
+  const fields = logSummaryFields(parsed.fields, hidden);
   const time = view.times ? `<time class="log-time num" datetime="${escape(line.at)}" title="${escape(dateTime(line.at))}">${escape(stamp(line.at))}</time>` : '';
   const badge = `<span class="log-level"${level ? '' : ' data-empty'}>${level ? escape(level.short) : ''}</span>`;
-  const stream = several && line.stream ? `<span class="log-stream" title="${escape(line.stream)}">${highlight(pods.get(line.stream) || line.stream, view.query)}</span> ` : '';
-  const body = `<span class="log-text">${stream}<span class="log-message">${highlight(parsed.message, view.query)}</span>${fields.length ? ` ${fieldsText(fields, view.query)}` : ''}</span>`;
-  const facts = [['Time', `<span class="mono">${escape(line.at)}</span>`], ['Level', level ? escape(level.short) : '<span class="subtle">None</span>'], ...(line.stream ? [['Pod', `<span class="mono">${escape(line.stream)}</span>`]] : []), ...parsed.fields.map(([key, value]) => [key, `<span class="mono">${escape(value)}</span>`])];
-  const detail = `<div class="log-detail">${dl(facts, { rows: true })}<pre class="log-raw" data-private>${escape(line.text)}</pre></div>`;
-  return `<details class="log-line" id="work-run-log-line-${escape(run.id)}-${lineKey(line, index, lines)}" data-level="${escape(parsed.level || 'none')}"${continued ? ' data-continued' : ''}><summary>${time}${badge}${body}</summary>${detail}</details>`;
+  const stream = several && line.stream && !continued ? `<span class="log-stream" title="${escape(line.stream)}">${highlight(pods.get(line.stream) || line.stream, view.query)}</span> ` : '';
+  const message = parsed.message || (fields.length ? '' : line.text);
+  const summary = `${stream}<span class="log-message">${highlight(message, view.query)}</span>${fields.length ? ` ${fieldsText(fields, view.query)}` : ''}`;
+  const hit = summary.includes('<mark>') ? '' : matchInDetail(line, view.query);
+  const body = `<span class="log-text">${summary}</span>`;
+  const facts = [['Time', `<span class="mono">${escape(line.at)}</span>`], ['Level', level ? escape(level.short) : '<span class="subtle">None</span>'], ...(line.stream ? [['Pod', `<span class="mono">${highlight(line.stream, view.query)}</span>`]] : []), ...parsed.fields.map(([key, value]) => [key, `<span class="mono">${highlight(value, view.query, true)}</span>`])];
+  const detail = `<div class="log-detail">${dl(facts, { rows: true })}<pre class="log-raw" data-private>${highlight(line.text, view.query, true)}</pre></div>`;
+  return `<details class="log-line" id="work-run-log-line-${escape(run.id)}-${lineKey(line, index, lines)}" data-level="${escape(parsed.level || 'none')}"${continued ? ' data-continued' : ''}><summary>${icon('chevron', 'log-arrow')}${time}${badge}${body}${hit}</summary>${detail}</details>`;
 }
 
 function continues(previous, line, parsed) {
@@ -104,7 +118,7 @@ export function logViewer(run, lines, view, { several = false, truncated = false
   const display = segmented({ label: 'Line display', action: 'work-run-log-toggle', items: [{ id: 'wrap', label: 'Wrap', selected: view.wrap }, { id: 'times', label: 'Times', selected: view.times }] });
   const download = button({ label: 'Download', icon: 'download', variant: 'ghost', size: 'xs', action: 'work-run-log-download', data: { id: run.id }, title: 'Download the shown lines as a text file' });
   const range = view.range ? `<p class="meta log-range">Only ${escape(stamp(new Date(view.range.from).toISOString()))} to ${escape(stamp(new Date(view.range.to).toISOString()))} ${button({ label: 'Show all times', icon: 'x', variant: 'ghost', size: 'xs', action: 'work-run-log-range', data: { id: run.id } })}</p>` : '';
-  const common = hidden.length ? `<p class="meta log-common"><span>Every line with fields carries</span> ${fieldsText(hidden, '')}</p>` : '';
+  const common = hidden.length ? `<details class="meta log-common" id="work-run-log-common-${escape(run.id)}" data-private><summary>Shared fields</summary>${fieldsText(hidden, view.query)}</details>` : '';
   const filtered = shown.length !== lines.length;
   const tally = `<p class="meta log-tally" role="status"><span class="num">${escape(filtered ? `${shown.length} of ${plural(lines.length, 'line')}` : plural(lines.length, 'line'))}</span>${filtered ? ' shown' : ''}</p>`;
   const rows = shown.length

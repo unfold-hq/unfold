@@ -98,6 +98,19 @@ export function commonFields(parsed) {
   return first.fields.filter(([key, value]) => rest.every(line => line.fields.some(([other, text]) => other === key && text === value)));
 }
 
+const contextKey = /^(?:trace|traceparent|span|work_?item|external|team|role|shift|round|run|pod|request|correlation|session)(?:_?id)?$|(?:^|[._-])(?:id|bytes|argv|links)$/i;
+const resultKey = /^(?:outcome|failure_reason|reason|err(?:or)?|status|(?:exit_?)?code)$/i;
+
+/** Up to two short, distinctive facts beside the message. Keep the full set in the open line. */
+export function logSummaryFields(fields, common) {
+  const facts = fields.filter(([key, value]) => {
+    if (contextKey.test(key) || !value.trim() || key.length + value.length > 64 || /^\s*[[{]|[\r\n]/.test(value)) return false;
+    if (resultKey.test(key)) return true;
+    return value !== '0' && !common.some(([name, same]) => name === key && same === value);
+  });
+  return facts.sort(([a], [b]) => Number(resultKey.test(b)) - Number(resultKey.test(a))).slice(0, 2);
+}
+
 /** The view settings of a Run's log panel before anyone changes them. */
 export function defaultLogView() {
   return { level: 'all', query: '', wrap: true, times: true, range: null };

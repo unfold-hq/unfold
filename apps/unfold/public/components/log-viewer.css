@@ -126,11 +126,12 @@
   overflow-wrap: anywhere;
 }
 
-.log-common > span:first-child {
-  margin-inline-end: var(--space-1);
+.log-common > summary {
+  cursor: pointer;
 }
 
 .log-lines {
+  container: log-lines / inline-size;
   max-height: 28rem;
   overflow: auto;
   border: var(--border-width) solid var(--border-subtle);
@@ -169,14 +170,33 @@
 
 .log-line > summary {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  gap: 0 var(--space-2);
   align-items: baseline;
   align-content: center;
   min-height: 1.5rem;
-  padding: 1px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   cursor: pointer;
   list-style: none;
+}
+
+.log-line > summary:not(:has(.log-time)) {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+
+.log-line .log-arrow {
+  align-self: center;
+  color: var(--text-subtle);
+}
+
+.log-line[open] .log-arrow {
+  transform: rotate(90deg);
+}
+
+.log-match {
+  grid-column: -2 / -1;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
 }
 
 .log-line > summary::-webkit-details-marker {
@@ -188,14 +208,27 @@
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
-@media (max-width: 40rem) {
-  .log-line > summary {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 var(--space-2);
+@container log-lines (max-width: 35rem) {
+  .log-line > summary:has(.log-time) {
+    grid-template-columns: auto auto minmax(0, 1fr);
   }
 
-  .log-text {
-    grid-column: 1 / -1;
+  .log-line > summary:has(.log-time) .log-text,
+  .log-match {
+    grid-column: 2 / -1;
+  }
+
+  .log-line[data-continued] :is(.log-time, .log-level) {
+    display: none;
+  }
+
+  .log-line[data-continued] .log-text {
+    grid-column: 2 / -1;
+  }
+
+  .log-detail .facts.rows > .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-0-5);
   }
 }
 
@@ -225,6 +258,12 @@
 .log-text {
   min-width: 0;
   color: var(--text);
+}
+
+.log-message {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .log-lines[data-wrap="true"] .log-text {
@@ -258,11 +297,14 @@
 }
 
 .log-field {
+  margin-inline-start: var(--space-1);
   color: var(--text-muted);
 }
 
 .log-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-3);
   background: var(--bg-surface);
@@ -271,9 +313,15 @@
 }
 
 .log-raw {
+  min-width: 0;
+  margin: 0;
   max-height: 12rem;
   padding: var(--space-2);
   border: var(--border-width) solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-sunken);
+}
+
+.log-lines[data-wrap="true"] .log-raw {
+  white-space: pre-wrap;
 }
