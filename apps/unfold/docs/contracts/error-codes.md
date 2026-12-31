@@ -515,6 +515,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `prepared_start_not_found` | 404 | The start an AI client prepared was put away, or it waited longer than a week. | Ask the AI client for the work again. |
 | `prepared_start_waits` | 409 | An AI client asked how work goes that nobody started yet. | Open the link in the message and press Start work, or put it away there. |
 | `project_file_empty` | 400 | The file holds nothing. | Choose a file with content. |
+| `project_file_exists` | 409 | A file already has this name. | Choose another name. |
 | `project_file_too_large` | 413 | The file is larger than one project file may be. | Shorten it, or keep it in the repository and name its path in the brief. |
 | `project_files_full` | 409, 413 | The project holds as many files, or as much together, as Unfold keeps on one project. | Remove a file from the project first. |
 | `project_file_not_found` | 404 | The project has no such file; a colleague may have removed or replaced it. | Reload the project to see its files. |

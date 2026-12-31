@@ -19,7 +19,7 @@ export type ClientProject = { id: string; tenant: string; client?: string; slug:
 /** Something people decided in a Client Project, which every Work Item started there gets. */
 export type ProjectNote = { id: string; text: string; by: string; at: string };
 /** A file kept on a Client Project, without its content. */
-export type ProjectFile = { id: string; name: string; bytes: number; sha256: string; addedAt: string; addedBy: string };
+export type ProjectFile = { onDemand?: boolean; id: string; name: string; bytes: number; sha256: string; addedAt: string; addedBy: string };
 /** A Work Item started from a Client Project. */
 export type ProjectWork = { workItemId: string; startedAt: string; startedBy: string; list: string };
 
@@ -186,6 +186,7 @@ export function ensureIntegrationSchema(db: DatabaseSync, at: string): Connectio
   db.exec(tables);
   const reconciled = reconcileTrackerConnections(db);
   addWorkList(db);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('client_project_files') WHERE name='on_demand'").get()) db.exec('ALTER TABLE client_project_files ADD COLUMN on_demand INTEGER NOT NULL DEFAULT 0');
   reshapeSources(db);
   placeInOwnWork(db, at);
   reshapeRepositories(db);
@@ -268,7 +269,7 @@ export class ClientProjects {
 
   /** The files on a Client Project, by name. */
   files(id: string): ProjectFile[] {
-    return this.db.prepare('SELECT id, name, bytes, sha256, added_at AS addedAt, added_by AS addedBy FROM client_project_files WHERE client_project_id=? ORDER BY name').all(id).map(row => ({ ...row }) as ProjectFile);
+    return this.db.prepare('SELECT id, name, bytes, sha256, on_demand, added_at AS addedAt, added_by AS addedBy FROM client_project_files WHERE client_project_id=? ORDER BY name').all(id).map(({ on_demand, ...row }) => ({ ...row, ...(on_demand ? { onDemand: true } : {}) }) as ProjectFile);
   }
 
   /** The content of one file on a Client Project, or undefined. */
@@ -278,11 +279,11 @@ export class ClientProjects {
   }
 
   /** Puts a file on a Client Project, in place of the one with the same name. */
-  putFile(id: string, name: string, content: Uint8Array, by: string, at: string): ProjectFile {
-    const file: ProjectFile = { id: newId('pf'), name, bytes: content.byteLength, sha256: createHash('sha256').update(content).digest('hex'), addedAt: at, addedBy: by };
+  putFile(id: string, name: string, content: Uint8Array, by: string, at: string, onDemand = false): ProjectFile {
+    const file: ProjectFile = { ...(onDemand ? { onDemand } : {}), id: newId('pf'), name, bytes: content.byteLength, sha256: createHash('sha256').update(content).digest('hex'), addedAt: at, addedBy: by };
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM client_project_files WHERE client_project_id=? AND name=?').run(id, name);
-      this.db.prepare('INSERT INTO client_project_files(id,client_project_id,name,bytes,sha256,content,added_at,added_by) VALUES(?,?,?,?,?,?,?,?)').run(file.id, id, name, file.bytes, file.sha256, content, at, by);
+      this.db.prepare('INSERT INTO client_project_files(id,client_project_id,name,bytes,sha256,content,added_at,added_by,on_demand) VALUES(?,?,?,?,?,?,?,?,?)').run(file.id, id, name, file.bytes, file.sha256, content, at, by, Number(onDemand));
     });
     return file;
   }

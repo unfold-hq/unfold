@@ -54,7 +54,7 @@ export function talkKnows({ detail }) {
   const known = [
     project.goal ? `<p data-private>${escape(project.goal)}</p>` : '',
     project.brief ? disclosure({ id: 'talk-brief', summary: 'Brief', open: openSections().has('talk-brief'), body: `<div class="prose" data-private>${markdown(project.brief)}</div>`, plain: true, remembered: true }) : '',
-    rows(fileRows(project), { label: 'Files', framed: true }),
+    rows(fileRows({ ...project, files: project.files.filter(file => !file.onDemand) }), { label: 'Files', framed: true }),
     rows(project.notes.map(noteRow(mayEdit)), { label: 'Decided on the way', framed: true }),
   ].filter(Boolean);
   return section({

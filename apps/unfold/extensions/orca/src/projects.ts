@@ -25,7 +25,7 @@ const turnView = ({ id, text, state, doing, parts }: Json): ProjectTurn => ({ id
 
 const aboutOf = (project: Json, work: Json[]): ProjectAbout => ({
   brief: String(project.brief ?? ''), team: String(project.team ?? ''), repositories: [...new Set(work.map(item => String(item.repository ?? '')).filter(Boolean))],
-  files: ((project.files ?? []) as Json[]).map(({ name, bytes }) => ({ name: String(name), bytes: Number(bytes) || 0 })),
+  files: ((project.files ?? []) as Json[]).map(({ id, name, bytes, onDemand }) => ({ id: String(id), name: String(name), bytes: Number(bytes) || 0, onDemand: onDemand === true })),
 });
 
 function projectView({ project, work, workError }: Json, conversation: Json, page: string, standing: Standing): ProjectView {

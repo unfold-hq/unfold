@@ -96,7 +96,7 @@ const entityRules: readonly EntityRule[] = [
   { method: 'POST', pattern: /^\/api\/client-projects$/, entity: 'Client Project', action: 'create', tenant: 'body', uid: 'location' },
   { method: 'PATCH', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'update', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'delete', tenant: 'owner' },
-  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/files$/, entity: 'Client Project', action: 'update', change: 'file_added', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/(?:files|references)$/, entity: 'Client Project', action: 'update', change: 'file_added', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/files\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'file_removed', tenant: 'owner' },
   { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/start-permissions$/, entity: 'Client Project', action: 'update', change: 'start_permission_given', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/start-permissions\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'start_permission_ended', tenant: 'owner' },

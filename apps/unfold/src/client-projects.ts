@@ -378,15 +378,17 @@ export class ProjectDesk {
   }
 
   /** Puts a file on a project, in place of the one with the same name. */
-  async addFile(user: User, id: string, name: unknown, read: () => Promise<Buffer>): Promise<PublicProject> {
+  async addFile(user: User, id: string, name: unknown, read: () => Promise<Buffer>, onDemand = false): Promise<PublicProject> {
     const project = this.editable(user, id);
     const { name: fileName } = contextInput(name, undefined);
     const content = await read();
     if (!content.byteLength) throw new TaskError(400, 'project_file_empty', 'The file is empty.');
-    const others = this.projects.files(id).filter(file => file.name !== fileName);
+    const existing = this.projects.files(id);
+    if (existing.some(file => file.name === fileName && (onDemand || file.onDemand))) throw new TaskError(409, 'project_file_exists', 'A file already has this name. Choose another name.');
+    const others = existing.filter(file => file.name !== fileName);
     if (others.length >= projectFileLimits.files) throw new TaskError(409, 'project_files_full', `A project holds at most ${projectFileLimits.files} files. Remove one first.`);
     if (others.reduce((sum, file) => sum + file.bytes, content.byteLength) > projectFileLimits.total) throw new TaskError(413, 'project_files_full', `The files of a project are at most ${projectFileLimits.total / 1024 / 1024} MiB together.`);
-    this.projects.putFile(id, fileName, content, user.name, this.now());
+    this.projects.putFile(id, fileName, content, user.name, this.now(), onDemand);
     return this.present(project);
   }
 
@@ -417,7 +419,7 @@ export class ProjectDesk {
       return projects.filter(project => !(project.isDefault && givesNothing(project))).map(project => ({
         id: project.id, name: project.name, gives: projectText(project), team: project.team, agent: project.agent, versions: project.versions, budgetUsd: project.budgetUsd,
         targets: own.map(({ key }) => key).filter(key => !project.targets.length || project.targets.includes(key)),
-        files: project.files.map(file => ({ name: file.name, bytes: file.bytes })), revision: revisionOf(project),
+        files: project.files.filter(file => !file.onDemand).map(file => ({ name: file.name, bytes: file.bytes })), revision: revisionOf(project),
       }));
     });
   }
@@ -428,6 +430,7 @@ export class ProjectDesk {
     const sent: SentFiles = { stored: [], failed: [] };
     const name = this.projects.project(projectId)?.name ?? '';
     for (const file of this.projects.files(projectId)) {
+      if (file.onDemand) continue;
       try {
         const { context } = await this.ploeg.addContext(user, workItemId, file.name, `From the project ${name} in Unfold.`, this.projects.content(projectId, file.id)!);
         sent.stored.push({ name: file.name, addedAt: context.addedAt });
@@ -439,7 +442,7 @@ export class ProjectDesk {
 
 const projectRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})$/;
 const updateRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/update$/;
-const filesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files$/;
+const filesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/(files|references)$/;
 const fileRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files\/(pf-[0-9a-f]{12})$/;
 const notesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/notes$/;
 const noteRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/notes\/(pn-[0-9a-f]{12})$/;
@@ -462,7 +465,7 @@ export async function clientProjectRoute(desk: ProjectDesk, { method, path, quer
   }
   const files = filesRoute.exec(path);
   if (files) {
-    if (method === 'POST') return { status: 201, body: { project: await desk.addFile(user, files[1], query.get('name'), () => upload(projectFileLimits.bytes)) } };
+    if (method === 'POST') return { status: 201, body: { project: await desk.addFile(user, files[1], query.get('name'), () => upload(projectFileLimits.bytes), files[2] === 'references') } };
     throw new TaskError(405, 'method', 'Add a project file with POST; the project lists its files.');
   }
   const notes = notesRoute.exec(path);
