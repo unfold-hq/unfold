@@ -88,3 +88,4 @@ A record is accepted when its change is merged; [Decisions](../reference/decisio
 | [ADR-0072](adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md) | The public site rebuilds itself every day from what Unfold is now | accepted | 2026-12-30 |
 | [ADR-0073](adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md) | The public site counts what happens and never who does it | accepted | 2026-12-30 |
 | [ADR-0074](adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md) | Unfold and Ploeg release on their own, and one Unfold connects to any number of Ploegs | accepted | 2026-12-30 |
+| [ADR-0075](adr-0075-one-active-executor-per-portable-session.md) | One active executor per portable session | proposed | 2026-12-31 |
