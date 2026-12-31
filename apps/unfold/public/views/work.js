@@ -823,11 +823,10 @@ async function loadRunTranscript(runId) {
 
 const openLogRuns = () => [...document.querySelectorAll('#app details[data-log-run][open]')].map(element => element.dataset.logRun);
 
-/** The Run whose agent shows what it is built from, once it has skills: its transcript says which it opened. */
 function openAgentRun() {
   const runId = document.getElementById('work-agent')?.dataset.run;
   const run = (state.ploegDetail?.runs || []).find(entry => String(entry.id) === runId);
-  return run?.startedAt && run.equipment?.skills?.length ? [runId] : [];
+  return run?.startedAt && run.harness !== 'claude-environment' ? [runId] : [];
 }
 
 function followedTranscripts() {

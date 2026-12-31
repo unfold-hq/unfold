@@ -29,3 +29,5 @@ export const GivenNothing = agentStory({ id: 'given-nothing', scenario: 'firstTr
 export const OwnClaudePlan = agentStory({ id: 'own-claude-plan', scenario: 'firstTry', change: { harness: 'claude-environment', configuredModel: 'local-medium' } });
 export const ModelWithoutAName = agentStory({ id: 'model-without-a-name', scenario: 'firstTry', change: { harness: 'openhands', configuredModel: 'litellm_proxy/some-model', keyAlias: 'run-builder' }, models: [] });
 export const AnotherModelSteppedIn = agentStory({ id: 'another-model-stepped-in', scenario: 'review', change: { ...local, insteadOf: 'local-medium', usage: { inputTokens: 600000, outputTokens: 9000, costUsd: 0.04, models: ['claude-sonnet-5-6'] } } });
+
+export const RecordedActivity = agentStory({ id: 'recorded-activity', scenario: 'firstTry', change: { ...local, usage: { toolCalls: 43, toolCallsByKind: { read: 29, execute: 14 }, turns: 8, inputTokens: 8200, outputTokens: 350, cacheReadInputTokens: 4000, costUsd: 0 }, ploegdVersion: '0.2.0', harnessAgent: { name: 'OpenHands ACP', version: '2.1.0' } } });

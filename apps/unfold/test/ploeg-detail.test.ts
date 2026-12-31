@@ -104,3 +104,22 @@ test('a Run reads the cache-read tokens and models Ploeg reports in its usage, a
   costed.usage = { inputTokens: 10, outputTokens: 5, costUsd: 0.1, cacheReadInputTokens: -1, modelUsage: [] };
   assert.deepEqual(read(), { inputTokens: 10, outputTokens: 5, costUsd: 0.1 }, 'an unusable cache count or model map is dropped, not read as zero');
 });
+
+test('a Run keeps only bounded counts and the versions Ploeg reported for that Run', () => {
+  const sample = structuredClone((ploegDemo.details as any)['104']);
+  const run = sample.runs[0];
+  const read = () => detail({ schemaVersion: '1.0', ...sample }).runs.find(each => each.id === run.id)!;
+  run.usage = { costUsd: 0, toolCalls: 9, toolCallsByKind: { execute: 7, read: 2, negative: -1, 'bad key': 4, extra: '3' }, turns: 0 };
+  run.harnessAgent = { name: 'Worker', version: '2.1', extra: 'private' };
+  run.ploegdVersion = '0.2.0-rc.1';
+  const recorded = read();
+  assert.deepEqual(recorded.usage, { costUsd: 0, toolCalls: 9, toolCallsByKind: { execute: 7, read: 2 }, turns: 0 });
+  assert.deepEqual(recorded.harnessAgent, { name: 'Worker', version: '2.1' });
+  assert.equal(recorded.ploegdVersion, '0.2.0-rc.1');
+  run.usage = { costUsd: 0, toolCalls: -1, toolCallsByKind: [], turns: 0.1 };
+  run.harnessAgent = { version: '2.1' };
+  run.ploegdVersion = 'x'.repeat(129);
+  assert.deepEqual(read().usage, { costUsd: 0 });
+  assert.equal(read().harnessAgent, undefined);
+  assert.equal(read().ploegdVersion, undefined);
+});

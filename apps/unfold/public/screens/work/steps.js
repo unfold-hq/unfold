@@ -4,7 +4,7 @@ import { elapsedTag } from '../../core/elapsed.js';
 import { compactDuration, dayKey, dayLabel, plural } from '../../core/format.js';
 import { harnessMark, modelMark } from '../../core/harnesses.js';
 import { starting } from '../../core/latest-output.js';
-import { skillUse } from '../../core/opened-skills.js';
+import { transcriptActivity } from '../../core/opened-skills.js';
 import { openAgent, workAgents } from '../../core/work-agents.js';
 import { earlierAttempts, workSteps } from '../../core/work-steps.js';
 
@@ -80,8 +80,8 @@ export function agentDoing(health, now) {
   return note({ html: [said ? `<span data-private>${escape(said)}</span>` : '', output ? `${elapsedTag(output.at, now, 'Came')} since its last output` : ''].filter(Boolean).join(' · ') });
 }
 
-function withSkillUse(agent, transcripts) {
-  return agent?.equipment ? { ...agent, skillUse: skillUse(agent.equipment.skills, transcripts?.get(agent.runId)) } : agent;
+function withActivity(agent, transcripts) {
+  return agent && !agent.own ? { ...agent, ...transcriptActivity(agent.equipment?.skills, transcripts?.get(agent.runId)) } : agent;
 }
 
 /**
@@ -97,7 +97,7 @@ export function stepRows(detail, { card = null, now, openAgent: chosen = null, r
   const ordered = { ...detail, shifts: [...(detail.shifts ?? [])].sort((a, b) => opened(b) - opened(a)) };
   const work = workSteps(ordered, card, now, row);
   const agents = workAgents(work.steps, detail, roles);
-  const agent = withSkillUse(openAgent(agents, chosen), transcripts);
+  const agent = withActivity(openAgent(agents, chosen), transcripts);
   const earlier = earlierAttempts(ordered, now, row);
   const latest = timedSteps(work.steps.map(step => drawn(step, { agents, open: agent?.runId ?? null })), { label: earlier.length ? `Steps of attempt ${earlier.length + 1}, the latest` : 'Steps', now });
   const log = agent && !agent.waiting ? button({ label: 'See what it did', icon: 'eye', size: 'sm', action: 'work-run', data: { id: agent.runId } }) : '';

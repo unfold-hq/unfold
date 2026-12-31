@@ -35,8 +35,15 @@ export function openedSkills(items) {
  * @returns {{ opened: string[], closed: string[] }|null}
  */
 export function skillUse(given, transcript) {
-  if (!transcript?.data?.available || transcript.data.hasMore || transcript.trimmed) return null;
-  const opened = openedSkills(foldTranscript(transcript.entries).items);
-  const known = new Set(opened.map(skillKey));
-  return { opened, closed: given.map(({ name }) => name).filter(name => !known.has(skillKey(name))) };
+  return transcriptActivity(given, transcript).skillUse ?? null;
+}
+
+export function transcriptActivity(given, transcript) {
+  if (!transcript?.data?.available) return {};
+  const { items, tools, lost } = foldTranscript(transcript.entries, { known: transcript.trimmed ? null : 0 });
+  const opened = openedSkills(items);
+  const seen = { observedCalls: tools || null, observedSkills: opened.filter(name => /^[\w.-]{1,128}$/.test(name)) };
+  if (!given || transcript.error || transcript.data.hasMore || transcript.trimmed || transcript.data.truncated || lost || items.some(item => item.type === 'truncated')) return seen;
+  const known = new Set(seen.observedSkills.map(skillKey));
+  return { ...seen, skillUse: { opened: seen.observedSkills, closed: given.map(({ name }) => name).filter(name => !known.has(skillKey(name))) } };
 }

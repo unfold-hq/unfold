@@ -358,6 +358,19 @@
   font-weight: var(--weight-medium);
 }
 
+.agent-build-stats li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.agent-build-stats strong {
+  text-align: end;
+  white-space: normal;
+}
+
 .agent-build-kind > .button {
   margin-block: calc((1.25rem - var(--control-sm)) / 2);
   margin-inline-start: auto;
