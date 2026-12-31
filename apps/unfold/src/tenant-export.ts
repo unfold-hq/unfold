@@ -149,6 +149,8 @@ export const tableEntities: readonly TableEntity[] = [
 
 /** Every table Unfold keeps that the bundle leaves out. Secrets are never exported. */
 export const excludedTables: readonly ExcludedTable[] = [
+  { table: 'desktop_links', reason: 'Private Desktop transcripts and pending messages belong to the authenticated owner and stay in the separate chat store.' },
+  { table: 'current_links', reason: 'The current Desktop revocation ledger contains wrapped per-link keys and must stay outside exports and restores.' },
   { table: 'desktop_sample', reason: 'Personal desktop measurements stay on the installation where the person granted consent.' },
   { table: 'logins', reason: 'Secret: hashes of browser sign-in tokens. People sign in again at the destination.' },
   { table: 'editor_credentials', reason: 'Secret: hashes of editor credentials. Editors are signed in again at the destination.' },

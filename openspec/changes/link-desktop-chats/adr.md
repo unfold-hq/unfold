@@ -13,7 +13,7 @@ Reviewed on 2026-12-31 by Codex for [link-desktop-chats](proposal.md#L1).
 
 ## Records Created
 
-[Proposed application ADR 0119](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L1) introduces a private Desktop copy and binds continuation to the original host.
+[Application ADR 0119](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L1) introduces a private Desktop copy and binds continuation to the original host.
 
 ## Supersessions
 
@@ -28,4 +28,4 @@ validate-adr-consistency: OK (74 record(s) in docs/adr, registry-checked)
 
 ## Notes
 
-The validator covers the system ledger. The [application ledger](../../../apps/unfold/docs/adrs/README.md#L125) lists 0119 as proposed. The owner must ratify the storage decision before rollout.
+The validator covers the system ledger. The [application ledger](../../../apps/unfold/docs/adrs/README.md#L125) records the owner’s approval on 2026-12-31. Activation requires confirmation per workspace.

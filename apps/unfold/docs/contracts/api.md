@@ -146,6 +146,22 @@ A task connection whose configuration names no `tokenEnv` reads tasks with the s
 
 A link is the person's own credential. Tokens are encrypted at rest with the [store key](../operations/storage.md#the-store-key) and refreshed server-side before use.
 
+## Private Desktop chats
+
+`POST /api/desktop-chats` accepts a JSON object up to 512 KiB with `version: 1` and an `op`. It requires the mutation header and the authenticated browser or editor account. Delegated MCP credentials cannot participate. The [Desktop plugin](../../extensions/orca/src/contract.ts) checks the selected server before forwarding uploads. Only the owner who can still edit the project in this tenant may use a link. A Work Item, project colleague or administrator role grants no access. This route produces no Action Record. The original Linked Session routes keep their own behavior.
+
+| Operation | Input and result |
+| --- | --- |
+| `status`, `link` | Desktop presents project `id` and opaque `workspace`. Status returns the current generation, Team/model offers and chat cursors for this device. Link requires `confirmed: true`. Discovery incurs no admission. |
+| `sync` | Include the same binding, `generation`, stable `session`, `agent`, optional `workItem`, `sequence` and up to 200 `entries` and 200 `turns`. Entries have an opaque id, revision, millisecond time, kind, masked text and partial flag. The returned sequence acknowledges durable changes. Retry identical batches or refresh status and send the next snapshot. A full untruncated snapshot marks missing entries as removed. |
+| `managed` | Desktop supplies a new session, Team and offered model. The selection is fixed for this conversation. |
+| `list`, `usage` | Browser returns the owner's chats or authorized weekly Team counts. A group needs five contributing accounts. Product analytics require both installation and device consent. |
+| `read`, `send`, `cancel`, `erase`, `open` | Supply opaque `chat`. Desktop also supplies its binding. Send adds a stable `message` ID, text and expected revision. Cancel identifies the message. Open requests the original local chat for one minute. Erase removes the copy and blocks reimport within this generation. |
+| `pending`, `accept`, `receipt`, `opened` | Only the originating Desktop using its generation and session. Accept requires the first waiting message, matching revision and readiness. Compatible hosts report running, complete, failed or uncertain using that same ID. Open requests are consumed once. |
+| `unlink` | Desktop revokes its workspace generation, removing all copies, keys and queued messages for that binding. |
+
+Waiting messages expire after 24 hours. Accepted work with a lost result becomes uncertain on restart and cannot automatically run again. A blocked message needs cancellation and a fresh review. The previous application and plugin can continue using the live relay. A missing capability returns 404, a version mismatch or stale sequence returns 409 and a disallowed model returns 403. See [operating private Desktop sync](../operations/live.md#private-desktop-sync).
+
 ## Linked Sessions
 
 A Linked Session is an agent session a person runs outside Unfold, such as Claude Code on their own machine, that reports through the [Claude Code plugin](../../extensions/claude-code/README.md) ([ADR 0047](../adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md)). Every route needs a signed-in person; the plugin uses the person's `vle_` editor credential.

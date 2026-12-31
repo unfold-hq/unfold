@@ -29,4 +29,4 @@ No automatic cloud execution, transfer of local credentials or files, personal L
 
 ## Impact
 
-Unfold needs a versioned plugin interface, private storage, delivery receipts, model selection and usage views. Desktop needs a companion release for its session host and picker. A [proposed decision](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L1) limits persistence to linked Desktop chats. Rollout requires that decision and both sides of the protocol. This change only plans the work.
+Unfold needs a versioned plugin interface, private storage, delivery receipts, model selection and usage views. Desktop needs a companion release for its session host and picker. An [accepted decision](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L1) limits persistence to linked Desktop chats. Rollout requires that decision and both sides of the protocol. This change only plans the work.

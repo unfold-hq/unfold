@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-31
 ---
 
@@ -50,3 +50,5 @@ The live relay minimizes storage but loses the sleeping-laptop use case. An auto
 ## More Information
 
 * 2026-12-31 — Proposed after reviewing [Desktop identity, the relay and delivery receipts](../../../../docs/research/2026-12-31-desktop-chat-continuity.md#reading-a-desktop-chat-while-the-computer-sleeps). No existing plugin behavior changes.
+
+* 2026-12-31 — The owner accepted activation per workspace, including existing links, 30 days of encrypted history, 24 hours for pending messages, separate key management and revocation across restore.

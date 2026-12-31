@@ -18,7 +18,7 @@ Desktop enumerates persisted chats at link time and subscribes to host changes, 
 
 ### Sync a bounded owner view
 
-Use separate storage and routes under a proposed `/api/desktop-chats` namespace. Reuse the [conversation view](../../../apps/unfold/public/views/linked-sessions.js#L74) and its safe entry types. Legacy session lists, messages, project feeds, exports and administrator overrides must never expose private fields or accept Desktop commands. Apply [proposed ADR 0119](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L1).
+Use separate storage and routes under a proposed `/api/desktop-chats` namespace. Reuse the [conversation view](../../../apps/unfold/public/views/linked-sessions.js#L74) and its safe entry types. Legacy session lists, messages, project feeds, exports and administrator overrides must never expose private fields or accept Desktop commands. Apply [accepted ADR 0119](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L1).
 
 Desktop sends masked, size-limited batches with link generation, sequence, stable entry ID and revision. Acknowledge only contiguous committed changes. Upsert newer revisions, including partial replies. Reject conflicting replays. Recover gaps from a bounded snapshot and replay newer changes. Persist deletions as revision markers. A new link generation invalidates stale uploads. Show sync time, missing ranges and expiry. Offline here means Desktop is unreachable while the browser can reach Unfold.
 
@@ -60,4 +60,4 @@ Ship additive storage, routes and independent capability flags first. Release th
 
 ## Open Questions
 
-No product choice blocks planning. ADR 0119 needs review before enabling persistence. Its scope is the new Desktop protocol. The existing [ADR 0047 relay](../../../apps/unfold/docs/adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md#L130) remains unchanged.
+No product choice blocks planning. The owner accepted ADR 0119 on 2026-12-31. Its scope is the new Desktop protocol. The existing [ADR 0047 relay](../../../apps/unfold/docs/adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md#L130) remains unchanged.
