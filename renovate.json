@@ -113,6 +113,18 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "The change film names its release twice per job: the action's commit, which the github-actions manager moves, and the program that action installs. The workflow policy test wants both to be one release, so this moves the second.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/on_change_film\\.yml$/"
+      ],
+      "matchStrings": [
+        "\\n\\s+version: (?<currentValue>v\\d+\\.\\d+\\.\\d+)\\n"
+      ],
+      "depNameTemplate": "webgrip/changeproof",
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
       "description": "Update ARGs annotated with '# renovate: datasource=\u2026 depName=\u2026'. The Dockerfiles compose their FROM refs from a registry variable and a digest-pinned tag, which the dockerfile manager cannot replace; tag and digest are captured separately so digest-pinned ARGs stay managed.",
       "managerFilePatterns": [
         "/(^|/)Dockerfile$/"
