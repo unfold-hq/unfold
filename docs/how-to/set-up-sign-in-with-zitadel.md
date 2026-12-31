@@ -73,6 +73,21 @@ It stops when Zitadel's access tokens live longer than five minutes, because Plo
 
 Running the script again finds what is there and adds what is missing. It keeps the client secret unless you add `--new-secret`.
 
+### Keep staging and production separate
+
+When both installations use one Zitadel organisation, give each its own application name and output directory. Replace the example organisation id with the one from Zitadel's console.
+
+```sh
+node configure.mjs --zitadel https://auth.example.com --organization-id 405387701412495364 \
+  --unfold https://staging.example.com --application-name "Unfold staging" --out sign-in/staging
+node configure.mjs --zitadel https://auth.example.com --organization-id 405387701412495364 \
+  --unfold https://unfold.example.com --application-name "Unfold production" --out sign-in/production
+```
+
+`--organization-id` makes the script stop before any change if the service account belongs to a different organisation. `--application-name` gives each installation its own client id and secret. If the named application already exists, its only redirect must be the `--unfold` address followed by `/api/auth/oidc/callback`. Otherwise the script stops before any change, even with `--new-secret`.
+
+Keep using the same options on each run. Without `--application-name`, the script adds missing redirects to the shared `Unfold workbench` application as before. The two applications still share the projects, roles and token lifetime. Use the files from the matching directory for each installation in step 3.
+
 ## 3. Use the result
 
 The script writes three files in `sign-in/`.
