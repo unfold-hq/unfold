@@ -830,8 +830,8 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       const desktopQuery = path.match(/^\/api\/insight\/desktop\/(mine|shared)\/api\/v1\/query$/);
       if (method === 'GET' && desktopQuery) {
         const viewer = desktopEnabled && await grafanaUser?.(req.headers.authorization);
-        if (!viewer) return json(res, 403, { status: 'error', error: 'forbidden' });
-        if (url.searchParams.get('query') !== 'desktop_summary') return json(res, 400, { status: 'error', error: 'query' });
+        if (!viewer) return json(res, 403, { status: 'error', error: 'Sign in with a linked Grafana account.' });
+        if (url.searchParams.get('query') !== 'desktop_summary') return json(res, 400, { status: 'error', error: 'Only the desktop summary is available.' });
         return json(res, 200, desktopMetrics(store, desktopQuery[1] === 'mine' ? insight.desktopActor(viewer) : null));
       }
       if (path.startsWith('/api/')) {
@@ -865,7 +865,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           if (answer && 'png' in answer) return sendPicture(res, answer.png);
           if (answer) return json(res, answer.status, answer.body);
         }
-        if (path === '/api/insight/desktop') {
+        if ((method === 'GET' || method === 'POST') && path === '/api/insight/desktop') {
           if (!desktopEnabled || user.role === 'viewer') return json(res, 403, { enabled: false });
           const actor = insight.desktopActor(user);
           if (method === 'GET') return json(res, 200, desktopChoice(store, actor));

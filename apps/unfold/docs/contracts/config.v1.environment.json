@@ -39,6 +39,8 @@
     { "name": "UNFOLD_BACKUP_RESTORE", "type": "string", "overrides": "backup.restore", "description": "Name of the backup to go back to at the next start, once." },
     { "name": "UNFOLD_BACKUP_ACCESS_KEY_ID", "type": "secret", "description": "Access key id of the backup bucket; environment only." },
     { "name": "UNFOLD_BACKUP_SECRET_ACCESS_KEY", "type": "secret", "description": "Secret access key of the backup bucket; environment only." },
+    { "name": "UNFOLD_GRAFANA_ISSUER", "type": "URL", "description": "HTTPS issuer of forwarded Grafana access tokens. Must share the configured sign-in issuer origin. Both Grafana variables are required for desktop queries." },
+    { "name": "UNFOLD_GRAFANA_AUDIENCE", "type": "string", "description": "Expected audience of the forwarded Grafana access token." },
     { "name": "UNFOLD_INSIGHT_EVENTS", "type": "on | off", "default": "on", "description": "Whether product events from the browser are recorded." },
     { "name": "UNFOLD_INSIGHT_EXPORT", "type": "off | faro | otlp", "default": "off", "description": "Sink product events are exported to." },
     { "name": "UNFOLD_INSIGHT_EXPORT_URL", "type": "URL", "description": "Collector URL of the export; required for faro and otlp." },
