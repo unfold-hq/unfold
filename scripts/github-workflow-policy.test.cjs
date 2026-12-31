@@ -312,6 +312,7 @@ test('a pull request to development runs the fast jobs, and the merge queue, a m
   }
   const fast = pr.jobs.typecheck.steps.at(-1);
   for (const [event, full] of events) assert.equal(evaluateFull(fast.if, event), !full);
+  assert.match(fast.run, /ploeg-contract\.py fetch[\s\S]+npm run design:check/);
   for (const task of ['test/dutch.test.mjs', 'scripts/scheduled-ci.test.mjs', 'design:check', 'icons:check', 'license:check', 'npm run typecheck']) assert.ok(fast.run.includes(task), task);
   assert.deepEqual(pr.jobs['vscode-integration'].steps.at(-1), { if: "steps.scope.outputs.run == 'true'", uses: './.github/actions/vscode-integration' }, 'the pull request runs the suite through the same action as the weekly run');
   assert.equal(actions['vscode-integration'].runs.steps.find(step => step.id === 'suite').run, 'xvfb-run -a mise run vscode-integration', 'the extension runs in a real, headless VS Code');

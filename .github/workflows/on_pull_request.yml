@@ -131,7 +131,7 @@ jobs:
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: 2026.10.25
-          install_args: node
+          install_args: node uv
           cache: false
       - run: mise trust apps/unfold/mise.toml
       - run: mise -C apps/unfold exec -- npm ci
@@ -140,6 +140,7 @@ jobs:
         run: |
           mise -C apps/unfold exec -- node --test test/dutch.test.mjs
           mise exec node -- node --test scripts/scheduled-ci.test.mjs
+          mise exec uv -- uv run --no-project python scripts/ploeg-contract.py fetch
           mise -C apps/unfold exec -- npm run design:check
           mise -C apps/unfold exec -- npm run icons:check
           mise -C apps/unfold exec -- npm run license:check
