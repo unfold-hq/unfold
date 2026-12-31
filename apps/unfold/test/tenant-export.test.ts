@@ -104,6 +104,16 @@ test('every table the code creates is either exported or excluded with a reason'
   for (const table of classified) assert.ok(created.has(table) !== retired.has(table) || table === 'sqlite_sequence', `${table} is either created somewhere or marked as retired`);
 });
 
+test('the migration journal and write fence remain at the source during a Tenant export', async t => {
+  const { dir, store } = await workspace(t);
+  store.db.exec("CREATE TABLE unfold_handoff (id TEXT PRIMARY KEY, fenced INTEGER NOT NULL); INSERT INTO unfold_handoff VALUES ('transfer-fixture', 1)");
+  store.db.exec("CREATE TABLE unfold_changes (name TEXT PRIMARY KEY, revision INTEGER NOT NULL); INSERT INTO unfold_changes VALUES ('revision-fixture', 17)");
+  const bundle = await exported(dir, base(store, {}));
+  const excluded = bundle.manifest.excluded.map(entry => entry.table);
+  assert.ok(excluded.includes('unfold_handoff') && excluded.includes('unfold_changes'));
+  for (const data of bundle.members.values()) assert.doesNotMatch(data.toString('utf8'), /transfer-fixture|revision-fixture/);
+});
+
 test('a fully started workbench has no table the export does not classify', async t => {
   const app = await application('live');
   t.after(() => app.close());
