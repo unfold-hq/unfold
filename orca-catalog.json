@@ -19,8 +19,8 @@
       "releases": [
         {
           "version": "0.15.0",
-          "commit": "2d12328d6384e1a37f138ba6a159c2291ecb7e07",
-          "contentHash": "aa937f94e83e24c567067a788c043c9d26312975795b0acc084901c3804bc127",
+          "commit": "f06a2686e62bffa45f4f93ff3bcdfaf8e4d81d48",
+          "contentHash": "ed6a35b48dec1f07f2742cef8c33ef3840f3352d8fb9066e5b7742393e974cc4",
           "execution": "trusted-worker",
           "minimumOrca": "1.4.274",
           "name": "Unfold",

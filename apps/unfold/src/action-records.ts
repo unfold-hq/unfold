@@ -51,7 +51,7 @@ export function startedWorkItem(id: string): void {
   if (context) context.target = { kind: 'work-item', id };
 }
 
-const untracked = [/^\/api\/login$/, /^\/api\/auth\//, /^\/api\/insight\//, /^\/api\/linked-sessions\/events$/, /^\/api\/linked-sessions\/[^/]+\/traces$/, /^\/api\/linked-sessions\/[^/]+\/inbox$/, /^\/api\/linked-sessions\/[^/]+\/conversation(?:\/.*)?$/, /^\/api\/linked-sessions\/conversation\/wants$/, /^\/api\/linked-sessions\/[^/]+\/permissions$/, /^\/api\/linked-sessions\/[^/]+\/permissions\/[^/]+\/(?:collect|withdraw)$/, /^\/api\/linked-sessions\/[^/]+\/handoff\/confirmations$/, /^\/api\/cockpits\//, /^\/api\/client-projects\/[^/]+\/conversation(?:\/stop)?$/];
+const untracked = [/^\/api\/desktop-chats$/, /^\/api\/login$/, /^\/api\/auth\//, /^\/api\/insight\//, /^\/api\/linked-sessions\/events$/, /^\/api\/linked-sessions\/[^/]+\/traces$/, /^\/api\/linked-sessions\/[^/]+\/inbox$/, /^\/api\/linked-sessions\/[^/]+\/conversation(?:\/.*)?$/, /^\/api\/linked-sessions\/conversation\/wants$/, /^\/api\/linked-sessions\/[^/]+\/permissions$/, /^\/api\/linked-sessions\/[^/]+\/permissions\/[^/]+\/(?:collect|withdraw)$/, /^\/api\/linked-sessions\/[^/]+\/handoff\/confirmations$/, /^\/api\/cockpits\//, /^\/api\/client-projects\/[^/]+\/conversation(?:\/stop)?$/];
 const identifier = /^(?:\d{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:cp|pf|pn|of|ps|ag)-[0-9a-f]{12}|[0-9a-f]{12,128}|[A-Za-z0-9_-]{20,128})$/;
 const secretKey = /token|secret|password|passphrase|credential|authorization|api[-_]?key|cookie/i;
 const confirmationPattern = /^[A-Za-z0-9_.-]{1,100}:[0-9a-f]{64}$/;

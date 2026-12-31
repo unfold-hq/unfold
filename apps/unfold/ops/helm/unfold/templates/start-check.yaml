@@ -51,6 +51,10 @@ spec:
     - name: start-check
       image: {{ include "unfold.image" . | quote }}
       imagePullPolicy: {{ .Values.image.pullPolicy }}
+      readinessProbe:
+        exec:
+          command: [node, -e, "process.kill(1, 0)"]
+        timeoutSeconds: 3
       command: [node, scripts/start-check.ts]
       securityContext:
         allowPrivilegeEscalation: false

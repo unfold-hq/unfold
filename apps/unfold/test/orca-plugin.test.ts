@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { StartInput } from '../extensions/orca/src/contract.ts';
 import { machineName } from '../extensions/orca/src/openings.ts';
 import { sharedDrift } from '../scripts/shared-modules.mjs';
-import { application, request } from './api-support.ts';
+import { application, request, login } from './api-support.ts';
 import { fakeOrca, plugin, scripted, told } from './orca-support.ts';
 import { credential, fakePloeg } from './ploeg-actions-support.ts';
 
@@ -393,6 +393,52 @@ test('the connected desktop can grant and withdraw consent without sharing any c
   assert.equal((await ask('desktop-choice', { revision, enabled: false })).enabled, false);
   await assert.rejects(ask('desktop-samples', { revision, samples }));
   assert.equal(server.app.store.db.prepare('SELECT count(*) n FROM desktop_sample').get()?.n, 0);
+});
+
+test('Desktop does not expose a chat link when the server does not offer storage', async t => {
+  const { ask } = await atTheDemo(t);
+  await assert.rejects(ask('desktop-chats', { id: 'project', version: 1, workspace: 'folder', op: 'sync', server: 'https://other.invalid/' }), /linked Unfold server/);
+  await assert.rejects(ask('desktop-chats', { id: 'project', version: 1, workspace: 'folder', op: 'status' }), /unavailable/);
+});
+
+test('the signed-in plugin and browser exchange private history and receipts outside the relay', async t => {
+  const keys = ['UNFOLD_DESKTOP_CHAT_DB','UNFOLD_DESKTOP_CHAT_LEDGER','UNFOLD_DESKTOP_CHAT_KEY'];
+  const previous = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key, index) => {
+    if (previous[index] === undefined) delete process.env[key];
+    else process.env[key] = previous[index];
+  }));
+  const ploeg = await fakePloeg(t);
+  const server = await application('live', config => {
+    config.ploeg = ploeg.config;
+    process.env.UNFOLD_DESKTOP_CHAT_DB = config.dataDir + '/private.db';
+    process.env.UNFOLD_DESKTOP_CHAT_LEDGER = config.dataDir + '/ledger.db';
+    process.env.UNFOLD_DESKTOP_CHAT_KEY = randomBytes(32).toString('base64');
+  });
+  t.after(() => server.close());
+  const { cookie, user } = await login(server.url, 'admin', server.config.auth.bootstrapPassword!);
+  const project = await request(server.url, '/api/client-projects', { method: 'POST', cookie, body: { name: 'Chat test' } });
+  assert.equal(project.status, 201);
+  const token = credential(server, user.id);
+  const vault = { async read() { return JSON.stringify({ server: server.url, user: 'admin', demo: false, token }); }, async write() {}, async forget() {} };
+  const { ask } = await plugin(t, fakeOrca(), { vault });
+  const base = { version: 1 as const, id: project.body.project.id, workspace: 'folder' };
+  const { page } = await ask('desktop-chats', { ...base, op: 'status' });
+  assert.equal(page, server.url + '/#settings/agent-sessions');
+  const { generation } = await ask('desktop-chats', { ...base, op: 'link', confirmed: true, server: page });
+  const host = { ...base, server: page, generation, session: 'local-chat' };
+  const marker = 'private-message-sentinel';
+  const synced = await ask('desktop-chats', { ...host, op: 'sync', agent: 'codex', sequence: 1, entries: [{ id: 'item', text: marker, kind: 'prompt', at: Date.now(), revision: 1 }] });
+  const web = (op: string, extra = {}) => request(server.url, '/api/desktop-chats', { method: 'POST', cookie, body: { version: 1, chat: synced.chat, op, ...extra } });
+  assert.equal((await web('read')).body.entries[0].text, marker);
+  assert.equal((await web('send', { revision: synced.revision, message: 'followup', text: marker })).body.messages[0].state, 'waiting');
+  assert.equal((await ask('desktop-chats', { ...host, op: 'accept', revision: synced.revision, message: 'followup', ready: true })).revision, synced.revision);
+  await ask('desktop-chats', { ...host, op: 'receipt', message: 'followup', state: 'complete' });
+  assert.equal((await web('read')).body.messages[0].state, 'complete');
+  assert.doesNotMatch(JSON.stringify(server.app.store.actionRecords({ limit: 100 })), /private-message-sentinel/);
+  assert.doesNotMatch((await request(server.url, '/api/linked-sessions?all=1', { cookie })).text, /private-message-sentinel/);
+  server.app.store.deleteEditorCredentialByToken(sha(token));
+  assert.equal((await web('read')).status, 404);
 });
 
 test('gateway credentials are encrypted, scoped to one origin and forgotten on removal', async t => {

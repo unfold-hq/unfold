@@ -52,7 +52,7 @@ export function storeKeyFromEnvironment(env: Record<string, string | undefined> 
   return parsedStoreKey('UNFOLD_STORE_KEY', env.UNFOLD_STORE_KEY);
 }
 
-function parsedStoreKey(variable: string, text: string | undefined): Buffer | undefined {
+export function parsedStoreKey(variable: string, text: string | undefined): Buffer | undefined {
   const value = text?.trim();
   if (!value) return undefined;
   const key = /^[0-9a-fA-F]{64}$/.test(value) ? Buffer.from(value, 'hex') : /^[A-Za-z0-9+/_-]{43}=?$/.test(value) ? Buffer.from(value.replace(/=$/, ''), 'base64url') : undefined;
@@ -68,7 +68,7 @@ export function storeKeysFromEnvironment(env: Record<string, string | undefined>
   return { ...(key ? { key } : {}), ...(previousKey ? { previousKey } : {}) };
 }
 
-function seal(key: Buffer, id: string, plaintext: string): string {
+export function seal(key: Buffer, id: string, plaintext: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(id));
@@ -76,7 +76,7 @@ function seal(key: Buffer, id: string, plaintext: string): string {
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
 }
 
-function open(key: Buffer, id: string, ciphertext: string): string {
+export function open(key: Buffer, id: string, ciphertext: string): string {
   const bytes = Buffer.from(ciphertext, 'base64');
   const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
   decipher.setAAD(Buffer.from(id));

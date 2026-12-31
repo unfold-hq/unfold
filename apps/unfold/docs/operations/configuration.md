@@ -43,6 +43,11 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_STORE_KEY_PREVIOUS` | secret |  |  | The key UNFOLD_STORE_KEY replaces, set for one start while the key is rotated. What only this key opens is sealed again under UNFOLD_STORE_KEY. |
 | `UNFOLD_GITLAB_CLIENT_ID` | string |  | `links.gitlab.clientId` | Id of the application people approve in your GitLab. |
 | `UNFOLD_CLICKUP_CLIENT_ID` | string |  | `links.clickup.clientId` | OAuth application id for linking ClickUp accounts. |
+| `UNFOLD_DESKTOP_CHAT_DB` | path |  |  | Absolute path to encrypted Desktop chat data. Leave unset to disable private sync. |
+| `UNFOLD_DESKTOP_CHAT_LEDGER` | path |  |  | Separate absolute path for current link digests and wrapped keys. Never restore this ledger from an earlier snapshot. |
+| `UNFOLD_DESKTOP_CHAT_KEY` | secret |  |  | Independent 32-byte wrapping key for Desktop chats, as base64, base64url or 64 hex characters. |
+| `UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS` | secret |  |  | Previous Desktop key during a single rotation start. |
+| `UNFOLD_DESKTOP_CHAT_READ_ONLY` | 0 \| 1 | `0` |  | Set to 1 to cancel queued messages and disable uploads and dispatch while retaining access, reconciliation and erasure. |
 | `UNFOLD_FLAGS_FILE` | path |  | `flags.file` | flagd file that wins over the inline flag rules and is watched. |
 | `UNFOLD_AUDIT_RETENTION_DAYS` | integer | `400` | `audit.retentionDays` | Days audit records are kept, 1 to 3650. |
 | `UNFOLD_AUDIT_OTLP_URL` | URL |  | `audit.otlpUrl` | OTLP/HTTP logs endpoint the audit is sent to. |
@@ -157,6 +162,7 @@ The model gateway Unfold's own models use and the Status page checks.
 | --- | --- | --- | --- |
 | `litellm.baseUrl` | string |  | Inference URL including /v1. LITELLM_BASE_URL overrides it. |
 | `litellm.adminUrl` | string |  | Gateway root the Status page checks; baseUrl without /v1 when absent. LITELLM_ADMIN_URL overrides it. |
+| `litellm.desktopModels` | map of name to list of string (at most 100 entries) |  | Model aliases Desktop may offer by Ploeg Team. Each turn still requires a matching grant. |
 | `litellm.ttl` | string |  | Deprecated. Has no effect since 0.5: Ploeg mints the keys of its Runs. |
 | `litellm.settlementDelayMs` | integer |  | Deprecated. Has no effect since 0.5: Ploeg settles what its Runs spent. |
 | `litellm.masterKey` | refused |  | Never set here: the gateway master key belongs in LITELLM_MASTER_KEY. |

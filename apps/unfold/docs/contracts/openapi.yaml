@@ -5319,6 +5319,45 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/desktop-chats:
+    post:
+      tags: [Linked Sessions]
+      operationId: desktopChat
+      summary: 'Sync or continue a private Desktop chat'
+      description: 'Version 1. See the HTTP contract for owner, generation, host and delivery constraints. No Action Record.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, op]
+              properties:
+                version: { type: integer, const: 1 }
+                op: { type: string, enum: [status, link, unlink, sync, managed, pending, accept, receipt, list, usage, read, send, cancel, erase, open, opened] }
+                generation: { type: string }
+                chat: { type: string }
+                workspace: { type: string }
+                session: { type: string }
+                message: { type: string }
+      responses:
+        '200':
+          description: 'Authorized operation result or receipt'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/linked-sessions/events:
     post:
       tags: [Linked Sessions]
