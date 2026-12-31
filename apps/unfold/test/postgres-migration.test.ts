@@ -5,12 +5,19 @@ import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import pg from 'pg';
 import { createApplication } from '../src/main.ts';
 import { OnlineCopy, sealedSource } from '../src/storage/online-copy.ts';
 import { configuration } from './api-support.ts';
+
+function assertFenced(file: string) {
+  const stale = new DatabaseSync(file);
+  try { assert.throws(() => stale.exec('UPDATE users SET name=name'), /SQLite writer retired/); }
+  finally { stale.close(); }
+}
 
 test('live handoff preserves concurrent project writes and browser sessions and fences SQLite across restart', {
   skip: process.env.UNFOLD_TEST_POSTGRES !== '1' && 'requires an isolated PostgreSQL server',
@@ -105,7 +112,9 @@ test('live handoff preserves concurrent project writes and browser sessions and 
   }
   assert.ok(!failed && active, 'migration did not finish');
   assert.ok(sealedSource(file));
-  assert.throws(() => old.store.setSecret('stale-writer', 1), /SQLite writer retired/);
+  assertFenced(file);
+  for (let i = 0; i < 80 && old.server.listening; i++) await wait(25);
+  assert.equal(old.server.listening, false, 'retire the fenced SQLite listener');
   await write();
   await stop();
   await launch();
@@ -162,7 +171,7 @@ test('a changing source postpones the fence, and a crash after sealing recovers 
   }), /Crash after seal/);
   const resume = sealedSource(path);
   assert.ok(resume);
-  assert.throws(() => source.store.setSecret('sequence', 4), /SQLite writer retired/);
+  assertFenced(path);
   await assert.rejects(createApplication(config), /verified import/);
   process.env.PGDATABASE = databases[0]!;
   await assert.rejects(createApplication(config, { resume }), /ownership changed/);

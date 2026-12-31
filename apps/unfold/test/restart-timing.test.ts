@@ -9,9 +9,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeWithin } from '../src/main.ts';
+import { Notifications } from '../src/notify/service.ts';
+import { createApplication, closeWithin } from '../src/main.ts';
 import { keepAliveTimeoutMs } from '../src/http.ts';
-import { application } from './api-support.ts';
+import { application, configuration } from './api-support.ts';
 import { scaledTimeout } from './timeframes.ts';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -76,6 +77,29 @@ test('closing the server does not wait out the keep-alive of a connection whose 
   await closed;
   socket.destroy();
   assert.ok(performance.now() - started < scaledTimeout(5_000), `close took ${Math.round(performance.now() - started)} ms`);
+});
+
+test('shutdown stops notice timers and drains a collection even before the listener opens', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'unfold-notice-stop-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const collect = t.mock.method(Notifications.prototype, 'collect', () => held);
+  const app = await createApplication(configuration(root, 'live'));
+  t.mock.timers.tick(15000);
+  assert.equal(collect.mock.callCount(), 1);
+  const closing = app.close();
+  try {
+    await delay(10);
+    t.mock.timers.tick(15000);
+    assert.equal(collect.mock.callCount(), 1);
+    assert.ok(app.store.db.prepare('SELECT 1').get());
+  } finally {
+    release();
+    await closing;
+  }
+  assert.throws(() => app.store.db.prepare('SELECT 1'));
 });
 
 test('a shutdown that finishes in time reports closed', async () => {

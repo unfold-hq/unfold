@@ -77,13 +77,24 @@ async function openApplication(config: AppConfig, databasePath: string, keys: Re
     });
   }
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
-  let closed = false;
-  async function close() {
-    if (closed) return;
-    closed = true;
+  let closing: Promise<void> | undefined;
+  let retirement: NodeJS.Timeout | undefined;
+  if (!postgres && config.mode === 'live') {
+    const journal = store.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='unfold_handoff'");
+    retirement = setInterval(() => {
+      try {
+        if (!journal.get() || !store.db.prepare('SELECT 1 FROM unfold_handoff WHERE fenced=1').get()) return;
+      } catch { return; }
+      console.error(JSON.stringify({ event: 'migration.sqlite_retired' }));
+      void close().catch(error => errors.capture(error, { level: 'error', tags: { feature: 'migration' } }));
+    }, 1000).unref();
+  }
+  function close() { return closing ??= shutdown(); }
+  async function shutdown() {
+    clearInterval(retirement);
     agentHost.close();
     closeStreams();
-    stopInsight();
+    const notices = stopInsight();
     ploegs.stop();
     await backups.stop();
     if (server.listening) await new Promise<void>((done) => {
@@ -91,6 +102,7 @@ async function openApplication(config: AppConfig, databasePath: string, keys: Re
       server.close(() => { clearInterval(sweep); done(); });
       server.closeIdleConnections();
     });
+    await notices;
     store.close();
     await errors.flush();
   }

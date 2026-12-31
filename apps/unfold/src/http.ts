@@ -1852,8 +1852,8 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   });
   limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req));
   server.headersTimeout = 10000;
-  server.on('close', () => notifications.stop());
+  server.on('close', () => void notifications.stop());
   server.on('close', () => desktop?.close());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
+  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); return notifications.stop(); }, reports };
 }
