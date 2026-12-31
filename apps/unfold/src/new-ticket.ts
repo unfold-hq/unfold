@@ -1,5 +1,7 @@
 import { markdown } from '../public/core/markdown.js';
-import { attachToIssue, canAttachToIssue, canUpdateIssueBody, createIssue, filesIssues, issueBodyFormat, issueProviderLabels, TaskError, trackerName, updateIssueBody, type FiledIssue, type IssueFile, type TaskSourceConfig } from './tasks.ts';
+import { markdownText } from './reports.ts';
+import { findTaskProvider } from './task-providers/index.ts';
+import { attachToIssue, canAttachToIssue, canUpdateIssueBody, commentOnIssue, createIssue, filesIssues, issueBodyFormat, issueProviderLabels, TaskError, trackerName, updateIssueBody, type FiledIssue, type IssueFile, type TaskSourceConfig } from './tasks.ts';
 
 /** A ticket as a person writes it: a title, Markdown when they have more to say, and a picture of what they mean. */
 export type NewTicket = { title: string; description: string; picture?: IssueFile };
@@ -32,15 +34,26 @@ export function newTicket({ title, description = '', picture }: Record<string, u
   return { title: title.trim().replace(/\s+/g, ' '), description: description.trim(), ...(picture === undefined ? {} : { picture: pictureOf(picture) }) };
 }
 
-function refused(error: unknown, source: TaskSourceConfig): unknown {
+function refused(error: unknown, saying: Record<string, string>): unknown {
   if (!(error instanceof TaskError)) return error;
-  const tracker = trackerName(source), saying: Record<string, string> = {
-    report_write_forbidden: `${tracker} does not let your account make tickets in ${source.name}. Ask for access there.`,
-    report_target_missing: `${tracker} could not find ${source.name} with your account.`,
-    report_target_closed: `${tracker} takes no new tickets in ${source.name}: it is archived or closed.`,
-    report_tracker_failed: error.message,
-  };
-  return saying[error.code] ? new TaskError(502, 'ticket_refused', saying[error.code]!) : error;
+  const said = error.code === 'report_tracker_failed' ? error.message : saying[error.code];
+  return said ? new TaskError(502, 'ticket_refused', said) : error;
+}
+
+const notMade = (source: TaskSourceConfig): Record<string, string> => ({
+  report_write_forbidden: `${trackerName(source)} does not let your account make tickets in ${source.name}. Ask for access there.`,
+  report_target_missing: `${trackerName(source)} could not find ${source.name} with your account.`,
+  report_target_closed: `${trackerName(source)} takes no new tickets in ${source.name}: it is archived or closed.`,
+});
+
+const notAdded = (source: TaskSourceConfig): Record<string, string> => ({
+  report_write_forbidden: `${trackerName(source)} does not let your account add to tickets in ${source.name}. Ask for access there.`,
+  report_target_missing: `${trackerName(source)} could not find this ticket in ${source.name} with your account.`,
+  report_target_closed: `${trackerName(source)} takes no words on this ticket: it or ${source.name} is locked, archived or closed.`,
+});
+
+function writable(source: TaskSourceConfig): void {
+  if (!filesIssues(source.provider)) throw new TaskError(422, 'ticket_unsupported', `Unfold makes tickets in ${issueProviderLabels()}, and not in ${trackerName(source)} yet.`);
 }
 
 /** Adds the picture to a ticket that is there already, so a tracker that takes none leaves the ticket and says so. */
@@ -59,7 +72,21 @@ async function withPicture(source: TaskSourceConfig, issue: FiledIssue, descript
 
 /** Makes a ticket in the List `source` reads, with the account that source uses. */
 export async function makeTicket(source: TaskSourceConfig, { title, description, picture }: NewTicket): Promise<MadeTicket> {
-  if (!filesIssues(source.provider)) throw new TaskError(422, 'ticket_unsupported', `Unfold makes tickets in ${issueProviderLabels()}, and not in ${trackerName(source)} yet.`);
-  const issue = await createIssue(source, source.project, title, issueBodyFormat(source) === 'html' ? markdown(description) : description).catch(error => { throw refused(error, source); });
+  writable(source);
+  const issue = await createIssue(source, source.project, title, issueBodyFormat(source) === 'html' ? markdown(description) : description).catch(error => { throw refused(error, notMade(source)); });
   return { task: { id: issue.id, url: issue.url }, warnings: picture ? await withPicture(source, issue, description, picture) : [] };
+}
+
+/** What a request adds to a ticket, in Markdown. */
+export function addedWords({ text }: Record<string, unknown>): string {
+  if (typeof text !== 'string' || !text.trim() || text.length > longest.description) throw new TaskError(400, 'ticket_invalid', `Say what to add to the ticket, in at most ${longest.description} characters.`);
+  return text.trim();
+}
+
+/** Adds words to a ticket as a comment. `by` names the person where the account that writes is not theirs. */
+export async function addToTicket(source: TaskSourceConfig, id: string, words: string, by: string): Promise<void> {
+  writable(source);
+  if (!findTaskProvider(source.provider)!.taskId.test(id)) throw new TaskError(400, 'task_id_invalid', 'Use the native task ID.');
+  const text = by ? `**${markdownText(by)}** adds, from Unfold:\n\n${words}` : words;
+  await commentOnIssue(source, source.project, { id, number: id, url: '' }, issueBodyFormat(source) === 'html' ? markdown(text) : text).catch(error => { throw refused(error, notAdded(source)); });
 }

@@ -122,6 +122,17 @@ Open a ticket and choose who does it:
 
 Something else that comes up while you talk to your agent can become a ticket without leaving your session: the app makes it in the List of the project, with your own account in the tracker where you linked one, and no agent starts on it.
 
+### Talk, and it falls apart into work
+
+Several things in your head at once? Choose **Talk it out** at the top of **Tickets** and say them in any order, or type them. Each thing you want becomes a piece of work while you go on, and its words turn grey. Point at a piece to see which of your words it holds.
+
+* What you say about a ticket that is there already goes on that ticket, and the piece names it. The rest becomes new tickets.
+* Drag a piece onto another to join them, or take a piece apart again. Change a title by clicking it.
+* **Start** makes the tickets and gives them to the Team you choose. **Only the tickets** makes them, and nothing starts. Nothing leaves the app before you choose one of these.
+* When agents work on a ticket already, they get your words too. When a colleague works on it, your words go on the ticket and no agent starts.
+
+A small model of your own agent cuts your words, without tools and outside your project. It reads what you said and the titles of the open tickets. Without such an agent every sentence is a piece, and you join them yourself. Talking needs **Voice** in the app's settings; typing works without it.
+
 ### The plane at the edge of your screen
 
 See something wrong outside the app, such as on a page in your browser? While Unfold Desktop is not in front, a small paper plane waits at the edge of your screen. Drag it to the place you mean and let go. Press it without dragging when you mean the whole screen. A card opens there with a picture of that part of your screen. Say what is wrong, and choose **Start agents** to give it to agents or **Only a ticket** to keep it for later. **Never mind** and Escape send nothing.

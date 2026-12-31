@@ -276,7 +276,7 @@ export async function parseReport(req: IncomingMessage): Promise<ParsedReport> {
   return { title, kind, ...(startedWork !== null ? { startedWork } : {}), ...(impact !== null ? { impact: impact as ReportImpact } : {}), happened, expected: kind === 'broken' ? text(form.get('expected'), 'expected', 4000) : '', context: context(form.get('context')), files, ...(duplicateOf ? { duplicateOf } : {}) };
 }
 
-function markdownText(value: string): string {
+export function markdownText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/!\[/g, '!\\[').replace(/@(?=\w)/g, '@​');
 }
 

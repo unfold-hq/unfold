@@ -61,3 +61,18 @@ test('a ticket stands when the tracker does not take its picture, and says so', 
   const { status, body } = await make({ title: 'Fine', picture: png.toString('base64') });
   assert.deepEqual([status, body.task.id, body.warnings], [201, '31', ['Vikunja did not take the picture, so the ticket has none.']]);
 });
+
+test('words go on a ticket as a comment that says who adds them, because the account of the List writes it', async t => {
+  const { server, asked } = await withList(t, 201), { cookie } = await login(server.url);
+  const add = (body: unknown, id = '7') => request(server.url, `${at('board')}/${id}/comments`, { cookie, method: 'POST', body });
+  for (const body of [{}, { text: ' ' }, { text: 7 }, { text: 'x'.repeat(20_001) }]) assert.deepEqual([(await add(body)).body.error.code, asked], ['ticket_invalid', []]);
+  assert.deepEqual([(await add({ text: 'Fine' }, 'WEB-7')).body.error.code, asked], ['task_id_invalid', []]);
+  const { status, body } = await add({ text: 'Two **customers** called.' });
+  assert.deepEqual([status, body, asked], [201, { added: true }, ['PUT /api/v1/tasks/7/comments']]);
+});
+
+test('a tracker that takes no words on a ticket is named with the List', async t => {
+  const { server } = await withList(t, 403), { cookie } = await login(server.url);
+  const { status, body } = await request(server.url, `${at('board')}/7/comments`, { cookie, method: 'POST', body: { text: 'Fine' } });
+  assert.deepEqual([status, body.error.code, body.error.message], [502, 'ticket_refused', 'Vikunja does not let your account add to tickets in Webshop backlog. Ask for access there.']);
+});

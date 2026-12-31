@@ -4921,6 +4921,45 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/task-sources/{sourceId}/tasks/{taskId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Tasks]
+      operationId: addToTask
+      summary: 'Add words to a ticket, as a comment in its tracker'
+      description: 'With the caller''s own linked account where the connection reads with it or Ploeg holds the connection. Otherwise with the token of the connection, and then the comment names the caller. No agent starts on it. 400 `ticket_invalid`, `task_id_invalid`; 404 `source_not_found`; 409 `source_unlinked` or `setup_unlinked` without a linked account; 422 `ticket_unsupported` for a tracker Unfold cannot write to; 502 `ticket_refused`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 20000, description: 'Markdown.' }
+      responses:
+        '201':
+          description: 'The words stand on the ticket.'
+          content:
+            application/json:
+              schema: { type: object, required: [added], properties: { added: { type: boolean, const: true } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/task-sources/{sourceId}/tasks/{taskId}/ploeg:
     parameters:
       - $ref: '#/components/parameters/SourceId'

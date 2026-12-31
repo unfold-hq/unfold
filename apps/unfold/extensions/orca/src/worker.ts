@@ -14,7 +14,7 @@ import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
 import { plannedStart, startForm } from './start.ts';
 import { Steps } from './steps.ts';
-import { bringBack, giveTicket, makeTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
+import { addToTicket, bringBack, giveTicket, makeTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
 import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
@@ -132,6 +132,7 @@ export class UnfoldPlugin {
     handle('ticket', ref => readTicket(this.#unfold, ref, this.#standing));
     handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
     handle('ticket-make', ticket => makeTicket(this.#unfold, ticket));
+    handle('ticket-add', words => addToTicket(this.#unfold, words));
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
     handle('ticket-give', ({ project, team, revision, doneWhen, note, work, picture, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}), ...(picture ? { picture } : {}) }));
     handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));
