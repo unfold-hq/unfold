@@ -28,6 +28,6 @@ const detailed = [
   line('0:05.650', 'level=info msg="started the agent" trace=next work_item=3 role=builder profile=default argv="[build --sample]"'),
   line('0:09.700', 'level=error msg="checks failed" trace=next work_item=3 role=builder outcome=failed reason="missing test data"'),
 ];
-export const CompactLog = story(() => logViewer(run, detailed, defaultLogView()));
-export const MatchedField = story(() => logViewer(run, detailed, { ...defaultLogView(), query: '--sample' }));
+export const CompactLog = story(() => logViewer({ ...run, id: '43' }, detailed, defaultLogView()));
+export const MatchedField = story(() => logViewer({ ...run, id: '44' }, detailed, { ...defaultLogView(), query: '--sample' }));
 export const NothingMatches = story(() => stack([logViewer({ ...run, id: '42' }, lines, { ...defaultLogView(), query: 'payment' })]));
