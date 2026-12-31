@@ -7,7 +7,7 @@
 ## 2. Link chats and sync private history
 
 - [x] 2.1 Add authorized, generation-scoped chat and device bindings with stable local IDs, provider aliases, fork semantics and optional Work Item links. Test duplicate reports and cross-tenant collisions.
-- [ ] 2.2 In the [companion client](https://github.com/unfold-hq/unfold-client), implement the link disclosure, host inventory, change subscription and return links. Prove coverage for closed tabs, folders, remote hosts, multiple providers and unticketed chats.
+- [x] 2.2 In the [companion client](https://github.com/unfold-hq/unfold-client), implement the link disclosure, host inventory, change subscription and return links. Prove coverage for closed tabs, folders, remote hosts, multiple providers and unticketed chats.
 - [x] 2.3 Implement local redaction and bounded revision batches. Add encrypted server storage, acknowledged cursors, gap repair and deletion markers. Test interrupted replies, conflicting retries and key unavailability.
 - [ ] 2.4 Extend the owner view with offline history, freshness, gaps and erase controls. Test admin, legacy inbox, Work Item reader, tenant export and diagnostic paths with sensitive markers.
 - [x] 2.5 Implement expiration, rotation, unlink, revocation and backup recovery. Test that restoring an old database or reconnecting a stale device cannot restore erased history.
@@ -16,7 +16,7 @@
 
 - [x] 3.1 Add an encrypted ordered queue with stable IDs, expiry, exclusive acceptance, cancellation and authorization checks. Race cancel against accept and retry across a server restart.
 - [ ] 3.2 Implement receipt reconciliation and serialized delivery in the Desktop host. Exercise disconnects before and after acceptance, duplicate receipts, busy sessions, local divergence, pause, stop and unavailable providers.
-- [ ] 3.3 Show send state and recovery actions on both surfaces. Prove a queued correction reaches the original chat once and cannot authorize a tool, change hosts or start a Shift.
+- [x] 3.3 Show send state and recovery actions on both surfaces. Prove a queued correction reaches the original chat once and cannot authorize a tool, change hosts or start a Shift.
 
 ## 4. Offer managed models
 
@@ -33,5 +33,5 @@
 
 - [ ] 6.1 Verify the [continuity](specs/desktop-chat-continuity/spec.md#L1), [model access](specs/desktop-model-access/spec.md#L1) and [usage](specs/desktop-chat-usage/spec.md#L1) scenarios across the server and companion builds. Record the offline round trip and rollback with synthetic data.
 - [x] 6.2 Complete English and Dutch copy, update operator and user guides, and add release notes. Document rollout order, unsupported hosts, retention, trusted server access and revocation.
-- [ ] 6.3 Run the companion repository's targeted checks and `pnpm check:changed` before its push. Record the compatible revision in the implementation pull request.
+- [x] 6.3 Run the companion repository's targeted checks and `pnpm check:changed` before its push. Record the compatible revision in the implementation pull request.
 - [ ] 6.4 Run `python3 scripts/validate_adr_consistency.py .`, `mise run docs-check` and `mise run verify` from the repository root and paste the output in the pull request.

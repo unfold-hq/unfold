@@ -87,6 +87,15 @@ model {
         }
       }
 
+      desktop = step 'Continue a linked Desktop chat' {
+        description 'After linking the workspace, the owner can read its encrypted copy in Unfold while Desktop is offline and queue a message for the original host.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/desktop/chats.ts#DesktopChats'
+          test 'unfold:apps/unfold/test/desktop-chats.test.ts#"two offline messages use the original host in order and cancellation cannot overtake acceptance"'
+        }
+      }
+
       message = step 'Send a message' {
         description 'The session picks it up at its next prompt or stop.'
         metadata {
@@ -258,6 +267,8 @@ model {
   own-claude.remote.waiting -[uses]-> product.unfold
   developer -[does]-> own-claude.remote.read-along
   own-claude.remote.read-along -[uses]-> product.unfold
+  developer -[does]-> own-claude.remote.desktop
+  own-claude.remote.desktop -[uses]-> product.unfold
   developer -[does]-> own-claude.remote.message
   own-claude.remote.message -[uses]-> product.unfold
   developer -[does]-> own-claude.remote.allow
@@ -321,6 +332,9 @@ views {
     }
     developer -> product.unfold 'Read the conversation' {
       notes '[[own-claude.remote.read-along]]'
+    }
+    developer -> product.unfold 'Continue a linked Desktop chat' {
+      notes '[[own-claude.remote.desktop]]'
     }
     developer -> product.unfold 'Send a message' {
       notes '[[own-claude.remote.message]]'
