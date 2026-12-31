@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { FactsRun, WorkItemFacts } from './cards/facts.ts';
 
 /**
@@ -27,8 +27,8 @@ const here = 'tenant=:tenant AND project=:project AND team=:team AND role=:role'
 
 /** Which agents are on trial, for every Tenant in the workbench database. */
 export class TrialStore {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) { this.db = db; db.exec(table); }
+  private readonly db: Database;
+  constructor(db: Database) { this.db = db; db.exec(table); }
 
   /** Every trial of `tenant` that nobody ended. */
   list(tenant: string): Trial[] { return this.db.prepare('SELECT id, project, team, role, agent, tasks, started_at AS startedAt FROM agent_trials WHERE tenant=? AND ended_at IS NULL ORDER BY project, team, role').all(tenant).map(row => ({ ...row }) as Trial); }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 
 /** Whether the coordinator sends an answer it found itself, or shows it to a person first. */
 export type CoordinationMode = 'propose' | 'answer';
@@ -38,9 +38,9 @@ export const coordinationTables = `
 
 /** Which projects have a coordinator, and every message it passed on, in the workbench database. */
 export class CoordinationStore {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(coordinationTables);
     const columns = new Set((this.db.prepare('PRAGMA table_info(project_messages)').all() as { name: string }[]).map(column => column.name));

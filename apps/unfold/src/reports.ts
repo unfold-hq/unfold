@@ -1,3 +1,4 @@
+import { onLeadership } from './storage/database.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
@@ -446,12 +447,14 @@ export class ReportService {
     this.ownJobs = !options.jobs;
     this.jobs = options.jobs ?? new JobWorker(new JobQueue(store, now().getTime()), { clock: () => this.now().getTime() });
     this.jobs.register<{ reportId: string }>({ kind: reportFileJob, leaseMs: 600_000, retainMs: fileRetentionMs, run: job => this.retry(job.payload.reportId) });
-    this.adoptWaiting();
-    if (options.schedule !== false) {
-      if (this.ownJobs) this.jobs.start(60_000);
-      this.followTimer = setInterval(() => { void this.followDue(); void this.desk.followWork(); this.tidy(); }, followCheckMs);
-      this.followTimer.unref?.();
-    }
+    onLeadership(store.db, () => {
+      this.adoptWaiting();
+      if (options.schedule !== false) {
+        if (this.ownJobs) this.jobs.start(60_000);
+        this.followTimer = setInterval(() => { void this.followDue(); void this.desk.followWork(); this.tidy(); }, followCheckMs);
+        this.followTimer.unref?.();
+      }
+    });
   }
 
   /** The line the success screen shows after filing, when the configuration sets one. */

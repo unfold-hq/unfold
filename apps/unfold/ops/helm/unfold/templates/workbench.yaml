@@ -1,8 +1,22 @@
 {{- if include "unfold.installs" . }}
+{{- $ha := .Values.highAvailability }}
+{{- $name := include "unfold.name" . }}
+{{- if and $ha.canary.enabled (not $ha.enabled) }}{{ fail "Canary requires highAvailability.enabled" }}{{ end }}
+{{- if $ha.enabled }}
+{{- if or (ne .Values.mode "live") (not $ha.cluster) (not (or .Values.storeKey.existingSecret (include "unfold.externalStoreKey" .))) }}{{ fail "HA requires live mode, a PostgreSQL cluster and a shared store key" }}{{ end }}
+{{- if lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-data" $name) }}{{ fail "Use a separate HA release alongside the SQLite installation" }}{{ end }}
+{{- if and $ha.canary.enabled .Values.ingress.enabled }}{{ fail "Flagger requires sole ownership of the route" }}{{ end }}
+{{- if and $ha.canary.enabled (hasSuffix "-primary" $name) }}{{ fail "The -primary suffix is reserved for Flagger" }}{{ end }}
+{{- range .Values.extraEnv }}
+{{- if or (hasPrefix "PG" .name) (has .name (list "UNFOLD_STORAGE" "UNFOLD_POSTGRES_STANDBY" "UNFOLD_POSTGRES_BOOTSTRAP" "UNFOLD_ROLLOUT_ROLE" "UNFOLD_METRICS" "UNFOLD_STORE_KEY")) }}{{ fail "HA owns the storage and rollout environment" }}{{ end }}
+{{- end }}
+{{- if hasKey .Values.podLabels "app" }}{{ fail "HA owns the app selector" }}{{ end }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: {{ include "unfold.name" . }}
+{{- if not $ha.enabled }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -18,6 +32,7 @@ spec:
   resources:
     requests:
       storage: {{ .Values.storage.size | quote }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -25,14 +40,30 @@ metadata:
   name: {{ include "unfold.name" . }}
   labels: {{- include "unfold.labels" . | nindent 4 }}
 spec:
+  {{- if $ha.enabled }}
+  replicas: 3
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  {{- else }}
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels: {{- include "unfold.labels" . | nindent 6 }}
+  {{- end }}
   template:
     metadata:
       labels:
+        {{- if $ha.enabled }}
+        app: {{ $name }}
+        {{- end }}
         {{- include "unfold.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
@@ -57,7 +88,19 @@ spec:
       affinity: {{- toYaml . | nindent 8 }}
       {{- end }}
       automountServiceAccountToken: {{ eq .Values.mode "live" }}
+      {{- if $ha.enabled }}
+      terminationGracePeriodSeconds: 75
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 3
+          matchLabelKeys: [app, pod-template-hash]
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {{- include "unfold.labels" . | nindent 14 }}
+      {{- else }}
       terminationGracePeriodSeconds: 20
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -78,16 +121,58 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+          {{- if $ha.enabled }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          {{- end }}
           ports:
+            {{- if $ha.enabled }}
+            - name: metrics
+              containerPort: 9099
+            {{- end }}
             - name: http
               containerPort: 4080
           env: {{- include "unfold.workbenchEnv" . | nindent 12 }}
+            {{- if $ha.enabled }}
+            - name: UNFOLD_STORAGE
+              value: postgres
+            - name: UNFOLD_METRICS
+              value: "true"
+            {{- if $ha.canary.enabled }}
+            - name: UNFOLD_ROLLOUT_ROLE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['app']
+            {{- end }}
+            - name: PGHOST
+              value: {{ $ha.cluster }}-rw
+            - name: UNFOLD_POSTGRES_STANDBY
+              value: {{ $ha.cluster }}-r
+            - name: PGDATABASE
+              value: unfold
+            - name: PGSSLROOTCERT
+              value: /etc/postgres/ca.crt
+            {{- range $name, $key := dict "PGUSER" "username" "PGPASSWORD" "password" }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $ha.cluster }}-app
+                  key: {{ $key }}
+            {{- end }}
+            {{- end }}
           {{- if eq .Values.mode "live" }}
           envFrom:
             - secretRef:
                 name: {{ .Values.credentialsSecret }}
           {{- end }}
           volumeMounts:
+            {{- if $ha.enabled }}
+            - name: postgres-ca
+              mountPath: /etc/postgres
+              readOnly: true
+            {{- end }}
             - name: data
               mountPath: /data
             - name: config
@@ -105,7 +190,7 @@ spec:
               path: /readyz
               port: http
             periodSeconds: 1
-            failureThreshold: 3
+            failureThreshold: {{ ternary 12 3 $ha.enabled }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -119,9 +204,20 @@ spec:
             failureThreshold: 60
           resources: {{- toYaml .Values.resources | nindent 12 }}
       volumes:
+        {{- if $ha.enabled }}
+        - name: postgres-ca
+          secret:
+            secretName: {{ $ha.cluster }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: data
+          emptyDir: {}
+        {{- else }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "unfold.name" . }}-data
+        {{- end }}
         - name: config
           configMap:
             name: {{ include "unfold.name" . }}-config
@@ -133,6 +229,31 @@ spec:
           configMap:
             name: {{ include "unfold.name" . }}-flags
         {{- end }}
+{{- if $ha.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: {{ ternary (printf "%s-primary" $name) $name $ha.canary.enabled }}
+{{- if $ha.canary.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}-candidate
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: {{ $name }}
+{{- end }}
+{{- end }}
+{{- if not $ha.canary.enabled }}
 ---
 apiVersion: v1
 kind: Service
@@ -145,4 +266,5 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
+{{- end }}
 {{- end }}

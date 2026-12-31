@@ -1,3 +1,4 @@
+import { onLeadership } from '../storage/database.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { channelOf, confirmationOf, type ActionTarget } from '../action-records.ts';
@@ -104,26 +105,28 @@ export class AuditTrail {
       kind: auditExportJob, leaseMs: 120_000, backoff: { baseMs: 30_000, maxMs: hourMs }, retainMs: dayMs,
       run: async () => (await this.exporter!.flush()) ? { done: true } : { retry: 'the collector did not take the records' },
     });
-    if (this.ownJobs) this.jobs!.start();
-    if (this.schedule) {
-      this.prune();
-      if (this.checkpoints) {
-        const first = setTimeout(() => void this.checkpoint(), startupCheckpointDelayMs);
-        first.unref();
-        this.timers.push(first);
-      }
-      const check = setTimeout(() => void this.checkChains(), startupCheckDelayMs);
-      check.unref();
-      this.timers.push(check);
-      const hourly = setInterval(() => {
+    onLeadership(options.store.db, () => {
+      if (this.ownJobs) this.jobs!.start();
+      if (this.schedule) {
         this.prune();
-        this.queueExport(0);
-        void this.checkpoint();
-        if (this.now().getTime() - this.checkedAt >= dayMs - hourMs / 2) void this.checkChains();
-      }, hourMs);
-      hourly.unref();
-      this.timers.push(hourly);
-    }
+        if (this.checkpoints) {
+          const first = setTimeout(() => void this.checkpoint(), startupCheckpointDelayMs);
+          first.unref();
+          this.timers.push(first);
+        }
+        const check = setTimeout(() => void this.checkChains(), startupCheckDelayMs);
+        check.unref();
+        this.timers.push(check);
+        const hourly = setInterval(() => {
+          this.prune();
+          this.queueExport(0);
+          void this.checkpoint();
+          if (this.now().getTime() - this.checkedAt >= dayMs - hourMs / 2) void this.checkChains();
+        }, hourMs);
+        hourly.unref();
+        this.timers.push(hourly);
+      }
+    });
   }
 
   /** Appends one fact to the chain of each Tenant it concerns and returns the stored records; never throws. */
@@ -193,11 +196,7 @@ export class AuditTrail {
     for (const fact of facts) this.record({ fact, actor, ...(fact.kind !== 'membership' ? { tenants: allTenants.length ? allTenants : [defaultTenant] } : {}) });
   }
 
-  /**
-   * Watches one request and records what it did once the response finishes: the server's request listener calls it
-   * first. `inputs` returns the parsed JSON body, if the handler read one.
-   */
-  watch(req: IncomingMessage, res: ServerResponse, auth: Auth, inputs: () => Record<string, unknown> | undefined): void {
+  watch(req: IncomingMessage, res: ServerResponse, auth: Auth, inputs: () => Record<string, unknown> | undefined, outcomeEvent: 'finish' | 'unfold:outcome' = 'finish'): void {
     try {
       const method = req.method || 'GET';
       const url = requestUrl(req);
@@ -207,7 +206,7 @@ export class AuditTrail {
       const firstScope = first ? auth.scope(req) : undefined;
       const firstSignIn = first ? auth.signIn(req) : undefined;
       const owner = method === 'GET' ? undefined : this.owner(url.pathname);
-      res.once('finish', () => {
+      res.once(outcomeEvent, () => {
         try {
           let user: User | undefined | null = null;
           let scope: ReturnType<Auth['scope']> | null = first ? firstScope : null;

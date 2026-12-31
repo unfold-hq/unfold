@@ -704,6 +704,7 @@
       {"entries": "background-jobs.md", "step": "recover.unfold-restart.redo-jobs"},
       {"entries": "billing-simplicate.md", "step": "money.bill.make-line"},
       {"entries": "configuration.md", "step": "operate.prepare.settings"},
+      {"entries": "high-availability.md", "step": "operate.upgrade.move-chart"},
       {"entries": "installation-file.md", "step": "operate.prepare.settings"},
       {"entries": "demo.md", "step": "interest.demo.run-demo"},
       {"entries": "feature-flags.md", "step": "operate.settings.flags"},

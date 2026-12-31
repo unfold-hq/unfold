@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { AppConfig, Repository, User } from './types.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, ownership, repositoryKey, validTenancyId } from './tenancy.ts';
@@ -62,13 +62,13 @@ function storedId(name: string, taken: (id: string) => boolean): string {
  * configured repository with the same key or id wins, and the stored one is `shadowed`, kept and never deleted.
  */
 export class StoredRepositories {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
   private readonly config: AppConfig;
   private readonly projects: ClientProjects;
   private readonly access: Access;
   private readonly listeners: ((change: GrantChange) => void)[] = [];
 
-  constructor(db: DatabaseSync, config: AppConfig, projects: ClientProjects, access: Access) {
+  constructor(db: Database, config: AppConfig, projects: ClientProjects, access: Access) {
     this.db = db;
     this.config = config;
     this.projects = projects;

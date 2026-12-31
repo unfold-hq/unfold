@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { Store } from '../store.ts';
 
 /** `asking` until Ploeg took the request to stop, `stopping` until the agent stopped, then `sent` or `failed`. */
@@ -18,7 +18,7 @@ const correctionOf = (row: Row): Correction => ({
 
 /** The corrections people gave running agents, in the workbench database, so that one survives a closed page and a restart (Unfold ADR 0083). */
 export class CorrectionStore {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
 
   constructor(store: Store) {
     this.db = store.db;

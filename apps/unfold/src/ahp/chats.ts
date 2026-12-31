@@ -147,14 +147,18 @@ export class ChatSessions {
 
   private settleInterrupted(chat: ChatRecord): void {
     if (this.running.has(chat.id)) return;
-    const [last] = this.chats.turns(chat.id, 1);
-    if (!last || last.state !== 'active') return;
-    const at = new Date().toISOString();
-    last.responseParts = last.responseParts.map(part => part.kind === 'toolCall' && ['streaming', 'running', 'pending-confirmation'].includes(part.toolCall.status) ? { ...part, toolCall: { ...part.toolCall, status: 'cancelled', reason: 'skipped' } } : part);
-    last.responseParts.push({ kind: 'error', error: { errorType: 'interrupted', message: interrupted } });
-    Object.assign(last, { state: 'error', finishedAt: at });
-    this.chats.saveTurn(last);
-    if (last.admission && this.service) void this.service.abandon({ id: chat.owner.id, name: chat.owner.name, role: chat.owner.role }, last.admission.team, last.admission.chatId);
+    const unlock = this.chats.acquire(chat.id);
+    if (!unlock) return;
+    try {
+      const [last] = this.chats.turns(chat.id, 1);
+      if (!last || last.state !== 'active') return;
+      const at = new Date().toISOString();
+      last.responseParts = last.responseParts.map(part => part.kind === 'toolCall' && ['streaming', 'running', 'pending-confirmation'].includes(part.toolCall.status) ? { ...part, toolCall: { ...part.toolCall, status: 'cancelled', reason: 'skipped' } } : part);
+      last.responseParts.push({ kind: 'error', error: { errorType: 'interrupted', message: interrupted } });
+      Object.assign(last, { state: 'error', finishedAt: at });
+      this.chats.saveTurn(last);
+      if (last.admission && this.service) void this.service.abandon({ id: chat.owner.id, name: chat.owner.name, role: chat.owner.role }, last.admission.team, last.admission.chatId);
+    } finally { unlock(); }
   }
 
   private title(id: string): string { return this.pending.get(id)?.title ?? this.chats.get(id)?.title ?? 'New chat'; }
@@ -251,20 +255,24 @@ export class ChatSessions {
     if (this.running.has(id)) return 'Unfold is still answering your last message. Wait for it, or press Stop.';
     const chat = this.materialize(id);
     if (!chat) return 'Session not found';
-    const known = new Set(this.chats.turns(id, snapshotTurns).map(turn => turn.id));
-    const turnId = typeof action.turnId === 'string' && clientTurnId.test(action.turnId) && !known.has(action.turnId) ? action.turnId : randomUUID();
-    const startedAt = new Date().toISOString();
-    const first = this.pending.delete(id);
-    if (!chat.title) chat.title = clip(text.split('\n')[0].trim(), 80);
-    chat.updatedAt = startedAt;
-    const turn: ChatTurn = { chatId: id, id: turnId, seq: this.chats.nextSeq(id), startedAt, finishedAt: null, text, responseParts: [], state: 'active', admission: null };
-    this.store.transaction(() => { this.chats.save(chat); this.chats.saveTurn(turn); });
-    echo({ ...action, turnId, startedAt: typeof action.startedAt === 'string' ? action.startedAt : startedAt, message: { ...action.message, text: action.message.text, origin: { kind: 'user' } } });
-    const runner: Runner = { chat, turn, abort: new AbortController(), waiting: new Map(), cancelled: false };
-    this.running.set(id, runner);
-    if (first) this.store.clearAgentHostFlags(id, statusBits.isRead, startedAt);
-    this.announce(chat, user.id);
-    void this.run(user, runner);
+    const unlock = this.chats.acquire(id);
+    if (!unlock) return 'Unfold is still answering your last message. Wait for it, or press Stop.';
+    try {
+      const known = new Set(this.chats.turns(id, snapshotTurns).map(turn => turn.id));
+      const turnId = typeof action.turnId === 'string' && clientTurnId.test(action.turnId) && !known.has(action.turnId) ? action.turnId : randomUUID();
+      const startedAt = new Date().toISOString();
+      const first = this.pending.delete(id);
+      if (!chat.title) chat.title = clip(text.split('\n')[0].trim(), 80);
+      chat.updatedAt = startedAt;
+      const turn: ChatTurn = { chatId: id, id: turnId, seq: this.chats.nextSeq(id), startedAt, finishedAt: null, text, responseParts: [], state: 'active', admission: null };
+      this.store.transaction(() => { this.chats.save(chat); this.chats.saveTurn(turn); });
+      echo({ ...action, turnId, startedAt: typeof action.startedAt === 'string' ? action.startedAt : startedAt, message: { ...action.message, text: action.message.text, origin: { kind: 'user' } } });
+      const runner: Runner = { chat, turn, abort: new AbortController(), waiting: new Map(), cancelled: false };
+      this.running.set(id, runner);
+      if (first) this.store.clearAgentHostFlags(id, statusBits.isRead, startedAt);
+      this.announce(chat, user.id);
+      void this.run(user, runner).finally(unlock);
+    } catch (error) { unlock(); throw error; }
     return undefined;
   }
 

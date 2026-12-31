@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import { actionContext } from './action-records.ts';
 import { linesFor, readLines, type LabelLine, type LabelLines, type LineStore } from './agent-lines.ts';
 import type { Agent, AgentStore } from './agent-store.ts';
@@ -37,8 +37,8 @@ const table = `
 
 /** Which agent stands where, for every Tenant in the workbench database. */
 export class PlacementStore {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) { this.db = db; db.exec(table); }
+  private readonly db: Database;
+  constructor(db: Database) { this.db = db; db.exec(table); }
 
   /** Everything that stands somewhere in `tenant`. */
   list(tenant: string): Placement[] { return this.db.prepare('SELECT project, team, role, agent FROM agent_placements WHERE tenant=? ORDER BY project, team, role').all(tenant).map(row => ({ ...row }) as Placement); }

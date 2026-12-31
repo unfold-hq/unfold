@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import { startPermissionLimits, startPermissionTexts, utcDay } from '../public/core/start-permission.js';
 import type { ClientProject } from './integration-store.ts';
 import type { StartOptions } from './start-work.ts';
@@ -17,9 +17,9 @@ export type PermissionOffer = { offer: { project: string; team: string; reposito
 
 /** The start permissions people gave, one per person and project. */
 export class StartPermissions {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
   private readonly clock: () => number;
-  constructor(db: DatabaseSync, clock: () => number = Date.now) { this.db = db; this.clock = clock; }
+  constructor(db: Database, clock: () => number = Date.now) { this.db = db; this.clock = clock; }
 
   /** Today in UTC, the day a permission counts its starts by. */
   today(): string { return utcDay(this.clock()); }

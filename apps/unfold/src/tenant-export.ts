@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { once } from 'node:events';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { AppConfig, Repository } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { DeliveryRow } from './delivery-ledger.ts';
@@ -35,7 +35,7 @@ export type Scoping =
 export type TableEntity = { entity: string; table: string; scope: Scoping; json?: string[]; drop?: string[]; credentialUrls?: string[]; collect?: string; retired?: true; description: string };
 
 /** A table Unfold keeps that the bundle leaves out, and why. */
-export type ExcludedTable = { table: string; retired?: true; reason: string };
+export type ExcludedTable = { table: string; retired?: true; optional?: true; reason: string };
 
 /** The tables the bundle reads through a curated entity rather than {@link tableEntities}. */
 export const curatedSources: Readonly<Record<string, readonly string[]>> = {
@@ -149,6 +149,8 @@ export const tableEntities: readonly TableEntity[] = [
 
 /** Every table Unfold keeps that the bundle leaves out. Secrets are never exported. */
 export const excludedTables: readonly ExcludedTable[] = [
+  { table: 'unfold_handoff', optional: true, reason: 'The write fence and transfer identifier belong to the source installation.' },
+  { table: 'unfold_changes', optional: true, reason: 'The SQLite revision journal tracks an installation-wide migration.' },
   { table: 'desktop_links', reason: 'Private Desktop transcripts and pending messages belong to the authenticated owner and stay in the separate chat store.' },
   { table: 'current_links', reason: 'The current Desktop revocation ledger contains wrapped per-link keys and must stay outside exports and restores.' },
   { table: 'desktop_sample', reason: 'Personal desktop measurements stay on the installation where the person granted consent.' },
@@ -185,7 +187,7 @@ export type ExportedUser = { id: string; name: string; role: string; memberships
 /** What one export reads from. */
 export type ExportSources = {
   /** A connection to the workbench database. Open it read-only inside a transaction for a consistent snapshot. */
-  db: DatabaseSync;
+  db: Database;
   config: Pick<AppConfig, 'repositories' | 'taskSources' | 'tenancy'>;
   /** Configured secret values, replaced by `[redacted]` wherever they appear. */
   secrets: readonly string[];
@@ -228,7 +230,7 @@ function parsed(text: unknown): unknown {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-function columnsOf(db: DatabaseSync, table: string): Column[] {
+function columnsOf(db: Database, table: string): Column[] {
   return db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all() as unknown as Column[];
 }
 
@@ -240,14 +242,14 @@ export function exportedSession(body: unknown): unknown {
 }
 
 /** The order the rows of a table are read in: its rowid, or its primary key where it has none. */
-export function rowOrder(db: DatabaseSync, table: string): string {
+export function rowOrder(db: Database, table: string): string {
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table) as { sql?: string } | undefined)?.sql ?? '';
   if (!/WITHOUT\s+ROWID/i.test(sql)) return 'rowid';
   return columnsOf(db, table).filter(column => column.pk > 0).sort((left, right) => left.pk - right.pk).map(column => JSON.stringify(column.name)).join(', ');
 }
 
 /** The names of every table in the database, excluding SQLite's own schema tables. */
-export function databaseTables(db: DatabaseSync): string[] {
+export function databaseTables(db: Database): string[] {
   return (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_stat%' ORDER BY name").all() as { name: string }[]).map(row => row.name);
 }
 
@@ -259,7 +261,7 @@ function columnSchema(column: Column, json: boolean): Schema {
 }
 
 /** The JSON Schema of a table entity, from the table's own column definitions. */
-export function tableSchema(db: DatabaseSync, entity: TableEntity, version = 1): Schema {
+export function tableSchema(db: Database, entity: TableEntity, version = 1): Schema {
   const columns = columnsOf(db, entity.table).filter(column => !entity.drop?.includes(column.name));
   const properties: [string, Schema][] = columns.flatMap((column): [string, Schema][] => {
     const name = camel(column.name);
@@ -535,7 +537,7 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
     format: tenantExportFormat, formatVersion: tenantExportFormatVersion,
     tenant, tenancyEnforced: scope.enforced, createdAt: now.toISOString(),
     application: sources.application, requestedBy: sources.requestedBy,
-    secrets: secretsStatement, entities, files, excluded: excludedTables.filter(({ table, retired }) => !retired || present.has(table)).map(({ table, reason }) => ({ table, reason })),
+    secrets: secretsStatement, entities, files, excluded: excludedTables.filter(({ table, retired, optional }) => !(retired || optional) || present.has(table)).map(({ table, reason }) => ({ table, reason })),
     notExported: [{ what: 'signing secrets of outbound webhook subscriptions', reason: 'They are secrets. Issue new ones at the destination and configure the receivers with them again.' }, { what: 'tokens of tracker connections added from the screen', reason: 'They are secrets. At the destination each connection shows that its token is missing until an administrator pastes one again under Replace token.' }],
     elsewhere: { holder: 'Ploeg', what: 'Work Items as Ploeg records them, Shifts, Runs, Run transcripts, checkpoints, spend and Ploeg\'s audit log', file: ploegPointerFile },
   };

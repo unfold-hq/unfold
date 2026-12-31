@@ -30,6 +30,16 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | Name | Type | Default | Overrides | Meaning |
 | --- | --- | --- | --- | --- |
 | `UNFOLD_CONFIG` | path |  |  | Configuration file to read; --config wins over it. Without either, Unfold starts from defaults. |
+| `UNFOLD_STORAGE` | sqlite \| postgres | `sqlite` |  | Use PostgreSQL only for a separately qualified replicated installation. |
+| `UNFOLD_METRICS` | true \| false |  |  | Serve PostgreSQL installation traffic metrics on internal port 9099. |
+| `UNFOLD_ROLLOUT_ROLE` | string |  |  | Flagger app label. When set, only a primary can run recurring work. |
+| `UNFOLD_POSTGRES_BOOTSTRAP` | empty |  |  | Opt in to a new empty PostgreSQL schema during initial provisioning only. |
+| `UNFOLD_POSTGRES_STANDBY` | string |  |  | Service covering all members of a three-node remote_apply cluster for read-only failover sessions. |
+| `PGDATABASE` | string |  |  | Dedicated PostgreSQL database. |
+| `PGHOST` | string |  |  | PostgreSQL primary service or local test socket directory. |
+| `PGUSER` | string |  |  | PostgreSQL application role. |
+| `PGPASSWORD` | secret |  |  | Password of the PostgreSQL application role. |
+| `PGSSLROOTCERT` | path |  |  | CA certificate for server verification on PostgreSQL network connections. |
 | `UNFOLD_MODE` | live \| demo | `live` | `mode` | Mode; --demo wins over it. |
 | `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database. |
 | `UNFOLD_HOST` | string | `127.0.0.1` | `host` | Address the HTTP server binds. |

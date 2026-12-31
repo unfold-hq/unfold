@@ -1,6 +1,6 @@
 import { coordinationTables } from './coordination/store.ts';
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { Delivery } from './project-delivery.ts';
 import type { AppConfig, User } from './types.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -47,26 +47,26 @@ const tables = `
 const sourcesTable = 'CREATE TABLE tracker_connection_sources (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, tenant TEXT NOT NULL, client TEXT, client_project_id TEXT REFERENCES client_projects(id), created_at TEXT NOT NULL, body TEXT NOT NULL)';
 const sourcesIndex = 'CREATE INDEX IF NOT EXISTS tracker_connection_sources_connection ON tracker_connection_sources(connection_id)';
 
-const exists = (db: DatabaseSync, table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table));
+const exists = (db: Database, table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table));
 
 const newId = (prefix: string) => `${prefix}-${randomBytes(6).toString('hex')}`;
 
-function insertOwnWork(db: DatabaseSync, tenant: string, by: string, at: string): ClientProject {
+function insertOwnWork(db: Database, tenant: string, by: string, at: string): ClientProject {
   const project: ClientProject = { id: newId('cp'), tenant, slug: ownWorkSlug, name: ownWorkName, isDefault: true, createdAt: at, createdBy: by };
   db.prepare('INSERT INTO client_projects(id,tenant,client,slug,is_default,created_at,body) VALUES(?,?,NULL,?,1,?,?)').run(project.id, tenant, project.slug, at, JSON.stringify(project));
   return project;
 }
 
-const defaultProject = (db: DatabaseSync, tenant: string) => db.prepare('SELECT body FROM client_projects WHERE tenant=? AND is_default=1').get(tenant) as { body: string } | undefined;
+const defaultProject = (db: Database, tenant: string) => db.prepare('SELECT body FROM client_projects WHERE tenant=? AND is_default=1').get(tenant) as { body: string } | undefined;
 
-function transaction(db: DatabaseSync, work: () => void, foreignKeysOff = false): void {
+function transaction(db: Database, work: () => void, foreignKeysOff = false): void {
   if (foreignKeysOff) db.exec('PRAGMA foreign_keys=OFF');
   db.exec('BEGIN IMMEDIATE');
   try { work(); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; } finally { if (foreignKeysOff) db.exec('PRAGMA foreign_keys=ON'); }
 }
 
 /** Adds to `client_project_work` the List a Work Item came from. An Unfold from before it writes rows without one. */
-function addWorkList(db: DatabaseSync): void {
+function addWorkList(db: Database): void {
   const columns = (db.prepare('PRAGMA table_info(client_project_work)').all() as { name: string }[]).map(column => column.name);
   if (!columns.includes('list')) db.exec("ALTER TABLE client_project_work ADD COLUMN list TEXT NOT NULL DEFAULT ''");
 }
@@ -76,7 +76,7 @@ function addWorkList(db: DatabaseSync): void {
  * foreign key on `connection_id`, so an image from before the Integration Accounts, which writes `tracker_connections`,
  * and one that writes only `integration_accounts` can both add a source after a rollback. Rows are copied unchanged.
  */
-function reshapeSources(db: DatabaseSync): void {
+function reshapeSources(db: Database): void {
   if (!exists(db, 'tracker_connection_sources')) { db.exec(sourcesTable); db.exec(sourcesIndex); return; }
   const columns = (db.prepare('PRAGMA table_info(tracker_connection_sources)').all() as { name: string }[]).map(column => column.name);
   const keyed = (db.prepare('PRAGMA foreign_key_list(tracker_connection_sources)').all() as { from: string }[]).some(key => key.from === 'connection_id');
@@ -94,7 +94,7 @@ function reshapeSources(db: DatabaseSync): void {
 }
 
 /** Makes a repository key unique per Tenant instead of across Unfold, so adding one never tells an Admin what another Tenant holds. */
-function reshapeRepositories(db: DatabaseSync): void {
+function reshapeRepositories(db: Database): void {
   const unique = (db.prepare('PRAGMA index_list(repositories)').all() as { name: string; unique: number }[]).filter(index => index.unique);
   const globalKey = unique.some(index => (db.prepare(`PRAGMA index_info("${index.name.replace(/"/g, '""')}")`).all() as { name: string }[]).map(column => column.name).join(',') === 'key');
   if (!globalKey) return;
@@ -115,7 +115,7 @@ function reshapeRepositories(db: DatabaseSync): void {
  * Gives each stored repository an id that starts with `r-`, so no configured repository id can take over its work.
  * Its Repository Grants follow, and so does each saved source of the same Tenant that named the old id.
  */
-function namespaceStoredRepositories(db: DatabaseSync): number {
+function namespaceStoredRepositories(db: Database): number {
   const plain = db.prepare("SELECT id, tenant, body FROM repositories WHERE id NOT LIKE 'r-%' ORDER BY created_at, id").all() as { id: string; tenant: string; body: string }[];
   if (!plain.length) return 0;
   transaction(db, () => {
@@ -147,7 +147,7 @@ export type ConnectionReconcile = { toIntegrationAccounts: number; toTrackerConn
  * roll-forward. A row only one table has is copied to the other with its id and body; a row both have takes the body
  * with the later `updatedAt`. Nothing is deleted, and each token stays sealed under the connection id.
  */
-export function reconcileTrackerConnections(db: DatabaseSync): ConnectionReconcile {
+export function reconcileTrackerConnections(db: Database): ConnectionReconcile {
   const result: ConnectionReconcile = { toIntegrationAccounts: 0, toTrackerConnections: 0, refreshed: 0 };
   transaction(db, () => {
     const old = new Map((db.prepare('SELECT id, tenant, provider, base_url, created_at, body FROM tracker_connections').all() as ConnectionRow[]).map(row => [row.id, row]));
@@ -168,7 +168,7 @@ export function reconcileTrackerConnections(db: DatabaseSync): ConnectionReconci
 }
 
 /** Puts each saved source without a Client and without a Client Project into its Tenant's Own work, made when missing. */
-function placeInOwnWork(db: DatabaseSync, at: string): void {
+function placeInOwnWork(db: Database, at: string): void {
   const loose = db.prepare('SELECT id, tenant FROM tracker_connection_sources WHERE client IS NULL AND client_project_id IS NULL ORDER BY created_at, id').all() as { id: string; tenant: string }[];
   if (!loose.length) return;
   transaction(db, () => {
@@ -182,7 +182,7 @@ function placeInOwnWork(db: DatabaseSync, at: string): void {
  * to the ADR-0064 `tracker_connections` table, which stays so an older image can be rolled back to. Each start
  * reconciles the two connection tables and places saved sources in Own work. Nothing is dropped.
  */
-export function ensureIntegrationSchema(db: DatabaseSync, at: string): ConnectionReconcile {
+export function ensureIntegrationSchema(db: Database, at: string): ConnectionReconcile {
   db.exec(tables);
   const reconciled = reconcileTrackerConnections(db);
   addWorkList(db);
@@ -195,23 +195,23 @@ export function ensureIntegrationSchema(db: DatabaseSync, at: string): Connectio
 }
 
 /** Writes a tracker connection to `tracker_connections` as well, the table an image from before the Integration Accounts reads. */
-export function mirrorTrackerConnection(db: DatabaseSync, connection: { id: string; tenant: string; provider: string; baseUrl: string; createdAt: string }, body: string): void {
+export function mirrorTrackerConnection(db: Database, connection: { id: string; tenant: string; provider: string; baseUrl: string; createdAt: string }, body: string): void {
   db.prepare('INSERT INTO tracker_connections(id,tenant,provider,base_url,created_at,body) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body').run(connection.id, connection.tenant, connection.provider, connection.baseUrl, connection.createdAt, body);
 }
 
 /** Removes a tracker connection from `tracker_connections` too. */
-export function unmirrorTrackerConnection(db: DatabaseSync, id: string): void { db.prepare('DELETE FROM tracker_connections WHERE id=?').run(id); }
+export function unmirrorTrackerConnection(db: Database, id: string): void { db.prepare('DELETE FROM tracker_connections WHERE id=?').run(id); }
 
 /**
  * Each Tenant's Client Projects. Own work, the one without a Client, is made the first time something needs it.
  * The screens show Client Projects only once the Tenant has a Client.
  */
 export class ClientProjects {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
   private readonly config: AppConfig;
   private readonly listeners: ((project: ClientProject, user: User) => void)[] = [];
 
-  constructor(db: DatabaseSync, config: AppConfig) {
+  constructor(db: Database, config: AppConfig) {
     this.db = db;
     this.config = config;
   }
@@ -265,6 +265,20 @@ export class ClientProjects {
       for (const table of ['client_project_files', 'client_project_work', 'start_permissions', 'project_coordination', 'project_messages', 'project_told']) this.db.prepare(`DELETE FROM ${table} WHERE client_project_id=?`).run(id);
       this.db.prepare('DELETE FROM client_projects WHERE id=?').run(id);
     });
+  }
+
+  filesForTenant(tenant: string): Map<string, ProjectFile[]> {
+    const files = new Map<string, ProjectFile[]>();
+    const rows = this.db.prepare(`SELECT client_project_id, id, name, bytes, sha256, on_demand, added_at AS addedAt, added_by AS addedBy
+      FROM client_project_files WHERE client_project_id IN (SELECT id FROM client_projects WHERE tenant=?)
+      ORDER BY client_project_id, name`).all(tenant);
+    for (const { client_project_id, on_demand, ...row } of rows) {
+      const id = String(client_project_id);
+      const group = files.get(id) ?? [];
+      group.push({ ...row, ...(on_demand ? { onDemand: true } : {}) } as ProjectFile);
+      files.set(id, group);
+    }
+    return files;
   }
 
   /** The files on a Client Project, by name. */

@@ -1,3 +1,4 @@
+import { onLeadership } from './storage/database.ts';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
@@ -111,7 +112,7 @@ import { isResultsRoute, readAgentResults } from './agent-results.ts';
 import { LineStore } from './agent-lines.ts';
 import { TrialStore } from './agent-trials.ts';
 import { isPlacementRoute, PlacementDesk, placementsRoute, PlacementStore } from './agent-placements.ts';
-import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
+import { ProjectDesk, createProjectAnswer, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
 import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
@@ -204,6 +205,10 @@ const written = (res: ServerResponse, value: unknown): string => (spokenTo.has(r
 
 function json(res: ServerResponse, status: number, value: unknown): void {
   const answer = Buffer.from(written(res, value));
+  if (res.listenerCount('unfold:outcome')) {
+    res.statusCode = status;
+    res.emit('unfold:outcome');
+  }
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   if (answer.length < smallestCompressedAnswer) { res.writeHead(status, headers); res.end(answer); return; }
   res.setHeader('Vary', 'Accept-Encoding');
@@ -622,7 +627,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     unlink: async userId => { for (const provider of linkProviders()) await links?.revoke(provider, userId); },
     secrets, auditDays: audit.retentionDays,
   });
-  notifications.start();
+  onLeadership(store.db, () => notifications.start());
   const admittedAccount = (identity: OidcIdentity, disabled: () => never): string => {
     if (!lifecycle.admit(identity)) disabled();
     identity.memberships = lifecycle.signInMemberships(identity.id, identity.memberships);
@@ -667,7 +672,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     ...(comparing ? { reader: { name: config.refiner!.name ?? config.refiner!.model, goesTo: config.refiner!.goesTo ?? '', readChars: config.refiner!.readChars, model: new StructuredModel(comparing) } } : {}),
   });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, get ploeg() { return whileConnected(ploeg); }, get ploegTeams() { return config.ploeg?.teams; }, baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
-  outbound.start();
+  onLeadership(store.db, () => outbound.start());
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
     secrets: secrets,
@@ -682,7 +687,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     get facts() { return whileConnected(ploeg); },
     tenants, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', markups: linkedUsage.markups,
   });
-  jobs.start();
+  onLeadership(store.db, () => jobs.start());
   const labsView = (user: User) => {
     const context = flagContext(user);
     const choices = store.flagChoices(user.id);
@@ -729,6 +734,42 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     res.end(scim ? JSON.stringify({ schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '429', detail: message }) : written(res, { error: { code: 'rate_limited', message, limit: refusal.limit } }));
   };
   const spokenLanguages = new SpokenLanguages(config.browserDir);
+  async function commitProject(req: IncomingMessage, res: ServerResponse, user: User) {
+    const input = await body(req);
+    const outcomes = res.listeners('unfold:outcome');
+    const currentUser = () => {
+      const current = auth.user(req);
+      if (!current || current.id !== user.id) return fault(401, 'unauthenticated', 'Sign in to your workbench.');
+      return current;
+    };
+    for (let attempt = 0; ; attempt++) {
+      let committing: ReturnType<typeof createProjectAnswer> | undefined;
+      try {
+        const saved = store.transaction(() => {
+          const answer = createProjectAnswer(projectDesk, currentUser(), input);
+          res.statusCode = answer.status;
+          res.setHeader('Location', answer.location);
+          for (const observe of outcomes) observe();
+          store.db.prepare('SELECT 1').get();
+          committing = answer;
+          return answer;
+        });
+        res.removeAllListeners('unfold:outcome');
+        return saved;
+      } catch (error) {
+        res.removeHeader('Location');
+        if ((error as { code?: string }).code !== 'TRANSACTION_LOST') throw error;
+        if (committing) res.removeAllListeners('unfold:outcome');
+        if ((!committing && attempt > 0) || res.destroyed || !await store.db.waitForWriter?.() || res.destroyed) throw error;
+        if (committing) {
+          const project = projectDesk.held(currentUser(), committing.body.project.id);
+          if (project.tenant !== committing.body.project.tenant) throw error;
+          return committing;
+        }
+      }
+    }
+  }
+
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     for (const [name, value] of Object.entries(responseHeaders)) res.setHeader(name, value);
     try {
@@ -737,7 +778,11 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       const method = req.method || 'GET';
       if (path === '/healthz' || path === '/readyz') {
         if (method !== 'GET') return json(res, 405, { error: { code: 'method', message: 'GET required.' } });
-        if (path === '/readyz') store.ping();
+        if (path === '/readyz' && store.db.healthy && !store.db.healthy()) {
+          if (store.db.readable?.()) return json(res, 200, { status: 'read_only', version: applicationVersion });
+          return json(res, 503, { status: 'unavailable', version: applicationVersion });
+        }
+        if (path === '/readyz' && !store.db.healthy) store.ping();
         return json(res, 200, { status: 'ok', version: applicationVersion, ...(path === '/healthz' && ploegs.links.length ? { ploegContract: ploegs.status } : {}) });
       }
       if (method === 'POST' && path === '/share') { res.writeHead(303, { Location: '/#shared' }).end(); return; }
@@ -1281,7 +1326,9 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           if (coordinated) return json(res, coordinated.status, sanitize(coordinated.body));
           const ordered = await taskOrderRoute(taskOrder, { method, path, user, body: () => body(req) });
           if (ordered) return json(res, ordered.status, sanitize(ordered.body));
-          const answer = await clientProjectRoute(projectDesk, { browser: auth.scope(req) === 'browser', method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
+          const answer = store.db.waitForWriter && method === 'POST' && path === '/api/client-projects'
+            ? await commitProject(req, res, user)
+            : await clientProjectRoute(projectDesk, { browser: auth.scope(req) === 'browser', method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);
           return json(res, answer.status, sanitize(answer.body));
@@ -1765,12 +1812,14 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       json(res, status, sanitize({ error: { code, message } }));
     }
   };
-  const server = createServer((req, res) => {
+  const dispatch = (req: IncomingMessage, res: ServerResponse) => {
     if (computerRelay.handles(req)) { void computerRelay.serve(req, res); return; }
     const reader = spokenLanguages.of(req);
     if (reader) spokenTo.set(res, reader);
-    audit.watch(req, res, auth, () => parsedBodies.get(req));
     const method = req.method || 'GET';
+    const outcomeEvent = store.db.waitForWriter && !['GET', 'HEAD', 'OPTIONS'].includes(method) ? 'unfold:outcome' : 'finish';
+    if (outcomeEvent !== 'finish') res.once('finish', () => res.emit(outcomeEvent));
+    audit.watch(req, res, auth, () => parsedBodies.get(req), outcomeEvent);
     const requested = requestUrl(req);
     const path = requested.pathname;
     if (!isAction(method, path)) { void handle(req, res); return; }
@@ -1781,21 +1830,30 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     const context: ActionContext = { via: channel, confirmation: confirmationOf(req.headers['x-unfold-confirmation']), ...(scope ? { scope } : {}), ...(scope === 'browser' && signIn ? { signIn } : {}), ...(proof ? { proof } : {}) };
     const { action, target, alsoNamed } = describeAction(method, path);
     const removed = method === 'DELETE' && target?.kind === 'project' ? trackerConnections.projects.project(target.id)?.name : undefined;
-    res.once('finish', () => {
-      const user = auth.user(req);
-      if (!user || res.statusCode === 401) return;
-      const outcome = outcomeOf(res.statusCode);
-      const named = context.target && target ? [target.id, ...alsoNamed] : alsoNamed;
-      const made = res.statusCode === 201 ? res.getHeader('Location') : undefined;
-      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: context.target ?? target ?? (typeof made === 'string' ? describeAction(method, made).target : null), inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(removed && outcome === 'done' ? { name: removed } : {}), ...(named.length ? { alsoNamed: named } : {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome }); }
-      catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
+    res.once(outcomeEvent, () => {
+      try {
+        const user = auth.user(req);
+        if (!user || res.statusCode === 401) return;
+        const outcome = outcomeOf(res.statusCode);
+        const named = context.target && target ? [target.id, ...alsoNamed] : alsoNamed;
+        const made = res.statusCode === 201 ? res.getHeader('Location') : undefined;
+        store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: context.target ?? target ?? (typeof made === 'string' ? describeAction(method, made).target : null), inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(removed && outcome === 'done' ? { name: removed } : {}), ...(named.length ? { alsoNamed: named } : {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome });
+      } catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
     });
     void actionContext.run(context, () => handle(req, res));
+  };
+  const server = createServer((req, res) => {
+    if (!store.db.waitForWriter || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return dispatch(req, res);
+    void store.db.waitForWriter().then(writable => {
+      if (res.destroyed || req.destroyed) return;
+      if (!writable) { res.writeHead(503, { 'Retry-After': '1', Connection: 'close' }).end(); return; }
+      dispatch(req, res);
+    }).catch(() => { if (!res.headersSent) res.writeHead(503).end(); else res.destroy(); });
   });
   limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req));
   server.headersTimeout = 10000;
-  server.on('close', () => notifications.stop());
+  server.on('close', () => void notifications.stop());
   server.on('close', () => desktop?.close());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
+  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); return notifications.stop(); }, reports };
 }

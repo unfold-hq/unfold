@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import { actionContext } from './action-records.ts';
 import { startInput } from './linked-handoff.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
@@ -29,9 +29,9 @@ const shown = ({ userId: _, ...start }: PreparedStart): ShownPreparedStart => st
 
 /** The starts that wait for the person who asked their AI client for them. */
 export class PreparedStarts {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
   private readonly clock: () => number;
-  constructor(db: DatabaseSync, clock: () => number = Date.now) {
+  constructor(db: Database, clock: () => number = Date.now) {
     this.db = db;
     this.clock = clock;
     db.exec('CREATE TABLE IF NOT EXISTS prepared_starts (user_id TEXT NOT NULL, id TEXT NOT NULL, prepared_at TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (user_id, id))');

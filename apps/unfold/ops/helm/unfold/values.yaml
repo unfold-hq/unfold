@@ -6,6 +6,15 @@ image:
 imagePullSecrets: []
 service:
   port: 4080
+highAvailability:
+  enabled: false
+  cluster: ""
+  canary:
+    enabled: false
+    host: ""
+    gateway: ""
+    gatewayNamespace: ""
+    prometheus: ""
 storage:
   size: 4Gi
   className: ""

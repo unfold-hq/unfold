@@ -1,11 +1,15 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { ChatRecord, ChatTurn } from './types.ts';
 
 /** Unfold's own record of every chat and its turns. Ploeg authorizes and meters each message; the conversation text stays here. */
 export class ChatStore {
-  private readonly db: DatabaseSync;
+  acquire(id: string) {
+    return this.db.acquire ? this.db.acquire('chat:' + id) : () => {};
+  }
 
-  constructor(db: DatabaseSync) {
+  private readonly db: Database;
+
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, updated_at TEXT NOT NULL, body TEXT NOT NULL);
