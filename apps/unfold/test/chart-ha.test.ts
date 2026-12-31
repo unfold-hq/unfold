@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { parseAllDocuments } from 'yaml';
+import { parse, parseAllDocuments } from 'yaml';
 import { minimalLive, setValues } from './chart-support.ts';
 import { TrafficMetrics } from '../src/storage/traffic.ts';
 
@@ -69,12 +70,27 @@ test('Flagger owns routing, protects the primary and stops on a bad or empty sam
   assert.equal(spec.service.hosts[0], 'review.example');
   assert.deepEqual(spec.analysis.stepWeights, [5, 25, 50, 100]);
   assert.equal(spec.analysis.threshold, 1);
-  assert.deepEqual(spec.analysis.metrics.map((entry: { thresholdRange: unknown }) => entry.thresholdRange), [{ min: 100 }, { max: 0 }, { max: 0.75 }]);
-  for (const [name, fallback] of Object.entries({ errors: 100, samples: 0, latency: 3600 })) {
+  assert.deepEqual(spec.analysis.metrics.map((entry: { thresholdRange: unknown }) => entry.thresholdRange), [{ min: 1 }, { min: 100 }, { max: 0 }, { max: 0.75 }]);
+  for (const [name, fallback] of Object.entries({ errors: 100, samples: 0, latency: 3600, replication: 0 })) {
     const query = get('MetricTemplate', 'review-' + name).spec.query;
     assert.ok(query.endsWith('or vector(' + fallback + ')'));
     assert.ok(query.includes('pod=~"review-[a-z0-9]+-[a-z0-9]+"'));
   }
+});
+
+test('the optional operator patch keeps controllers on separate hosts with an eviction budget', () => {
+  const read = (file: string) => parse(readFileSync('ops/cluster/cloudnative-pg-ha/' + file, 'utf8'));
+  const controller = read('controller.patch.yaml');
+  const budget = read('budget.yaml');
+  const pod = controller.spec.template.spec;
+  assert.equal(controller.spec.replicas, 2);
+  assert.equal(controller.spec.strategy.rollingUpdate.maxUnavailable, 0);
+  assert.equal(pod.containers[0].resources.limits.cpu, null);
+  const rule = pod.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0];
+  assert.equal(rule.topologyKey, 'kubernetes.io/hostname');
+  assert.deepEqual(rule.labelSelector, budget.spec.selector);
+  assert.equal(budget.metadata.namespace, controller.metadata.namespace);
+  assert.equal(budget.spec.minAvailable, 1);
 });
 
 test('a separate database release pins the image and waits for one of two synchronous replicas', () => {
@@ -84,6 +100,7 @@ test('a separate database release pins the image and waits for one of two synchr
   assert.equal(cluster.metadata.annotations['helm.sh/resource-policy'], 'keep');
   assert.equal(cluster.spec.instances, 3);
   assert.equal(cluster.spec.postgresql.parameters.synchronous_commit, 'remote_apply');
+  assert.equal(cluster.spec.postgresql.parameters.wal_retrieve_retry_interval, '500ms');
   assert.equal(cluster.spec.affinity.podAntiAffinityType, 'required');
   assert.deepEqual(cluster.spec.postgresql.synchronous, { method: 'any', number: 1, dataDurability: 'required', failoverQuorum: true });
 });
@@ -92,7 +109,9 @@ test('canary metrics count failures and cumulative request durations', () => {
   const metrics = new TrafficMetrics();
   metrics.observe(0.75, false);
   metrics.observe(3, true);
-  const result = metrics.render();
+  assert.match(metrics.render(false), /unfold_replication_ready 0/);
+  const result = metrics.render(true);
+  assert.match(result, /unfold_replication_ready 1/);
   assert.match(result, /unfold_requests_total 2/);
   assert.match(result, /unfold_failures_total 1/);
   assert.ok(result.includes('unfold_duration_seconds_bucket{le="0.75"} 1'));

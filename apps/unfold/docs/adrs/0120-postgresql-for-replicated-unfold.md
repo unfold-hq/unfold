@@ -32,7 +32,7 @@ A dedicated worker owns a writer session per process so that existing synchronou
 ### Consequences
 
 * Good, because replicas can read the same project files and a departing worker releases its session locks.
-* Bad, because a slow database call blocks the application event loop up to the timeout. A failed session holding a transaction or chat lock cannot reconnect safely. Queue leases and downstream idempotency still matter.
+* Bad, because a slow database call blocks the application event loop up to the timeout. A disconnected transaction must be discarded before reconnecting. A lost chat lock requires shutdown. Queue leases and downstream idempotency still matter.
 * Bad, because the SQL adapter, operator, backup policy, routing controller and metrics collection all need qualification. The migration bridge uses a SQLite revision journal and a durable write fence. A snapshot alone cannot migrate an active writer without losing intervening changes. Read continuity during promotion requires two agreeing sessions and synchronous apply. New writes depend on the current primary.
 
 ### Confirmation

@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 export class StandbyReads {
   private sessions = new Map<string, pg.Client>();
   recovering = false;
+  get ready() { return !this.closed && !this.recovering && this.sessions.size === 2; }
   private closed = false;
   private host: string;
   private settings: pg.ClientConfig;

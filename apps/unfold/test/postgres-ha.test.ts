@@ -94,6 +94,48 @@ test('a verified PostgreSQL import serves three replicas and elects one schedule
   process.env.UNFOLD_ROLLOUT_ROLE = 'candidate-primary';
   const first = await replica();
   first.app.resumeRefinements();
+  const credentials = { name: config.auth.bootstrapName, password: config.auth.bootstrapPassword };
+  const headers = { 'x-unfold-request': '1', 'content-type': 'application/json' };
+  const login = await fetch(candidate.base + '/api/login', { method: 'POST', headers, body: JSON.stringify(credentials) });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+  for (const phase of ['before', 'after', 'both']) {
+    const record = candidate.app.store.recordAction.bind(candidate.app.store);
+    const exec = candidate.db.exec.bind(candidate.db);
+    let interrupted = false;
+    let attempted = false;
+    let receiptLost = false;
+    candidate.app.store.recordAction = input => {
+      attempted = true;
+      if (!interrupted && phase !== 'after') {
+        interrupted = true;
+        candidate.db.query('SELECT pg_terminate_backend(pg_backend_pid())');
+      }
+      record(input);
+    };
+    candidate.db.exec = sql => {
+      exec(sql);
+      if (attempted && !receiptLost && sql === 'COMMIT' && phase !== 'before') {
+        receiptLost = true;
+        throw Object.assign(new Error('Lost commit response'), { code: 'TRANSACTION_LOST' });
+      }
+    };
+    try {
+      const name = 'Interrupted ' + phase + ' commit';
+      const response = await fetch(candidate.base + '/api/client-projects', { method: 'POST', headers: { ...headers, cookie }, body: JSON.stringify({ name }) });
+      assert.equal(interrupted, phase !== 'after');
+      assert.equal(receiptLost, phase !== 'before');
+      assert.equal(response.status, 201);
+      const { project: { id } } = await response.json();
+      const stored = first.db.query("SELECT id FROM client_projects WHERE body::json->>'name'=$1", [name]);
+      assert.deepEqual(stored.rows, [{ id }]);
+      assert.equal(first.db.query('SELECT count(*) AS n FROM action_records WHERE target_id=$1', [id]).rows[0]?.n, 1);
+      assert.equal(first.db.query('SELECT count(*) AS n FROM audit_records WHERE strpos(event,$1)>0', [id]).rows[0]?.n, 1);
+    } finally {
+      candidate.db.exec = exec;
+      candidate.app.store.recordAction = record;
+    }
+  }
   const session = first.db.query('SELECT pg_backend_pid() AS pid').rows[0]!.pid;
   await admin.query('SELECT pg_terminate_backend($1)', [session]);
   await delay(150);
@@ -128,6 +170,12 @@ test('a verified PostgreSQL import serves three replicas and elects one schedule
       await admin.query('SELECT pg_terminate_backend($1)', [pid]);
       await delay(100);
       assert.throws(() => busy.query('SELECT 1'), /PostgreSQL/);
+      if (active === 'transaction') {
+        assert.throws(() => busy.exec('COMMIT'), /PostgreSQL/);
+        busy.exec('ROLLBACK');
+        assert.equal(busy.healthy(), true);
+        assert.equal(busy.query("SELECT name FROM users WHERE id='alice'").rows[0]?.name, 'Alice');
+      } else assert.equal(busy.healthy(), false);
       assert.equal(first.app.store.getUserByName('Alice')?.id, 'alice');
     } finally { busy.close(); }
   }

@@ -68,6 +68,8 @@ try {
   for (const id of projectIds) {
     const audit = await clients[1].query('SELECT count(*) FROM unfold.audit_records WHERE strpos(event, $1) > 0', [id]);
     assert.equal(audit.rows[0].count, '1');
+    const actions = await clients[1].query('SELECT count(*) FROM unfold.action_records WHERE target_id=$1', [id]);
+    assert.equal(actions.rows[0].count, '1');
   }
   assert.deepEqual((await clients[1].query('SELECT id FROM acknowledged ORDER BY id')).rows, [{ id: 1 }, { id: 2 }]);
   await clients[1].query('INSERT INTO acknowledged VALUES (3)');

@@ -41,6 +41,7 @@
   "SQLite ownership changed": "De eigenaar van de SQLite-database is gewijzigd",
   "SQLite schema changed during migration": "Het SQLite-schema is tijdens de migratie gewijzigd",
   "Source changed during copy": "De bron is tijdens het kopiëren gewijzigd",
+  "TRANSACTION_LOST": null,
   "Unknown audit trigger": "Onbekende audittrigger",
   "Unknown replacement key": "Onbekende vervangingssleutel",
   "Unmapped snapshot table": "Onbekende tabel in de momentopname",

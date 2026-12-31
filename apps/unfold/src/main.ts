@@ -145,7 +145,7 @@ export async function serve(config: AppConfig, app: Awaited<ReturnType<typeof cr
     app.coordinator.start();
     app.resumeRefinements();
   });
-  if (app.store.db.onLeadership && process.env.UNFOLD_METRICS === 'true') monitor(app.server);
+  if (app.store.db.onLeadership && process.env.UNFOLD_METRICS === 'true') monitor(app.server, () => app.store.db.replicationReady?.() ?? false);
   app.server.listen(config.port, config.host, () => {
     const address = app.server.address();
     const port = typeof address === 'object' && address ? address.port : config.port;

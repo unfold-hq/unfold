@@ -471,11 +471,16 @@ const noteRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/notes\/(pn-[0-9a-
 /** Whether a request is one of the Client Project routes. */
 export function isClientProjectRoute(path: string): boolean { return path === '/api/client-projects' || path.startsWith('/api/client-projects/'); }
 
+export function createProjectAnswer(desk: ProjectDesk, user: User, input: Record<string, unknown>) {
+  const project = desk.create(user, input);
+  return { status: 201, body: { project }, location: `/api/client-projects/${project.id}` };
+}
+
 /** Serves the Client Project routes. A refusal is thrown with its status and code. */
 export async function clientProjectRoute(desk: ProjectDesk, { browser, method, path, query, user, body, upload }: ClientProjectRequest): Promise<ClientProjectAnswer> {
   if (path === '/api/client-projects') {
     if (method === 'GET') return { status: 200, body: { tenants: desk.list(user, browser) } };
-    if (method === 'POST') { const project = desk.create(user, await body()); return { status: 201, body: { project }, location: `/api/client-projects/${project.id}` }; }
+    if (method === 'POST') return createProjectAnswer(desk, user, await body());
     throw new TaskError(405, 'method', 'List projects with GET and add one with POST.');
   }
   const file = fileRoute.exec(path);

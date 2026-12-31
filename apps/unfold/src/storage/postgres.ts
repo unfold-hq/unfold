@@ -34,6 +34,7 @@ export class Postgres implements Database {
     if (this.leader) start();
     else this.leadership.push(start);
   }
+  private discarded = false;
   isTransaction = false;
   constructor(importing = false, recovering?: string) {
     this.worker.unref();
@@ -85,7 +86,14 @@ export class Postgres implements Database {
       catch { clearInterval(this.heartbeat); onLoss(); }
     }, 1000).unref();
   }
-  private probe() { return this.request('probe', 'SELECT 1 AS ok WHERE NOT pg_is_in_recovery()'); }
+  private replicatedUntil = 0;
+  replicationReady() { return !this.closed && Date.now() < this.replicatedUntil; }
+  private probe() {
+    this.replicatedUntil = 0;
+    const result = this.request('probe', 'SELECT 1 AS ok WHERE NOT pg_is_in_recovery()');
+    if (result.replicated) this.replicatedUntil = Date.now() + 3000;
+    return result;
+  }
   healthy() {
     try { return this.probe().rows[0]?.ok === 1; }
     catch { return false; }
@@ -123,19 +131,22 @@ export class Postgres implements Database {
     if (this.closed) return;
     try { this.request('close'); } finally { this.abort(); }
   }
-  private request(command: string, text?: string, values?: unknown[]): { rows: Row[]; changes: number; recovering?: boolean; electionAfter?: number } {
+  private request(command: string, text?: string, values?: unknown[]): { rows: Row[]; changes: number; recovering?: boolean; replicated?: boolean; electionAfter?: number } {
     if (this.closed) throw new Error('PostgreSQL connection is closed');
+    if (this.discarded) throw Object.assign(new Error('PostgreSQL connection is closed'), { code: 'TRANSACTION_LOST' });
     Atomics.store(this.signal, 0, 0);
     const reconnect = this.ready && !this.isTransaction && !this.activeLocks;
-    this.channel.port1.postMessage({ command, text, values, reconnect, elected: this.elected });
+    const transaction = this.ready && this.isTransaction && !this.activeLocks;
+    this.channel.port1.postMessage({ command, text, values, reconnect, transaction, elected: this.elected });
     if (Atomics.wait(this.signal, 0, 0, 20000) === 'timed-out') {
       this.abort();
       throw new Error('PostgreSQL connection timed out');
     }
     const result = receiveMessageOnPort(this.channel.port1)?.message;
+    if (result?.discarded) this.discarded = true;
     if (!result || result.lost) this.abort();
     if (!result || result.error) {
-      const code = result?.error ?? 'connection';
+      const code = this.discarded ? 'TRANSACTION_LOST' : result?.error ?? 'connection';
       throw Object.assign(new Error(`PostgreSQL ${code} at ${result?.position ?? '-'} in ${text?.split(/\s+/).slice(0, 3).join(' ') ?? command}`), { code });
     }
     return result;
@@ -159,6 +170,11 @@ export class Postgres implements Database {
             RETURN ${action === 'DELETE' ? 'OLD' : 'NEW'};
           END $$;
           CREATE OR REPLACE TRIGGER ${name} BEFORE ${action} ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}()`);
+        continue;
+      }
+      if (this.discarded && /^ROLLBACK$/i.test(statement)) {
+        this.isTransaction = false;
+        this.discarded = false;
         continue;
       }
       if (/^BEGIN( IMMEDIATE)?$/i.test(statement)) {

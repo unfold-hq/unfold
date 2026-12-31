@@ -12,8 +12,10 @@ export class TrafficMetrics {
     this.seconds += elapsed;
     for (const bucket of this.buckets) if (elapsed <= bucket.limit) bucket.count++;
   }
-  render() {
+  render(replicated: boolean) {
     return [
+      '# TYPE unfold_replication_ready gauge',
+      'unfold_replication_ready ' + Number(replicated),
       '# TYPE unfold_requests_total counter',
       'unfold_requests_total ' + this.total,
       '# TYPE unfold_failures_total counter',
@@ -27,7 +29,7 @@ export class TrafficMetrics {
   }
 }
 
-export function monitor(server: Server) {
+export function monitor(server: Server, replicated: () => boolean) {
   const metrics = new TrafficMetrics();
   server.prependListener('request', (request, response) => {
     if (request.url === '/readyz' || request.url === '/healthz') return;
@@ -36,7 +38,7 @@ export function monitor(server: Server) {
   });
   const listener = createServer((request, response) => {
     if (request.url !== '/metrics' || request.method !== 'GET') return response.writeHead(404).end();
-    response.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' }).end(metrics.render());
+    response.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' }).end(metrics.render(replicated()));
   });
   listener.listen(9099, '0.0.0.0');
   server.once('close', () => listener.close());

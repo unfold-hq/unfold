@@ -7,6 +7,7 @@ export interface Database {
   onLeadership?(start: () => void): void;
   healthy?(): boolean;
   readable?(): boolean;
+  replicationReady?(): boolean;
   waitForWriter?(): Promise<boolean>;
   readonly isTransaction: boolean;
   location(): string | null;

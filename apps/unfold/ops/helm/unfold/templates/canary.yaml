@@ -4,6 +4,8 @@
 {{- $target := printf "namespace=%q,pod=~%q" .Release.Namespace (printf "%s-[a-z0-9]+-[a-z0-9]+" $name) }}
 {{- $samples := printf "sum(increase(unfold_requests_total{%s}[1m]))" $target }}
 {{- $errors := printf "sum(increase(unfold_failures_total{%s}[1m]))" $target }}
+{{- $ready := printf "unfold_replication_ready{%s}" $target }}
+{{- $replication := printf "min(min_over_time(%s[1m])) * (count(count by (pod)(%s)) == bool 3) * (min(count_over_time(%s[1m])) >= bool 5) or vector(0)" $ready $ready $ready }}
 {{- $latency := printf "histogram_quantile(0.95,sum by (le)(rate(unfold_duration_seconds_bucket{%s}[1m])))" $target }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
@@ -17,7 +19,7 @@ spec:
     - port: metrics
       interval: 10s
       path: /metrics
-{{- range $metric, $query := dict "samples" (printf "%s or vector(0)" $samples) "errors" (printf "(100 * %s / clamp_min(%s,1)) or vector(100)" $errors $samples) "latency" (printf "(%s >= 0) or vector(3600)" $latency) }}
+{{- range $metric, $query := dict "replication" $replication "samples" (printf "%s or vector(0)" $samples) "errors" (printf "(100 * %s / clamp_min(%s,1)) or vector(100)" $errors $samples) "latency" (printf "(%s >= 0) or vector(3600)" $latency) }}
 ---
 apiVersion: flagger.app/v1beta1
 kind: MetricTemplate
@@ -54,6 +56,12 @@ spec:
     threshold: 1
     stepWeights: [5, 25, 50, 100]
     metrics:
+      - name: replication
+        templateRef:
+          name: {{ $name }}-replication
+        thresholdRange:
+          min: 1
+        interval: 1m
       - name: samples
         templateRef:
           name: {{ $name }}-samples

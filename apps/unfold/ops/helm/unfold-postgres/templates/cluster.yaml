@@ -30,6 +30,7 @@ spec:
       failoverQuorum: true
     parameters:
       synchronous_commit: "remote_apply"
+      wal_retrieve_retry_interval: "500ms"
   storage:
     storageClass: {{ required "Set storageClass for each database volume" .Values.storageClass | quote }}
     size: {{ .Values.size | quote }}

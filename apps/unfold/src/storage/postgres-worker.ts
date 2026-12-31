@@ -27,6 +27,7 @@ function connectable(replacement = false) {
   const session = new pg.Client({ ...settings, connectionTimeoutMillis: replacement ? 350 : settings.connectionTimeoutMillis });
   const disconnected = () => {
     if (client !== session) return;
+    lastLoss = Date.now();
     lost = true;
     if (standby) standby.recovering = true;
   };
@@ -35,6 +36,7 @@ function connectable(replacement = false) {
   return session;
 }
 
+let lastLoss = 0;
 let lost = false;
 let client = connectable();
 
@@ -74,6 +76,7 @@ async function restoreSession(elected: boolean) {
 
 function recover(elected: boolean) {
   if (recovery) return recovery;
+  lastLoss = Date.now();
   reconnecting = true;
   if (standby) standby.recovering = true;
   recovery = restoreSession(elected).catch(() => false).then(restored => {
@@ -113,7 +116,7 @@ async function afterLoss(command: string, text: string, values: unknown[], elect
   return client.query(text, values);
 }
 
-port.on('message', async ({ command, text, values, reconnect, elected }) => {
+port.on('message', async ({ command, text, values, reconnect, elected, transaction }) => {
   try {
     let result;
     if (command === 'open') {
@@ -139,11 +142,16 @@ port.on('message', async ({ command, text, values, reconnect, elected }) => {
       }
     }
     const last = Array.isArray(result) ? result.at(-1) : result;
-    port.postMessage({ rows: last?.rows ?? [], changes: last?.rowCount ?? 0, recovering: command === 'probe' && !result, electionAfter });
+    if (text === 'COMMIT' && last?.command === 'ROLLBACK') throw Object.assign(new Error('Connection lost'), { code: 'TRANSACTION_ABORTED' });
+    const replicated = command === 'probe' && last?.rows[0]?.ok === 1 && standby?.ready && Date.now() - lastLoss >= 60000;
+    port.postMessage({ replicated, rows: last?.rows ?? [], changes: last?.rowCount ?? 0, recovering: command === 'probe' && !result, electionAfter });
   } catch (error) {
     const { code, position } = error as { code?: string; position?: string };
-    if (disconnected(error)) lost = true;
-    port.postMessage({ error: code ?? 'connection', position, lost: !code || unavailable || lost && !reconnect });
+    if (disconnected(error) || !code) lost = true;
+    const discarded = lost && transaction && !unavailable;
+    const fatal = unavailable || (lost && !reconnect && !discarded);
+    const interruptedBegin = reconnect && text === 'BEGIN' && !fatal && (lost || code === 'UNAVAILABLE');
+    port.postMessage({ error: interruptedBegin ? 'TRANSACTION_LOST' : code ?? 'connection', position, discarded, lost: fatal });
   } finally {
     Atomics.store(signal, 0, 1);
     Atomics.notify(signal, 0);

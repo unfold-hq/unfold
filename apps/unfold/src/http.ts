@@ -112,7 +112,7 @@ import { isResultsRoute, readAgentResults } from './agent-results.ts';
 import { LineStore } from './agent-lines.ts';
 import { TrialStore } from './agent-trials.ts';
 import { isPlacementRoute, PlacementDesk, placementsRoute, PlacementStore } from './agent-placements.ts';
-import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
+import { ProjectDesk, createProjectAnswer, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
 import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
@@ -734,6 +734,42 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     res.end(scim ? JSON.stringify({ schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '429', detail: message }) : written(res, { error: { code: 'rate_limited', message, limit: refusal.limit } }));
   };
   const spokenLanguages = new SpokenLanguages(config.browserDir);
+  async function commitProject(req: IncomingMessage, res: ServerResponse, user: User) {
+    const input = await body(req);
+    const outcomes = res.listeners('unfold:outcome');
+    const currentUser = () => {
+      const current = auth.user(req);
+      if (!current || current.id !== user.id) return fault(401, 'unauthenticated', 'Sign in to your workbench.');
+      return current;
+    };
+    for (let attempt = 0; ; attempt++) {
+      let committing: ReturnType<typeof createProjectAnswer> | undefined;
+      try {
+        const saved = store.transaction(() => {
+          const answer = createProjectAnswer(projectDesk, currentUser(), input);
+          res.statusCode = answer.status;
+          res.setHeader('Location', answer.location);
+          for (const observe of outcomes) observe();
+          store.db.prepare('SELECT 1').get();
+          committing = answer;
+          return answer;
+        });
+        res.removeAllListeners('unfold:outcome');
+        return saved;
+      } catch (error) {
+        res.removeHeader('Location');
+        if ((error as { code?: string }).code !== 'TRANSACTION_LOST') throw error;
+        if (committing) res.removeAllListeners('unfold:outcome');
+        if ((!committing && attempt > 0) || res.destroyed || !await store.db.waitForWriter?.() || res.destroyed) throw error;
+        if (committing) {
+          const project = projectDesk.held(currentUser(), committing.body.project.id);
+          if (project.tenant !== committing.body.project.tenant) throw error;
+          return committing;
+        }
+      }
+    }
+  }
+
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     for (const [name, value] of Object.entries(responseHeaders)) res.setHeader(name, value);
     try {
@@ -1290,7 +1326,9 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           if (coordinated) return json(res, coordinated.status, sanitize(coordinated.body));
           const ordered = await taskOrderRoute(taskOrder, { method, path, user, body: () => body(req) });
           if (ordered) return json(res, ordered.status, sanitize(ordered.body));
-          const answer = await clientProjectRoute(projectDesk, { browser: auth.scope(req) === 'browser', method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
+          const answer = store.db.waitForWriter && method === 'POST' && path === '/api/client-projects'
+            ? await commitProject(req, res, user)
+            : await clientProjectRoute(projectDesk, { browser: auth.scope(req) === 'browser', method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);
           return json(res, answer.status, sanitize(answer.body));

@@ -16,6 +16,12 @@ const checks = metrics.map(({ templateRef: { name }, thresholdRange: { min, max 
   const { query } = objects.find(resource => resource.kind === 'MetricTemplate' && resource.metadata.name === name).spec;
   return '(' + query + ') ' + (min !== undefined ? '>= bool ' + min : '<= bool ' + max);
 });
+function replication(status = '1+0x12', count = 3) {
+  return ['abcde', 'bcdef', 'cdefg'].slice(0, count).map((suffix, index) => ({
+    series: 'unfold_replication_ready{namespace="default",pod="review-abc123-' + suffix + '"}',
+    values: index ? '1+0x12' : status
+  }));
+}
 function traffic({ pod = 'review-abc123-abcde', requests = 30, failures = 0, slow = false }) {
   const labels = 'namespace="default",pod="' + pod + '"';
   return [
@@ -27,9 +33,9 @@ function traffic({ pod = 'review-abc123-abcde', requests = 30, failures = 0, slo
     }))
   ];
 }
-function scenario(name, series, approved) {
+function scenario(name, series, approved, health = replication()) {
   return {
-    name, interval: '10s', input_series: [...traffic({ pod: 'review-primary-abc123-abcde' }), ...series],
+    name, interval: '10s', input_series: [...traffic({ pod: 'review-primary-abc123-abcde' }), ...series, ...health],
     promql_expr_test: [{
       expr: checks.map(check => '(' + check + ')').join(' * '), eval_time: '90s',
       exp_samples: [{ labels: '{}', value: Number(approved) }]
@@ -39,8 +45,12 @@ function scenario(name, series, approved) {
 const directory = mkdtempSync(join(tmpdir(), 'unfold-canary-'));
 try {
   const file = join(directory, 'analysis.yaml');
-  writeFileSync(file, stringify({ tests: [
+  writeFileSync(file, stringify({ evaluation_interval: '10s', tests: [
     scenario('healthy', traffic({}), true),
+    scenario('read-only during promotion', traffic({}), false, replication('1 1 1 1 1 1 0 1 1 1 1 1 1')),
+    scenario('one missing candidate', traffic({}), false, replication(undefined, 2)),
+    scenario('missing replication series', traffic({}), false, []),
+    scenario('stale candidate', traffic({}), false, replication('1 1 1 1 1 1 _ _ _ _ _ _ _')),
     scenario('server error', traffic({ failures: 1 }), false),
     scenario('slow', traffic({ slow: true }), false),
     scenario('too few requests', traffic({ requests: 1 }), false),
