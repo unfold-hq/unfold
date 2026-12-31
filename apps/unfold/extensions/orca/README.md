@@ -26,6 +26,12 @@ You need Orca 1.4.274 or newer and an account at an Unfold. To look around witho
 
 [Use Unfold in Orca](https://github.com/unfold-hq/unfold/blob/development/docs/how-to/use-unfold-in-orca.md) has the rest: how to install it, what each part does and what to do when something does not work.
 
+## Working with several servers
+
+Open the Unfold board and choose **Add Unfold server**. Sign in at the second address. Each server keeps its own sign-in and reads its own tracker connections. **Disconnect** removes that server from this computer and signs out there. The original sign-in stays in place.
+
+In Unfold Desktop, choose a local folder and open **Work**. Choose the project under its server address. When several servers are connected, the app asks before matching a folder by name. A project with the same name on another server is a separate choice. The board’s **Start work** form uses the original server. To start from a ticket on another server, use that project’s **Tickets** tab.
+
 ## What it can reach
 
 The plugin runs on your computer with your rights, outside Orca's sandbox, as every Orca plugin with a worker does. It uses that for these things:

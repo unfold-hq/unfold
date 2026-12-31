@@ -66,7 +66,7 @@ export type StartForm = {
 export type StartInput = { project: string; repository: string; team: string; agent: string; title: string; brief: string; here: boolean; mine: boolean; target: string; read: boolean };
 
 /** A project in the list. */
-export type ProjectRow = { id: string; name: string; waiting: number };
+export type ProjectRow = { server?: string; id: string; name: string; waiting: number };
 /** Who has a piece of work: the reader, a colleague called `name`, or the agents, with where those are in `chip`. */
 export type WorkHolder = { by: 'you' | 'person' | 'agents'; name: string; chip: string; tone: Tone };
 /** One piece of a project's work, with who has it and what it waits for when a person has to do something. */
@@ -89,7 +89,8 @@ export type Change = { workItem: { id: string; title: string; url: string }; rep
 /** What the panel should show next, when a command, the status bar, Unfold itself or a new workspace asked for it. `id` is a Work Item, or empty. `started` says the start form made that Work Item, so the form is empty again. */
 export type Asked = { view: 'board' | 'start' | 'work'; id: string; started: boolean; at: number };
 /** Everything the panel shows before a person opens a Work Item. `problem` says what could not be read just now. */
-export type PanelState = { connection: ConnectionView; suggestedServer: string; board: Board | null; projects: ProjectRow[]; problem: string; asked: Asked | null };
+export type Space = { connection: ConnectionView; projects: ProjectRow[]; board: Board | null; problem: string };
+export type PanelState = { spaces?: Space[]; connection: ConnectionView; suggestedServer: string; board: Board | null; projects: ProjectRow[]; problem: string; asked: Asked | null };
 
 /** A ticket, by the connection Unfold reads it with and its own id there. */
 export type TicketRef = { source: string; id: string };
@@ -107,7 +108,7 @@ export type TicketTeams = { teams: TicketTeam[]; problem: string };
 /** A ticket a person does themselves: the Work Item that follows it, '' where nothing is kept, the workspace of its branch, '' when it did not open, and the first message for their agent. */
 export type TakenTicket = { workItemId: string; path: string; said: string; message: string };
 /** The project of Unfold that a project of the app is. `choices` are the projects it can be when Unfold cannot tell. */
-export type ProjectHere = { id: string; choices: { id: string; name: string }[]; repository: string };
+export type ProjectHere = { id: string; choices: { id: string; name: string; server?: string }[]; repository: string };
 
 /** One line of what happened in a Run: what the agent `did` to `text`, what it `said`, what a person `told` it, or a `note` of Unfold. `did` is the verb, empty in the other kinds, and `by` is the person's name, empty for the reader. */
 export type LookLine = { id: string; at: number; kind: 'did' | 'said' | 'told' | 'note'; by: string; did: string; text: string; tone: Tone; running: boolean; lines: { added: number; removed: number } | null };
@@ -144,6 +145,9 @@ export type WorkChange = Pick<WorkView, 'id' | 'title' | 'page' | 'repository' |
 /** Every request the panel makes of the worker, by name. */
 export type Requests = {
   state: { output: PanelState };
+  'space-connect': { input: { server: string }; output: PanelState };
+  'space-password': { input: { server: string; name: string; password: string }; output: PanelState };
+  'space-remove': { input: { server: string }; output: PanelState };
   connect: { input: { server: string }; output: PanelState };
   password: { input: { name: string; password: string }; output: PanelState };
   'cancel-sign-in': { output: PanelState };

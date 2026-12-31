@@ -17,7 +17,7 @@ const taskPath = ({ source, id }: TicketRef): string => `/api/task-sources/${enc
 
 /** Tickets of which a List gave the title only, by what they are and when they last changed. */
 const read = new Map<string, Json>();
-const readKey = (task: Json): string => `${task.sourceId}:${task.id}:${task.revision}`;
+const readKey = (unfold: Unfold, task: Json): string => JSON.stringify([unfold.base, task.sourceId, task.id, task.revision]);
 
 async function inTurns<Of, To>(values: readonly Of[], work: (value: Of) => Promise<To>): Promise<To[]> {
   const done: To[] = [];
@@ -42,12 +42,12 @@ function rowOf(task: Json, standing: Standing): TicketRow {
 
 /** A ticket with its text, for a List that gave its title only. One that cannot be read stays a title. */
 async function withText(unfold: Unfold, task: Json): Promise<Json> {
-  const kept = read.get(readKey(task));
+  const kept = read.get(readKey(unfold, task));
   if (kept) return kept;
   const found = await unfold.get(taskPath({ source: task.sourceId, id: task.id })).catch(() => null);
   if (!found) return task;
   const whole = found.task ?? found;
-  read.set(readKey(task), whole);
+  read.set(readKey(unfold, task), whole);
   return whole;
 }
 

@@ -236,3 +236,17 @@ test('the work of a project stands beside its conversation, and a Work Item lead
   assert.ok(view.find({ text: 'Web shop' }))
   await close()
 })
+
+test('adding a server keeps the first connection and disconnects only the chosen server', async () => {
+  const server = 'https://other.example.com'
+  const both: PanelState = { ...signedIn, spaces: [{ connection: { phase: 'ready', server, user: 'Ada', demo: true }, projects: [], board: null, problem: '' }] }
+  const { view, sent, close } = await open(signedIn, { 'space-connect': both, 'space-remove': signedIn })
+  await view.press({ role: 'button', text: 'Add Unfold server' })
+  await view.type({ label: 'Another Unfold address' }, server)
+  await view.press({ role: 'button', text: 'Connect' })
+  assert.deepEqual(sent('space-connect'), [{ server }])
+  await view.press({ role: 'button', text: 'Disconnect Ada' })
+  assert.deepEqual(sent('space-remove'), [{ server }])
+  assert.deepEqual(sent('sign-out'), [])
+  await close()
+})
