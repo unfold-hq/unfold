@@ -35,8 +35,8 @@ const runShell = (script, env) => {
 };
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
-test('the repository runs CI only on GitHub Actions, through the sixteen entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_desktop_installers.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
+test('the repository runs CI only on GitHub Actions, through the seventeen entry points this test knows', () => {
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_change_film.yml', 'on_desktop_installers.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -63,9 +63,13 @@ test('every job runs only in unfold-hq/unfold, on a GitHub-hosted runner, so the
   }
 });
 
-test('no GitHub workflow or action names a Webgrip host, credential, composite or tracker', () => {
+test('no GitHub workflow or action names a Webgrip host, credential, composite or tracker, except the public tool that films a change', () => {
+  const film = '.github/workflows/on_change_film.yml';
+  const tool = /webgrip\/changeproof@[0-9a-f]{40} # v\d+\.\d+\.\d+$/gm;
+  assert.equal(text(film).match(tool)?.length, 1, `${film} names changeproof once, by commit`);
   for (const file of githubTree()) {
-    assert.doesNotMatch(text(file), /webgrip|harbor|forgejo|openbao|vikunja|clickup|WEBGRIP_CI_TOKEN|OVSX_PAT|homelab/i, file);
+    const named = file === film ? text(file).replace(tool, '') : text(file);
+    assert.doesNotMatch(named, /webgrip|harbor|forgejo|openbao|vikunja|clickup|WEBGRIP_CI_TOKEN|OVSX_PAT|homelab/i, file);
   }
 });
 
@@ -156,6 +160,21 @@ test('the Renovate runner allows every command a rule runs after an update, and 
   const render = text('mise.toml').match(/^\[tasks\.agent-standards\]\nrun = "(.+)"$/m)[1];
   assert.deepEqual(standard.commands.slice(-2), ['uv run --frozen python scripts/ploeg-contract.py fetch', render], 'Renovate renders with the command people run, after it unpacks the Ploeg bundle whose decisions the catalogue names');
   assert.deepEqual(standard.fileFilters, ['apps/unfold/docs/research/agent-standards/*.md']);
+});
+
+test('a pull request that brings a browser proof is filmed without write access, a secret or a say in the gate', () => {
+  const workflow = workflows['on_change_film.yml'];
+  assert.deepEqual(Object.keys(workflow.on).sort(), ['pull_request']);
+  assert.ok(workflow.on.pull_request.paths.includes('apps/unfold/proof/**'));
+  const { film } = workflow.jobs;
+  assert.deepEqual(Object.keys(workflow.jobs), ['film']);
+  assert.equal(film.permissions, undefined, 'it keeps the read-only default');
+  assert.doesNotMatch(JSON.stringify(film), /secrets\./);
+  assert.equal(film.steps[0].with['persist-credentials'], false);
+  assert.equal(film.container.image, workflows['on_nightly.yml'].jobs['browser-suite'].container.image, 'one Playwright image runs the browser flows and the film');
+  const tool = film.steps.at(-1);
+  assert.equal(tool.with.publish, 'false', 'the result stays with the run');
+  assert.ok(text('.github/workflows/on_change_film.yml').includes(`${tool.uses} # ${tool.with.version}\n`), 'the action and the program it installs are one release');
 });
 
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
