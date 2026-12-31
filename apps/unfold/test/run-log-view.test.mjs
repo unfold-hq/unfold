@@ -25,14 +25,47 @@ test('JSON lines and plain lines are read too', () => {
   assert.equal(levelOf('chatty'), null);
 });
 
-test('fields every line carries show once, not on each line', () => {
+test('shared fields open in one disclosure above the lines', () => {
   const parsed = lines.map(line => parseLogLine(line.text));
   assert.deepEqual(commonFields(parsed), [['trace', 'ploeg-f8a5bb14e4a6'], ['role', 'reviewer']]);
   assert.deepEqual(commonFields(parsed.slice(0, 1)), [], 'one line has nothing in common to lift out');
   assert.deepEqual(commonFields([...parsed, parseLogLine('plain output from the agent')]), [['trace', 'ploeg-f8a5bb14e4a6'], ['role', 'reviewer']], 'a plain line among them does not stop the lift');
   const html = logViewer(run, lines, defaultLogView());
-  assert.match(html, /Every line with fields carries<\/span> <span class="log-field"><span class="log-field-key">trace=<\/span>ploeg-f8a5bb14e4a6<\/span>/);
+  assert.match(html, /<details class="meta log-common" id="work-run-log-common-31" data-private><summary>Shared fields<\/summary><span class="log-field"><span class="log-field-key">trace=<\/span>ploeg-f8a5bb14e4a6<\/span>/);
   assert.doesNotMatch(html.slice(html.indexOf('class="log-lines"')).replace(/<div class="log-detail">[^]*?<\/pre><\/div>/g, ''), /trace=/, 'rows leave the shared fields to their detail');
+});
+
+const summaries = html => [...html.matchAll(/<details class="log-line"[^>]*><summary>(.*?)<\/summary>/gs)].map(match => match[1]);
+
+test('the message and result stand out even if fields vary, repeat, or are absent on another line', () => {
+  const rows = [
+    { at: run.startedAt, text: 'level=INFO msg="checking inputs" trace=first trace=second work_item=3 external_id=task team=sample role=writer shift=5 round=1 skills=2 toolchains=0 argv="[check --dry]"' },
+    { at: run.startedAt, text: 'level=ERROR msg="checks finished" trace=final skills=4 summary_bytes=42 links=[report] failure_reason="" outcome=failed code=2' },
+    { at: run.finishedAt, text: 'plain output' },
+  ];
+  const html = logViewer(run, rows, defaultLogView());
+  const [first, second, plain] = summaries(html);
+  assert.match(first, /log-time.*INFO.*checking inputs.*skills=<\/span>2/);
+  assert.doesNotMatch(first, /trace|work_item|external_id|team=|role=|shift=|round=|toolchains|argv/);
+  assert.match(second, /ERROR.*checks finished.*outcome=<\/span>failed.*code=<\/span>2/);
+  assert.doesNotMatch(second, /summary_bytes|links|failure_reason|skills/);
+  assert.match(plain, /plain output/);
+  assert.match(html, /<dt>trace<\/dt>.*first.*<dt>trace<\/dt>.*second/);
+  assert.match(html, /trace=first trace=second work_item=3/);
+  assert.equal(logDownloadText(rows, defaultLogView()), rows.map(row => `${row.at} ${row.text}\n`).join(''));
+});
+
+test('search finds hidden identifiers, long arguments and full pod names in a compact, escaped match', () => {
+  const row = { at: run.startedAt, stream: 'worker-long-pod', text: JSON.stringify({ level: 'info', msg: 'loaded', trace_id: 'context', argv: 'x'.repeat(160) + '<img> Needle' }) };
+  for (const [query, expected] of [['needle', 'Needle'], ['<img>', '&lt;img&gt;'], ['context', 'context'], ['long-pod', 'long-pod']]) {
+    const view = { ...defaultLogView(), query, times: false, wrap: false };
+    const html = logViewer(run, [row], view, { several: true });
+    const [summary] = summaries(html);
+    assert.ok(summary.includes(`<mark>${expected}</mark>`));
+    assert.doesNotMatch(summary, /x{40}|<img>|log-time/);
+    assert.ok(html.split('<div class="log-detail">')[1].includes(`<mark>${expected}</mark>`));
+    assert.equal(logDownloadText([row], view, { several: true }), `${row.at} ${row.stream} ${row.text}\n`);
+  }
 });
 
 test('level, search and time range filter the lines', () => {

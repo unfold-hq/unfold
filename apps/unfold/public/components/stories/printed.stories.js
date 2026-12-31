@@ -23,4 +23,11 @@ export const InParts = story(() => printedText([
   { label: 'stderr', text: 'npm warn config ignoring workspace config\nError: Cannot find module \'vitest\'' },
 ], { label: 'What the agent printed' }));
 export const MachineLog = story(() => logViewer(run, lines, defaultLogView()));
+const detailed = [
+  line('0:02.250', 'level=info msg="preparing the workspace" trace=first work_item=3 role=builder skills=4 toolchains=0'),
+  line('0:05.650', 'level=info msg="started the agent" trace=next work_item=3 role=builder profile=default argv="[build --sample]"'),
+  line('0:09.700', 'level=error msg="checks failed" trace=next work_item=3 role=builder outcome=failed reason="missing test data"'),
+];
+export const CompactLog = story(() => logViewer({ ...run, id: '43' }, detailed, defaultLogView()));
+export const MatchedField = story(() => logViewer({ ...run, id: '44' }, detailed, { ...defaultLogView(), query: '--sample' }));
 export const NothingMatches = story(() => stack([logViewer({ ...run, id: '42' }, lines, { ...defaultLogView(), query: 'payment' })]));
