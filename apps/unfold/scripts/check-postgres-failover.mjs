@@ -22,10 +22,16 @@ export async function failover(env, primary, stopWriter, promote, eventually) {
   const servers = [];
   let writer = 0;
   let reader = 0;
+  let readerCount = 2;
+  const readerSockets = new Set();
   async function route(name, target) {
     const directory = join(env.HOME, name);
     mkdirSync(directory);
     const server = createServer(socket => {
+      if (name === 'readers') {
+        readerSockets.add(socket);
+        socket.on('close', () => readerSockets.delete(socket));
+      }
       const index = target();
       if (index === null) return socket.destroy();
       const peer = createConnection(join(env.HOME, '.s.PGSQL.' + (Number(env.PGPORT) + index)));
@@ -49,7 +55,7 @@ export async function failover(env, primary, stopWriter, promote, eventually) {
   try {
     const settings = {
       ...env, PGHOST: await route('writer', () => writer),
-      UNFOLD_POSTGRES_STANDBY: await route('readers', () => 1 + reader++ % 2),
+      UNFOLD_POSTGRES_STANDBY: await route('readers', () => 1 + reader++ % readerCount),
       UNFOLD_STORAGE: 'postgres', UNFOLD_POSTGRES_BOOTSTRAP: 'empty',
       UNFOLD_STORE_KEY: randomBytes(32).toString('base64')
     };
@@ -76,6 +82,15 @@ export async function failover(env, primary, stopWriter, promote, eventually) {
     console.log('Both replicas caught up before primary shutdown.');
     writer = null;
     await stopWriter();
+    readerCount = 1;
+    for (const socket of readerSockets) socket.destroy();
+    await wait(50);
+    const blocked = request(path, 200, active);
+    const first = await Promise.race([blocked.then(() => 'answered'), wait(250, 'waiting')]);
+    assert.equal(first, 'waiting');
+    readerCount = 2;
+    const caughtUp = await blocked;
+    assert.ok(caughtUp.tenants.some(t => t.projects.some(p => p.id === before.project.id)));
     assert.equal((await request('/readyz', 200)).status, 'read_only');
     let settled = false;
     const started = Date.now();

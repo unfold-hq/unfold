@@ -55,17 +55,20 @@ export class StandbyReads {
     await client.end().catch(() => undefined);
   }
 
-  async read(text: string, values: unknown[]) {
-    for (let attempt = 0; attempt < 3 && this.recovering && !this.closed; attempt++) {
-      if (this.sessions.size < 2) await Promise.all([this.add(), this.add(), this.add()]);
-      if (this.sessions.size !== 2) continue;
-      try {
-        const [a, b] = await Promise.all([...this.sessions.values()].map(session => session.query(text, values)));
-        if (a && b && isDeepStrictEqual(a.rows, b.rows)) return a;
-        return;
-      } catch {
-        if (this.sessions.size === 2) return;
+  async read(text: string, values: unknown[], deadline: number) {
+    while (this.recovering && !this.closed && Date.now() < deadline) {
+      if (this.sessions.size < 2) await Promise.all([this.add(), this.add()]);
+      if (!this.recovering || this.closed || Date.now() >= deadline) return;
+      if (this.sessions.size === 2) {
+        const pair = [...this.sessions];
+        try {
+          const [a, b] = await Promise.all(pair.map(([, session]) => session.query(text, values)));
+          return a && b && isDeepStrictEqual(a.rows, b.rows) ? a : undefined;
+        } catch {
+          if (pair.every(([address, session]) => this.sessions.get(address) === session)) return;
+        }
       }
+      await wait(40);
     }
   }
 

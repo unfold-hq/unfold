@@ -100,8 +100,10 @@ function disconnected(error: unknown) {
 async function afterLoss(command: string, text: string, values: unknown[], elected: boolean) {
   const restoring = recover(elected);
   if (standby && command === 'probe') return;
+  const budgetMs = 1000;
+  const writer = standby ? Promise.race([restoring, wait(budgetMs, false, { ref: false })]) : restoring;
   if (standby && command === 'read') {
-    const result = await Promise.race([standby.read(text, values), restoring.then(() => undefined)]);
+    const result = await Promise.race([standby.read(text, values, Date.now() + budgetMs), writer.then(() => undefined)]);
     if (result && !unavailable) {
       fallbackReads++;
       return result;
@@ -109,10 +111,10 @@ async function afterLoss(command: string, text: string, values: unknown[], elect
     waitingReads++;
   }
   if (command === 'query') waitingWrites++;
-  if (standby && !await Promise.race([restoring, wait(command === 'read' ? 500 : 1000, false, { ref: false })])) {
+  if (!await writer) {
+    if (!standby) throw new Error('Connection lost');
     throw Object.assign(new Error('Connection lost'), { code: 'UNAVAILABLE' });
   }
-  if (!await restoring) throw new Error('Connection lost');
   return client.query(text, values);
 }
 
