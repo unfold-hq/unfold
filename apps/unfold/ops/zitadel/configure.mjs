@@ -113,10 +113,12 @@ async function shortTokens(api, setLifetime, log) {
   log(`Access tokens of this Zitadel now live ${longestTokenSeconds} seconds instead of ${seconds}.`);
 }
 
-async function project(api, organizationId, name, settings, log) {
+async function findProject(api, organizationId, name) {
   const { projects = [] } = await api('POST', '/zitadel.project.v2.ProjectService/ListProjects', { filters: [{ projectNameFilter: { projectName: name, method: 'TEXT_FILTER_METHOD_EQUALS' } }] });
-  const found = projects.find(entry => entry.name === name && entry.organizationId === organizationId);
-  if (found) return found.projectId;
+  return projects.find(entry => entry.name === name && entry.organizationId === organizationId)?.projectId;
+}
+
+async function createProject(api, organizationId, name, settings, log) {
   log(`Made the project ${name}.`);
   return (await api('POST', '/zitadel.project.v2.ProjectService/CreateProject', { organizationId, name, ...settings })).projectId;
 }
@@ -128,10 +130,14 @@ async function projectRoles(api, projectId) {
   }
 }
 
-async function application(api, projectId, unfold, newSecret, log) {
-  const name = 'Unfold workbench';
+async function findApplication(api, projectId, name) {
+  const { applications = [] } = await api('POST', '/zitadel.application.v2.ApplicationService/ListApplications', { filters: [{ projectIdFilter: { projectId } }] });
+  return applications.find(entry => entry.name === name);
+}
+
+async function application(api, projectId, { name, found, callback }, newSecret, log) {
   const oidcConfiguration = {
-    redirectUris: [`${unfold}/api/auth/oidc/callback`],
+    redirectUris: [callback],
     responseTypes: ['OIDC_RESPONSE_TYPE_CODE'],
     grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN', 'OIDC_GRANT_TYPE_TOKEN_EXCHANGE'],
     applicationType: 'OIDC_APP_TYPE_WEB',
@@ -139,8 +145,6 @@ async function application(api, projectId, unfold, newSecret, log) {
     accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
     idTokenUserinfoAssertion: true,
   };
-  const { applications = [] } = await api('POST', '/zitadel.application.v2.ApplicationService/ListApplications', { filters: [{ projectIdFilter: { projectId } }] });
-  const found = applications.find(entry => entry.name === name);
   if (!found) {
     const made = await api('POST', '/zitadel.application.v2.ApplicationService/CreateApplication', { projectId, name, oidcConfiguration });
     log(`Made the application ${name}.`);
@@ -180,18 +184,34 @@ async function administrator(api, projectId, organizationId, loginName, log) {
   log(`${loginName} is an administrator of Unfold.`);
 }
 
+async function checkTarget(api, unfold, expectedOrganizationId, applicationName) {
+  const name = applicationName === undefined ? 'Unfold workbench' : applicationName;
+  if (typeof name !== 'string' || !name || name !== name.trim() || /[\r\n]/.test(name)) throw new Error('Give --application-name a name without leading or trailing spaces or line breaks.');
+  const organizationId = (await api('GET', '/management/v1/orgs/me')).org?.id;
+  if (!organizationId) throw new Error('Zitadel did not return the organisation id of the service account.');
+  if (expectedOrganizationId !== undefined && expectedOrganizationId !== organizationId) throw new Error('The service account belongs to a different organisation. Check the token and --organization-id.');
+  const existingProject = await findProject(api, organizationId, 'Unfold');
+  const found = existingProject && await findApplication(api, existingProject, name);
+  const callback = `${unfold}/api/auth/oidc/callback`;
+  if (applicationName !== undefined && found) {
+    const redirects = found.oidcConfiguration?.redirectUris;
+    if (redirects?.length !== 1 || redirects[0] !== callback) throw new Error(`The application ${name} must have only ${callback} as its redirect. Check --unfold or choose another --application-name.`);
+  }
+  return { organizationId, existingProject, client: { name, found, callback } };
+}
+
 /**
  * Sets up everything in Zitadel that Unfold and Ploeg need to sign people in and prove them, in the organisation of the
  * service account whose token is given. Running it again finds what is there and adds only what is missing.
  */
-export async function configure({ zitadel, token, unfold, admin, team = 'delivery', setTokenLifetime = false, newSecret = false, log = console.log }) {
+export async function configure({ zitadel, token, unfold, admin, team = 'delivery', organizationId: expectedOrganizationId, applicationName, setTokenLifetime = false, newSecret = false, log = console.log }) {
   const api = zitadelApi(zitadel, token);
+  const { organizationId, existingProject, client } = await checkTarget(api, unfold, expectedOrganizationId, applicationName);
   await shortTokens(api, setTokenLifetime, log);
-  const organizationId = (await api('GET', '/management/v1/orgs/me')).org.id;
-  const unfoldProject = await project(api, organizationId, 'Unfold', { projectRoleAssertion: true }, log);
-  const ploegProject = await project(api, organizationId, 'Ploeg', {}, log);
+  const unfoldProject = existingProject ?? await createProject(api, organizationId, 'Unfold', { projectRoleAssertion: true }, log);
+  const ploegProject = await findProject(api, organizationId, 'Ploeg') ?? await createProject(api, organizationId, 'Ploeg', {}, log);
   await projectRoles(api, unfoldProject);
-  const { clientId, clientSecret } = await application(api, unfoldProject, unfold, newSecret, log);
+  const { clientId, clientSecret } = await application(api, unfoldProject, client, newSecret, log);
   await groupsClaim(api, unfoldProject);
   if (admin) await administrator(api, unfoldProject, organizationId, admin, log);
   return { clientSecret, settings: signInSettings({ zitadel, clientId, ploegProject }), values: helmValues({ zitadel, unfold, clientId, ploegProject, team }) };
@@ -205,10 +225,18 @@ function origin(value, flag) {
 }
 
 async function main() {
-  const { values: flags } = parseArgs({ options: { zitadel: { type: 'string' }, unfold: { type: 'string' }, admin: { type: 'string' }, team: { type: 'string' }, out: { type: 'string', default: 'sign-in' }, 'set-token-lifetime': { type: 'boolean' }, 'new-secret': { type: 'boolean' } } });
+  const { values: flags } = parseArgs({ options: {
+    zitadel: { type: 'string' }, unfold: { type: 'string' }, admin: { type: 'string' }, team: { type: 'string' },
+    'organization-id': { type: 'string' }, 'application-name': { type: 'string' },
+    out: { type: 'string', default: 'sign-in' }, 'set-token-lifetime': { type: 'boolean' }, 'new-secret': { type: 'boolean' },
+  } });
   const token = process.env.ZITADEL_TOKEN ?? (process.env.ZITADEL_TOKEN_FILE && readFileSync(process.env.ZITADEL_TOKEN_FILE, 'utf8').trim());
   if (!token) throw new Error('Set ZITADEL_TOKEN to a personal access token of a Zitadel service account that is an instance owner');
-  const { clientSecret, settings, values } = await configure({ zitadel: origin(flags.zitadel, '--zitadel'), unfold: origin(flags.unfold, '--unfold'), token, admin: flags.admin, team: flags.team, setTokenLifetime: flags['set-token-lifetime'], newSecret: flags['new-secret'] });
+  const { clientSecret, settings, values } = await configure({
+    zitadel: origin(flags.zitadel, '--zitadel'), unfold: origin(flags.unfold, '--unfold'), token,
+    admin: flags.admin, team: flags.team, organizationId: flags['organization-id'], applicationName: flags['application-name'],
+    setTokenLifetime: flags['set-token-lifetime'], newSecret: flags['new-secret'],
+  });
   const out = resolve(flags.out);
   mkdirSync(out, { recursive: true, mode: 0o700 });
   writeFileSync(join(out, 'installation.yaml'), toYaml(settings));
