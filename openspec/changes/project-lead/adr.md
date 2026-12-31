@@ -2,7 +2,7 @@
 
 ## ADR Review Completed
 
-2026-12-31, Codex, project-lead. Application ledger reviewed through 0118. [The linked chat proposal](https://github.com/unfold-hq/unfold/pull/996) reserves 0119 and remains a separate proposal.
+2026-12-31, Codex, project-lead. The application ledger includes [ADR 0119](../../../apps/unfold/docs/adrs/0119-desktop-chat-history-is-private-to-its-owner.md#L6), which limits linked chat history to its owner.
 
 ## Accepted Records Reviewed
 

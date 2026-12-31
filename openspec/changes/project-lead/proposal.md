@@ -21,7 +21,7 @@ None. Existing project conversation, coordination, Linked Session and Work Item 
 
 ## Impact
 
-Proposed for apps/unfold. Desktop integration is a companion change in the desktop repository. The server remains the authority for project access and offers. Desktop owns local chat inclusion and delivery. Ploeg remains the only execution engine for managed work under [ADR 0118](../../../apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md#L8). No release, migration or provider calls in this proposal.
+Proposed for apps/unfold. The [desktop client](https://github.com/unfold-hq/unfold-client/pull/4) already offers a project conversation, chat selection and reversible folder and title suggestions. This proposal describes the wider project and privacy requirements. The server remains the authority for project access and offers. Desktop owns local chat inclusion and delivery. Ploeg remains the only execution engine for managed work under [ADR 0118](../../../apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md#L8). No release, migration or provider calls in this proposal.
 
 ## Non-goals
 
