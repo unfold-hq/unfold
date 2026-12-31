@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentBuild } from '../public/components/agent-build.js';
-import { openedSkills, skillUse } from '../public/core/opened-skills.js';
+import { openedSkills, skillUse, transcriptActivity } from '../public/core/opened-skills.js';
 import { openAgent, workAgents } from '../public/core/work-agents.js';
 import { workSteps } from '../public/core/work-steps.js';
 import { fixtureEquipment, scenarios } from '../public/live/fixtures.js';
@@ -63,4 +63,27 @@ test('the steps of a Work Item read it from the transcript of the agent that is 
   const read = new Map([[changed.runs[0].id, transcript([call(1, 'Skill', 'forms')])]]);
   assert.match(words(stepRows(changed, { now, transcripts: read })), /Opened 1 of 2 so far Forms Show the 1 it did not open Mail/);
   assert.doesNotMatch(words(stepRows(changed, { now })), /Opened/);
+});
+
+test('a Run without a saved list still shows the skills and distinct calls seen in its log', () => {
+  const { changed, now } = builder([], null);
+  delete changed.runs[0].equipment;
+  const entries = [call(1, 'Skill', 'forms'), call(2, 'Skill', 'forms', { toolCallId: 'c1' }), call(3, 'Read', '', { paths: ['skills/testing/SKILL.md'] })];
+  const read = new Map([[changed.runs[0].id, { ...transcript(entries), trimmed: true }]]);
+  const shown = words(stepRows(changed, { now, transcripts: read }));
+  assert.match(shown, /Skills seen in the log .*Forms Testing/);
+  assert.match(shown, /Calls in log 2/);
+  assert.doesNotMatch(shown, /Opened 2 of|it did not open|Everything it was given/);
+});
+
+test('a gap cannot turn missing evidence into a skill the agent left closed', () => {
+  const offered = given(['testing']);
+  assert.equal(skillUse(offered, transcript([call(2, 'Read')])), null);
+  assert.equal(skillUse(offered, transcript([call(1, 'Read')], { truncated: true })), null);
+  assert.equal(skillUse(offered, transcript([{ kind: 'truncated', seq: 1 }])), null);
+});
+
+test('activity keeps raw arguments and command lines out of the list of skills', () => {
+  const page = transcript([call(1, 'Skill', 'write report --output sample'), call(2, 'Skill', 'valid-name'), call(3, 'Skill', '<img>')]);
+  assert.deepEqual(transcriptActivity(undefined, page), { observedCalls: 3, observedSkills: ['valid-name'] });
 });

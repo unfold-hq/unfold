@@ -101,6 +101,7 @@ function workAgent(step, detail, roles) {
   return {
     runId: step.runId, role: step.label, round: run.round, task: agentTask(run), did: agentDid(step, run, detail), why: repairCauses(detail).get(step.runId)?.text ?? '',
     made, harness, model, gateway: throughGateway(run, detail) && !model?.ownPlan,
+    own: run.harness === 'claude-environment', usage: run.usage, harnessVersion: run.harnessVersion, harnessAgent: run.harnessAgent, ploegdVersion: run.ploegdVersion,
     equipment: run.equipment ?? null, limits: { usd: isAmount(run.authorizedUsd) && run.authorizedUsd > 0 ? run.authorizedUsd : null, seconds: run.limits?.promptSeconds ?? null },
     status: step.status, waiting: run.state === 'pending', seconds: step.seconds ?? null, startedAt: run.state === 'pending' ? null : step.startedAt, tries: step.tries ?? 1,
     tokens: isAmount(read) || isAmount(written) ? (read ?? 0) + (written ?? 0) : null, costUsd: isAmount(costUsd) ? costUsd : null,

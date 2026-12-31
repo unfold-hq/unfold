@@ -68,8 +68,8 @@ test('everything it was given says where each skill came from and which rules it
 
 test('a Run from before Ploeg kept this says so, and an agent that got nothing says None', () => {
   const before = course('firstTry', openhands);
-  assert.match(text(before.card(before.agents[0])), /Which skills and tools it had was not recorded for this Run\./);
-  assert.doesNotMatch(before.card(before.agents[0]), /agent-build-everything/);
+  assert.match(text(before.card(before.agents[0])), /No saved list of skills or tools\. Older versions of Ploeg didn’t record it\./);
+  assert.doesNotMatch(before.card(before.agents[0]), /Everything it was given/);
   const bare = course('firstTry', { ...openhands, equipment: { skills: [], tools: [], plugins: [], instructions: [], omitted: 0 } });
   assert.match(text(bare.card(bare.agents[0])), /Skills None Tools None/);
 });
@@ -120,4 +120,25 @@ test('the demo and Runs that say nothing about their agent keep the plain blocks
 
 test('a name for a machine reads as words', () => {
   assert.deepEqual(['ploeg-verify-before-handoff', 'house_style', 'WCAG', '--'].map(readableName), ['Verify before handoff', 'House style', 'WCAG', '--']);
+});
+
+test('statistics show reported calls, exact tokens and versions independently of equipment', () => {
+  const { agents, card } = course('firstTry', {
+    ...openhands, usage: { toolCalls: 8, toolCallsByKind: { execute: 5, read: 3 }, turns: 4, inputTokens: 111, outputTokens: 42, cacheReadInputTokens: 0, costUsd: 0 },
+    harnessAgent: { name: 'OpenHands ACP', version: '2.3.4' }, ploegdVersion: '0.2.0-rc.100', agent: { id: 'ag-000000000001', name: 'Builder', version: 7 },
+  });
+  const html = card(agents[0]);
+  assert.match(text(html), /Tool calls 8 Turns 4 Tokens 153/);
+  assert.match(text(html), /Run statistics Tool calls by kind execute 5 read 3 Token counts Input tokens 111 Output tokens 42 Cached input 0/);
+  assert.match(text(html), /Reported versions Builder 7 OpenHands 1.36.0 OpenHands ACP 2.3.4 Ploeg 0.2.0-rc.100/);
+  assert.doesNotMatch(html, /Everything it was given/);
+  assert.doesNotMatch(card({ ...agents[0], harnessVersion: '<b>', ploegdVersion: '<img>', usage: { toolCallsByKind: { '<svg>': 1 } } }), /<b>|<img>|<svg>/);
+});
+
+test('missing tool counts stay unknown and an explicit zero wins over log observations', () => {
+  const { agents, card } = course('firstTry', { ...openhands, usage: null });
+  assert.doesNotMatch(text(card(agents[0])), /Tool calls|Calls in log|Turns/);
+  const known = text(card({ ...agents[0], observedCalls: 3, usage: { toolCalls: 0, turns: 0 } }));
+  assert.match(known, /Tool calls 0 Turns 0/);
+  assert.doesNotMatch(known, /Calls in log/);
 });

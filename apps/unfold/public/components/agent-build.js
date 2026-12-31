@@ -1,6 +1,6 @@
 import { escape } from '../core/dom.js';
 import { elapsedTag } from '../core/elapsed.js';
-import { compactCount, duration, modelName, money, plural } from '../core/format.js';
+import { compactCount, count, duration, modelName, money, plural } from '../core/format.js';
 import { harnessMark, modelMark } from '../core/harnesses.js';
 import { icon } from '../core/icons.js';
 import { partTag } from './agent-pair.js';
@@ -91,8 +91,15 @@ function skillsOf({ equipment, skillUse, status }, id) {
 function insideOf(agent, id) {
   const { equipment } = agent;
   if (agent.own) return [{ note: 'That person’s own agent, with its own skills and tools. Ploeg does not see them.' }];
-  if (equipment) return [skillsOf(agent, `${id}-skills`), given('Tools', toolNames(equipment), `${id}-tools`)];
-  return agent.waiting ? [] : [{ note: 'Which skills and tools it had was not recorded for this Run.' }];
+  const observed = agent.observedSkills?.length ? given('Skills seen in the log', agent.observedSkills, `${id}-opened`) : null;
+  if (equipment) {
+    const held = [skillsOf(agent, `${id}-skills`), given('Tools', toolNames(equipment), `${id}-tools`)];
+    if (observed && (!agent.skillUse || !equipment.skills.length)) held.push(observed);
+    return held;
+  }
+  if (agent.waiting) return [];
+  const note = 'No saved list of skills or tools. Older versions of Ploeg didn’t record it.';
+  return [observed ? { ...observed, note } : { note }];
 }
 
 function modelNote(model) {
@@ -102,9 +109,10 @@ function modelNote(model) {
 }
 
 function drawingOf(agent, id) {
+  const version = agent.harness?.version;
   const { harness, model } = agent, later = 'Known once it starts', silent = 'Not reported';
   return agentParts({
-    harness: harness ? { name: harness.name, mark: harnessMark(harness.key), note: harness.version ? `Version ${harness.version}` : '' } : { missing: agent.waiting ? later : silent },
+    harness: harness ? { name: harness.name, mark: harnessMark(harness.key), note: version ? `Version ${version}` : '' } : { missing: agent.waiting ? later : silent },
     model: model ? { name: model.name, mark: modelMark(model.gatewayName || model.name), note: modelNote(model) } : { missing: agent.own ? 'Chosen in that person’s own app' : agent.waiting ? later : silent },
     inside: insideOf(agent, id), place: model, gateway: agent.gateway,
   });
@@ -115,6 +123,8 @@ function figures(agent, now) {
   const working = agent.status === 'current';
   const list = [
     [working ? 'At work for' : 'Time', working ? elapsedTag(agent.startedAt, now) : escape(span(agent.seconds))],
+    [agent.usage?.toolCalls != null ? 'Tool calls' : 'Calls in log', agent.usage?.toolCalls != null || agent.observedCalls ? escape(count(agent.usage?.toolCalls ?? agent.observedCalls)) : ''],
+    ['Turns', agent.usage?.turns == null ? '' : escape(count(agent.usage.turns))],
     ['Tokens', agent.tokens === null ? '' : escape(compactCount(agent.tokens))],
     ['Cost', agent.costUsd === null ? '' : escape(money(agent.costUsd))],
   ].filter(([, value]) => value);
@@ -132,6 +142,27 @@ function group(title, items) {
 }
 
 const recorded = (name, note = '') => `<li><strong>${escape(readableName(name))}</strong>${note ? `<span class="agent-build-note">${escape(note)}</span>` : ''}</li>`;
+
+function statistics(agent, id) {
+  if (agent.waiting) return '';
+  const usage = agent.usage ?? {};
+  const kinds = Object.entries(usage.toolCallsByKind ?? {}).sort(([, a], [, b]) => b - a);
+  const versions = [
+    agent.made && [agent.made.name, agent.made.version],
+    agent.harnessVersion && [agent.harness?.name || 'Harness', agent.harnessVersion],
+    agent.harnessAgent?.version && [agent.harnessAgent.name, agent.harnessAgent.version],
+    agent.ploegdVersion && ['Ploeg', agent.ploegdVersion],
+  ].filter(Boolean);
+  const tokens = [['Input tokens', usage.inputTokens], ['Output tokens', usage.outputTokens], ['Cached input', usage.cacheReadInputTokens]].filter(([, value]) => value != null);
+  const row = ([name, value]) => `<li><span>${escape(name)}</span><strong class="num">${escape(value)}</strong></li>`;
+  const totals = entries => entries.map(([name, value]) => row([name, count(value)]));
+  const body = [
+    group('Tool calls by kind', totals(kinds)),
+    group('Token counts', totals(tokens)),
+    group('Reported versions', versions.map(row)),
+  ].join('');
+  return body ? `<details class="agent-build-everything" id="${id}-statistics"><summary>Run statistics${icon('chevron-down')}</summary><div class="agent-build-record agent-build-stats">${body}</div></details>` : '';
+}
 
 function everything(agent, id) {
   const { equipment, limits } = agent;
@@ -161,5 +192,5 @@ export function agentBuild(agent, { id, now = Date.now(), doing = '', actions = 
   const name = agent.made ? `<a href="#agents/${escape(agent.made.id)}">${escape(agent.made.name)}</a>` : escape(agent.role);
   const about = [agent.made ? agent.role : '', agent.task, agent.round ? `Round ${agent.round}` : '', agent.tries > 1 ? plural(agent.tries, 'try', 'tries') : ''].filter(Boolean).join(' · ');
   const said = [agent.did ? `<strong>${escape(agent.did)}.</strong>` : '', agent.why ? escape(agent.why) : ''].filter(Boolean).join(' ');
-  return `<section class="agent-build" id="${escape(id)}" data-run="${escape(agent.runId)}" aria-labelledby="${own}"><header class="agent-build-head"><div><h3 class="agent-build-name" id="${own}">${name}</h3><p class="agent-build-note">${escape(about)}</p></div>${said ? `<p class="agent-build-did">${said}</p>` : ''}${actions ? `<div class="agent-build-actions">${actions}</div>` : ''}</header>${doing}${drawingOf(agent, own)}<footer class="agent-build-foot">${figures(agent, now)}${everything(agent, own)}</footer></section>`;
+  return `<section class="agent-build" id="${escape(id)}" data-run="${escape(agent.runId)}" aria-labelledby="${own}"><header class="agent-build-head"><div><h3 class="agent-build-name" id="${own}">${name}</h3><p class="agent-build-note">${escape(about)}</p></div>${said ? `<p class="agent-build-did">${said}</p>` : ''}${actions ? `<div class="agent-build-actions">${actions}</div>` : ''}</header>${doing}${drawingOf(agent, own)}<footer class="agent-build-foot">${figures(agent, now)}${statistics(agent, own)}${everything(agent, own)}</footer></section>`;
 }
