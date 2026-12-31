@@ -3703,6 +3703,16 @@ paths:
                         tenant: { type: string }
                         visible: { type: boolean }
                         mayEdit: { type: boolean }
+                        suggested:
+                          description: Configured interactive Lists offered to the Tenant administrator in a browser. Each suggestion can be added with createClientProject using tenant, name and targets.
+                          type: array
+                          items:
+                            type: object
+                            required: [name, targets, lists]
+                            properties:
+                              name: { type: string }
+                              targets: { type: array, items: { type: string } }
+                              lists: { type: array, items: { type: string } }
                         projects: { type: array, items: { $ref: '#/components/schemas/ClientProject' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
