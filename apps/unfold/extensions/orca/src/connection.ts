@@ -11,7 +11,6 @@ export type Credential = { server: string; user: string; demo: boolean; token?: 
 /** Where the credential is kept. */
 export type Vault = { read(): Promise<string | null>; write(value: string): Promise<void>; forget(): Promise<void> };
 
-const secretKey = 'credential';
 const rotateWithinMs = 23 * 24 * 3600_000;
 const sessionCookie = /^(?:__Host-)?unfold=[A-Za-z0-9_-]{32,200}$/;
 
@@ -28,7 +27,7 @@ export function serverAddress(value: string): string {
 }
 
 /** Orca's encrypted secrets, or a file only the person can read where this computer has no key store. */
-export async function vaultOf(orca: Pick<OrcaHost, 'host' | 'secrets'>, file = credentialFile()): Promise<Vault> {
+export async function vaultOf(orca: Pick<OrcaHost, 'host' | 'secrets'>, file = credentialFile(), secretKey = 'credential'): Promise<Vault> {
   const protection = await orca.host.call('secrets.protection').then(answer => answer.status, () => 'unavailable');
   return protection === 'unavailable' ? fileVault(file) : { read: () => orca.secrets.get(secretKey), write: value => orca.secrets.set(secretKey, value), forget: () => orca.secrets.delete(secretKey) };
 }

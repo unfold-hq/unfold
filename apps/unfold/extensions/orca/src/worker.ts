@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { destination, scoped, scopedAnswer, scopedBoard, scopedProject, spaceKey } from './spaces.ts';
 import { hostname } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, projectsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Changes } from './changes.ts';
 import { Computer, type Docker, type News } from './computer.ts';
-import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
+import { Connection, credentialFile, serverAddress, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
 import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectHere, ProjectView, Requests, StartInput, TakenTicket, TicketRef, Tone } from './contract.ts';
 import { fitted, longest, type OrcaHost } from './host.ts';
 import { Looks, sayToAgents, tellProject } from './look.ts';
@@ -39,6 +40,12 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : S
 export class UnfoldPlugin {
   /** Resolves once the kept sign-in was picked up. */
   readonly ready: Promise<void>;
+  #spaces = new Map<string, UnfoldPlugin>();
+  #handlers = new Map<string, (input: any) => unknown>();
+  #optionsForSpace: PluginOptions;
+  #parent?: UnfoldPlugin;
+  #address = '';
+  #changing = false;
   #orca: OrcaHost;
   #run: Run;
   #workspaces: Workspaces;
@@ -67,7 +74,15 @@ export class UnfoldPlugin {
   #failures = 0;
   #stopped = false;
 
-  constructor(orca: OrcaHost, options: PluginOptions = {}) {
+  constructor(orca: OrcaHost, options: PluginOptions = {}, space?: { parent: UnfoldPlugin; address: string }) {
+    this.#optionsForSpace = options;
+    if (space) {
+      this.#parent = space.parent;
+      this.#address = space.address;
+      const prefix = spaceKey(space.address);
+      const storage = orca.storage;
+      orca = { ...orca, storage: { get: key => storage.get(prefix + '.' + key), set: (key, value) => storage.set(prefix + '.' + key, value) } };
+    }
     this.#orca = orca;
     this.#run = options.run ?? runProgram;
     this.#workspaces = new Workspaces(orca, this.#run);
@@ -77,15 +92,16 @@ export class UnfoldPlugin {
     this.#answerEveryMs = options.answerEveryMs ?? answerLookMs;
     this.#stepsEveryMs = options.stepsEveryMs ?? stepsLookMs;
     this.#openings = new Openings({ machine: machineName(hostname()), unfold: () => this.#connection.unfold, open: change => this.#openFromUnfold(change), log: message => orca.log(message), ...(options.wait ? { wait: options.wait } : {}) });
-    this.#registerCommands();
+    if (!space) this.#registerCommands();
     this.#registerPanel();
-    orca.events.on('workspace.changed', ({ context }) => this.#focused(context));
-    orca.hooks.on('agent.launch.before', (event, next) => this.#nameWorkItem(event, next));
+    if (!space) orca.events.on('workspace.changed', ({ context }) => this.#focused(context));
+    if (!space) orca.hooks.on('agent.launch.before', (event, next) => this.#nameWorkItem(event, next));
     this.ready = this.#begin(options);
   }
 
   /** Stops following Unfold. */
   stop(): void {
+    for (const child of this.#spaces.values()) child.stop();
     this.#stopped = true;
     this.#openings.stop();
     clearTimeout(this.#timer);
@@ -94,10 +110,75 @@ export class UnfoldPlugin {
   async #begin({ vault, claudeCodeServer = serverOfClaudeCode, fetch, wait }: PluginOptions): Promise<void> {
     this.#connection = new Connection({ vault: vault ?? await vaultOf(this.#orca), changed: () => this.#connectionChanged(), ...(fetch ? { fetch } : {}), ...(wait ? { wait } : {}) });
     const chosen = String(await this.#orca.settings.get('server') ?? '');
-    this.#suggested = chosen || await claudeCodeServer();
+    this.#suggested = this.#address || chosen || await claudeCodeServer();
     this.#focused(await this.#orca.host.call('workspace.readContext').catch(() => null));
     await this.#computer.begin();
     await this.#connection.restore(this.#suggested);
+    if (!this.#parent) {
+      const servers = await this.#orca.storage.get('spaces') ?? [];
+      for (const server of servers) {
+        try {
+          const address = serverAddress(server);
+          if (address !== this.#connection.view.server && !this.#spaces.has(spaceKey(address))) await this.#addSpace(address);
+        } catch { this.#orca.log('An additional Unfold connection could not be restored.'); }
+      }
+      if (this.#spaces.size) this.#publish();
+    }
+  }
+
+  async #addSpace(address: string): Promise<UnfoldPlugin> {
+    const key = spaceKey(address);
+    const vault = await vaultOf(this.#orca, credentialFile() + '.' + key, 'credential.' + key);
+    const child = new UnfoldPlugin(this.#orca, { ...this.#optionsForSpace, vault }, { parent: this, address });
+    await child.ready;
+    if (this.#stopped) { child.stop(); throw new Error('Unfold stopped.'); }
+    this.#spaces.set(key, child);
+    return child;
+  }
+
+  async #manage(action: string, input: { server: string; name?: string; password?: string }): Promise<PanelState> {
+    if (this.#changing) throw new Error('Another connection is changing.');
+    this.#changing = true;
+    try {
+      const server = serverAddress(input.server), key = spaceKey(server);
+      if (server === this.#connection.view.server) throw new Error('This is the original server.');
+      let child = this.#spaces.get(key);
+      if (!child && action === 'connect') {
+        child = await this.#addSpace(server);
+        await this.#saveSpaces();
+      }
+      if (!child) throw new Error('This Unfold server is disconnected.');
+      if (action === 'remove') {
+        await child.#connection.signOut();
+        child.stop();
+        this.#spaces.delete(key);
+        await this.#saveSpaces();
+      } else {
+        if (child.#connection.view.phase === 'ready') throw new Error('Already connected.');
+        if (action === 'password') await child.#connection.signInWithPassword(input.name ?? '', input.password ?? '');
+        else await child.#connection.connect(server);
+        await child.#looking;
+      }
+      this.#publish();
+      return this.#state();
+    } finally { this.#changing = false; }
+  }
+
+  async #saveSpaces(): Promise<void> {
+    await this.#orca.storage.set('spaces', [...this.#spaces.values()].map(child => child.#address));
+  }
+
+  async #hereAcrossSpaces(input: Requests['project-here']['input']): Promise<ProjectHere> {
+    const { key, local } = destination('project-here', input);
+    const active: [string, UnfoldPlugin][] = [['', this], ...this.#spaces.entries()];
+    const choices = active.flatMap(([prefix, child]) => child.#state().projects.map(row => ({
+      id: scoped(prefix, row.id), name: row.name, server: child.#connection.view.server
+    })));
+    if (!input.chosen) return { id: '', repository: '', choices };
+    const child = key ? this.#spaces.get(key) : this;
+    if (!child || child.#connection.view.phase !== 'ready') return { id: '', repository: '', choices };
+    const answer = await child.#projectHere({ ...input, chosen: local.chosen! });
+    return { ...answer, choices, id: answer.id === local.chosen ? input.chosen : '' };
   }
 
   #registerCommands(): void {
@@ -107,11 +188,33 @@ export class UnfoldPlugin {
   }
 
   #registerPanel(): void {
-    const handle = <K extends keyof Requests>(name: K, handler: Handler<K>) => this.#orca.panels.handle(name, async input => { await this.ready; return handler(input); });
+    const handle = <K extends keyof Requests>(name: K, handler: Handler<K>) => {
+      this.#handlers.set(name, handler);
+      if (!this.#parent) this.#orca.panels.handle(name, async input => {
+        await this.ready;
+        if (name.startsWith('space-') || ['connect', 'password', 'sign-out', 'cancel-sign-in', 'start-form', 'start-preview'].includes(name)) return handler(input);
+        if (name === 'refresh') await Promise.all([...this.#spaces.values()].map(child => child.#lookAgain()));
+        if (name === 'project-here' && (this.#spaces.size || input.chosen?.startsWith('@'))) return this.#hereAcrossSpaces(input);
+        const { key, local } = destination(name, input);
+        if (!key) return handler(input);
+        const child = this.#spaces.get(key);
+        if (!child || child.#connection.view.phase !== 'ready') throw new Error('This Unfold server is disconnected.');
+        if (name === 'show') return handler(input);
+        return scopedAnswer(key, name, await child.#handlers.get(name)!(local));
+      });
+    };
+    handle('space-connect', input => this.#manage('connect', input));
+    handle('space-password', input => this.#manage('password', input));
+    handle('space-remove', input => this.#manage('remove', input));
     handle('state', () => this.#state());
     handle('connect', async ({ server }) => {
+      if (this.#spaces.has(spaceKey(serverAddress(server)))) throw new Error('This server is already listed.');
+      if (this.#spaces.size && this.#suggested && serverAddress(server) !== serverAddress(this.#suggested)) throw new Error('Reconnect the original server or add another connection.');
       await this.#connection.connect(server);
-      if (this.#connection.view.phase !== 'signed-out') await this.#orca.settings.set('server', this.#connection.view.server);
+      if (this.#connection.view.phase !== 'signed-out') {
+        this.#suggested = this.#connection.view.server;
+        await this.#orca.settings.set('server', this.#suggested);
+      }
       return this.#settledState();
     });
     handle('password', async ({ name, password }) => { await this.#connection.signInWithPassword(name, password); return this.#settledState(); });
@@ -155,7 +258,11 @@ export class UnfoldPlugin {
   get #board(): Board | null { return this.#read && boardOf(this.#read, this.#focus.branch); }
 
   #state(): PanelState {
-    return { connection: this.#connection.view, suggestedServer: this.#suggested, board: this.#board, projects: this.#read ? projectsOf(this.#read) : [], problem: this.#problem, asked: this.#asked };
+    const spaces = [...this.#spaces].map(([key, child]) => {
+      const { connection, projects, board, problem } = child.#state();
+      return { connection, problem, projects: projects.map(row => ({ ...row, id: scoped(key, row.id) })), board: scopedBoard(key, board) };
+    });
+    return { ...(spaces.length ? { spaces } : {}), connection: this.#connection.view, suggestedServer: this.#suggested, board: this.#board, projects: this.#read ? projectsOf(this.#read) : [], problem: this.#problem, asked: this.#asked };
   }
 
   async #settledState(): Promise<PanelState> {
@@ -165,11 +272,18 @@ export class UnfoldPlugin {
 
   #status(): { text: string; tooltip: string; tone: Tone } {
     const board = this.#board;
+    if (this.#spaces.size) {
+      const connected = [this, ...this.#spaces.values()].filter(child => child.#connection.view.phase === 'ready');
+      const count = connected.reduce((total, child) => total + (child.#board?.needs ?? 0), 0);
+      if (connected.length) return { text: count ? `${count} waiting` : 'Unfold', tooltip: `${count} waiting across ${connected.length} connected servers`, tone: count ? 'warning' : 'neutral' };
+    }
     if (this.#connection.view.phase !== 'ready') return { text: 'Unfold', tooltip: 'Sign in to Unfold', tone: 'neutral' };
     return board ? statusOf(board) : { text: 'Unfold', tooltip: this.#problem || 'Reading Unfold', tone: 'neutral' };
   }
 
   #publish(): void {
+    if (this.#stopped) return;
+    if (this.#parent) { this.#parent.#publish(); return; }
     const status = this.#status();
     void this.#orca.host.call('statusBar.update', { id: 'waiting', ...status, tooltip: fitted(status.tooltip, longest.tooltip) }).catch(error => this.#orca.log(`The status bar was not updated: ${messageOf(error)}`));
     this.#orca.panels.post('state', this.#state());
@@ -234,7 +348,7 @@ export class UnfoldPlugin {
 
   #focused(context: { workspaceId?: string; branch?: string } | null): void {
     this.#focus = { workspaceId: context?.workspaceId ?? '', branch: context?.branch ?? '' };
-    if (this.#read) this.#orca.panels.post('state', this.#state());
+    if (this.#read) this.#publish();
   }
 
   #listed(id: string): Json | undefined { return this.#read ? itemsOf(this.#read).find(item => String(item.id) === id) : undefined; }
@@ -272,7 +386,7 @@ export class UnfoldPlugin {
         await pause(this.#stepsEveryMs, undefined, { ref: false });
         const { id, until } = this.#watched, unfold = this.#connection.unfold;
         if (this.#stopped || !unfold || until < Date.now()) return;
-        this.#orca.panels.post('steps', { id, steps: await this.#steps.read(unfold, await this.#detail(id)) });
+        this.#orca.panels.post('steps', { id: this.#address ? scoped(spaceKey(this.#address), id) : id, steps: await this.#steps.read(unfold, await this.#detail(id)) });
       }
     } catch (error) { this.#orca.log(`The agent's steps were not followed: ${messageOf(error)}`); } finally { this.#watching = false; }
   }
@@ -326,7 +440,7 @@ export class UnfoldPlugin {
       for (let answering = true; answering && !this.#stopped;) {
         await pause(this.#answerEveryMs, undefined, { ref: false });
         const project = await readProject(this.#unfold, id, this.#standing);
-        this.#orca.panels.post('project', project);
+        this.#orca.panels.post('project', this.#address ? scopedProject(spaceKey(this.#address), project) : project);
         answering = project.answering;
       }
     } catch (error) { this.#orca.log(`The answer was not followed: ${messageOf(error)}`); } finally { this.#answering.delete(id); }
@@ -359,7 +473,8 @@ export class UnfoldPlugin {
     return { message: `${message} The branch opens here in a worktree of its own.`, confirm: confirms['do-myself'], perform: async (...agreed) => {
       const done = await perform(...agreed), id = String(done.result.workItem.id);
       const opened = await this.#changeOf(id).then(change => this.#open(change)).then(({ said }) => said, error => `It is not open here yet. ${messageOf(error)}`);
-      this.#asked = { view: 'work', id, started, at: Date.now() };
+      const owner = this.#parent ?? this;
+      owner.#asked = { view: 'work', id: this.#address ? scoped(spaceKey(this.#address), id) : id, started, at: Date.now() };
       return { ...done, said: `Work Item ${id} is yours. ${opened}` };
     } };
   }
@@ -416,7 +531,7 @@ export class UnfoldPlugin {
   }
 
   async #nameWorkItem(event: Json, next: (event?: Json) => unknown): Promise<unknown> {
-    if (!event.workspaceId) return next(event);
+    if (!event.workspaceId || this.#spaces.size) return next(event);
     const workspace = (await this.#workspaces.list()).find(entry => [entry.id, entry.launchId].includes(event.workspaceId));
     const id = workspace && (this.#opened.get(workspace.branch) ?? (this.#read ? itemOn(this.#read, workspace.branch)?.id : undefined) ?? workItemOf(workspace.path));
     return next(id ? { ...event, env: { ...event.env, UNFOLD_WORK_ITEM: String(id) } } : event);
@@ -428,6 +543,7 @@ export class UnfoldPlugin {
   }
 
   async #show(view: Asked['view'], id = ''): Promise<string> {
+    if (this.#parent) return this.#parent.#show(view, scoped(spaceKey(this.#address), id));
     this.#asked = { view, id, started: false, at: Date.now() };
     this.#publish();
     const command = process.env.ORCA_CLI_COMMAND || 'orca';

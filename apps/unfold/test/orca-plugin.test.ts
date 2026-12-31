@@ -317,3 +317,68 @@ test('a command shows the panel where it should start', async t => {
   assert.equal((await told(orca, state => Boolean(state.asked))).asked!.view, 'start');
   assert.match(run.lines.at(-1)!, / plugin open unfold-hq\.unfold --panel unfold$/);
 });
+
+test('two servers with identical work ids stay separate across restart and sign-out', async t => {
+  const other = await application('demo');
+  t.after(() => other.close());
+  const visited: string[] = [];
+  const options = { fetch: async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    visited.push(new URL(String(input)).origin);
+    return fetch(input, init);
+  } };
+  const { ask, orca, server, worker, vault } = await atTheDemo(t, fakeOrca(), options);
+  const first = await ask('state');
+  const second = await ask('space-connect', { server: other.url });
+  assert.equal(second.connection.server, server.url);
+  assert.equal(second.spaces?.[0]?.connection.phase, 'ready');
+  const row = first.board!.groups[0]!.rows[0]!;
+  const scoped = second.spaces![0]!.board!.groups[0]!.rows[0]!;
+  assert.notEqual(row.id, scoped.id);
+  worker.stop();
+  const restored = await plugin(t, orca, { ...options, vault });
+  await restored.ask('refresh');
+  visited.length = 0;
+  await restored.ask('work', { id: scoped.id });
+  assert.deepEqual([...new Set(visited)], [other.url]);
+  visited.length = 0;
+  await assert.rejects(restored.ask('ticket-give', { source: scoped.id, id: '1', project: 'primary', team: '', revision: '', doneWhen: '' }), /different/);
+  assert.deepEqual(visited, []);
+  await restored.ask('space-remove', { server: other.url });
+  await assert.rejects(restored.ask('work', { id: scoped.id }), /disconnected/);
+  assert.equal((await restored.ask('state')).connection.server, server.url);
+});
+
+test('project choices and cached tracker details stay on their own server', async t => {
+  const fetcher: typeof fetch = async input => {
+    const { origin, pathname } = new URL(String(input));
+    const project = { id: 'same', name: 'Shop', targets: [] };
+    const task = { id: '1', sourceId: 'list', revision: '1', title: origin, text: '' };
+    switch (pathname) {
+      case '/api/bootstrap': return answered(200, { user: { name: 'Ada' } });
+      case '/api/ploeg/now': return answered(200, { projects: [project], waiting: [], items: [] });
+      case '/api/ploeg/start-options': return answered(200, { projects: [project], targets: [] });
+      case '/api/client-projects/same': return answered(200, { project });
+      case '/api/client-projects/same/links': return answered(200, { lists: [{ id: 'list' }] });
+      case '/api/task-sources': return answered(200, [{ id: 'list', name: 'Work', provider: 'clickup' }]);
+      case '/api/task-sources/list/tasks': return answered(200, { tasks: [{ ...task, titleOnly: true }] });
+      case '/api/task-sources/list/tasks/1': return answered(200, { task });
+      default: return answered(404, {});
+    }
+  };
+  const { ask } = await plugin(t, fakeOrca(), { fetch: fetcher });
+  await ask('connect', { server: 'https://one.example' });
+  await ask('space-connect', { server: 'https://two.example' });
+  const here = { path: '/app', name: 'Shop', chosen: '' };
+  const { choices, id } = await ask('project-here', here);
+  assert.equal(id, '');
+  assert.equal(choices.length, 2);
+  for (const choice of choices) {
+    const selected = await ask('project-here', { ...here, chosen: choice.id });
+    assert.equal(selected.id, choice.id);
+    const { lists } = await ask('project-tickets', { id: selected.id });
+    const row = lists[0]!.tickets[0]!;
+    assert.equal(row.title, choice.server);
+    assert.equal(row.source, lists[0]!.id);
+    assert.equal((await ask('ticket', { source: row.source, id: row.id })).title, choice.server);
+  }
+});

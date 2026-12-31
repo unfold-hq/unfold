@@ -32,7 +32,15 @@ const preview = atom<Preview | null>(null)
 const busy = atom('')
 const notice = atom<Notice | null>(null)
 const address = atom<string | null>(null)
-const signIn = atom({ name: '', password: '' })
+const extraAddress = atom<string | null>(null)
+const emptyCredentials = { name: '', password: '' }
+const signIn = atom<Record<string, typeof emptyCredentials>>({})
+const credentialsFor = (server: string) => read(signIn)[server] ?? emptyCredentials
+function takeCredentials(server: string) {
+  const credentials = credentialsFor(server)
+  update(signIn, all => ({ ...all, [server]: emptyCredentials }))
+  return credentials
+}
 
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
@@ -119,8 +127,8 @@ export function setup(ctx: PanelContext): void {
 
 const typedAddress = (): string => read(address) ?? (read(state)?.connection.server || read(state)?.suggestedServer || '')
 const connect = () => during('Connecting', async () => receive(await plugin.request('connect', { server: typedAddress() }, { timeoutMs: 60_000 })))
-const withPassword = () => during('Signing in', async () => { receive(await plugin.request('password', read(signIn), { timeoutMs: 60_000 })); set(signIn, { name: '', password: '' }) })
-const cancelSignIn = () => during('Cancelling', async () => receive(await plugin.request('cancel-sign-in')))
+const withPassword = () => during('Signing in', async () => { receive(await plugin.request('password', takeCredentials(read(state)?.connection.server ?? ''), { timeoutMs: 60_000 })) })
+const cancelSignIn = () => during('Cancelling', async () => { takeCredentials(read(state)?.connection.server ?? ''); receive(await plugin.request('cancel-sign-in')) })
 const signOut = () => during('Signing out', async () => { receive(await plugin.request('sign-out')); set(view, { name: 'board' }) })
 const refresh = () => during('Refreshing', async () => { receive(await plugin.request('refresh', undefined, { timeoutMs: 60_000 })); await load(read(view)) })
 
@@ -207,7 +215,7 @@ function AddressForm({ connection }: { connection: Extract<ConnectionView, { pha
   )
 }
 
-function ApprovalStep({ connection }: { connection: Extract<ConnectionView, { phase: 'approving' }> }) {
+function ApprovalStep({ connection, cancel = cancelSignIn }: { cancel?: () => void; connection: Extract<ConnectionView, { phase: 'approving' }> }) {
   return (
     <Stack gap="md">
       <Heading>Approve this app in Unfold</Heading>
@@ -215,22 +223,22 @@ function ApprovalStep({ connection }: { connection: Extract<ConnectionView, { ph
       <Heading level={2}>{connection.userCode}</Heading>
       <Button variant="solid" tone="accent" icon="open-external" onPress={() => shell.openExternal(connection.url)}>Open the sign-in page</Button>
       <Spinner label="Waiting for your approval" />
-      <Button variant="ghost" onPress={cancelSignIn}>Cancel</Button>
+      <Button variant="ghost" onPress={cancel}>Cancel</Button>
     </Stack>
   )
 }
 
-function PasswordForm({ connection }: { connection: Extract<ConnectionView, { phase: 'password' }> }) {
-  const typed = read(signIn)
+function PasswordForm({ connection, cancel = cancelSignIn, submit = withPassword }: { cancel?: () => void; submit?: () => Promise<void>; connection: Extract<ConnectionView, { phase: 'password' }> }) {
+  const typed = credentialsFor(connection.server)
   return (
     <Stack gap="md">
       <Heading>Sign in to {connection.server.replace(/^https?:\/\//, '')}</Heading>
       {connection.error ? <Callout tone="danger" icon="warning" title="Not signed in">{connection.error}</Callout> : null}
-      <Input label="Name" value={typed.name} onChange={name => update(signIn, now => ({ ...now, name }))} />
-      <Input label="Password" type="password" value={typed.password} onChange={password => update(signIn, now => ({ ...now, password }))} onSubmit={withPassword} />
+      <Input label="Name" value={typed.name} onChange={name => update(signIn, now => ({ ...now, [connection.server]: { ...typed, name } }))} />
+      <Input label="Password" type="password" value={typed.password} onChange={password => update(signIn, now => ({ ...now, [connection.server]: { ...typed, password } }))} onSubmit={submit} />
       <Row gap="sm">
-        <Button variant="solid" tone="accent" onPress={withPassword} disabled={Boolean(read(busy)) || !typed.name || !typed.password}>Sign in</Button>
-        <Button variant="ghost" onPress={cancelSignIn}>Cancel</Button>
+        <Button variant="solid" tone="accent" onPress={submit} disabled={Boolean(read(busy)) || !typed.name || !typed.password}>Sign in</Button>
+        <Button variant="ghost" onPress={cancel}>Cancel</Button>
       </Row>
       <Busy />
     </Stack>
@@ -265,6 +273,53 @@ function ProjectList({ projects }: { projects: PanelState['projects'] }) {
   return projects.length ? <Stack gap="xs"><Heading level={3}>Projects</Heading><List label="Projects">{projects.map(entry => <ListItem key={entry.id} title={entry.name} {...(entry.waiting ? { description: `${entry.waiting} waiting on you` } : {})} icon="folder" onPress={() => show({ name: 'project', id: entry.id })} />)}</List></Stack> : null
 }
 
+function Servers({ now }: { now: PanelState }) {
+  const typed = read(extraAddress)
+  const add = (server: string) => during('Connecting', async () => {
+    receive(await plugin.request('space-connect', { server }, { timeoutMs: 60_000 }))
+    set(extraAddress, null)
+  })
+  return <Stack gap="md">
+    {now.spaces?.map(({ connection, projects, board, problem }) => {
+      const server = connection.server
+      const remove = () => during('Disconnecting', async () => {
+        takeCredentials(server)
+        receive(await plugin.request('space-remove', { server }))
+      })
+      const submit = () => during('Signing in', async () => {
+        const credentials = takeCredentials(server)
+        receive(await plugin.request('space-password', { server, ...credentials }, { timeoutMs: 60_000 }))
+      })
+      return <Stack key={server} gap="sm">
+        <Separator />
+        <Heading level={2}>{server.replace(/^https?:\/\//, '')}</Heading>
+        {problem ? <Callout tone="warning" title="Not up to date">{problem}</Callout> : null}
+        {connection.phase === 'approving' ? <ApprovalStep connection={connection} cancel={remove} /> : null}
+        {connection.phase === 'password' ? <PasswordForm connection={connection} cancel={remove} submit={submit} /> : null}
+        {connection.phase === 'connecting' ? <Spinner label="Connecting" /> : null}
+        {connection.phase === 'signed-out' ? <Stack gap="xs">
+          {connection.error ? <Text>{connection.error}</Text> : null}
+          <Button onPress={() => add(server)}>Reconnect</Button>
+          <Button variant="ghost" onPress={remove}>Remove server</Button>
+        </Stack> : null}
+        {connection.phase === 'ready' ? <Stack gap="sm">
+          <ProjectList projects={projects} />
+          {board?.groups.map(group => <Group key={group.key} group={group} />)}
+          <Button variant="ghost" onPress={remove}>Disconnect {connection.user}</Button>
+        </Stack> : null}
+      </Stack>
+    })}
+    {typed === null ? <Button variant="ghost" icon="add" onPress={() => set(extraAddress, '')}>Add Unfold server</Button> :
+      <Stack gap="sm">
+        <Input label="Another Unfold address" value={typed} onChange={value => set(extraAddress, value)} onSubmit={() => add(typed)} />
+        <Row gap="sm">
+          <Button disabled={!typed.trim() || Boolean(read(busy))} onPress={() => add(typed)}>Connect</Button>
+          <Button variant="ghost" onPress={() => set(extraAddress, null)}>Cancel</Button>
+        </Row>
+      </Stack>}
+  </Stack>
+}
+
 function BoardView({ now }: { now: PanelState }) {
   const { board } = now
   const connection = now.connection.phase === 'ready' ? now.connection : null
@@ -289,6 +344,7 @@ function BoardView({ now }: { now: PanelState }) {
         <Text muted size="xs" truncate>{connection?.demo ? 'Demo' : connection?.user} · {connection?.server.replace(/^https?:\/\//, '')}</Text>
         <Button size="xs" variant="ghost" onPress={signOut}>Sign out</Button>
       </Row>
+      <Servers now={now} />
     </Stack>
   )
 }
@@ -424,7 +480,7 @@ function WorkBody({ item }: { item: WorkView }) {
     <Stack gap="md">
       <Stack gap="xs">
         <Heading level={2}>{item.title}</Heading>
-        <Row gap="xs"><Badge tone={item.tone}>{item.state}</Badge><Text muted size="xs">Work Item {item.id}</Text></Row>
+        <Row gap="xs"><Badge tone={item.tone}>{item.state}</Badge><Text muted size="xs">Work Item {item.id.split('/').pop()}</Text></Row>
         {item.sentence ? <Text>{item.sentence}</Text> : null}
         {item.next ? <Text muted>{item.next}</Text> : null}
       </Stack>
@@ -662,7 +718,7 @@ function SignInPage({ connection }: { connection: ConnectionView }) {
 export default function Panel() {
   const now = read(state)
   if (!now) return read(notice) ? <NoticeLine /> : <Skeleton lines={6} label="Starting Unfold" />
-  if (now.connection.phase !== 'ready') return <SignInPage connection={now.connection} />
+  if (now.connection.phase !== 'ready' && (!now.spaces?.length || read(view).name === 'board')) return <Stack gap="md"><SignInPage connection={now.connection} />{now.spaces?.length ? <Servers now={now} /> : null}</Stack>
   const current = read(view)
   if (current.name === 'work') return <WorkPage />
   if (current.name === 'project') return <ProjectPage />
