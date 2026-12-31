@@ -5,7 +5,7 @@ export const changeTypes = ['added', 'changed', 'deprecated', 'removed', 'fixed'
 export type ChangeType = typeof changeTypes[number];
 export const changeHeadings: Record<ChangeType, string> = { added: 'Added', changed: 'Changed', deprecated: 'Deprecated', removed: 'Removed', fixed: 'Fixed', security: 'Security' };
 
-export type Change = { id: string; type: ChangeType; highlight: boolean; summary: string; details: string };
+export type Change = { id: string; type: ChangeType; highlight: boolean; summary: string; details: string; nl?: string; example?: string; examplenl?: string };
 export type Release = { version: string; date: string | null; changes: Change[] };
 export type Changelog = { releases: Release[]; unreleased: Change[] };
 export type ReleasedIndex = { releases: { version: string; date: string | null; changes: string[] }[] };
@@ -33,7 +33,8 @@ export function parseFragment(id: string, text: string): Change {
   for (const line of match[1].split('\n').filter(line => line.trim())) {
     const field = /^([a-z]+):\s*(.*?)\s*$/.exec(line);
     if (!field) return fail(`cannot read the front matter line "${line}"`);
-    if (!['type', 'highlight'].includes(field[1])) return fail(`knows no front matter field "${field[1]}"; use type and highlight`);
+    if (!['type', 'highlight', 'nl', 'example', 'examplenl'].includes(field[1])) return fail(`knows no front matter field "${field[1]}"`);
+    if (fields.has(field[1])) return fail(`duplicate field ${field[1]}`);
     fields.set(field[1], field[2]);
   }
   const type = fields.get('type') as ChangeType;
@@ -45,7 +46,15 @@ export function parseFragment(id: string, text: string): Change {
   if (!summary) return fail('needs a summary paragraph after the front matter');
   if (/^(#|[-*+] |\d+\. )/.test(summary)) return fail('the summary is one plain sentence, not a heading or a list');
   if (summary.length > summaryLimit) return fail(`the summary is ${summary.length} characters; keep it to ${summaryLimit} and put the rest in a second paragraph`);
-  return { id, type, highlight: highlight === 'true', summary, details: rest.join('\n\n').trim() };
+  const extras: Partial<Pick<Change, 'nl' | 'example' | 'examplenl'>> = {};
+  for (const key of ['nl', 'example', 'examplenl'] as const) {
+    const value = fields.get(key);
+    if (value === undefined) continue;
+    if (!value || value.length > (key === 'nl' ? summaryLimit : 320)) return fail(`empty or too long: ${key}`);
+    extras[key] = value;
+  }
+  if (extras.examplenl && !(extras.nl && extras.example)) return fail('examplenl needs nl and example');
+  return { ...extras, id, type, highlight: highlight === 'true', summary, details: rest.join('\n\n').trim() };
 }
 
 /** Every fragment in `directory`, by id. Throws a FragmentError naming each file that is not a valid fragment. */
@@ -90,8 +99,14 @@ export function loadChangelog(directory: string): Changelog {
 }
 
 function entry(change: Change): string {
-  const details = change.details ? `\n\n${change.details.split('\n').map(line => line ? `  ${line}` : '').join('\n')}` : '';
-  return `- ${change.summary}${details}`;
+  const title = change.highlight ? `**${change.summary}**` : change.summary;
+  const lines = [
+    change.nl && `**NL** · ${change.nl}`,
+    change.example && `**Show me** · ${change.example}`,
+    change.examplenl && `**Bekijk voorbeeld** · ${change.examplenl}`,
+    change.details,
+  ].filter(Boolean).join('\n\n');
+  return `- ${title}` + (lines ? '\n\n' + lines.split('\n').map(line => line ? `  ${line}` : '').join('\n') : '');
 }
 
 /** The Keep a Changelog sections for `changes`: a Highlights section with their details first, then one section per type. */
@@ -99,7 +114,7 @@ export function sectionsMarkdown(changes: Change[], level = 3): string {
   const hashes = '#'.repeat(level);
   const sections: string[] = [];
   const highlights = changes.filter(change => change.highlight);
-  if (highlights.length) sections.push(`${hashes} Highlights\n\n${ordered(highlights).map(change => `- **${change.summary}**${change.details ? `\n\n${change.details.split('\n').map(line => line ? `  ${line}` : '').join('\n')}` : ''}`).join('\n')}`);
+  if (highlights.length) sections.push(`${hashes} Highlights\n\n${ordered(highlights).map(entry).join('\n')}`);
   for (const type of changeTypes) {
     const rest = changes.filter(change => change.type === type && !change.highlight);
     if (rest.length) sections.push(`${hashes} ${changeHeadings[type]}\n\n${ordered(rest).map(entry).join('\n')}`);

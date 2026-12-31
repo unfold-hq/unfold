@@ -1,3 +1,4 @@
+import { language } from '../../core/language.js';
 import { escape } from '../../core/dom.js';
 import { compareVersions, releasesUrl, unseenReleases } from '../../core/changelog.js';
 import { date } from '../../core/format.js';
@@ -8,7 +9,15 @@ const kinds = { added: 'Added', changed: 'Changed', deprecated: 'Deprecated', re
 const order = Object.keys(kinds);
 const version = number => `<span class="num">${escape(number)}</span>`;
 
-function change({ summary, details, type, highlight }) {
+function change({ summary, details, type, highlight, example, nl, examplenl }) {
+  const dutch = nl && /^nl(?:-|$)/i.test(language);
+  const sample = dutch && examplenl ? examplenl : example;
+  if (sample) {
+    const label = dutch && examplenl ? 'Bekijk voorbeeld' : 'Show me';
+    const body = `<div class="prose" data-private><p lang="${dutch && examplenl ? 'nl' : 'en'}">${escape(sample)}</p>${details ? markdown(details, { baseLevel: 4 }) : ''}</div>`;
+    return openRow({ title: dutch ? nl : summary, meta: `${escape(kinds[type] ?? type)} · ${label}`, open: Boolean(highlight), body });
+  }
+  if (dutch) summary = nl;
   const line = { title: summary, meta: escape(kinds[type] ?? type) };
   return details ? openRow({ ...line, open: Boolean(highlight), body: `<div class="prose" data-private>${markdown(details, { baseLevel: 4 })}</div>` }) : row(line);
 }

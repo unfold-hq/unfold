@@ -85,3 +85,12 @@ test('each release lists the fragments its tag added, and a pull request that ch
   const index = JSON.parse(readFileSync(join(app, 'changes', 'released.json'), 'utf8'));
   assert.deepEqual(index.releases.map((release: { version: string; changes: string[] }) => [release.version, release.changes]), [['0.4.0-rc.2', ['feature']], ['0.4.0-rc.1', []]], 'the stable tag on the second candidate takes no note away from it');
 });
+
+test('examples travel with the right release note in both languages', () => {
+  const change = parseFragment('logs', fragment('type: changed\nnl: Zoek.\nexample: Search for X.\nexamplenl: Zoek naar X.', 'Find it.'));
+  for (const highlight of [true, false]) {
+    const text = sectionsMarkdown([{ ...change, highlight }]);
+    assert.match(text, /Find it\.[\s\S]*NL.*Zoek\.[\s\S]*Show me.*Search for X\.[\s\S]*Bekijk voorbeeld.*Zoek naar X\./);
+  }
+  assert.throws(() => parseFragment('logs', fragment('type: changed\nexamplenl: Test', 'Find it.')), /needs nl/);
+});
