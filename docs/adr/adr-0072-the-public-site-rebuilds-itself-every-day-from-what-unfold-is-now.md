@@ -45,7 +45,7 @@ Chosen option: "A. Say less, generate the rest, and rebuild the public site from
   | What Unfold works with | [`docs/integrations.yml`](../integrations.yml), checked against the pinned Ploeg | `mise run docs-check` |
   | The demo behind every "try it" link | A recording of Unfold's own interface, made in the same build | The recorder stops on an API path it does not know |
 
-* [`on_site_refresh.yml`](../../.github/workflows/on_site_refresh.yml) runs every day at 05:17 UTC, and by hand, only on `development`. It records the film, builds the site with the newest releases and the demo, deploys it to `https://unfoldhq.dev` and checks the live pages and redirects. It uses the Cloudflare credential the other site deploys use.
+* [`on_site_refresh.yml`](../../.github/workflows/on_site_refresh.yml) runs every day, and by hand, only on `development`. It records the film, builds the site with the newest releases and the demo, deploys it to `https://unfoldhq.dev` and checks the live pages and redirects. It uses the Cloudflare credential the other site deploys use.
 * When a scheduled refresh fails, its `report` job opens one issue, and closes it when a later run passes. The site of the day before stays live, because the deploy is the last step.
 * The site keeps its own `unfold-site-v…` releases. A candidate still deploys staging, and a stable release from `main` still deploys the public site, for a change that should not wait until the morning.
 
