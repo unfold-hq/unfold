@@ -8,7 +8,7 @@ verified_by: "Isolated PostgreSQL replication and failover rehearsal with script
 
 # Qualify a replicated installation
 
-**Experimental. Keep the existing route and writer in service.** The charts are opt-in. The [single writer](live.md) remains the default. Only the dedicated migration bridge tracks concurrent SQLite changes. A regular upgrade or snapshot import cannot take over an active writer. The [storage decision](../adrs/0120-postgresql-for-replicated-unfold.md) explains the trade-offs.
+**Experimental. Keep the existing route and writer in service.** The charts are opt-in. The [single writer](live.md) remains the default. Only the dedicated migration bridge tracks concurrent SQLite changes. A regular upgrade or snapshot import cannot take over an active writer. The [storage decision](../adrs/0121-postgresql-for-replicated-unfold.md) explains the trade-offs.
 
 ## Rehearse on isolated data
 
