@@ -18,6 +18,86 @@
       ],
       "releases": [
         {
+          "version": "0.14.0",
+          "commit": "52b34bd112f2d7b6bdeefda7c3f5eca7f8780a53",
+          "contentHash": "6d9aa5fc84ad7ea8d438a27ee97c0aff1059782c77b952ae7c8acf650b45d050",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.274",
+          "name": "Unfold",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Unfold"
+            },
+            {
+              "kind": "commands",
+              "name": "Unfold: Show what waits for you"
+            },
+            {
+              "kind": "commands",
+              "name": "Unfold: Start work"
+            },
+            {
+              "kind": "commands",
+              "name": "Unfold: Refresh"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "hooks",
+              "name": "agent.launch.before"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Unfold"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "workspace:create",
+            "agent:launch",
+            "notifications:show",
+            "storage:own",
+            "secrets:own",
+            "settings:own"
+          ],
+          "images": {
+            "icon": {
+              "path": "apps/unfold/extensions/orca/assets/icon.png",
+              "alt": "Unfold",
+              "sha256": "1a35abbe728e77cc45752e188e5e997116f7ceb2b398ce15955dbbffe33b9b02",
+              "width": 256,
+              "height": 256
+            },
+            "cover": {
+              "path": "apps/unfold/extensions/orca/assets/cover.webp",
+              "alt": "Unfold's paper plane beside the panel that shows what waits for you",
+              "sha256": "092dd031e3e11e8b1ef0c3229f5fd6113302183fb1d157874be759867a6d45a5",
+              "width": 1600,
+              "height": 1000
+            },
+            "screenshots": [
+              {
+                "path": "apps/unfold/extensions/orca/assets/panel-light.webp",
+                "alt": "What waits for you in Unfold, and a question an agent asks",
+                "sha256": "86bd4a4b93a360ea77971a5dcbaa7e936c4f80ccb94ceeffceca916f57a2ea37",
+                "width": 1600,
+                "height": 1000
+              },
+              {
+                "path": "apps/unfold/extensions/orca/assets/panel-dark.webp",
+                "alt": "What waits for you in Unfold, and a question an agent asks, on a dark theme",
+                "sha256": "6890043fe408a74c94b56d96e9e1d479e83865a3e2d1e0ce702c08268875e4b3",
+                "width": 1600,
+                "height": 1000
+              }
+            ]
+          }
+        },
+        {
           "version": "0.13.0",
           "commit": "8f96ed5e2deb1c63e8ab96c239a061e9dc68695d",
           "contentHash": "7cb183690b36217b6f8d7f000e32d0edfa085991c8793c20b63bea13d2d98d0e",
