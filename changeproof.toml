@@ -1,0 +1,8 @@
+[app]
+build = "cd apps/unfold && npm ci --no-audit --no-fund && cd ../.. && npm install --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.64.1"
+start = "cd apps/unfold && npm run demo"
+ready = "http://127.0.0.1:4080/"
+
+[web]
+tests = "apps/unfold/proof/web"
+base_url = "http://127.0.0.1:4080"
