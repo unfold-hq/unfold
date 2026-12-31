@@ -38,15 +38,69 @@ jobs:
           chrome=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome-headless-shell | head -n 1)
           test -n "$chrome"
           echo "CHANGEPROOF_CHROME=$chrome" >> "$GITHUB_ENV"
-      - uses: webgrip/changeproof@0d5703f803452f65930d69f1fe7ec848492dfcc2 # v2.4.0
+      - uses: webgrip/changeproof@3424496965f1ced71ea6c4d033d2b88376179276 # v2.5.0
         id: film
         with:
-          version: v2.4.0
+          version: v2.5.0
           publish: 'false'
+
+  page:
+    name: Put the page to operate online
+    needs: film
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && needs.film.outputs.page-url != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: changeproof
+          path: .build/film
+      - name: Install the site's locked wrangler
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        working-directory: apps/site
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - name: Publish the page at the pull request's own address
+        id: publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        working-directory: apps/site
+        run: |
+          set -euo pipefail
+          build=../../.build
+          mkdir -p "$build/change/site"
+          cp "$build/film/proof.html" "$build/change/site/index.html"
+          cp "$build/film/proof.mp4" "$build/change/site/film.mp4"
+          printf '%s\n' 'name = "unfold-changes"' 'compatibility_date = "2026-12-01"' 'workers_dev = false' 'preview_urls = true' '[assets]' 'directory = "site"' > "$build/change/wrangler.toml"
+          corepack pnpm exec wrangler preview --config "$build/change/wrangler.toml" --name "pr-$NUMBER" --json > "$build/change/preview.json"
+          url=$(jq -er '.preview.urls[0]' "$build/change/preview.json")
+          url="https://${url#https://}"
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+      - name: Verify that the address serves this page
+        env:
+          URL: ${{ steps.publish.outputs.url }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output .build/served.html "$URL/"
+          cmp .build/served.html .build/film/proof.html
+          curl --fail --silent --show-error --location --head "$URL/film.mp4"
 
   comment:
     name: Put the film on the pull request
-    needs: film
+    needs: [film, page]
     if: github.repository == 'unfold-hq/unfold' && !cancelled() && needs.film.outputs.film-url != '' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -54,9 +108,10 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@0d5703f803452f65930d69f1fe7ec848492dfcc2 # v2.4.0
+      - uses: webgrip/changeproof/comment@3424496965f1ced71ea6c4d033d2b88376179276 # v2.5.0
         with:
-          version: v2.4.0
-          film-url: ${{ needs.film.outputs.film-url }}
-          page-url: ${{ needs.film.outputs.page-url }}
+          version: v2.5.0
+          place: description
+          film-url: ${{ needs.page.outputs.url && format('{0}/film.mp4', needs.page.outputs.url) || needs.film.outputs.film-url }}
+          page-url: ${{ needs.page.outputs.url || needs.film.outputs.page-url }}
           media-branch: changeproof-pictures
