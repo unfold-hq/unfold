@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { Store, StoredUser } from '../store.ts';
 import { withoutKnownSecrets } from '../redaction.ts';
 import { databaseTables, exportedSession, rowOrder, tableEntities, tableRow, type TableEntity } from '../tenant-export.ts';
@@ -15,7 +15,7 @@ const sessionsEntity: TableEntity = { entity: 'sessions', table: 'sessions', sco
 const every: readonly TableEntity[] = [sessionsEntity, ...tableEntities];
 
 /** The entities whose table this database has. */
-function entitiesOf(db: DatabaseSync): TableEntity[] {
+function entitiesOf(db: Database): TableEntity[] {
   const present = new Set(databaseTables(db));
   return every.filter(entity => present.has(entity.table));
 }
@@ -57,10 +57,10 @@ function parsed(text: unknown): unknown {
 }
 
 const quoted = (name: string) => JSON.stringify(name);
-const textColumns = (db: DatabaseSync, table: string): string[] => (db.prepare(`PRAGMA table_info(${quoted(table)})`).all() as { name: string; type: string }[]).filter(column => /TEXT|CHAR/i.test(column.type)).map(column => column.name);
+const textColumns = (db: Database, table: string): string[] => (db.prepare(`PRAGMA table_info(${quoted(table)})`).all() as { name: string; type: string }[]).filter(column => /TEXT|CHAR/i.test(column.type)).map(column => column.name);
 
 /** The rows of a table that may name the person: a column holds their id or name, or a JSON column holds one of them as a whole string. */
-function* candidates(db: DatabaseSync, entity: TableEntity, person: Named): Iterable<Row> {
+function* candidates(db: Database, entity: TableEntity, person: Named): Iterable<Row> {
   const columns = textColumns(db, entity.table);
   if (!columns.length) return;
   const tests = columns.map(column => entity.json?.includes(column) ? `(instr(${quoted(column)}, ?) > 0 OR instr(${quoted(column)}, ?) > 0)` : `${quoted(column)} IN (?, ?)`);
@@ -80,7 +80,7 @@ function ownedBy(entity: TableEntity): string | undefined {
   return owner?.scope.by === 'person' ? `SELECT id FROM ${quoted(owner.table)} WHERE ${quoted(owner.scope.column)}=?` : undefined;
 }
 
-function* rowsAbout(db: DatabaseSync, entity: TableEntity, person: Named): Iterable<Row> {
+function* rowsAbout(db: Database, entity: TableEntity, person: Named): Iterable<Row> {
   const query = ownedBy(entity);
   const column = entity.scope.by === 'parent' ? entity.scope.column : '';
   const owners = new Set(query ? (db.prepare(query).all(person.id) as { id: string }[]).map(row => row.id) : []);
@@ -127,7 +127,7 @@ export function isRemoved(person: Named): boolean { return person.name.startsWit
 /** What removing a person did: how many records of only theirs are gone, in how many others the name changed, and how many records of the audit trail still name them, with the time of the newest. */
 export type RemovedPerson = { deleted: number; renamed: number; audit: { records: number; newest: string | null } };
 
-function rename(db: DatabaseSync, entity: TableEntity, person: Named, name: string): number {
+function rename(db: Database, entity: TableEntity, person: Named, name: string): number {
   const order = rowOrder(db, entity.table);
   const changed = [...candidates(db, entity, person)].flatMap(row => {
     const changes = Object.entries(row).flatMap(([column, value]): [string, string][] => {

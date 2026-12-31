@@ -1,5 +1,9 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { monitor } from './storage/traffic.ts';
+import { onLeadership } from './storage/database.ts';
+import { Postgres } from './storage/postgres.ts';
 import { Store, adoptRenamedDatabase, storeKeysFromEnvironment } from './store.ts';
 import { copyBeforeUpgrade, restoreAtStart } from './backup/restore.ts';
 import { AgentStore } from './agent-store.ts';
@@ -21,11 +25,28 @@ import { TrackerConnections } from './tracker-connections.ts';
 import { ErrorReporter } from './error-reports.ts';
 import type { AppConfig } from './types.ts';
 
-export async function createApplication(config: AppConfig) {
+export async function createApplication(config: AppConfig, importFile?: string) {
+  if (!['sqlite', 'postgres'].includes(process.env.UNFOLD_STORAGE ?? 'sqlite')) throw new Error('Unknown UNFOLD_STORAGE');
   const databasePath = join(config.dataDir, 'unfold.sqlite');
-  const adopted = adoptRenamedDatabase(databasePath);
+  const keys = storeKeysFromEnvironment();
+  const postgres = process.env.UNFOLD_STORAGE === 'postgres';
+  if (postgres && !keys.key) throw new Error('PostgreSQL requires UNFOLD_STORE_KEY');
+  if (importFile && !postgres) throw new Error('Import requires a PostgreSQL target');
+  if (postgres && process.env.UNFOLD_DESKTOP_CHAT_DB) throw new Error('Desktop chat storage requires a separate shared ledger before enabling HA');
+  if (postgres && keys.previousKey) throw new Error('Finish key rotation before enabling HA');
+  if (postgres && (!process.env.PGHOST || !process.env.PGDATABASE)) throw new Error('Set PGHOST and PGDATABASE for PostgreSQL');
+  if (postgres && !process.env.PGHOST?.startsWith('/') && !process.env.PGSSLROOTCERT) throw new Error('Set PGSSLROOTCERT for network connections');
+  if (postgres && !importFile && process.env.UNFOLD_POSTGRES_BOOTSTRAP === 'empty' && existsSync(databasePath)) throw new Error('Refusing to bypass SQLite data');
+  const database = postgres ? new Postgres(Boolean(importFile)) : undefined;
+  try { return await openApplication(config, databasePath, keys, database, importFile); }
+  catch (error) { database?.close(); throw error; }
+}
+
+async function openApplication(config: AppConfig, databasePath: string, keys: ReturnType<typeof storeKeysFromEnvironment>, database?: Postgres, importFile?: string) {
+  const postgres = Boolean(database);
+  const adopted = postgres ? undefined : adoptRenamedDatabase(databasePath);
   if (adopted) console.error(JSON.stringify({ level: 'info', event: 'store.renamed', message: `Moved the database from ${adopted} to ${databasePath}.` }));
-  const store = new Store(databasePath, storeKeysFromEnvironment());
+  const store = new Store(postgres ? ':memory:' : databasePath, { ...keys, database });
   const connections = new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   connections.sync();
   if (config.mode === 'demo') {
@@ -39,6 +60,13 @@ export async function createApplication(config: AppConfig) {
   const ploegs = new Ploegs(config, store, applicationVersion);
   const agentHost = new AgentHost(config, store, ploegs);
   const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, agentHost, links, new Oidc(config), errors, ploegs, connections);
+  if (importFile && database) {
+    const { importSnapshot } = await import('./storage/import-snapshot.ts');
+    importSnapshot(importFile, store, database);
+  } else database?.initialized(() => {
+    console.error(JSON.stringify({ level: 'error', event: 'postgres.session_lost' }));
+    process.exit(1);
+  });
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
   async function close() {
@@ -71,11 +99,12 @@ export async function closeWithin(close: () => Promise<void>, deadlineMs: number
 }
 
 async function stopProcess(close: () => Promise<void>) {
-  const outcome = await closeWithin(close, shutdownDeadlineMs).catch((error: unknown) => {
+  const deadlineMs = process.env.UNFOLD_STORAGE === 'postgres' ? 60_000 : shutdownDeadlineMs;
+  const outcome = await closeWithin(close, deadlineMs).catch((error: unknown) => {
     console.error(JSON.stringify({ level: 'error', event: 'server.shutdown_failed', message: String((error as Error)?.message ?? error).slice(0, 300) }));
     return 'failed' as const;
   });
-  if (outcome === 'deadline') console.error(JSON.stringify({ level: 'warn', event: 'server.shutdown_deadline', deadlineMs: shutdownDeadlineMs, message: `Shutdown did not finish within ${shutdownDeadlineMs / 1000} seconds; exiting.` }));
+  if (outcome === 'deadline') console.error(JSON.stringify({ level: 'warn', event: 'server.shutdown_deadline', deadlineMs: shutdownDeadlineMs, message: `Shutdown did not finish within ${deadlineMs / 1000} seconds; exiting.` }));
   process.exit(outcome === 'closed' ? 0 : 1);
 }
 
@@ -88,19 +117,22 @@ async function prepareDatabase(config: AppConfig) {
 
 async function main() {
   const config = loadConfig();
-  await prepareDatabase(config);
+  if (process.env.UNFOLD_STORAGE !== 'postgres') await prepareDatabase(config);
   const app = await createApplication(config);
   if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
     await app.close();
     throw new Error('Set UNFOLD_ADMIN_PASSWORD to a password of at least 12 characters for the first launch, or create an account with npm run user:add.');
   }
-  app.backups.start();
-  app.tripwire.start();
-  app.courseAlerts.start();
-  app.corrections.start();
-  app.coordinator.start();
   app.ploegs.start();
-  app.resumeRefinements();
+  onLeadership(app.store.db, () => {
+    if (!app.store.db.onLeadership) app.backups.start();
+    app.tripwire.start();
+    app.courseAlerts.start();
+    app.corrections.start();
+    app.coordinator.start();
+    app.resumeRefinements();
+  });
+  if (app.store.db.onLeadership && process.env.UNFOLD_METRICS === 'true') monitor(app.server);
   app.server.listen(config.port, config.host, () => {
     const address = app.server.address();
     const port = typeof address === 'object' && address ? address.port : config.port;

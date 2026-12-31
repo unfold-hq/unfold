@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { SourceFile } from './refiner.ts';
 import type { TimedKind, WorkTime } from './times.ts';
 import type { Material, Refinement } from './types.ts';
@@ -7,8 +7,8 @@ type Row = { body: string };
 
 /** Unfold's record of every Refinement, the files it was made from and which files each Story was planned from. Nothing of it reaches Ploeg. */
 export class RefinementStore {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private readonly db: Database;
+  constructor(db: Database) {
     this.db = db;
     db.exec(`
       CREATE TABLE IF NOT EXISTS refinements (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, updated_at TEXT NOT NULL, body TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '{}');

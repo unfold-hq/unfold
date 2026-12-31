@@ -1,4 +1,5 @@
-import type { DatabaseSync } from 'node:sqlite';
+import { onLeadership } from './storage/database.ts';
+import type { Database } from './storage/database.ts';
 import { randomUUID } from 'node:crypto';
 import type { WorkItemFacts } from './cards/facts.ts';
 import { BillingSendError, billingCsv, billingSizes, billingTarget, priceCents, ublInvoiceLines, type BilledAcceptance, type BillingExporter, type BillingExporterDefinition, type BillingLine, type BillingSettings, type BillingSize, type BillingTarget } from './billing-export.ts';
@@ -47,10 +48,10 @@ const fail = (status: number, code: string, message: string): never => { throw n
 
 /** The billing outbox and the Client mappings, in the workbench database. */
 export class BillingStore {
-  private readonly db: DatabaseSync;
+  readonly db: Database;
   /** The durable job queue that holds each pending line's next attempt. */
   readonly jobs: JobQueue;
-  constructor(db: DatabaseSync) {
+  constructor(db: Database) {
     this.db = db;
     this.jobs = new JobQueue(db);
     this.db.exec(`
@@ -142,13 +143,15 @@ export class BillingService {
     this.now = options.now ?? Date.now;
     this.jobs = new JobWorker(store.jobs, { clock: this.now, ...(options.log ? { log: options.log } : {}) });
     this.jobs.register<{ lineId: string }>({ kind: billingLineJob, leaseMs: 300_000, retainMs: 90 * day, run: job => this.sendJob(job.payload.lineId) });
-    for (const record of store.inState('sending')) this.finish(record, { state: 'failed', uncertain: true, lastError: 'Unfold stopped while it was sending this line, so the tool may have it. Check the tool before you send it again.' });
-    if (options.schedule !== false && this.active) {
-      const sync = () => { void this.sync().catch(error => this.log('warn', 'billing.sync_failed', { message: String((error as Error).message).slice(0, 200) })); };
-      const send = () => { void this.sendDue().catch(error => this.log('warn', 'billing.send_failed', { message: String((error as Error).message).slice(0, 200) })); };
-      this.timers.push(setTimeout(sync, 60_000).unref(), setInterval(sync, options.settings!.syncMinutes * 60_000).unref(), setInterval(send, 60_000).unref());
-      this.timers.push(setInterval(() => store.jobs.prune(this.now() - 90 * day, billingLineJob), 3_600_000).unref());
-    }
+    onLeadership(store.db, () => {
+      for (const record of store.inState('sending')) this.finish(record, { state: 'failed', uncertain: true, lastError: 'Unfold stopped while it was sending this line, so the tool may have it. Check the tool before you send it again.' });
+      if (options.schedule !== false && this.active) {
+        const sync = () => { void this.sync().catch(error => this.log('warn', 'billing.sync_failed', { message: String((error as Error).message).slice(0, 200) })); };
+        const send = () => { void this.sendDue().catch(error => this.log('warn', 'billing.send_failed', { message: String((error as Error).message).slice(0, 200) })); };
+        this.timers.push(setTimeout(sync, 60_000).unref(), setInterval(sync, options.settings!.syncMinutes * 60_000).unref(), setInterval(send, 60_000).unref());
+        this.timers.push(setInterval(() => store.jobs.prune(this.now() - 90 * day, billingLineJob), 3_600_000).unref());
+      }
+    });
   }
 
   /** Whether billing is configured with an exporter, outside the demo. */

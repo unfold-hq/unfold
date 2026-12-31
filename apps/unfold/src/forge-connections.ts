@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
 import { optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
 import { compareReleases } from './ploeg-features.ts';
@@ -72,7 +72,7 @@ type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: strin
 type EntityFact = { action: 'create' | 'update' | 'delete'; type: string; uid: string; name: string; data?: Record<string, unknown> };
 /** What every forge flow needs: Unfold's store, Ploeg, the checklist backbone, the repository store and the audit chain. */
 export type ForgeOptions = {
-  db: DatabaseSync; store: StateStore; ploeg: PloegCalls; steps: Steps; repositories: Repositories;
+  db: Database; store: StateStore; ploeg: PloegCalls; steps: Steps; repositories: Repositories;
   usedBy: (repositoryId: string) => string[]; audit: (user: User, fact: EntityFact) => void;
   /** The release of the connected Ploeg. */
   release: () => string; plan: PloegSteps; now?: () => Date; pause?: (ms: number) => Promise<unknown>;

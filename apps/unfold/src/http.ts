@@ -1,3 +1,4 @@
+import { onLeadership } from './storage/database.ts';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
@@ -622,7 +623,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     unlink: async userId => { for (const provider of linkProviders()) await links?.revoke(provider, userId); },
     secrets, auditDays: audit.retentionDays,
   });
-  notifications.start();
+  onLeadership(store.db, () => notifications.start());
   const admittedAccount = (identity: OidcIdentity, disabled: () => never): string => {
     if (!lifecycle.admit(identity)) disabled();
     identity.memberships = lifecycle.signInMemberships(identity.id, identity.memberships);
@@ -667,7 +668,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     ...(comparing ? { reader: { name: config.refiner!.name ?? config.refiner!.model, goesTo: config.refiner!.goesTo ?? '', readChars: config.refiner!.readChars, model: new StructuredModel(comparing) } } : {}),
   });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, get ploeg() { return whileConnected(ploeg); }, get ploegTeams() { return config.ploeg?.teams; }, baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
-  outbound.start();
+  onLeadership(store.db, () => outbound.start());
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
     secrets: secrets,
@@ -682,7 +683,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     get facts() { return whileConnected(ploeg); },
     tenants, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', markups: linkedUsage.markups,
   });
-  jobs.start();
+  onLeadership(store.db, () => jobs.start());
   const labsView = (user: User) => {
     const context = flagContext(user);
     const choices = store.flagChoices(user.id);

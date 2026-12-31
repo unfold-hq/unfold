@@ -4,6 +4,7 @@
   "The backup was not made: {message}.": "De back-up is niet gemaakt: {message}.",
   "Unfold has no bucket to back up to": "Unfold heeft geen bucket om een back-up in te zetten",
   "Unfold has no bucket to back up to. Set backup.url in the installation's settings first.": "Unfold heeft geen bucket om een back-up in te zetten. Stel eerst backup.url in bij de instellingen van de installatie.",
+  "Use PostgreSQL backups for this installation": "Gebruik PostgreSQL-back-ups voor deze installatie",
   "the backup is cut off": "de back-up is afgekapt",
   "the backup was made under another store key; set UNFOLD_STORE_KEY to the key Unfold used then": "de back-up is gemaakt met een andere sleutel; zet UNFOLD_STORE_KEY op de sleutel die Unfold toen gebruikte",
   "the bucket at {host} has not answered yet": "de bucket op {host} heeft nog niet geantwoord",

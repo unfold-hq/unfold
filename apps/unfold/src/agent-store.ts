@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 
 /**
  * What an agent is made of: the harness that does the work and the model that does the thinking, with what a person gives
@@ -24,8 +24,8 @@ const agentOf = (row: { body: string }): Agent => ({ whenStuck: '', ...JSON.pars
 
 /** The agents of every Tenant in the workbench database, with each version they had. */
 export class AgentStore {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) { this.db = db; db.exec(tables); }
+  private readonly db: Database;
+  constructor(db: Database) { this.db = db; db.exec(tables); }
 
   /** The agents of `tenant` that nobody removed, the oldest first. */
   list(tenant: string): Agent[] { return (this.db.prepare('SELECT body FROM agents WHERE tenant=? AND removed_at IS NULL ORDER BY created_at, id').all(tenant) as { body: string }[]).map(agentOf); }

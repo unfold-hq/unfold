@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { User } from './types.ts';
 import { LinkedSessionError, type LinkedSessionStore } from './linked-sessions.ts';
 import { plainRedactedText } from './redaction.ts';
@@ -45,8 +45,8 @@ export function summaryText(value: unknown, max: number): string {
 
 /** The permission requests of Linked Sessions and which sessions opted in to remote answers, in the workbench database. */
 export class LinkedPermissionStore {
-  private db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private db: Database;
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS linked_session_permissions (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, state TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, body TEXT NOT NULL);
@@ -99,7 +99,7 @@ export class LinkedPermissions {
   readonly store: LinkedPermissionStore;
   private sessions: LinkedSessionStore;
   private clock: () => Date;
-  constructor(db: DatabaseSync, sessions: LinkedSessionStore, options: { now?: () => Date } = {}) {
+  constructor(db: Database, sessions: LinkedSessionStore, options: { now?: () => Date } = {}) {
     this.store = new LinkedPermissionStore(db);
     this.sessions = sessions;
     this.clock = options.now ?? (() => new Date());

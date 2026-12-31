@@ -1,3 +1,4 @@
+import type { Database } from './storage/database.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync, existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -91,7 +92,7 @@ function opens(key: Buffer, id: string, ciphertext: string): string | undefined 
 const storageGuide = 'https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/storage.md';
 
 /** How a store gets the key that encrypts its internal state; without `key` it keeps one in a file next to the database. What only `previousKey` opens is sealed again under `key`. */
-export type StoreOptions = { key?: Buffer; previousKey?: Buffer };
+export type StoreOptions = { database?: Database; key?: Buffer; previousKey?: Buffer };
 
 /**
  * Removes the internal secrets of the database at `path` that none of the keys open, for an installation whose store
@@ -118,7 +119,7 @@ export function forgetUnreadableSecrets(path: string, options: StoreOptions): Re
 }
 
 export class Store {
-  db: DatabaseSync;
+  db: Database;
   private encryptionKey: Buffer;
 
   constructor(path: string, options: StoreOptions = {}) {
@@ -134,7 +135,7 @@ export class Store {
     }
     this.encryptionKey = options.key ?? (path === ':memory:' ? randomBytes(32) : readFileSync(keyPath));
     if (this.encryptionKey.length !== 32) throw new Error('Invalid internal state encryption key');
-    this.db = new DatabaseSync(path);
+    this.db = options.database ?? new DatabaseSync(path);
     if (path !== ':memory:') chmodSync(path, 0o600);
     this.db.exec(`
       PRAGMA journal_mode=WAL;
@@ -184,7 +185,14 @@ export class Store {
     this.addEditorFamilyColumns();
     this.addFlagOverrideTeams();
     this.db.exec('PRAGMA optimize=0x10002');
+    if (options.database) this.checkEncryptionKey();
     if (options.key && path !== ':memory:') this.adoptKey(keyPath, fileKey, options.previousKey);
+  }
+
+  checkEncryptionKey(): void {
+    for (const { id, ciphertext } of this.db.prepare('SELECT id,ciphertext FROM internal_state').all()) {
+      if (opens(this.encryptionKey, String(id), String(ciphertext)) === undefined) throw new Error('UNFOLD_STORE_KEY does not open the stored internal state');
+    }
   }
 
   private addEditorFamilyColumns(): void {
@@ -238,6 +246,7 @@ export class Store {
 
   /** Runs SQLite's `quick_check` and returns each problem it reports; an empty list means the database is intact. */
   quickCheck(): string[] {
+    if (this.db.healthy) return this.db.healthy() ? [] : ['PostgreSQL primary unavailable'];
     const problems = this.db.prepare('PRAGMA quick_check').all().map(row => String(row.quick_check));
     return problems.length === 1 && problems[0] === 'ok' ? [] : problems;
   }
@@ -380,7 +389,10 @@ export class Store {
   }
 
   /** Runs one trivial query, proving the database answers without reading or decrypting any stored record. */
-  ping(): void { this.db.prepare('SELECT 1').get(); }
+  ping(): void {
+    if (!this.db.healthy) this.db.prepare('SELECT 1').get();
+    else if (!this.db.healthy()) throw new Error('PostgreSQL primary unavailable');
+  }
 
   addStatusNote(note: StatusNote): void {
     this.db.prepare('INSERT INTO status_notes(id,severity,text,author,created_at) VALUES(?,?,?,?,?)').run(note.id, note.severity, note.text, note.author, note.createdAt);

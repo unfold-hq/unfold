@@ -1,3 +1,4 @@
+import { onLeadership } from '../storage/database.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { channelOf, confirmationOf, type ActionTarget } from '../action-records.ts';
@@ -104,26 +105,28 @@ export class AuditTrail {
       kind: auditExportJob, leaseMs: 120_000, backoff: { baseMs: 30_000, maxMs: hourMs }, retainMs: dayMs,
       run: async () => (await this.exporter!.flush()) ? { done: true } : { retry: 'the collector did not take the records' },
     });
-    if (this.ownJobs) this.jobs!.start();
-    if (this.schedule) {
-      this.prune();
-      if (this.checkpoints) {
-        const first = setTimeout(() => void this.checkpoint(), startupCheckpointDelayMs);
-        first.unref();
-        this.timers.push(first);
-      }
-      const check = setTimeout(() => void this.checkChains(), startupCheckDelayMs);
-      check.unref();
-      this.timers.push(check);
-      const hourly = setInterval(() => {
+    onLeadership(options.store.db, () => {
+      if (this.ownJobs) this.jobs!.start();
+      if (this.schedule) {
         this.prune();
-        this.queueExport(0);
-        void this.checkpoint();
-        if (this.now().getTime() - this.checkedAt >= dayMs - hourMs / 2) void this.checkChains();
-      }, hourMs);
-      hourly.unref();
-      this.timers.push(hourly);
-    }
+        if (this.checkpoints) {
+          const first = setTimeout(() => void this.checkpoint(), startupCheckpointDelayMs);
+          first.unref();
+          this.timers.push(first);
+        }
+        const check = setTimeout(() => void this.checkChains(), startupCheckDelayMs);
+        check.unref();
+        this.timers.push(check);
+        const hourly = setInterval(() => {
+          this.prune();
+          this.queueExport(0);
+          void this.checkpoint();
+          if (this.now().getTime() - this.checkedAt >= dayMs - hourMs / 2) void this.checkChains();
+        }, hourMs);
+        hourly.unref();
+        this.timers.push(hourly);
+      }
+    });
   }
 
   /** Appends one fact to the chain of each Tenant it concerns and returns the stored records; never throws. */

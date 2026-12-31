@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -116,6 +117,7 @@ export class Backups {
     try {
       for (const copy of waitingCopies(directory)) await this.send(directory, copy.name);
       if (reason) {
+        if (!(this.store.db instanceof DatabaseSync)) throw new Error('Use PostgreSQL backups for this installation');
         const path = this.store.db.location();
         if (!path) throw new Error('the database is not a file');
         requireRoom(directory, databaseBytes(path));

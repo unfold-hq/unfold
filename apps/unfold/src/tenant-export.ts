@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { once } from 'node:events';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { AppConfig, Repository } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { DeliveryRow } from './delivery-ledger.ts';
@@ -185,7 +185,7 @@ export type ExportedUser = { id: string; name: string; role: string; memberships
 /** What one export reads from. */
 export type ExportSources = {
   /** A connection to the workbench database. Open it read-only inside a transaction for a consistent snapshot. */
-  db: DatabaseSync;
+  db: Database;
   config: Pick<AppConfig, 'repositories' | 'taskSources' | 'tenancy'>;
   /** Configured secret values, replaced by `[redacted]` wherever they appear. */
   secrets: readonly string[];
@@ -228,7 +228,7 @@ function parsed(text: unknown): unknown {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-function columnsOf(db: DatabaseSync, table: string): Column[] {
+function columnsOf(db: Database, table: string): Column[] {
   return db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all() as unknown as Column[];
 }
 
@@ -240,14 +240,14 @@ export function exportedSession(body: unknown): unknown {
 }
 
 /** The order the rows of a table are read in: its rowid, or its primary key where it has none. */
-export function rowOrder(db: DatabaseSync, table: string): string {
+export function rowOrder(db: Database, table: string): string {
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table) as { sql?: string } | undefined)?.sql ?? '';
   if (!/WITHOUT\s+ROWID/i.test(sql)) return 'rowid';
   return columnsOf(db, table).filter(column => column.pk > 0).sort((left, right) => left.pk - right.pk).map(column => JSON.stringify(column.name)).join(', ');
 }
 
 /** The names of every table in the database, excluding SQLite's own schema tables. */
-export function databaseTables(db: DatabaseSync): string[] {
+export function databaseTables(db: Database): string[] {
   return (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_stat%' ORDER BY name").all() as { name: string }[]).map(row => row.name);
 }
 
@@ -259,7 +259,7 @@ function columnSchema(column: Column, json: boolean): Schema {
 }
 
 /** The JSON Schema of a table entity, from the table's own column definitions. */
-export function tableSchema(db: DatabaseSync, entity: TableEntity, version = 1): Schema {
+export function tableSchema(db: Database, entity: TableEntity, version = 1): Schema {
   const columns = columnsOf(db, entity.table).filter(column => !entity.drop?.includes(column.name));
   const properties: [string, Schema][] = columns.flatMap((column): [string, Schema][] => {
     const name = camel(column.name);

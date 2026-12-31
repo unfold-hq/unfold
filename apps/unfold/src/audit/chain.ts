@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { OcsfEvent } from './ocsf.ts';
 
 /** The previous hash stored for a Tenant's first record, which has no `prev_event`. */
@@ -80,9 +80,9 @@ function brokenAt(tenant: string, row: Row, expected: number, previous: string):
  * rewrite the chain, so tampering is detectable against a copy kept elsewhere, not prevented.
  */
 export class AuditChain {
-  readonly db: DatabaseSync;
+  readonly db: Database;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: Database) {
     this.db = db;
     db.exec(`
       CREATE TABLE IF NOT EXISTS audit_records (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, class_uid INTEGER NOT NULL, activity_id INTEGER NOT NULL, event TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (tenant_id, seq)) WITHOUT ROWID;

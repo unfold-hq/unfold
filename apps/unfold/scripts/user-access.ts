@@ -23,6 +23,8 @@ function run(accounts: AccountAdministration, [command, name = '', role = '']: s
   throw new Error(usage);
 }
 
+if (process.env.UNFOLD_STORAGE === 'postgres') throw new Error('This command requires a SQLite installation');
+
 const store = new Store(join(resolve(process.env.UNFOLD_DATA_DIR || '.unfold'), 'unfold.sqlite'), storeKeysFromEnvironment());
 try { console.log(run(new AccountAdministration(store, { trail: new AuditTrail({ store }) }), process.argv.slice(2))); }
 catch (error) { console.error((error as Error).message); process.exitCode = 1; }

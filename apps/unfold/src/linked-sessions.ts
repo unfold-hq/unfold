@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import { ownWorkOf } from '../public/core/own-work.js';
 import type { AppConfig, User } from './types.ts';
 import { presentedCockpit, reportedCockpit, type PresentedCockpit, type SessionCockpit } from './session-cockpit.ts';
@@ -233,8 +233,8 @@ const nextStatus: Record<LinkedEvent, LinkedStatus | null> = { start: 'idle', pr
 
 /** Linked Sessions in the workbench database, with the Work Items each is linked to and the Agent Trace records its commits carry. */
 export class LinkedSessionStore {
-  private db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private db: Database;
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS linked_sessions (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, last_seen_at TEXT NOT NULL, body TEXT NOT NULL);
@@ -299,7 +299,7 @@ export class LinkedSessions {
   private clock: () => Date;
   private resolveTasks: ResolveTasks | undefined;
   private usage?: LinkedUsage;
-  constructor(db: DatabaseSync, config: AppConfig, ploeg: LinkedPloeg, options: { fetch?: typeof fetch; now?: () => Date; resolveTasks?: ResolveTasks; usage?: LinkedUsage } = {}) {
+  constructor(db: Database, config: AppConfig, ploeg: LinkedPloeg, options: { fetch?: typeof fetch; now?: () => Date; resolveTasks?: ResolveTasks; usage?: LinkedUsage } = {}) {
     this.store = new LinkedSessionStore(db);
     this.resolveTasks = options.resolveTasks;
     this.usage = options.usage;

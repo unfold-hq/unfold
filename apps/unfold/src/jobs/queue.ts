@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 
 /** The database the queue lives in: the workbench store, or anything with its `db` and `transaction`. */
-export type JobDatabase = { db: DatabaseSync; transaction<T>(fn: () => T): T };
+export type JobDatabase = { db: Database; transaction<T>(fn: () => T): T };
 /** A {@link JobDatabase} over a bare SQLite connection. */
-export function jobDatabase(db: DatabaseSync): JobDatabase {
+export function jobDatabase(db: Database): JobDatabase {
   return {
     db,
     transaction<T>(fn: () => T): T {
@@ -75,7 +75,7 @@ function jobFrom<P>(row: Row): Job<P> {
   };
 }
 const iso = (ms: number) => new Date(ms).toISOString();
-const owners = new WeakMap<DatabaseSync, string>();
+const owners = new WeakMap<Database, string>();
 
 /**
  * Unfold's one durable job queue, a table in the workbench database. A job is enqueued once per kind and idempotency
@@ -88,8 +88,8 @@ export class JobQueue {
   /** The lease holder of this opening of the store. */
   readonly owner: string;
 
-  constructor(store: JobDatabase | DatabaseSync, now: number = Date.now()) {
-    this.store = 'transaction' in store && 'db' in store ? store : jobDatabase(store as DatabaseSync);
+  constructor(store: JobDatabase | Database, now: number = Date.now()) {
+    this.store = 'transaction' in store && 'db' in store ? store : jobDatabase(store as Database);
     store = this.store;
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL, guarantee TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL, run_at TEXT NOT NULL, lease_owner TEXT, lease_until TEXT, last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, finished_at TEXT, UNIQUE (kind, key));
@@ -100,7 +100,7 @@ export class JobQueue {
     if (known) { this.owner = known; return; }
     this.owner = `lease_${randomBytes(9).toString('hex')}`;
     owners.set(store.db, this.owner);
-    this.takeOver(now);
+    if (!store.db.onLeadership) this.takeOver(now);
   }
 
   private release(where: string, at: string, ...values: (string | number)[]): number {

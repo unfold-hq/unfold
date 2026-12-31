@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import { TaskError } from './task-providers/shared.ts';
 
 /** Other agents for the tickets that carry `label`, by Role. A step that is not named keeps who stands there. */
@@ -19,8 +19,8 @@ export const sameLabel = (one: string, other: string) => one.trim().toLowerCase(
 
 /** Which agents do the tickets with a label, for every Tenant in the workbench database. */
 export class LineStore {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) { this.db = db; db.exec(table); }
+  private readonly db: Database;
+  constructor(db: Database) { this.db = db; db.exec(table); }
 
   /** Every line of `tenant`, by project and Team. */
   list(tenant: string): LabelLines[] { return this.db.prepare('SELECT project, team, lines FROM agent_label_lines WHERE tenant=? ORDER BY project, team').all(tenant).map(row => ({ project: String(row.project), team: String(row.team), lines: JSON.parse(String(row.lines)) as LabelLine[] })); }

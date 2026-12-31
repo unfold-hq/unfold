@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { AppConfig, User } from './types.ts';
 import { findTaskProvider, type ServiceAccountGuide, type TaskProviderAdapter } from './task-providers/index.ts';
 import { request, TaskError } from './task-providers/shared.ts';
@@ -26,7 +26,7 @@ export type PublicConnection = TrackerConnection & { label: string; noun: string
 /** The result of checking a connection's own token: one `service` check, as on the setup page. */
 export type ConnectionCheck = { ok: boolean; account?: string; checks: { id: 'service'; status: 'ok' | 'problem'; title: string; text: string; fix?: string; code?: string }[] };
 
-type SecretStore = { db: DatabaseSync; setSecret(id: string, value: unknown): void; getSecret<T>(id: string): T | undefined; deleteSecret(id: string): void };
+type SecretStore = { db: Database; setSecret(id: string, value: unknown): void; getSecret<T>(id: string): T | undefined; deleteSecret(id: string): void };
 type Credential = { token: string; tokenType?: 'bearer' };
 type Options = { enforced: boolean; now?: () => Date; log?: (line: string) => void };
 
