@@ -35,7 +35,7 @@ export type AppConfig = {
   mode: 'demo' | 'live'; host: string; port: number; dataDir: string; publicDir: string; browserDir?: string; baseUrl?: string;
   repositories: Repository[];
   taskSources?: TaskSourceConfig[];
-  litellm?: { baseUrl: string; adminUrl: string };
+  litellm?: { baseUrl: string; adminUrl: string; desktopModels?: Record<string, string[]> };
   auth: { secureCookies: boolean; sessionHours: number; localLogin?: boolean; agentHostOrigins?: string[]; agentHostOriginMode?: 'report' | 'enforce'; bootstrapPassword?: string; bootstrapName: string; oidc?: { issuer: string; subjectNamespace?: string; clientId: string; clientSecret?: string; scopes: string[]; displayName: string; roleClaim: string; groupsClaim: string; roles: Record<UserRole, string[]>; exchange?: { audiences: string[]; match: 'subject' | 'email'; provision: boolean } } };
   /** `unfold-mcp` served over Streamable HTTP on its own path, from `UNFOLD_MCP_*`; off when absent. */
   mcp?: McpHttpSettings;

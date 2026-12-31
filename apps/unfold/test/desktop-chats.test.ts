@@ -1,0 +1,336 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { DesktopChats } from '../src/desktop/chats.ts';
+import { ChatService, type ChatAuthority } from '../src/chat/service.ts';
+import { ChatAllowanceUsedUp } from '../src/ploeg.ts';
+import { isAction } from '../src/action-records.ts';
+import type { User } from '../src/types.ts';
+
+const first: User = { id: 'alice', name: 'Alice', role: 'admin' };
+const second: User = { id: 'bob', name: 'Bob', role: 'admin' };
+const context = { id: 'project1', workspace: 'folder1', version: 1, agent: 'codex', session: 'same-local-id' };
+function fixture(overrides: Partial<ConstructorParameters<typeof DesktopChats>[3]> = {}) {
+  let now = Date.now(), active = true;
+  const db = new DatabaseSync(':memory:');
+  const guard = new DatabaseSync(':memory:');
+  const key = randomBytes(32);
+  const registry = new Map([['project1','tenant1'], ['project2','tenant2']]);
+  const create = (current = key, previous?: Buffer) => new DesktopChats(db, current, previous, {
+    guard, clock: () => now,
+    tenant: (_, project) => active ? registry.get(project) : undefined,
+    teams: async () => ['team1'],
+    offers: { team1: ['alpha', 'beta'] },
+    work: async () => false,
+    analytics: true, ...overrides,
+  });
+  const chats = create();
+  const ask = (op: string, extra: Record<string, unknown> = {}, owner = first, device = 'host1') => chats.request(owner, device, { ...context, op, ...extra });
+  return { ask, db, guard, create, key, time: () => now, advance: (days: number) => { now += days * 86400000; }, revoke: () => { active = false; } };
+}
+
+test('older clients fail closed and the private protocol stays out of action records', async () => {
+  const { ask } = fixture();
+  assert.equal(isAction('POST', '/api/desktop-chats'), false);
+  await assert.rejects(ask('status', { version: 0 }), { status: 409 });
+  assert.equal((await ask('status')).generation, undefined);
+  await assert.rejects(ask('link'), { status: 400 });
+});
+
+test('one local id in two workspaces never joins owners, devices or tenants', async () => {
+  const { ask, revoke } = fixture();
+  const { generation } = await ask('link', { confirmed: true });
+  const other = await ask('link', { confirmed: true, id: 'project2', workspace: 'folder2' }, second);
+  assert.notEqual(other.generation, generation);
+  const { chat } = await ask('sync', { generation, entries: [], sequence: 1 });
+  for (const [user, device] of [[second, 'host1'], [first, 'host2']] as const)
+    await assert.rejects(ask('sync', { generation, sequence: 2, entries: [] }, user, device), { status: 404 });
+  await assert.rejects(ask('read', { chat }, second), { status: 404 });
+  await assert.rejects(ask('sync', { generation, workItem: '123', sequence: 2, entries: [] }), { status: 404 });
+  revoke();
+  await assert.rejects(ask('read', { chat }), { status: 404 });
+});
+
+test('sync repairs gaps, encrypts messages, fences cancellation and recovers after lost acknowledgement', async () => {
+  const { ask, time, db, create, key, advance } = fixture();
+  const { generation } = await ask('link', { confirmed: true });
+  const entry = { id: 'one', at: time(), revision: 1, kind: 'prompt', text: 'private-marker', partial: true };
+  const batch = { generation, sequence: 1, entries: [entry] };
+  await assert.rejects(ask('sync', { ...batch, sequence: 2 }), { status: 409 });
+  const { chat, revision } = await ask('sync', batch);
+  assert.equal((await ask('sync', batch)).entries.length, 1);
+  const a = { chat, revision, message: randomUUID(), text: 'second-private-marker' };
+  const b = { ...a, message: randomUUID() };
+  for (const msg of [a, a, b]) await ask('send', msg, first, '');
+  assert.equal((await ask('read', { chat }, first, '')).messages.length, 2);
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM desktop_links').all()), /private-marker/);
+  await assert.rejects(ask('accept', { ...b, generation, ready: true }), { status: 409 });
+  await ask('cancel', a, first, '');
+  await assert.rejects(ask('accept', { ...a, generation, ready: true }), { status: 409 });
+  await ask('accept', { ...b, generation, ready: true });
+  const restored = create(randomBytes(32), key);
+  const request = (op: string) => restored.request(first, 'host1', { ...context, ...b, generation, op, ready: true });
+  assert.equal((await request('pending')).messages[1].state, 'uncertain');
+  await assert.rejects(request('accept'), { status: 409 });
+  advance(31);
+  restored.purge();
+  assert.equal((await request('pending')).entries.length, 0);
+  await request('unlink');
+  await assert.rejects(request('pending'), { status: 404 });
+});
+
+test('a queued correction expires after one day and a stale link cannot repopulate erased history', async () => {
+  const { ask, advance } = fixture();
+  const { generation } = await ask('link', { confirmed: true });
+  const batch = { generation, sequence: 1, entries: [] };
+  const { chat, revision } = await ask('sync', batch);
+  const msg = { chat, revision, message: randomUUID(), text: 'later' };
+  await ask('send', msg, first, '');
+  advance(1);
+  await assert.rejects(ask('accept', { ...msg, generation, ready: true }), { status: 409 });
+  const state = await ask('read', { chat }, first, '');
+  assert.equal(state.messages[0].state, 'expired');
+  assert.equal(state.messages[0].text, '');
+  await ask('erase', { chat }, first, '');
+  await assert.rejects(ask('sync', batch), { status: 404 });
+});
+
+test('managed turns check both allowlists, never issue tools or replay and finish each grant', async () => {
+  let grants = 0, finished = 0, calls = 0, admitBeta = true;
+  const authority: ChatAuthority = {
+    teams: async () => [], allowance: async () => null,
+    admit: async (_, team, chatId) => {
+      grants++;
+      return { team, chatId, key: randomUUID(), runId: randomUUID(), models: admitBeta ? ['alpha', 'beta'] : ['alpha'], budgetUsd: 1, expiresAt: '', allowance: null };
+    },
+    finish: async () => { finished++; },
+  };
+  const service = new ChatService(authority, undefined, { demo: false, gatewayUrl: 'https://gateway.invalid', secrets: [],
+    fetch: async (_, init) => {
+      calls++;
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.model, 'beta');
+      assert.equal(body.tools, undefined);
+      return Response.json({ model: 'routed', usage: { prompt_tokens: 3, completion_tokens: 7 }, choices: [{ message: { content: 'ok' } }] });
+    } });
+  let tokens = 0;
+  const respond = (model: string) => service.respond(first, 'team1', 'hello', [], { admitted() {}, say() {}, tool() { throw new Error(); } }, new AbortController().signal,
+    { id: randomUUID(), model, allowed: ['alpha','beta'], active: () => true, usage: (_, i, o) => { tokens = (i ?? 0) + (o ?? 0); } });
+  assert.equal((await respond('beta')).state, 'complete');
+  assert.equal(tokens, 10);
+  admitBeta = false;
+  assert.equal((await respond('beta')).state, 'error');
+  assert.equal((await respond('other')).state, 'error');
+  assert.deepEqual([calls, grants, finished], [1,2,2]);
+});
+
+test('a replaced snapshot cannot resurrect a removed entry, an erased chat or a revoked device', async () => {
+  const { ask, db, create, time } = fixture();
+  const { generation } = await ask('link', { confirmed: true });
+  const reply = { id: 'reply', kind: 'reply', at: time(), revision: 1, partial: true, text: 'first' };
+  const upload = { generation, sequence: 1, entries: [reply], snapshot: true };
+  const { chat } = await ask('sync', upload);
+  assert.throws(() => create(randomBytes(32)), /key unavailable/);
+  await assert.rejects(ask('sync', { ...upload, entries: [{ ...reply, text: 'conflict' }] }), { status: 409 });
+  const revised = { ...reply, text: 'finished', partial: false, revision: 2 };
+  assert.equal((await ask('sync', { ...upload, sequence: 2, entries: [revised] })).entries[0].partial, false);
+  await ask('sync', { ...upload, sequence: 3, entries: [] });
+  assert.equal((await ask('sync', { ...upload, sequence: 4 })).entries.length, 0);
+  const old = db.prepare('SELECT * FROM desktop_links').get()!;
+  const restore = () => db.prepare('INSERT OR REPLACE INTO desktop_links VALUES(?,?,?,?)').run(old.generation!, old.binding!, old.principal!, old.payload!);
+  await ask('erase', { chat }, first, '');
+  restore();
+  assert.equal((await create().request(first, '', { version: 1, op: 'list' })).chats.length, 0);
+  await assert.rejects(ask('sync', upload), { status: 404 });
+  const next = await ask('link', { confirmed: true });
+  assert.notEqual(next.generation, generation);
+  await ask('unlink', { generation: next.generation });
+  restore();
+  await assert.rejects(create().request(first, '', { version: 1, op: 'read', chat }), { status: 404 });
+});
+
+test('two offline messages use the original host in order and cancellation cannot overtake acceptance', async () => {
+  const { ask, time } = fixture();
+  const { generation } = await ask('link', { confirmed: true });
+  const { chat, revision } = await ask('sync', { generation, sequence: 1, entries: [] });
+  const send = (message: string) => ask('send', { chat, message, revision, text: message }, first, '');
+  await send('one');
+  await send('two');
+  await ask('open', { chat }, first, '');
+  assert.equal((await ask('opened', { generation })).opened, true);
+  assert.equal((await ask('opened', { generation })).opened, false);
+  const firstSend = { generation, message: 'one', revision, ready: true };
+  await assert.rejects(ask('accept', firstSend, first, 'host2'), { status: 404 });
+  await ask('accept', firstSend);
+  await assert.rejects(ask('cancel', { chat, message: 'one' }, first, ''), { status: 409 });
+  await assert.rejects(ask('accept', firstSend), { status: 409 });
+  const entries = [{ id: 'answer', at: time(), kind: 'reply', revision: 1, text: 'done' }];
+  const current = await ask('sync', { generation, sequence: 2, entries });
+  for (let i = 0; i < 2; i++) await ask('receipt', { ...firstSend, state: 'complete' });
+  const state = await ask('accept', { generation, message: 'two', revision: current.revision, ready: true });
+  assert.deepEqual(state.messages.map((m: { state: string }) => m.state), ['complete','accepted']);
+  await assert.rejects(ask('receipt', { ...firstSend, message: 'two', state: 'approve' }), { status: 400 });
+});
+
+test('cancelling after admission closes one grant without releasing its key or repeating inference', async () => {
+  let calls = 0, grants = 0, finished = 0;
+  const key = randomUUID();
+  let admission = '';
+  const authority: ChatAuthority = {
+    teams: async () => [], allowance: async () => null,
+    admit: async (_, team, chatId) => {
+      grants++;
+      admission = chatId;
+      return { team, chatId, key, runId: randomUUID(), models: ['alpha','beta'], budgetUsd: 1, expiresAt: '', allowance: null };
+    },
+    finish: async () => { finished++; },
+  };
+  let notify!: () => void;
+  const started = new Promise<void>(resolve => { notify = resolve; });
+  const service = new ChatService(authority, undefined, { demo: false, gatewayUrl: 'https://gateway.invalid', secrets: [],
+    fetch: async (_, init) => {
+      calls++;
+      notify();
+      return new Promise<Response>((_, reject) => {
+        init!.signal!.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+      });
+    } });
+  const { ask } = fixture({ service });
+  const { generation } = await ask('link', { confirmed: true });
+  assert.equal((await ask('status')).offers[1].model, 'beta');
+  await assert.rejects(ask('managed', { generation, team: 'another', model: 'beta' }), { status: 403 });
+  const { chat, revision } = await ask('managed', { generation, team: 'team1', model: 'beta' });
+  assert.equal(grants, 0);
+  const send = { message: 'm', revision, chat, text: 'private' };
+  await ask('send', send, first, '');
+  await ask('accept', { generation, message: 'm', revision, ready: true });
+  await started;
+  await ask('cancel', { chat, message: 'm' }, first, '');
+  await new Promise(resolve => setImmediate(resolve));
+  const result = await ask('read', { chat }, first, '');
+  assert.equal(result.messages[0].state, 'cancelled');
+  assert.equal(JSON.stringify(result).includes(key), false);
+  assert.ok(admission);
+  await assert.rejects(ask('accept', { generation, message: 'm', revision, ready: true }), { status: 409 });
+  assert.deepEqual([calls, grants, finished], [1, 1, 1]);
+});
+
+test('an uncertain managed admission settles once by its original ID, without another inference', async () => {
+  let calls = 0, grants = 0, finished = 0, settled = false;
+  let admission = '';
+  const authority: ChatAuthority = {
+    teams: async () => [], allowance: async () => null,
+    admit: async (_, team, chatId) => {
+      grants++;
+      admission = chatId;
+      return { team, chatId, key: randomUUID(), runId: randomUUID(), models: ['alpha','beta'], budgetUsd: 1, expiresAt: '', allowance: null };
+    },
+    finish: async () => { finished++; },
+  };
+  const service = new ChatService(authority, undefined, { demo: false, gatewayUrl: 'https://gateway.invalid', secrets: [],
+    fetch: async () => {
+      calls++;
+      throw new DOMException('timeout', 'TimeoutError');
+    } });
+  const { ask, create } = fixture({ service, record: async (_, team, chatId) => {
+    assert.equal(team, 'team1');
+    assert.equal(chatId, admission);
+    return { chatId, state: 'finished', costStatus: settled ? 'settled' : 'provisional', usd: settled ? 0.02 : null };
+  } });
+  const { generation } = await ask('link', { confirmed: true });
+  assert.equal((await ask('status')).offers[1].model, 'beta');
+  await assert.rejects(ask('managed', { generation, team: 'another', model: 'beta' }), { status: 403 });
+  const { chat, revision } = await ask('managed', { generation, team: 'team1', model: 'beta' });
+  assert.equal(grants, 0);
+  const send = { message: 'm', revision, chat, text: 'private' };
+  await ask('send', send, first, '');
+  await ask('accept', { generation, message: 'm', revision, ready: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await ask('read', { chat }, first, '')).messages[0].costStatus, 'provisional');
+  const restarted = create();
+  settled = true;
+  const response = await restarted.request(first, '', { op: 'read', version: 1, chat });
+  assert.equal(response.messages[0].usd, 0.02);
+  assert.equal(response.messages[0].state, 'failed');
+  await restarted.request(first, '', { op: 'send', version: 1, ...send });
+  assert.deepEqual([calls, grants, finished], [1,1,1]);
+});
+
+test('weekly Team data excludes private fields, replayed measurements and small groups, then honors withdrawn consent', async () => {
+  const { ask, time } = fixture({ work: async () => 'done', evidence: () => ({ estimate: 42, handoff: true }) });
+  const stats = async () => (await ask('usage', {}, first, '')).groups;
+  let generation = '';
+  for (let i = 0; i < 5; i++) {
+    const owner = { ...first, id: 'private-owner-' + i };
+    generation = (await ask('link', { confirmed: true }, owner)).generation;
+    const turn = { id: 't', revision: 1, at: time(), provider: 'codex', input: 5, output: 3 };
+    const batch = { generation, entries: [], analytics: true, sequence: 1, turns: [turn, { ...turn, id: 'u', provider: 'claude', output: null }], workItem: '7', alias: 'private-alias' };
+    const { chat } = await ask('sync', batch, owner);
+    await ask('sync', batch, owner);
+    assert.equal((await ask('read', { chat }, owner, '')).estimate, 42);
+    if (i < 4) assert.deepEqual(await stats(), []);
+  }
+  const [values] = await stats();
+  assert.doesNotMatch(JSON.stringify(values), /private|alias|owner|sessionId|workItem|admission/);
+  assert.deepEqual([values.sessions,values.turns,values.measured,values.tokens,values.usd,values.switches,values.handoffs,values.finished], [5,10,5,40,0,5,5,5]);
+  await ask('status', { generation, analytics: false }, { ...first, id: 'private-owner-4' });
+  assert.deepEqual(await stats(), []);
+});
+
+test('unavailable, unapproved and demo models never cause a paid fallback', async () => {
+  let admissions = 0, calls = 0;
+  const authority: ChatAuthority = {
+    teams: async () => [], allowance: async () => null, finish: async () => {},
+    admit: async () => { admissions++; throw new ChatAllowanceUsedUp(new Date().toISOString()); },
+  };
+  const ask = (demo: boolean, gatewayUrl?: string) => new ChatService(authority, undefined, {
+    demo, gatewayUrl, secrets: [], fetch: async () => { calls++; throw new Error(); },
+  }).respond(first, 'team1', 'hello', [], { admitted: assert.fail, say: value => assert.match(value, /demo/i), tool: () => assert.fail() },
+    new AbortController().signal, { id: randomUUID(), model: 'beta', allowed: ['alpha','beta'], active: () => true, usage: () => assert.fail() });
+  assert.equal((await ask(true)).state, 'complete');
+  assert.equal((await ask(false)).state, 'error');
+  const refused = await ask(false, 'https://gateway.invalid');
+  assert.equal(refused.state === 'error' && refused.error.errorType, 'allowance_exhausted');
+  assert.deepEqual([admissions,calls], [1,0]);
+  const { ask: host } = fixture({ teams: async () => [] });
+  assert.deepEqual((await host('status')).offers, []);
+  const { generation } = await host('link', { confirmed: true });
+  await assert.rejects(host('managed', { generation, model: 'beta', team: 'team1' }), { status: 403 });
+});
+
+test('a provider switch keeps the same chat and a fork gets a new identity, even with overlapping aliases', async () => {
+  const { ask } = fixture({ evidence: () => ({ handoff: false }) });
+  const { generation } = await ask('link', { confirmed: true });
+  const base = { generation, alias: 'same-provider', entries: [], sequence: 1 };
+  const firstChat = await ask('sync', base);
+  const updated = await ask('sync', { ...base, agent: 'claude', sequence: 2 });
+  const fork = await ask('sync', { ...base, session: 'fork' });
+  assert.equal(updated.chat, firstChat.chat);
+  assert.notEqual(fork.chat, firstChat.chat);
+  assert.equal((await ask('list', {}, first, '')).chats.length, 2);
+});
+
+test('rollback cancels waiting messages and does not restore dispatch when writes resume', async () => {
+  const config = { readOnly: false };
+  const db = new DatabaseSync(':memory:'), guard = new DatabaseSync(':memory:');
+  const key = randomBytes(32);
+  const boot = () => new DesktopChats(db, key, undefined, {
+    guard, ...config, clock: Date.now, tenant: () => 'tenant', teams: async () => [], offers: {}, work: async () => false, analytics: false,
+  });
+  const server = boot();
+  const { generation } = await server.request(first, 'device', { ...context, op: 'link', confirmed: true });
+  const { chat, revision } = await server.request(first, 'device', { ...context, generation, op: 'sync', sequence: 1, entries: [] });
+  const send = { version: 1, op: 'send', chat, revision, message: 'queued', text: 'do not dispatch' };
+  await server.request(first, '', send);
+  config.readOnly = true;
+  const paused = boot();
+  await assert.rejects(paused.request(first, '', send), { code: 'desktop_read_only' });
+  config.readOnly = false;
+  const resumed = boot();
+  const read = await resumed.request(first, '', { version: 1, op: 'read', chat });
+  assert.equal(read.messages[0].state, 'cancelled');
+  assert.equal(read.messages[0].text, '');
+  await assert.rejects(resumed.request(first, 'device', { ...context, generation, op: 'accept', revision, message: 'queued', ready: true }), { status: 409 });
+  resumed.close();
+});

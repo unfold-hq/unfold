@@ -62,6 +62,7 @@ import { reportWorkReader } from './report-desk.ts';
 import { reportRoute } from './report-routes.ts';
 import { knownSecrets, withoutKnownSecrets } from './redaction.ts';
 import { AskService, type AskAuthority } from './ask/service.ts';
+import { desktopStorage } from './desktop/chats.ts';
 import { ChatService, type ChatAuthority } from './chat/service.ts';
 import { mcpToolbox } from './chat/tools.ts';
 import { ChatStore } from './chat/store.ts';
@@ -91,7 +92,7 @@ import { createMcpHttp } from './mcp-http.ts';
 import { taskKeyRing } from './mcp-tasks.ts';
 import { entitledRole, exchangedAccountId, signedInAccountNamed } from './oidc.ts';
 import { autoConnectSignInDays } from './mcp-auto-connect.ts';
-import { LinkedSessions, parseLinkedEvent } from './linked-sessions.ts';
+import { LinkedSessions, parseLinkedEvent, repositoryPath } from './linked-sessions.ts';
 import { TaskReferenceResolver } from './linked-references.ts';
 import { findWorkItems, lookupLimits } from './work-item-lookup.ts';
 import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts';
@@ -512,6 +513,41 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   };
   const chatTools = mcpToolbox({ delegate: (user, ttlMs, proof) => auth.delegate(user, ttlMs, proof), apiUrl: () => loopbackUrl(server.address() as AddressInfo), linkUrl: config.baseUrl ?? '', version: applicationVersion });
   const chatSettings = { demo: config.mode === 'demo', gatewayUrl: config.litellm?.baseUrl, secrets };
+  const desktop = config.mode === 'live' ? desktopStorage({
+    clock: Date.now, analytics: desktopEnabled, secrets,
+    consent: owner => {
+      const account = store.getUser(owner);
+      return !!account && desktopChoice(store, insight.desktopActor(account)).enabled;
+    },
+    tenant: (user, id) => {
+      const project = trackerConnections.projects.project(id);
+      return project && trackerConnections.reachedTenants(user).includes(project.tenant) && projectDesk.mayEdit(user, project.tenant) ? project.tenant : undefined;
+    },
+    teams: async user => (await chatAuthority.teams(user)).map(t => t.id),
+    offers: config.litellm?.desktopModels ?? {},
+    projectTeam: id => trackerConnections.projects.project(id)?.team,
+    valid: link => {
+      const owner = store.getUser(link.owner);
+      return !!owner && trackerConnections.projects.project(link.project)?.tenant === link.tenant &&
+        trackerConnections.reachedTenants(owner).includes(link.tenant) && projectDesk.mayEdit(owner, link.tenant) &&
+        (store.getLogin(link.device)?.userId === link.owner || store.editorCredentials(link.owner).some(credential => (credential.familyId ?? credential.id) === link.device));
+    },
+    evidence: (user, project, alias, workItem) => {
+      const session = linked.store.get(alias);
+      const scope = trackerConnections.projects.project(project);
+      if (!session || session.ownerId !== user.id || !scope) return;
+      const verified = !!workItem && session.workItems.some(item => item.id === workItem);
+      if (!verified && !config.repositories.some(repo => scope.targets?.includes(repo.id) && repo.tenant === scope.tenant && repositoryPath(repo.url) && repositoryPath(repo.url) === repositoryPath(session.remoteUrl))) return;
+      return { estimate: linkedUsage.recorded(alias)?.costUsd, handoff: verified && !!session.handovers?.some(h => h.kind === 'handoff' && h.workItemId === workItem) };
+    },
+    work: async (user, project, id) => {
+      if (!trackerConnections.projects.work(project, 1000).items.some(entry => entry.workItemId === id)) return false;
+      const detail = await ploeg.detail(user, id).catch(() => undefined);
+      return detail?.item.state === 'done' ? 'done' : !!detail;
+    },
+    service: new ChatService(chatAuthority, undefined, { ...chatSettings, instructions: 'Answer the person in this conversation. You have no tools.' }),
+    record: (user, team, id) => ploeg.chatRecord(user, team, id),
+  }) : undefined;
   agentHost?.useChat(new ChatService(chatAuthority, chatTools, chatSettings));
   const conversations = new ProjectConversations({ chats: chatStore, projects: projectDesk, authority: chatAuthority, tools: chatTools, chat: chatSettings, startOptions: user => startWork.options(user) });
   const flags = new FeatureFlags({ registry: config.flags?.registry ?? loadRegistry(), settings: config.flags ?? { document: {}, unknown: [] }, store });
@@ -1370,6 +1406,17 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           const after = url.searchParams.get('after');
           return json(res, 200, sanitize(await conversation.read(user, id, after !== null && /^\d{1,15}$/.test(after) ? Number(after) : null)));
         }
+        if (path === '/api/desktop-chats') {
+          if (method !== 'POST') fault(405, 'method', 'Use POST for Desktop chats.');
+          const scope = auth.scope(req);
+          const signIn = auth.signIn(req);
+          if (!desktop || !signIn || !scope || scope === 'mcp') return json(res, 404, { error: { code: 'desktop_unavailable', message: 'Desktop chats are unavailable.' } });
+          const editor = scope === 'editor' ? store.getEditorCredential(signIn) : undefined;
+          const input = await body(req, 512 * 1024);
+          const device = editor?.familyId ?? editor?.id ?? (req.headers['x-unfold-client'] === 'orca' ? signIn : '');
+          spokenTo.delete(res);
+          return json(res, 200, await desktop.chats.request(user, device, input));
+        }
         const linkedSession = /^\/api\/linked-sessions\/([A-Za-z0-9_-]{8,128})(?:\/(agent-trace|traces|suggestions|messages|inbox)|\/work-items\/([1-9][0-9]{0,18}))?$/.exec(path);
         const tracedRevision = /^\/api\/agent-trace\/([0-9a-f]{40}(?:[0-9a-f]{24})?)$/.exec(path);
         if (path === '/api/linked-sessions' || path === '/api/linked-sessions/events' || linkedSession || tracedRevision) {
@@ -1748,6 +1795,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req));
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
+  server.on('close', () => desktop?.close());
   server.keepAliveTimeout = keepAliveTimeoutMs;
   return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
 }

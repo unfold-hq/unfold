@@ -241,6 +241,17 @@
               "pattern": "^https?://\\S+$",
               "description": "Gateway root the Status page checks; baseUrl without /v1 when absent. LITELLM_ADMIN_URL overrides it."
             },
+            "desktopModels": {
+              "type": "object",
+              "description": "Model aliases Desktop may offer by Ploeg Team. Each turn still requires a matching grant.",
+              "propertyNames": { "pattern": "^[a-zA-Z0-9_.-]{1,128}$" },
+              "additionalProperties": {
+                "type": "array",
+                "uniqueItems": true,
+                "maxItems": 100,
+                "items": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,127}$" }
+              }
+            },
             "ttl": { "type": "string", "deprecated": true, "description": "Has no effect since 0.5: Ploeg mints the keys of its Runs." },
             "settlementDelayMs": { "type": "integer", "deprecated": true, "description": "Has no effect since 0.5: Ploeg settles what its Runs spent." },
             "masterKey": { "not": {}, "description": "Never set here: the gateway master key belongs in LITELLM_MASTER_KEY." }

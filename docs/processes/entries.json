@@ -148,6 +148,7 @@
       {"entries": "GET /api/linked-sessions/{linkedSessionId}/start-options", "step": "own-claude.join.connect-item"},
       {"entries": "* /api/linked-sessions/{linkedSessionId}/messages", "step": "own-claude.remote.message"},
       {"entries": "* /api/linked-sessions/{linkedSessionId}/inbox", "step": "own-claude.remote.message"},
+      {"entries": "POST /api/desktop-chats", "step": "own-claude.remote.desktop"},
       {"entries": "* /api/linked-sessions/*conversation*", "step": "own-claude.remote.read-along"},
       {"entries": "* /api/linked-sessions/{linkedSessionId}/permissions*", "step": "own-claude.remote.allow"},
       {"entries": "GET /api/linked-permissions", "step": "own-claude.remote.allow"},

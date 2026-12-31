@@ -133,6 +133,10 @@ spec:
   {{- include "unfold.preflightPod" $ | nindent 2 }}
   containers:
     - name: stand-in
+      readinessProbe:
+        exec:
+          command: [node, -e, "process.kill(1, 0)"]
+        timeoutSeconds: 3
       command: [node, scripts/preflight-stand-in.ts]
       {{- include "unfold.preflightContainer" $ | nindent 6 }}
 {{- end }}
@@ -155,6 +159,10 @@ spec:
   {{- include "unfold.preflightPod" . | nindent 2 }}
   containers:
     - name: preflight
+      readinessProbe:
+        exec:
+          command: [node, -e, "process.kill(1, 0)"]
+        timeoutSeconds: 3
       command: [node, scripts/preflight.ts]
       env:
         - name: UNFOLD_PREFLIGHT_VALUES

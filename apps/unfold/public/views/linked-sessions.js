@@ -1,3 +1,4 @@
+import { desktopList, desktopConversation } from '../screens/linked-session/desktop.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { notify, renderHtml } from '../core/dom.js';
@@ -16,7 +17,7 @@ import { renderSettings } from './settings-page.js';
 
 const sessionPath = /^linked-session\/([A-Za-z0-9_-]{8,128})$/;
 const turnsShown = 12;
-const unread = () => ({ session: null, error: '', titles: {}, clashes: [], suggestions: [], options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, shown: turnsShown });
+const unread = () => ({ desktop: null, choice: null, chats: [], groups: [], session: null, error: '', titles: {}, clashes: [], suggestions: [], options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, shown: turnsShown });
 const view = { mode: null, id: null, sessions: null, digest: null, window: '7d', request: 0, conversing: 0, ...unread() };
 onForget(() => Object.assign(view, { mode: null, id: null, sessions: null, digest: null, window: '7d', request: view.request + 1, conversing: view.conversing + 1, ...unread() }));
 const clashItems = 5;
@@ -26,7 +27,8 @@ const conversationEveryMs = 3000;
 export const linkedChangedEvent = 'unfold:linked-sessions-changed';
 
 function renderLinked() {
-  if (view.mode === 'settings') return renderSettings([digestPart(view), minePart(view), privacyNote], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
+  if (view.mode === 'desktop') return renderSettings([view.desktop ? desktopConversation(view.desktop, view.draft.message) : view.error ? failureCallout({ title: 'Could not read this agent session', failure: view.error }) : loadingLinked()], { title: 'Desktop chats', back: { label: 'Agent sessions', href: '#settings/agent-sessions' } });
+  if (view.mode === 'settings') return renderSettings([desktopList(view.chats, view.groups, view.choice), digestPart(view), minePart(view), privacyNote], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
   const { session, error } = view;
   if (session) return renderHtml(shell(linkedSessionPage(view), { title: sessionTitle(session), meta: linkedMeta(session) }));
   renderHtml(shell(error ? page(failureCallout({ title: 'Could not read this agent session', failure: error })) : loadingLinked(), { title: 'Agent session', subtitle: 'A session that runs outside Unfold and reports to it.' }));
@@ -120,14 +122,65 @@ async function sendMessage(data, form) {
   await loadMessages(form.dataset.id);
 }
 
+const desktop = (op, input = {}) => api('/api/desktop-chats', { method: 'POST', body: JSON.stringify({ version: 1, op, ...input }) });
+
+async function readDesktop() {
+  const request = ++view.request;
+  try {
+    const chat = await desktop('read', { chat: view.id });
+    if (request !== view.request || state.view !== 'linked-sessions') return;
+    view.error = '';
+    view.desktop = chat;
+  } catch (error) {
+    if (request !== view.request || state.view !== 'linked-sessions') return;
+    view.desktop = null;
+    view.error = failureOf(error);
+  }
+  renderLinked();
+}
+
+async function sendDesktop(data, form) {
+  const text = String(data.text ?? '').trim();
+  if (!text || !view.desktop) throw new Error('Write a message first.');
+  const id = view.id;
+  const message = view.draft.sendId ||= crypto.randomUUID();
+  await desktop('send', { chat: id, message, text, revision: view.desktop.revision });
+  if (view.id !== id || state.view !== 'linked-sessions') return;
+  delete view.draft.message;
+  delete view.draft.sendId;
+  form.reset();
+  await readDesktop();
+}
+
+async function toggleDesktopMetrics() {
+  const { enabled, revision } = view.choice;
+  await api('/api/insight/desktop', { method: 'POST', body: JSON.stringify({ enabled: !enabled, revision }) });
+  if (state.view === 'linked-sessions' && view.mode === 'settings') await enterLinked({});
+}
+
+async function eraseDesktop() {
+  if (!window.confirm('Erase this synced copy and cancel waiting messages? The local chat stays on your computer.')) return;
+  await desktop('erase', { chat: view.id });
+  location.hash = 'settings/agent-sessions';
+}
+
 async function enterLinked(params) {
   state.view = 'linked-sessions';
-  view.mode = params.id ? 'session' : 'settings';
+  view.mode = params.desktop ? 'desktop' : params.id ? 'session' : 'settings';
   Object.assign(view, { id: params.id ?? null, conversing: view.conversing + 1, ...unread() });
   renderLinked();
+  if (view.mode === 'desktop') return readDesktop();
   if (view.mode === 'session') return loadSession(view.id);
   const request = ++view.request;
   void loadDigest();
+  void desktop('list').then(async result => {
+    const [usage, choice] = await Promise.all([desktop('usage').catch(() => ({ groups: [] })), api('/api/insight/desktop').catch(() => null)]);
+    if (view.request !== request || state.view !== 'linked-sessions') return;
+    view.choice = choice;
+    view.chats = result.chats;
+    view.groups = usage.groups;
+    renderLinked();
+  }).catch(() => undefined);
   try { const { sessions } = await api('/api/linked-sessions'); if (request === view.request) view.sessions = sessions; }
   catch (error) { if (request === view.request) view.error = failureOf(error); }
   if (request === view.request && state.view === 'linked-sessions') renderLinked();
@@ -223,12 +276,12 @@ async function copy(element) {
  */
 export default {
   id: 'linked-sessions',
-  match: hash => hash === 'settings/agent-sessions' ? {} : (sessionPath.exec(hash) ? { id: sessionPath.exec(hash)[1] } : null),
+  match: hash => /^desktop-chat\/[a-f0-9-]{36}$/.test(hash) ? { desktop: true, id: hash.slice(13) } : hash === 'settings/agent-sessions' ? {} : (sessionPath.exec(hash) ? { id: sessionPath.exec(hash)[1] } : null),
   enter: enterLinked,
   render: renderLinked,
-  actions: { 'linked-session-unlink': unlink, 'linked-session-copy': copy, 'linked-session-suggest': linkSuggested, 'linked-session-hand-off': handOff, 'linked-digest-window': digestWindow, 'linked-start-done-when': addDoneWhen, 'linked-earlier': showEarlier },
-  inputs: { '#linked-start-brief': checkBrief, '#linked-start-title': keepDraft('title'), '#linked-session-message': keepDraft('message') },
+  actions: { 'desktop-metrics': toggleDesktopMetrics, 'desktop-refresh': readDesktop, 'desktop-open': async () => { await desktop('open', { chat: view.id }); notify('Desktop has one minute to open the original chat.'); }, 'desktop-erase': eraseDesktop, 'desktop-cancel': async element => { await desktop('cancel', { chat: view.id, message: element.dataset.message }); await readDesktop(); }, 'linked-session-unlink': unlink, 'linked-session-copy': copy, 'linked-session-suggest': linkSuggested, 'linked-session-hand-off': handOff, 'linked-digest-window': digestWindow, 'linked-start-done-when': addDoneWhen, 'linked-earlier': showEarlier },
+  inputs: { '#desktop-message': element => { delete view.draft.sendId; view.draft.message = element.value; }, '#linked-start-brief': checkBrief, '#linked-start-title': keepDraft('title'), '#linked-session-message': keepDraft('message') },
   changes: { '#linked-start-team': keepDraft('team'), '#linked-start-target': keepDraft('target') },
-  forms: { 'linked-session-link': link, 'linked-session-start': startWorkItem, 'linked-session-message': sendMessage },
+  forms: { 'desktop-send': sendDesktop, 'linked-session-link': link, 'linked-session-start': startWorkItem, 'linked-session-message': sendMessage },
 };
 
