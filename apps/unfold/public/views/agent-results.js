@@ -19,7 +19,7 @@ const shown = () => state.view === 'agent-results';
 function renderResults() {
   const { id, dataset } = document.activeElement ?? {};
   const again = id ? `#${CSS.escape(id)}` : dataset?.action ? `#agent-results [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
-  renderHtml(shell(resultsPage(view), { title: resultsTitle(here()?.project), documentTitle: 'Results', subtitle: 'How the work went on each step. Press a square to see more, and to use it.' }), { keepFolds: true });
+  renderHtml(shell(resultsPage(view), { title: resultsTitle(here()?.project), documentTitle: 'Results', subtitle: 'How the work went on each step. Press a square to see more, and to use it.' }));
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 
