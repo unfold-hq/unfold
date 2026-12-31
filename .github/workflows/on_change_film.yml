@@ -38,10 +38,10 @@ jobs:
           chrome=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome-headless-shell | head -n 1)
           test -n "$chrome"
           echo "CHANGEPROOF_CHROME=$chrome" >> "$GITHUB_ENV"
-      - uses: webgrip/changeproof@3424496965f1ced71ea6c4d033d2b88376179276 # v2.5.0
+      - uses: webgrip/changeproof@602d2ee828bf687739aaadfcce43ad58189d3613 # v2.5.2
         id: film
         with:
-          version: v2.5.0
+          version: v2.5.2
           publish: 'false'
 
   page:
@@ -84,9 +84,9 @@ jobs:
           mkdir -p "$build/change/site"
           cp "$build/film/proof.html" "$build/change/site/index.html"
           cp "$build/film/proof.mp4" "$build/change/site/film.mp4"
-          printf '%s\n' 'name = "unfold-changes"' 'compatibility_date = "2026-12-01"' 'workers_dev = false' 'preview_urls = true' '[assets]' 'directory = "site"' > "$build/change/wrangler.toml"
-          corepack pnpm exec wrangler preview --config "$build/change/wrangler.toml" --name "pr-$NUMBER" --json > "$build/change/preview.json"
-          url=$(jq -er '.preview.urls[0]' "$build/change/preview.json")
+          printf '%s\n' 'name = "unfold-changes"' 'compatibility_date = "2026-12-01"' 'workers_dev = false' 'preview_urls = true' '[assets]' 'directory = "site"' '[previews]' > "$build/change/wrangler.toml"
+          corepack pnpm exec wrangler preview --config "$build/change/wrangler.toml" --name "pr-$NUMBER" --json > "$build/change/preview.json" || { cat "$build/change/preview.json"; exit 1; }
+          url=$(sed -n '/^{$/,/^}$/p' "$build/change/preview.json" | jq -er '.preview.urls[0]')
           url="https://${url#https://}"
           echo "url=${url%/}" >> "$GITHUB_OUTPUT"
       - name: Verify that the address serves this page
@@ -94,8 +94,11 @@ jobs:
           URL: ${{ steps.publish.outputs.url }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output .build/served.html "$URL/"
-          cmp .build/served.html .build/film/proof.html
+          for _ in $(seq 24); do
+            if curl --fail --silent --location --output .build/served.html "$URL/" && cmp --silent .build/served.html .build/film/proof.html; then served=yes; break; fi
+            sleep 5
+          done
+          test "${served:-}" = yes || { echo "$URL does not serve this run's page after two minutes." >&2; exit 1; }
           curl --fail --silent --show-error --location --head "$URL/film.mp4"
 
   comment:
@@ -108,9 +111,9 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@3424496965f1ced71ea6c4d033d2b88376179276 # v2.5.0
+      - uses: webgrip/changeproof/comment@602d2ee828bf687739aaadfcce43ad58189d3613 # v2.5.2
         with:
-          version: v2.5.0
+          version: v2.5.2
           place: description
           film-url: ${{ needs.page.outputs.url && format('{0}/film.mp4', needs.page.outputs.url) || needs.film.outputs.film-url }}
           page-url: ${{ needs.page.outputs.url || needs.film.outputs.page-url }}
