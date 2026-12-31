@@ -4,7 +4,7 @@ go 1.26.0
 
 tool github.com/ploeg-hq/ploeg/cmd/ploegd
 
-require github.com/ploeg-hq/ploeg v0.2.0-rc.308 // indirect
+require github.com/ploeg-hq/ploeg v0.2.0-rc.310 // indirect
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
