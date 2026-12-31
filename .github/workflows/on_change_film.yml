@@ -94,8 +94,11 @@ jobs:
           URL: ${{ steps.publish.outputs.url }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output .build/served.html "$URL/"
-          cmp .build/served.html .build/film/proof.html
+          for _ in $(seq 24); do
+            if curl --fail --silent --location --output .build/served.html "$URL/" && cmp --silent .build/served.html .build/film/proof.html; then served=yes; break; fi
+            sleep 5
+          done
+          test "${served:-}" = yes || { echo "$URL does not serve this run's page after two minutes." >&2; exit 1; }
           curl --fail --silent --show-error --location --head "$URL/film.mp4"
 
   comment:
