@@ -28,6 +28,8 @@ You need Orca 1.4.274 or newer and an account at an Unfold. To look around witho
 
 ## Working with several servers
 
+For an HTTPS server behind an access gateway, choose **Access gateway headers** beside its address. Enter each header name and masked value separately, then choose **Save header**. Save the same name again to replace its value. Choose **Done** and reconnect. Only names are shown after saving. Values require the system keychain and go only to this server. Remove individual headers here before signing out of the original server. Removing an additional server clears its headers.
+
 Open the Unfold board and choose **Add Unfold server**. Sign in at the second address. Each server keeps its own sign-in and reads its own tracker connections. **Disconnect** removes that server from this computer and signs out there. The original sign-in stays in place.
 
 In Unfold Desktop, choose a local folder and open **Work**. Choose the project under its server address. When several servers are connected, the app asks before matching a folder by name. A project with the same name on another server is a separate choice. The board’s **Start work** form uses the original server. To start from a ticket on another server, use that project’s **Tickets** tab.

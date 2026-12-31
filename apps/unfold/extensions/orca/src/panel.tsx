@@ -210,6 +210,7 @@ function AddressForm({ connection }: { connection: Extract<ConnectionView, { pha
       {connection.error ? <Callout tone="danger" icon="warning" title="Not signed in">{connection.error}</Callout> : null}
       <Input label="Unfold address" value={typed} placeholder="https://unfold.example.com" onChange={value => set(address, value)} onSubmit={connect} />
       <Button variant="solid" tone="accent" onPress={connect} disabled={Boolean(read(busy)) || !typed.trim()}>Connect</Button>
+      {connection.server.startsWith('https://') && typed.trim().replace(/^https:\/\//, '').replace(/\/$/, '') === connection.server.slice(8) ? <GatewayForm server={connection.server} /> : null}
       <Busy />
     </Stack>
   )
@@ -273,6 +274,27 @@ function ProjectList({ projects }: { projects: PanelState['projects'] }) {
   return projects.length ? <Stack gap="xs"><Heading level={3}>Projects</Heading><List label="Projects">{projects.map(entry => <ListItem key={entry.id} title={entry.name} {...(entry.waiting ? { description: `${entry.waiting} waiting on you` } : {})} icon="folder" onPress={() => show({ name: 'project', id: entry.id })} />)}</List></Stack> : null
 }
 
+const gatewayForm = atom<{ server: string; names: string[]; name: string; value: string } | null>(null)
+
+function GatewayForm({ server }: { server: string }) {
+  const form = read(gatewayForm)
+  const change = (edit: { name?: string; value?: string }) => during('Checking gateway headers', async () => {
+    set(gatewayForm, null)
+    const names = await plugin.request('space-gateway', { server, ...edit })
+    set(gatewayForm, { server, names, name: '', value: '' })
+  })
+  if (!form || form.server !== server) return <Button variant="ghost" onPress={() => change({})}>Access gateway headers for {server.replace(/^https:\/\//, '')}</Button>
+  const save = () => change({ name: form.name.trim(), value: form.value })
+  return <Stack gap="xs">
+    <Text>These headers go with every request to {server}. Save each header, then reconnect.</Text>
+    {form.names.map(name => <Button key={name} variant="ghost" onPress={() => change({ name })}>Remove {name}</Button>)}
+    <Input label="Header name" value={form.name} onChange={name => set(gatewayForm, { ...form, name })} />
+    <Input label="Header value" type="password" value={form.value} onChange={value => set(gatewayForm, { ...form, value })} onSubmit={save} />
+    <Button disabled={!form.name.trim() || !form.value.trim()} onPress={save}>Save header</Button>
+    <Button variant="ghost" onPress={() => set(gatewayForm, null)}>Done</Button>
+  </Stack>
+}
+
 function Servers({ now }: { now: PanelState }) {
   const typed = read(extraAddress)
   const add = (server: string) => during('Connecting', async () => {
@@ -283,6 +305,7 @@ function Servers({ now }: { now: PanelState }) {
     {now.spaces?.map(({ connection, projects, board, problem }) => {
       const server = connection.server
       const remove = () => during('Disconnecting', async () => {
+        set(gatewayForm, null)
         takeCredentials(server)
         receive(await plugin.request('space-remove', { server }))
       })
@@ -293,6 +316,7 @@ function Servers({ now }: { now: PanelState }) {
       return <Stack key={server} gap="sm">
         <Separator />
         <Heading level={2}>{server.replace(/^https?:\/\//, '')}</Heading>
+        {server.startsWith('https://') ? <GatewayForm server={server} /> : null}
         {problem ? <Callout tone="warning" title="Not up to date">{problem}</Callout> : null}
         {connection.phase === 'approving' ? <ApprovalStep connection={connection} cancel={remove} /> : null}
         {connection.phase === 'password' ? <PasswordForm connection={connection} cancel={remove} submit={submit} /> : null}
@@ -344,6 +368,7 @@ function BoardView({ now }: { now: PanelState }) {
         <Text muted size="xs" truncate>{connection?.demo ? 'Demo' : connection?.user} · {connection?.server.replace(/^https?:\/\//, '')}</Text>
         <Button size="xs" variant="ghost" onPress={signOut}>Sign out</Button>
       </Row>
+      {connection?.server.startsWith('https://') ? <GatewayForm server={connection.server} /> : null}
       <Servers now={now} />
     </Stack>
   )

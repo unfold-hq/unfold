@@ -3,6 +3,7 @@ import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Unfold, UnfoldError } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import type { ConnectionView } from './contract.ts';
+import type { Gateway } from './gateway.ts';
 import type { OrcaHost } from './host.ts';
 
 type Json = Record<string, any>;
@@ -72,10 +73,12 @@ export type ConnectionOptions = { vault: Vault; changed(): void; fetch?: typeof 
 export class Connection {
   view: ConnectionView = { phase: 'signed-out', server: '', error: '' };
   #options: Required<ConnectionOptions>;
+  #gateway: Gateway | undefined;
   #credential: Credential | null = null;
   #attempt = 0;
 
-  constructor(options: ConnectionOptions) {
+  constructor(options: ConnectionOptions, gateway?: Gateway) {
+    this.#gateway = gateway;
     this.#options = { fetch, host: hostname().split('.')[0], wait: ms => new Promise(resolve => setTimeout(resolve, ms)), ...options };
   }
 
@@ -117,7 +120,7 @@ export class Connection {
     if (phase !== 'password') return;
     const attempt = ++this.#attempt;
     try {
-      const response = await this.#options.fetch(`${server}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-unfold-request': '1', 'x-unfold-client': 'orca' }, body: JSON.stringify({ name, password }), redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+      const response = await this.#send(server)(`${server}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-unfold-request': '1', 'x-unfold-client': 'orca' }, body: JSON.stringify({ name, password }), redirect: 'manual', signal: AbortSignal.timeout(20_000) });
       const answer = await response.json().catch(() => ({})) as Json;
       const cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).find(value => sessionCookie.test(value));
       if (!response.ok || !cookie) throw new Error(answer.error?.message ?? `Unfold answered ${response.status}.`);
@@ -191,8 +194,12 @@ export class Connection {
     await this.#options.vault.write(JSON.stringify(credential));
   }
 
+  #send(server: string): typeof fetch {
+    return this.#gateway?.forServer(server, this.#options.fetch) ?? this.#options.fetch;
+  }
+
   #client({ server, token, cookie }: Pick<Credential, 'server' | 'token' | 'cookie'>): Unfold {
-    return new Unfold({ url: server, token, cookie, client: 'orca', fetch: this.#options.fetch });
+    return new Unfold({ url: server, token, cookie, client: 'orca', fetch: this.#send(server) });
   }
 
   #show(view: ConnectionView): void {

@@ -176,7 +176,7 @@ Either way the work stands in the project in Unfold, for everybody who can see i
 
 | You see | Do this |
 | --- | --- |
-| "Something in front of it sent the request to …" | Unfold is behind a VPN or an access gateway. Connect to it and choose **Refresh**. |
+| "Something in front of it sent the request to …" | Check your VPN. For an HTTPS access gateway, choose **Access gateway headers** for the listed server. Save each name and masked value separately, then choose **Done** and reconnect. Values require the system keychain. Remove or replace them in the same form. |
 | "Unfold is unreachable" | Check the address, and whether this computer can open it in a browser. The panel keeps the last list and tries again by itself. |
 | "It expired or was signed out" | Choose **Connect** again. |
 | "Add owner/repository to this app as a project" | Add your clone of that repository to Orca. The plugin compares its remote with the pull request. |
