@@ -26,6 +26,7 @@ run = [
   "npm --prefix apps/unfold/extensions/vscode ci --no-audit --no-fund",
   "mise -C apps/site exec -- corepack pnpm install --frozen-lockfile",
   "uv sync --frozen",
+  "echo 'Using Codex? Run mise run codex-check to check local skills and hook trust.'",
 ]
 description = "Install the locked application and documentation dependencies"
 
@@ -38,6 +39,10 @@ run = [
   "npm --prefix apps/unfold ci --no-audit --no-fund",
 ]
 description = "Install only what Unfold's gate group reads: the Ploeg bundle and chart, Unfold's tools and npm packages; CI's checks-unfold job runs it instead of setup"
+
+[tasks.codex-check]
+run = "node scripts/codex-check.mjs"
+description = "Check this checkout's skills and staging hook in the local Codex CLI"
 
 [tasks.agents-install]
 run = [
