@@ -12,8 +12,8 @@ import { PloegError, contextInput, type PloegClient, type PloegConnectionReposit
 import { deliveryText, readDelivery, type Delivery } from './project-delivery.ts';
 import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
 import { TaskError } from './task-providers/shared.ts';
-import { actsFor, type TenantScope } from './tenant-scope.ts';
-import { defaultTenant, validTenancyId } from './tenancy.ts';
+import { actsFor, administers, type TenantScope } from './tenant-scope.ts';
+import { defaultTenant, ownership, validTenancyId } from './tenancy.ts';
 import type { User } from './types.ts';
 
 const nameLimit = 80;
@@ -36,7 +36,7 @@ const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 /** A Client Project as people see it: every setting present, with its files. */
 export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; versions: string[]; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; notes: ProjectNote[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
-export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
+export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[]; suggested?: { name: string; targets: string[]; lists: string[] }[] };
 /** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. `waitsFor` is the question an agent asked or the reason it stopped, while it needs a person, and empty otherwise. `agent` is the key of the agent somebody chose for it, or empty; `versionOf` names the first version of its task when it is another one. */
 export type StartedWork = { agent: string; versionOf: string; id: string; title: string; state: string; waitsFor: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
 /** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS; `audience` says who hears that its work waits, or null for a person who may not edit it, before any work and where Unfold tells nobody anything. */
@@ -54,7 +54,7 @@ export type ProjectAudience = (user: User, tenant: string, teams: string[]) => P
 export type ProjectReach = { enforced: boolean; reachedTenants(user: User): string[] };
 
 /** One request to the Client Project routes, as `http.ts` hands it over. */
-export type ClientProjectRequest = { method: string; path: string; query: URLSearchParams; user: User; body: () => Promise<Record<string, unknown>>; upload: (limit: number) => Promise<Buffer> };
+export type ClientProjectRequest = { browser?: boolean; method: string; path: string; query: URLSearchParams; user: User; body: () => Promise<Record<string, unknown>>; upload: (limit: number) => Promise<Buffer> };
 /** What a Client Project route answers: JSON, or a file to download. */
 export type ClientProjectAnswer = { status: number; body: unknown; location?: string } | { file: { name: string; content: Buffer } };
 
@@ -168,7 +168,7 @@ const givesNothing = (project: PublicProject) => !project.goal && !project.brief
 export class ProjectDesk {
   private readonly projects: ClientProjects;
   private readonly reach: ProjectReach;
-  private readonly tenants: Pick<TenantScope, 'workItemOwner'>;
+  private readonly tenants: Pick<TenantScope, 'workItemOwner' | 'repositories' | 'sources'>;
   private readonly ploeg: ProjectPloeg;
   private readonly now: () => string;
   private readonly release: (user: User, project: ClientProject) => void;
@@ -178,7 +178,7 @@ export class ProjectDesk {
   private readonly read: (user: User, detail: ProjectDetail) => void;
   /** The Work Items whose agent stopped only to go on with what a person said: they wait for Unfold, not for a person. */
   private readonly corrected: () => ReadonlySet<string>;
-  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, read = () => {}, corrected = () => new Set(), now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; read?: (user: User, detail: ProjectDetail) => void; corrected?: () => ReadonlySet<string>; now?: () => string }) {
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, read = () => {}, corrected = () => new Set(), now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner' | 'repositories' | 'sources'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; read?: (user: User, detail: ProjectDetail) => void; corrected?: () => ReadonlySet<string>; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
@@ -253,11 +253,28 @@ export class ProjectDesk {
   private touched(project: ClientProject, user: User): ClientProject { return { ...project, updatedAt: this.now(), updatedBy: user.name }; }
 
   /** The projects of every Tenant the person reaches, Own work first. */
-  list(user: User): TenantProjects[] {
+  list(user: User, offerLists = false): TenantProjects[] {
     return this.reach.reachedTenants(user).map(tenant => {
       const files = this.projects.filesForTenant(tenant);
       const projects = this.projects.list(tenant).map(project => presented(project, files.get(project.id) ?? []));
-      return { tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects };
+      const mayEdit = this.mayEdit(user, tenant);
+      const suggested = offerLists && mayEdit && administers(user, { tenant }, this.reach.enforced) ? this.configured(user, tenant, projects) : [];
+      return { tenant, visible: this.projects.visible(tenant), mayEdit, projects, ...(suggested.length ? { suggested } : {}) };
+    });
+  }
+
+  private configured(user: User, tenant: string, projects: PublicProject[]) {
+    const names = new Set(projects.map(project => project.name.toLowerCase()));
+    const sources = this.tenants.sources(user);
+    return this.tenants.repositories(user).flatMap(repository => {
+      const owner = ownership(repository);
+      if (repository.stored || owner.tenant !== tenant || owner.client || projects.some(project => project.targets.includes(repository.id))) return [];
+      const lists = sources.filter(source => source.repositoryId === repository.id);
+      if (!lists.length || lists.some(source => source.connection || source.held || source.executionOwner !== 'interactive' || ownership(source).tenant !== tenant || ownership(source).client)) return [];
+      const name = repository.name.trim().replace(/\s+/g, ' ');
+      if (!name || name.length > nameLimit || names.has(name.toLowerCase()) || !targetPattern.test(repository.id)) return [];
+      names.add(name.toLowerCase());
+      return [{ name, targets: [repository.id], lists: lists.map(source => source.name) }];
     });
   }
 
@@ -455,9 +472,9 @@ const noteRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/notes\/(pn-[0-9a-
 export function isClientProjectRoute(path: string): boolean { return path === '/api/client-projects' || path.startsWith('/api/client-projects/'); }
 
 /** Serves the Client Project routes. A refusal is thrown with its status and code. */
-export async function clientProjectRoute(desk: ProjectDesk, { method, path, query, user, body, upload }: ClientProjectRequest): Promise<ClientProjectAnswer> {
+export async function clientProjectRoute(desk: ProjectDesk, { browser, method, path, query, user, body, upload }: ClientProjectRequest): Promise<ClientProjectAnswer> {
   if (path === '/api/client-projects') {
-    if (method === 'GET') return { status: 200, body: { tenants: desk.list(user) } };
+    if (method === 'GET') return { status: 200, body: { tenants: desk.list(user, browser) } };
     if (method === 'POST') { const project = desk.create(user, await body()); return { status: 201, body: { project }, location: `/api/client-projects/${project.id}` }; }
     throw new TaskError(405, 'method', 'List projects with GET and add one with POST.');
   }

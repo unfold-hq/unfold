@@ -39,6 +39,21 @@ test('reject incomplete, mismatched and redirected assets', () => {
   assert.throws(() => checkedFiles(candidate, sums + 'x'));
 });
 
+test('verify the Mac disk image without changing the Homebrew ZIP', () => {
+  const withImage = structuredClone(candidate);
+  const image = asset(names[0].replace('.zip', '.dmg'), 'disk image');
+  const manifest = sums + image.digest.slice(7) + '  ' + image.name + '\n';
+  withImage.assets.pop();
+  withImage.assets.push(image, asset('SHA256SUMS', manifest));
+  const result = render(withImage, manifest, structuredClone(page), cask, structuredClone(bucket));
+  assert(result.cask.includes(candidate.assets[0].digest.slice(7)));
+  assert(result.page.files[0].url.endsWith('mac-arm64.zip'));
+  image.digest = candidate.assets[0].digest;
+  assert.throws(() => checkedFiles(withImage, manifest));
+  withImage.assets.splice(-2, 1);
+  assert.throws(() => checkedFiles(withImage, manifest));
+});
+
 test('generate matching package, website and checksum references', () => {
   const result = render(candidate, sums, structuredClone(page), cask, structuredClone(bucket));
   assert.equal(result.page.version, '9999.1.0-alpha.10');

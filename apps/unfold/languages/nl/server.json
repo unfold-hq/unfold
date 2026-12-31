@@ -1245,6 +1245,7 @@
   "UNFOLD_SENTRY_DSN must be a Sentry DSN such as https://key@sentry.example/1": null,
   "USD {toFixed}": "USD {toFixed}",
   "Unarchive it in {label}, or choose another one.": "Haal het in {label} uit het archief, of kies iets anders.",
+  "Unfold Remote for Android": "Unfold Remote voor Android",
   "Unfold adds repositories only from a {name} {needs}. {found}.": "Unfold voegt alleen repository’s toe van een {name} {needs}. {found}.",
   "Unfold already works in GitLab as another account for this connection, so nothing changed. Choose Connect more of GitLab at the bottom of this page, then add the repositories again through it.": "Unfold werkt voor deze koppeling al met een ander account in GitLab, dus er is niets veranderd. Kies onderaan deze pagina Meer van GitLab koppelen en voeg de repository’s daarmee opnieuw toe.",
   "Unfold already works in this repository as another account, so nothing changed. Disconnect it first, then connect the repository again.": "Unfold werkt al met een ander account in deze repository, dus er is niets veranderd. Koppel hem eerst los en daarna opnieuw.",

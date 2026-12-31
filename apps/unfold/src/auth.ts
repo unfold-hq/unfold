@@ -72,7 +72,7 @@ function delegatedRoute(req: IncomingMessage): boolean {
   return delegatedRoutes.some(([method, pattern]) => method === req.method && pattern.test(path));
 }
 
-const editorNames: Record<string, string> = { mcp: 'unfold-mcp', acp: 'unfold-acp-agent', 'claude-code': 'Claude Code', orca: 'Orca', vscode: 'VS Code' };
+const editorNames: Record<string, string> = { mcp: 'unfold-mcp', acp: 'unfold-acp-agent', 'claude-code': 'Claude Code', orca: 'Orca', android: 'Unfold Remote for Android', vscode: 'VS Code' };
 
 /**
  * The name an editor sign-in and its credential carry: `VS Code`, `unfold-mcp`, `unfold-acp-agent`, `Claude Code` or

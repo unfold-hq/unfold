@@ -9,8 +9,8 @@ const deliveryWords = {
   expired: 'Expired', cancelled: 'Cancelled', complete: 'Complete',
 };
 
-export function desktopList(chats, groups, choice) {
-  if (!chats?.length && !groups?.length) return '';
+export function desktopList(chats, groups, choice, hosts = []) {
+  if (!hosts.length && !chats?.length && !groups?.length) return '';
   const mine = chats.map(c => row({ title: c.model || c.agent, text: c.chat.slice(0, 8), time: timeAgo(new Date(c.synced).toISOString()), href: '#desktop-chat/' + encodeURIComponent(c.chat), icon: 'bot' }));
   const counts = groups.map(g => row({ title: g.team, text: g.week, meta: [
     `${g.sessions} chats · ${g.turns} messages · ${g.errors} errors`,
@@ -21,6 +21,7 @@ export function desktopList(chats, groups, choice) {
     ...g.choices.map(c => `${c.model} · ${c.contributors}`),
   ].filter(Boolean).map(escape) }));
   return stack([
+    hosts.length ? section({ id: 'personal-hosts', title: 'Personal hosts', description: 'Last registration for each project. A host may be offline.', body: rows(hosts.map(host => row({ title: host.kind === 'local' ? 'Local computer' : 'Kubernetes', text: host.project, time: timeAgo(new Date(host.seen).toISOString()), href: '#projects/' + encodeURIComponent(host.project) }))) }) : '',
     mine.length ? section({ id: 'desktop-private', title: 'Desktop chats', description: 'Only you can read these encrypted copies. Messages wait up to 24 hours for the original computer.', body: rows(mine) }) : '',
     choice?.revision ? section({ id: 'desktop-metrics', title: 'Desktop measurements', description: 'Share Desktop timings and include your chats in Team totals when device telemetry is on. Conversation text stays private. Turning this off removes stored timings.', body: button({ label: choice.enabled ? 'Turn off Desktop measurements' : 'Allow Desktop measurements', action: 'desktop-metrics' }) }) : '',
     counts.length ? section({ id: 'desktop-teams', title: 'Team usage', description: 'Only groups of at least five contributors are shown.', body: rows(counts) }) : '',
@@ -42,7 +43,7 @@ export function desktopConversation(chat, draft) {
   });
   const synced = dateTime(new Date(chat.synced).toISOString());
   return section({ id: 'desktop-conversation', title, description: `Last synced ${synced}. The computer may be offline.`,
-    actions: button({ label: 'Refresh', action: 'desktop-refresh' }) + (chat.model ? '' : button({ label: 'Open on Desktop', action: 'desktop-open' })),
+    actions: button({ label: 'Refresh', action: 'desktop-refresh' }) + (chat.model || chat.portable ? '' : button({ label: 'Open on Desktop', action: 'desktop-open' })),
     body: `<div data-private>${stack([
       chat.truncated ? note({ text: 'Older messages may only be available on the original computer.' }) : '',
       chat.entries.some(e => e.partial) ? note({ text: 'The last reply is incomplete.' }) : '',
@@ -50,7 +51,7 @@ export function desktopConversation(chat, draft) {
       observations.length ? rows(observations) : '',
       chat.estimate == null ? '' : note({ text: `Claude telemetry estimate ${money(chat.estimate)}. Excluded from settled spend.` }),
       delivery.length ? rows(delivery) : '',
-      composer({ form: 'desktop-send', id: 'desktop-message', label: 'Send to this session', value: draft ?? '', maxlength: 12000, note: 'Your message waits up to 24 hours for the original computer. Local permissions still apply.', actions: button({ label: 'Send', type: 'submit', variant: 'primary' }) }),
+      chat.portable ? note({ text: 'Follow this session on its active host.' }) : composer({ form: 'desktop-send', id: 'desktop-message', label: 'Send to this session', value: draft ?? '', maxlength: 12000, note: 'Your message waits up to 24 hours for the original computer. Local permissions still apply.', actions: button({ label: 'Send', type: 'submit', variant: 'primary' }) }),
       button({ label: 'Erase synced copy', action: 'desktop-erase' }),
     ])}</div>` });
 }

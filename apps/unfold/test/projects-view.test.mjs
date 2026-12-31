@@ -217,3 +217,13 @@ test('a project says who hears that its work waits, and warns when nobody does',
   assert.match(page({ you: false, others: [], untold: ['question', 'needs_you', 'review'], possible: false }), /no way to send a notice yet/);
   assert.doesNotMatch(page(null), /is told|Unfold tells/);
 });
+
+test('configured Lists can become projects from an empty Projects page without connecting a provider', () => {
+  const tenant = { tenant: 'default', mayEdit: true, projects: [], suggested: [{ name: 'Editor <app>', targets: ['editor'], lists: ['Issues & bugs'] }] };
+  const page = projectList({ tenants: [tenant] });
+  assert.match(page, /Editor &lt;app&gt;/);
+  assert.match(page, /Issues &amp; bugs/);
+  assert.match(page, /data-action="projects-import"/);
+  assert.doesNotMatch(page, /Make your first project/);
+  assert.doesNotMatch(projectList({ tenants: [{ ...tenant, mayEdit: false }] }), /projects-import/);
+});

@@ -165,6 +165,15 @@ terms:
       - term: Run
         note: An agent Ploeg starts, budgets and stops. A Linked Session belongs to the person who runs it.
     see_also: [Run, Work Item]
+  - name: Personal Host
+    context: Participation
+    owner: unfold
+    definition: >
+      A person's local computer or private Kubernetes environment running
+      their own companion. Unlike a Workspace for one Run, a Personal Host
+      can outlive a Linked Session. Moving a Linked Session between Personal
+      Hosts requires the source to stop and the destination to verify the
+      approved files and context.
   - name: Unfold Chat
     context: Participation
     owner: unfold

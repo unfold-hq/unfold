@@ -36,6 +36,8 @@ export function checkedFiles(release, sums) {
   assert.equal(checksum.digest, 'sha256:' + createHash('sha256').update(sums).digest('hex'));
   const names = desktop.map(s => 'Unfold-Desktop-' + version + '-' + s);
   names.push('unfold-remote-' + version + '-arm64-v8a.apk');
+  const dmg = 'Unfold-Desktop-' + version + '-mac-arm64.dmg';
+  if (assets.some(a => a.name === dmg)) names.push(dmg);
   const lines = sums.trim().split(/\r?\n/);
   assert.equal(lines.length, names.length);
   const files = names.map(name => {

@@ -17,7 +17,7 @@ import { renderSettings } from './settings-page.js';
 
 const sessionPath = /^linked-session\/([A-Za-z0-9_-]{8,128})$/;
 const turnsShown = 12;
-const unread = () => ({ desktop: null, choice: null, chats: [], groups: [], session: null, error: '', titles: {}, clashes: [], suggestions: [], options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, shown: turnsShown });
+const unread = () => ({ desktop: null, choice: null, hosts: [], chats: [], groups: [], session: null, error: '', titles: {}, clashes: [], suggestions: [], options: null, readiness: null, messages: null, messagesError: '', permissions: null, draft: {}, conversation: null, shown: turnsShown });
 const view = { mode: null, id: null, sessions: null, digest: null, window: '7d', request: 0, conversing: 0, ...unread() };
 onForget(() => Object.assign(view, { mode: null, id: null, sessions: null, digest: null, window: '7d', request: view.request + 1, conversing: view.conversing + 1, ...unread() }));
 const clashItems = 5;
@@ -28,7 +28,7 @@ export const linkedChangedEvent = 'unfold:linked-sessions-changed';
 
 function renderLinked() {
   if (view.mode === 'desktop') return renderSettings([view.desktop ? desktopConversation(view.desktop, view.draft.message) : view.error ? failureCallout({ title: 'Could not read this agent session', failure: view.error }) : loadingLinked()], { title: 'Desktop chats', back: { label: 'Agent sessions', href: '#settings/agent-sessions' } });
-  if (view.mode === 'settings') return renderSettings([desktopList(view.chats, view.groups, view.choice), digestPart(view), minePart(view), privacyNote], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
+  if (view.mode === 'settings') return renderSettings([desktopList(view.chats, view.groups, view.choice, view.hosts), digestPart(view), minePart(view), privacyNote], { title: 'Agent sessions', subtitle: 'Your sessions in Claude Code and other agents that report to Unfold.' });
   const { session, error } = view;
   if (session) return renderHtml(shell(linkedSessionPage(view), { title: sessionTitle(session), meta: linkedMeta(session) }));
   renderHtml(shell(error ? page(failureCallout({ title: 'Could not read this agent session', failure: error })) : loadingLinked(), { title: 'Agent session', subtitle: 'A session that runs outside Unfold and reports to it.' }));
@@ -178,6 +178,7 @@ async function enterLinked(params) {
     if (view.request !== request || state.view !== 'linked-sessions') return;
     view.choice = choice;
     view.chats = result.chats;
+    view.hosts = result.hosts ?? [];
     view.groups = usage.groups;
     renderLinked();
   }).catch(() => undefined);
