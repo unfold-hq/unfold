@@ -107,6 +107,16 @@ jobs:
         run: |
           brew uninstall --cask unfold-hq/unfold/unfold-desktop
           test ! -e /Applications/Unfold.app
+      - name: Install and remove the alpha with Homebrew
+        run: |
+          cask=unfold-hq/unfold/unfold-desktop@alpha
+          brew install --cask "$cask"
+          codesign --verify --deep --strict /Applications/Unfold.app
+          version=$(brew list --cask --versions unfold-desktop@alpha | awk '{print $2}')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          grep -aFq "$version" /Applications/Unfold.app/Contents/Resources/app.asar
+          brew uninstall --cask "$cask"
+          test ! -e /Applications/Unfold.app
       - name: Check how the cask is written
         if: always()
         run: brew style --cask unfold-hq/unfold/unfold-desktop
