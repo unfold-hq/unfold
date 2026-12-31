@@ -35,7 +35,7 @@ function model() {
 function renderAgents() {
   const { id, dataset } = document.activeElement ?? {};
   const again = !id && dataset?.action ? `#agents [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
-  renderHtml(shell(agentsPage(model()), { title: 'Agents', subtitle: 'An agent is a harness and a model, with what you give them. It does one step of a task.', ...(view.chosen ? { back: { label: 'Agents', href: '#agents' } } : {}) }));
+  renderHtml(shell(agentsPage(model()), { title: 'Agents', subtitle: 'An agent is a harness and a model, with what you give them. It does one step of a task.', ...(view.chosen ? { back: { label: 'Agents', href: '#agents' } } : {}) }), { keepFolds: true });
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 

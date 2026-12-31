@@ -8,15 +8,13 @@ export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => (
 export function safeUrl(value) { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; } }
 
 const drawnValue = field => field.tagName === 'SELECT' ? ([...field.options].find(option => option.defaultSelected) ?? field.options[0])?.value : field.defaultValue;
-const typable = 'form textarea[id]';
+const typable = 'form :is(textarea, select)[id]';
 const typedFields = () => [...document.querySelectorAll(`#app ${typable}`)].filter(field => field.value !== drawnValue(field)).map(field => [field.id, field.value]);
 
-/** Empties the text a person typed in `form` once it was sent, also in the copy of the form a render drew meanwhile. */
+/** Empties the text a person typed in `form` once it was sent, and puts its choices back, also in the copy of the form a render drew meanwhile. */
 export function clearTyped(form) {
-  for (const field of form?.querySelectorAll('textarea[id]') ?? []) {
-    field.value = '';
-    const drawn = document.getElementById(field.id);
-    if (drawn) drawn.value = '';
+  for (const field of form?.querySelectorAll(':is(textarea, select)[id]') ?? []) {
+    for (const each of [field, document.getElementById(field.id)]) if (each) each.value = each.tagName === 'SELECT' ? drawnValue(each) : '';
   }
 }
 

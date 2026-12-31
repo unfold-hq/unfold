@@ -1,6 +1,6 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify, announce } from '../core/dom.js';
+import { clearTyped, escape, renderHtml, notify, announce } from '../core/dom.js';
 import { plural, time } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { checkRow } from '../core/check-row.js';
@@ -262,7 +262,7 @@ function renderStatus() {
   renderHtml(shell(page(statusBody(), { width: 'reading', id: 'status-page' }), {
     title: 'Status', subtitle: 'Whether agents can work right now, and what is in the way.', meta: checked,
     actions: report ? button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'status-refresh', id: 'status-refresh' }) : '',
-  }));
+  }), { keepTyped: true, keepFolds: true });
 }
 
 async function loadStatus() {
@@ -279,19 +279,12 @@ async function loadStatus() {
     if (error.status === 401) return;
     failure = error.message || 'The workbench did not answer.'; failedAt = new Date().toISOString(); changed = new Set();
   }
-  if (state.view === 'status') {
-    const active = document.activeElement;
-    const focused = active?.closest('#status-page') ? active.dataset?.action ? `[data-action="${CSS.escape(active.dataset.action)}"]` : active.closest('details[id]') ? `#${CSS.escape(active.closest('details[id]').id)} > summary` : active.getAttribute('href') ? `[href="${CSS.escape(active.getAttribute('href'))}"]` : '' : '';
-    const open = [...document.querySelectorAll('#status-page details[open][id]')].map(item => item.id);
-    renderStatus();
-    for (const id of open) { const item = document.getElementById(id); if (item) item.open = true; }
-    if (focused) document.querySelector(`#status-page ${focused}`)?.focus();
-  }
+  if (state.view === 'status') renderStatus();
 }
 
 async function postNote(data, form) {
   await api('/api/status/notes', { method: 'POST', body: JSON.stringify({ severity: data.severity, text: data.text }) });
-  form.reset();
+  clearTyped(form);
   notify('The note is on the Status page for everyone.');
   await loadStatus();
 }
