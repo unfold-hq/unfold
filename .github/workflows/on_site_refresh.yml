@@ -1,6 +1,11 @@
 name: '[Workflow] On Site Refresh'
 
 on:
+  push:
+    branches: [development]
+    paths:
+      - apps/site/src/data/desktop-alpha.json
+      - apps/site/src/pages/updates/desktop/alpha.json.ts
   schedule:
     - cron: '17 21 * * *'
   workflow_dispatch:

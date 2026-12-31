@@ -1,0 +1,65 @@
+name: '[Workflow] On Desktop Alpha'
+
+on:
+  schedule:
+    - cron: '12,42 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-alpha
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'unfold-hq/unfold' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check release metadata and prepare the three manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node --test scripts/desktop-alpha.test.mjs
+          node scripts/desktop-alpha.mjs
+          if git diff --quiet; then exit 0; fi
+          version=$(jq -er .version apps/site/src/data/desktop-alpha.json)
+          branch="desktop/alpha-$version"
+          git config credential.helper '!gh auth git-credential'
+          if ! git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null; then
+            git add -- apps/site/src/data/desktop-alpha.json Casks/unfold-desktop@alpha.rb bucket/unfold-desktop-alpha.json
+            git diff --cached --check
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "fix(site): distribute Desktop $version"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          git fetch origin "refs/heads/$branch:refs/remotes/origin/$branch"
+          git diff --exit-code "origin/$branch" -- apps/site/src/data/desktop-alpha.json Casks/unfold-desktop@alpha.rb bucket/unfold-desktop-alpha.json
+          if [[ -n "$(gh pr list --head "$branch" --base development --state all --json number --jq '.[0].number // empty')" ]]; then exit 0; fi
+          echo "[Review Desktop $version](https://github.com/unfold-hq/unfold/compare/development...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+          gh pr create --base development --head "$branch" --title "fix(site): distribute Desktop $version" --body "Check the GitHub alpha assets with the native installer jobs before merging. Source: https://github.com/unfold-hq/unfold-client/releases/tag/v$version"
+
+  report:
+    name: Report the scheduled run in its issue
+    needs: [prepare]
+    if: github.repository == 'unfold-hq/unfold' && github.event_name == 'schedule' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scheduled-run-issue
+        with:
+          failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
