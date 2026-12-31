@@ -38,10 +38,10 @@ jobs:
           chrome=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome-headless-shell | head -n 1)
           test -n "$chrome"
           echo "CHANGEPROOF_CHROME=$chrome" >> "$GITHUB_ENV"
-      - uses: webgrip/changeproof@3424496965f1ced71ea6c4d033d2b88376179276 # v2.5.0
+      - uses: webgrip/changeproof@a35707a52bb96c1efd99c24cecd6471da1f7e468 # v2.5.1
         id: film
         with:
-          version: v2.5.0
+          version: v2.5.1
           publish: 'false'
 
   page:
@@ -86,7 +86,7 @@ jobs:
           cp "$build/film/proof.mp4" "$build/change/site/film.mp4"
           printf '%s\n' 'name = "unfold-changes"' 'compatibility_date = "2026-12-01"' 'workers_dev = false' 'preview_urls = true' '[assets]' 'directory = "site"' '[previews]' > "$build/change/wrangler.toml"
           corepack pnpm exec wrangler preview --config "$build/change/wrangler.toml" --name "pr-$NUMBER" --json > "$build/change/preview.json" || { cat "$build/change/preview.json"; exit 1; }
-          url=$(jq -er '.preview.urls[0]' "$build/change/preview.json")
+          url=$(sed -n '/^{$/,/^}$/p' "$build/change/preview.json" | jq -er '.preview.urls[0]')
           url="https://${url#https://}"
           echo "url=${url%/}" >> "$GITHUB_OUTPUT"
       - name: Verify that the address serves this page
@@ -108,9 +108,9 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@3424496965f1ced71ea6c4d033d2b88376179276 # v2.5.0
+      - uses: webgrip/changeproof/comment@a35707a52bb96c1efd99c24cecd6471da1f7e468 # v2.5.1
         with:
-          version: v2.5.0
+          version: v2.5.1
           place: description
           film-url: ${{ needs.page.outputs.url && format('{0}/film.mp4', needs.page.outputs.url) || needs.film.outputs.film-url }}
           page-url: ${{ needs.page.outputs.url || needs.film.outputs.page-url }}
