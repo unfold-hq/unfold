@@ -78,6 +78,26 @@ After a leak, revoke the old value first, and accept that its job fails until st
 - **Set it:** `gh secret set CLOUDFLARE_DNS_WRITE_TOKEN --env dns --repo unfold-hq/unfold`
 - **Check it:** the `apply` job of the next push that changes `apps/site/ops/dns/`. It has no manual run.
 
+### `PLOEG_PIN_APP_CLIENT_ID`
+
+- **For:** Identifying the installed GitHub App that queues Ploeg pins.
+- **Without it:** Ploeg pins need manual queue entry.
+- **Issued by:** GitHub, in the App settings.
+- **Who can replace it:** An owner of `unfold-hq`.
+- **Ends:** never
+- **Set it:** `gh secret set PLOEG_PIN_APP_CLIENT_ID --repo unfold-hq/unfold`
+- **Check it:** Check the token step in the next On Ploeg Pin run.
+
+### `PLOEG_PIN_APP_PRIVATE_KEY`
+
+- **For:** Signing the request for a repository token with Contents and Pull requests write. Rotate the key each January and revoke the previous key after verification.
+- **Without it:** Ploeg pins need manual queue entry.
+- **Issued by:** GitHub, in the App settings.
+- **Who can replace it:** An owner of `unfold-hq`.
+- **Ends:** never
+- **Set it:** `gh secret set PLOEG_PIN_APP_PRIVATE_KEY --repo unfold-hq/unfold < key.pem`
+- **Check it:** Check the token step in the next On Ploeg Pin run.
+
 ### `RENOVATE_APP_ID`
 
 - **For:** naming the GitHub App that `on_renovate.yml` signs in as. It is an identifier and gives no access.

@@ -126,6 +126,7 @@ test('the workflows read exactly the secrets the credentials page describes, the
     if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy') || (file === 'on_site_refresh.yml' && name === 'refresh') || (file === 'on_change_film.yml' && name === 'page'), `${file}: ${name} holds the deploy token`);
     if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
     if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
+    if (secrets.some(secret => secret.startsWith('PLOEG_PIN_APP_'))) assert.ok(file === 'on_ploeg_pin.yml' && name === 'auto-merge', `${file}: ${name} holds the Ploeg pin App key`);
   }
 });
 
@@ -712,15 +713,19 @@ test('only a push to development applies the zone, from the dns environment, aft
   assert.deepEqual(tokenCheck({ TOKEN: 'set' }).outputs, { present: 'true' });
 });
 
-test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-merge and the older ones close', () => {
+test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-merge as a GitHub App, never as GITHUB_TOKEN, and the older ones close', () => {
   const pin = workflows['on_ploeg_pin.yml'];
   assert.deepEqual(pin.on.pull_request.branches, ['development']);
   const job = pin.jobs['auto-merge'];
-  assert.deepEqual(job.permissions, { contents: 'write', 'pull-requests': 'write' });
+  assert.deepEqual(job.permissions, { contents: 'read' }, 'the job token writes nothing; the App token arms the merge');
+  const mint = job.steps.find(step => step.uses?.startsWith('actions/create-github-app-token@'));
+  assert.ok(mint, 'auto-merge armed by GITHUB_TOKEN never joins the merge queue');
+  assert.deepEqual([mint.id, mint.with.repositories, mint.with['permission-contents'], mint.with['permission-pull-requests']], ['app', 'unfold', 'write', 'write']);
   const step = job.steps.at(-1);
   assert.equal(step.run, 'python3 scripts/release_train_pin.py');
   assert.equal(step.env.GITHUB_REPOSITORY_API, '${{ github.api_url }}/repos/${{ github.repository }}');
-  assert.equal(step.env.PIN_MERGE_TOKEN, '${{ github.token }}');
+  assert.equal(step.env.PIN_MERGE_TOKEN, '${{ steps.app.outputs.token }}');
+  assert.doesNotMatch(JSON.stringify(job), /github\.token|secrets\.GITHUB_TOKEN/);
   const pull = (head_ref, full_name) => ({ github: { event_name: 'pull_request', head_ref, event: { pull_request: { head: { repo: { full_name } } } } } });
   const condition = job.if.replace(/github\.repository(?! ==)/g, "'unfold-hq/unfold'");
   assert.equal(evaluate(condition, pull('ploeg/0.2.0-rc.80', 'unfold-hq/unfold')), true);
