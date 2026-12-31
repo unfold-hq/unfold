@@ -85,7 +85,7 @@ jobs:
           cp "$build/film/proof.html" "$build/change/site/index.html"
           cp "$build/film/proof.mp4" "$build/change/site/film.mp4"
           printf '%s\n' 'name = "unfold-changes"' 'compatibility_date = "2026-12-01"' 'workers_dev = false' 'preview_urls = true' '[assets]' 'directory = "site"' > "$build/change/wrangler.toml"
-          corepack pnpm exec wrangler preview --config "$build/change/wrangler.toml" --name "pr-$NUMBER" --json > "$build/change/preview.json"
+          corepack pnpm exec wrangler preview --config "$build/change/wrangler.toml" --name "pr-$NUMBER" --json > "$build/change/preview.json" || { cat "$build/change/preview.json"; exit 1; }
           url=$(jq -er '.preview.urls[0]' "$build/change/preview.json")
           url="https://${url#https://}"
           echo "url=${url%/}" >> "$GITHUB_OUTPUT"
