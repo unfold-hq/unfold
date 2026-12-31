@@ -8,6 +8,8 @@ verified_by: "The second image, the opencode-contract job, the demo smoke action
 
 # CI and release workflows
 
+For the client apps, see [Releasing Unfold Desktop and Remote](https://github.com/unfold-hq/unfold-client/blob/development/docs/releases.md). It covers the shared 0.1.0 starting point, the alpha, RC and stable channels, platform builds and recovery of a failed draft. The server workflows below have their own release history.
+
 When a run fails in a way this page does not explain, see [Troubleshoot CI and releases](ci-troubleshooting.md).
 
 Unfold's CI, releases and publication run on GitHub Actions in [unfold-hq/unfold](https://github.com/unfold-hq/unfold) ([ADR-0055](../adr/adr-0055-github-unfold-hq-is-the-project-home.md)). The workflows live in [`.github/workflows`](../../.github/workflows/) and the local actions in [`.github/actions`](../../.github/actions/). Every job runs on a GitHub-hosted `ubuntu-24.04` runner, except the ARM64 leg of the release image build on `ubuntu-24.04-arm`, and every job's condition starts with `github.repository == 'unfold-hq/unfold'`, so the workflows do nothing in a fork or on a mirror. Every action is pinned to a commit and every image to a digest, no workflow names a Webgrip host or secret, and nothing pulls from Docker Hub ([ADR-0056](../adr/adr-0056-unfold-images-build-on-wolfi-and-ci-needs-no-docker-hub-account.md)). Every run and log is public: `gh run list --repo unfold-hq/unfold`, then `gh run view <run> --log-failed`. Delivery depends on GitHub, GHCR and Cloudflare alone, and on no cluster the operator runs ([ADR-0065](../adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md)).
