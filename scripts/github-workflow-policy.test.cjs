@@ -65,8 +65,8 @@ test('every job runs only in unfold-hq/unfold, on a GitHub-hosted runner, so the
 
 test('no GitHub workflow or action names a Webgrip host, credential, composite or tracker, except the public tool that films a change', () => {
   const film = '.github/workflows/on_change_film.yml';
-  const tool = /webgrip\/changeproof@[0-9a-f]{40} # v\d+\.\d+\.\d+$/gm;
-  assert.equal(text(film).match(tool)?.length, 1, `${film} names changeproof once, by commit`);
+  const tool = /webgrip\/changeproof(?:\/comment)?@[0-9a-f]{40} # v\d+\.\d+\.\d+$/gm;
+  assert.equal(text(film).match(tool)?.length, 2, `${film} names changeproof to film and to comment, by commit`);
   for (const file of githubTree()) {
     const named = file === film ? text(file).replace(tool, '') : text(file);
     assert.doesNotMatch(named, /webgrip|harbor|forgejo|openbao|vikunja|clickup|WEBGRIP_CI_TOKEN|OVSX_PAT|homelab/i, file);
@@ -118,12 +118,12 @@ test('no workflow, action or image build pulls from Docker Hub, so CI needs neit
   }
 });
 
-test('the workflows read exactly the secrets the credentials page describes, the Cloudflare deploy token only in the site and documentation deploy jobs, the DNS write token only in the apply job of the dns environment, and the Renovate App only in Renovate', () => {
+test('the workflows read exactly the secrets the credentials page describes, the Cloudflare deploy token only in the site and documentation deploy jobs and the job that puts the page of a change online, the DNS write token only in the apply job of the dns environment, and the Renovate App only in Renovate', () => {
   const secretsIn = value => [...JSON.stringify(value).matchAll(/secrets\.(\w+)/g)].map(match => match[1]);
   assert.deepEqual([...new Set(secretsIn(workflows))].sort(), credentials(text(CREDENTIALS)).map(({ name }) => name).sort());
   for (const { file, name, job } of allJobs()) {
     const secrets = secretsIn(job);
-    if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy') || (file === 'on_site_refresh.yml' && name === 'refresh'), `${file}: ${name} holds the deploy token`);
+    if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy') || (file === 'on_site_refresh.yml' && name === 'refresh') || (file === 'on_change_film.yml' && name === 'page'), `${file}: ${name} holds the deploy token`);
     if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
     if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
   }
@@ -167,14 +167,46 @@ test('a pull request that brings a browser proof is filmed without write access,
   assert.deepEqual(Object.keys(workflow.on).sort(), ['pull_request']);
   assert.ok(workflow.on.pull_request.paths.includes('apps/unfold/proof/**'));
   const { film } = workflow.jobs;
-  assert.deepEqual(Object.keys(workflow.jobs), ['film']);
+  assert.deepEqual(Object.keys(workflow.jobs), ['film', 'page', 'comment']);
   assert.equal(film.permissions, undefined, 'it keeps the read-only default');
   assert.doesNotMatch(JSON.stringify(film), /secrets\./);
   assert.equal(film.steps[0].with['persist-credentials'], false);
   assert.equal(film.container.image, workflows['on_nightly.yml'].jobs['browser-suite'].container.image, 'one Playwright image runs the browser flows and the film');
   const tool = film.steps.at(-1);
-  assert.equal(tool.with.publish, 'false', 'the result stays with the run');
+  assert.equal(tool.with.publish, 'false', 'the job that runs the change posts nothing');
   assert.ok(text('.github/workflows/on_change_film.yml').includes(`${tool.uses} # ${tool.with.version}\n`), 'the action and the program it installs are one release');
+});
+
+test('the film reaches the pull request through a job that may write and runs none of the change, and never for a fork', () => {
+  const workflow = workflows['on_change_film.yml'];
+  const { film, comment } = workflow.jobs;
+  assert.deepEqual(comment.permissions, { contents: 'write', 'pull-requests': 'write' });
+  assert.doesNotMatch(JSON.stringify(comment), /secrets\./);
+  assert.equal(comment.steps.length, 1, 'it checks nothing out and runs one tool');
+  const [tool] = comment.steps;
+  assert.deepEqual([tool.uses.replace('/comment@', '@'), tool.with.version], [film.steps.at(-1).uses, film.steps.at(-1).with.version], 'both jobs use one release');
+  assert.equal(tool.with.place, 'description');
+  assert.equal(tool.with['media-branch'], 'changeproof-pictures', 'pictures stay off the code\'s branches');
+  const runs = (repository, url) => evaluate(comment.if.replaceAll('film-url', 'film_url'), { cancelled: () => false, needs: { film: { outputs: { film_url: url } } }, github: { event: { pull_request: { head: { repo: { full_name: repository } } } } } });
+  assert.equal(runs('unfold-hq/unfold', 'https://example.test/film'), true);
+  assert.equal(runs('someone/unfold', 'https://example.test/film'), false);
+  assert.equal(runs('unfold-hq/unfold', ''), false, 'without a film there is nothing to show');
+});
+
+test('the page of a change goes online through a job that installs its tools from the base and runs none of the change, and never for a fork', () => {
+  const { page } = workflows['on_change_film.yml'].jobs;
+  assert.equal(page.permissions, undefined, 'it keeps the read-only default');
+  const checkouts = page.steps.filter(step => step.uses?.startsWith('actions/checkout@'));
+  assert.deepEqual(checkouts.map(step => step.with), [{ ref: '${{ github.event.pull_request.base.sha }}', 'persist-credentials': false }]);
+  const holders = page.steps.filter(step => JSON.stringify(step).includes('secrets.'));
+  assert.deepEqual(holders.map(step => step.id), ['publish'], 'one step holds the deploy token');
+  assert.match(holders[0].run, /wrangler preview .*--name "pr-\$NUMBER"/, 'it makes a preview of its own Worker and deploys nothing');
+  assert.doesNotMatch(holders[0].run, /wrangler deploy/);
+  assert.ok(page.steps.some(step => step.run?.includes('--frozen-lockfile --ignore-scripts')));
+  const runs = (repository, url) => evaluate(page.if.replaceAll('page-url', 'page_url'), { cancelled: () => false, needs: { film: { outputs: { page_url: url } } }, github: { event: { pull_request: { head: { repo: { full_name: repository } } } } } });
+  assert.equal(runs('unfold-hq/unfold', 'https://example.test/page'), true);
+  assert.equal(runs('someone/unfold', 'https://example.test/page'), false);
+  assert.equal(runs('unfold-hq/unfold', ''), false);
 });
 
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {

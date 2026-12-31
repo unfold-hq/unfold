@@ -40,8 +40,8 @@ After a leak, revoke the old value first, and accept that its job fails until st
 
 ### `CLOUDFLARE_API_TOKEN`
 
-- **For:** deploying the site and the documentation, in the `site-deploy-*` jobs of `on_release_published.yml`, the `refresh` job of `on_site_refresh.yml` and the `deploy` job of `on_docs_change.yml`.
-- **Without it:** the published site and documentation stay up, and no change to them goes live.
+- **For:** deploying the site and the documentation, and putting the page of a filmed change online, in the `site-deploy-*` jobs of `on_release_published.yml`, the `refresh` job of `on_site_refresh.yml`, the `deploy` job of `on_docs_change.yml` and the `page` job of `on_change_film.yml`.
+- **Without it:** the published site and documentation stay up, and no change to them goes live. A filmed change links to its artifacts instead of a page online.
 - **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Account: Workers Scripts Edit, Account Settings Read, D1 Edit. Zone `unfoldhq.dev`: Workers Routes Edit.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
 - **Ends:** 2027-01-01
