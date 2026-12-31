@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, appendFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { userInfo } from 'node:os';
 import pg from 'pg';
+import { archiveRecoveryPoint, restoreAfterLoss } from './check-postgres-recovery.mjs';
 import { failover } from './check-postgres-failover.mjs';
 
 const root = mkdtempSync('/tmp/unfold-ha-');
@@ -30,15 +31,19 @@ async function start(index) {
   clients[index] = client;
   return client;
 }
-async function eventually(check) {
+async function eventually(check, reason = 'Replication did not catch up') {
   for (let attempt = 0; attempt < 150; attempt++) {
     if (await check()) return;
     await wait(100);
   }
-  throw new Error('Replication did not catch up');
+  throw new Error(reason);
 }
 try {
   run('initdb', '-D', path(0), '--no-locale', '-E', 'UTF8', '--auth-host=reject', '--auth-local=trust');
+  mkdirSync(join(root, 'archive'));
+  const destination = join(root, 'archive', '%f');
+  const archive = 'if test -e ' + destination + '; then cmp -s %p ' + destination + '; else cp %p ' + destination + '.tmp && mv ' + destination + '.tmp ' + destination + '; fi';
+  appendFileSync(join(path(0), 'postgresql.conf'), "\narchive_mode=on\narchive_command='" + archive + "'\n");
   const primary = await start(0);
   for (const index of [1, 2]) {
     run('pg_basebackup', '-D', path(index), '-X', 'stream', '-R', '-c', 'fast');
@@ -47,8 +52,14 @@ try {
   await primary.query("ALTER SYSTEM SET synchronous_standby_names='ANY 1 (replica1,replica2)'");
   await primary.query('SELECT pg_reload_conf()');
   await eventually(async () => (await primary.query("SELECT count(*) FROM pg_stat_replication WHERE sync_state='quorum' AND state='streaming'")).rows[0].count === '2');
+  const gateway = {};
+  if (process.env.UNFOLD_TEST_ENVOY_IMAGE) {
+    gateway.DOCKER_HOST = execFileSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], { encoding: 'utf8' }).trim();
+    assert.ok(gateway.DOCKER_HOST.startsWith('unix:///'));
+    gateway.UNFOLD_TEST_ENVOY_IMAGE = process.env.UNFOLD_TEST_ENVOY_IMAGE;
+  }
   execFileSync(process.execPath, ['--test', '--test-force-exit', 'test/postgres-ha.test.ts', 'test/postgres-migration.test.ts'], {
-    env: { ...env, UNFOLD_TEST_POSTGRES: '1' }, stdio: 'inherit', timeout: 90000
+    env: { ...env, ...gateway, UNFOLD_TEST_POSTGRES: '1' }, stdio: 'inherit', timeout: 90000
   });
   await primary.query('CREATE TABLE acknowledged (id int PRIMARY KEY); INSERT INTO acknowledged VALUES (1)');
   await clients[2].end();
@@ -74,6 +85,13 @@ try {
   assert.deepEqual((await clients[1].query('SELECT id FROM acknowledged ORDER BY id')).rows, [{ id: 1 }, { id: 2 }]);
   await clients[1].query('INSERT INTO acknowledged VALUES (3)');
   console.log('A synchronized standby retained both committed writes and accepted a write after promotion.');
+  await archiveRecoveryPoint(root, run, clients[1], eventually);
+  for (const index of [2, 1]) {
+    await clients[index].end();
+    stop(index);
+  }
+  assert.equal(running.size, 0);
+  await restoreAfterLoss(root, run, projectIds, eventually);
 } finally {
   for (const client of clients) if (running.has(client.port - port(0))) await client.end();
   for (const index of [...running].reverse()) stop(index);

@@ -1,0 +1,14 @@
+{{- if .Values.backup.enabled }}
+{{- if ne (len (regexFindAll "[^[:space:]]+" .Values.backup.schedule -1)) 6 }}{{ fail "Set a six-field backup schedule" }}{{ end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  immediate: true
+  backupOwnerReference: cluster
+  method: barmanObjectStore
+  cluster:
+    name: {{ .Release.Name }}
+{{- end }}

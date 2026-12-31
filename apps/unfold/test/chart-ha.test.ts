@@ -78,6 +78,14 @@ test('Flagger owns routing, protects the primary and stops on a bad or empty sam
   }
 });
 
+test('the Envoy handoff policy limits upstream reuse only for the bridge', () => {
+  const policy = parse(readFileSync('ops/cluster/envoy-migration/connection-policy.yaml', 'utf8'));
+  assert.equal(policy.kind, 'BackendTrafficPolicy');
+  assert.deepEqual(policy.spec.targetRefs, [{ group: 'gateway.networking.k8s.io', kind: 'HTTPRoute', name: 'unfold-migration' }]);
+  assert.deepEqual(policy.spec.circuitBreaker, { maxRequestsPerConnection: 1 });
+  assert.equal(policy.spec.retry, undefined);
+});
+
 test('the optional operator patch keeps controllers on separate hosts with an eviction budget', () => {
   const read = (file: string) => parse(readFileSync('ops/cluster/cloudnative-pg-ha/' + file, 'utf8'));
   const controller = read('controller.patch.yaml');
@@ -116,4 +124,36 @@ test('canary metrics count failures and cumulative request durations', () => {
   assert.match(result, /unfold_failures_total 1/);
   assert.ok(result.includes('unfold_duration_seconds_bucket{le="0.75"} 1'));
   assert.ok(result.includes('unfold_duration_seconds_bucket{le="+Inf"} 2'));
+});
+
+test('database backups require an explicit destination and credentials, and recovery uses a separate history', () => {
+  const values = ['imageName=registry.example/postgres:18@sha256:' + 'b'.repeat(64), 'storageClass=local'];
+  const source = ['backup.enabled=true', 'backup.destinationPath=s3://archive/primary', 'backup.credentialsSecret=archive-write'];
+  const recovery = ['recovery.enabled=true', 'recovery.destinationPath=s3://archive/primary', 'recovery.credentialsSecret=archive-read',
+    'recovery.serverName=primary', 'recovery.targetTime=2026-11-01T10:12:34Z'];
+  const plain = render(values, true);
+  assert.equal(plain('ScheduledBackup'), undefined);
+  assert.equal(plain('Cluster').spec.backup, undefined);
+  render([...values, 'backup.enabled=true'], true, /destinationPath/);
+  render([...values, ...source.slice(0, 2)], true, /credentialsSecret/);
+  render([...values, ...source, 'backup.endpointURL=http://insecure.example'], true, /HTTPS/);
+  render([...values, ...source, 'backup.schedule=0 2 * * *'], true, /six-field/);
+  render([...values, ...source, 'backup.retentionPolicy=0d'], true, /retention/);
+  render([...values, ...recovery, 'recovery.targetTime=2026-02-31T12:00:00Z'], true, /targetTime/);
+  const primary = render([...values, ...source], true);
+  const scheduled = primary('ScheduledBackup');
+  assert.equal(scheduled.spec.cluster.name, 'demo-db');
+  assert.equal(scheduled.spec.immediate, true);
+  assert.equal(scheduled.spec.method, 'barmanObjectStore');
+  assert.equal(primary('Cluster').spec.backup.barmanObjectStore.s3Credentials.accessKeyId.name, 'archive-write');
+  render([...values, ...recovery.slice(0, -1)], true, /targetTime/);
+  render([...values, ...recovery, 'recovery.serverName=demo-db'], true, /new release/);
+  render([...values, ...source, ...recovery], true, /separate archive/);
+  const restored = render([...values, ...recovery, ...source, 'backup.destinationPath=s3://archive/restored'], true)('Cluster').spec;
+  assert.equal(restored.bootstrap.initdb, undefined);
+  assert.equal(restored.bootstrap.recovery.source, restored.externalClusters[0].name);
+  assert.equal(restored.bootstrap.recovery.recoveryTarget.targetTime, '2026-11-01T10:12:34Z');
+  assert.equal(restored.externalClusters[0].barmanObjectStore.serverName, 'primary');
+  assert.equal(restored.externalClusters[0].barmanObjectStore.s3Credentials.secretAccessKey.name, 'archive-read');
+  assert.equal(restored.backup.barmanObjectStore.destinationPath, 's3://archive/restored');
 });

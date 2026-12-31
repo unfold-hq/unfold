@@ -11,6 +11,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import pg from 'pg';
 import { createApplication } from '../src/main.ts';
 import { OnlineCopy, sealedSource } from '../src/storage/online-copy.ts';
+import { gateway } from '../scripts/check-postgres-gateway.mjs';
 import { configuration } from './api-support.ts';
 
 function assertFenced(file: string) {
@@ -71,7 +72,7 @@ test('live handoff preserves concurrent project writes and browser sessions and 
     child.stdout!.on('data', chunk => {
       logs += String(chunk);
       const port = /migration.listening (\d+)/.exec(logs)?.[1];
-      if (port) base = 'http://127.0.0.1:' + port;
+      if (port && !started) base = 'http://127.0.0.1:' + port;
       active = logs.includes('migration.postgres_active');
       started = Boolean(port) && (active || logs.includes('migration.sqlite_active'));
     });
@@ -83,9 +84,14 @@ test('live handoff preserves concurrent project writes and browser sessions and 
     assert.ok(started && !failed, 'migration listener failed');
   }
   await launch();
+  if (process.env.UNFOLD_TEST_ENVOY_IMAGE) {
+    const proxy = await gateway([Number(new URL(base).port)], { handoff: true });
+    t.after(() => proxy.close());
+    base = proxy.origin;
+  }
   const headers: Record<string, string> = { 'x-unfold-request': '1', 'content-type': 'application/json', connection: 'close' };
-  const request = async (path: string, body?: object) => {
-    const response = await fetch(base + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(1500) });
+  const request = async (path: string, body?: object, timeout = 1500) => {
+    const response = await fetch(base + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
     assert.equal(response.status, !body || path === '/api/login' ? 200 : 201);
     if (path === '/api/login') headers.cookie = response.headers.get('set-cookie')!.split(';')[0]!;
     return response.json();
@@ -98,6 +104,13 @@ test('live handoff preserves concurrent project writes and browser sessions and 
     ids.add(result.project.id);
   };
   await write();
+  const pollStarted = Date.now();
+  const poll = request('/api/cockpits/opens?app=orca&machine=sample&wait=2', undefined, 5000).then(result => {
+    assert.deepEqual(result.opens, []);
+    assert.ok(Date.now() - pollStarted >= 1800);
+  });
+  poll.catch(() => {});
+  await wait(100);
   child!.kill('SIGUSR2');
   let worst = 0;
   let reads = 0;
@@ -110,6 +123,7 @@ test('live handoff preserves concurrent project writes and browser sessions and 
     worst = Math.max(worst, Date.now() - before);
     await wait(25);
   }
+  await poll;
   assert.ok(!failed && active, 'migration did not finish');
   assert.ok(sealedSource(file));
   assertFenced(file);

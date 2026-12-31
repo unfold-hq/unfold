@@ -1,3 +1,17 @@
 storageClass: ""
 size: 16Gi
 imageName: ""
+backup:
+  enabled: false
+  destinationPath: ""
+  endpointURL: ""
+  credentialsSecret: ""
+  retentionPolicy: "14d"
+  schedule: "0 0 2 * * *"
+recovery:
+  enabled: false
+  destinationPath: ""
+  endpointURL: ""
+  credentialsSecret: ""
+  serverName: ""
+  targetTime: ""
