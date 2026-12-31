@@ -125,6 +125,7 @@ test('an editor credential expires after its lifetime, is listed without its tok
 
 test('a sign-in started by unfold-mcp is named after its host on the approval page and on its credential', t => {
   const { auth, tick } = setup(t);
+  assert.equal(editorLabel('android', undefined), 'Unfold Remote for Android');
   assert.equal(editorLabel(undefined, undefined), 'VS Code');
   assert.equal(editorLabel('mcp', 'ryan-laptop'), 'unfold-mcp on ryan-laptop');
   assert.equal(editorLabel('acp', 'ryan-laptop'), 'unfold-acp-agent on ryan-laptop');

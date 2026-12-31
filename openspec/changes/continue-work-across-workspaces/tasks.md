@@ -1,8 +1,8 @@
 ## 1. Contracts and boundaries
 
-- [ ] 1.1 Obtain a decision on [ADR-0075](../../../docs/adr/adr-0075-one-active-executor-per-portable-session.md#L1). Define new domain terms in [the model](../../../docs/domain/model.yaml#L1) and run `mise run domain`.
-- [ ] 1.2 Specify version negotiation, per-object authorization, host states, checkpoints, receipts, retention and cancellation. Test older clients with the capability disabled.
-- [ ] 1.3 Check released Ploeg support for idempotent dispatch, reconciliation and parking. Close any gaps upstream and consume a released contract before enabling delegation.
+- [x] 1.1 Obtain a decision on [ADR-0075](../../../docs/adr/adr-0075-one-active-executor-per-portable-session.md#L1). Define new domain terms in [the model](../../../docs/domain/model.yaml#L1) and run `mise run domain`.
+- [x] 1.2 Specify version negotiation, per-object authorization, host states, checkpoints, receipts, retention and cancellation. Test older clients with the capability disabled.
+- [x] 1.3 Check released Ploeg support for idempotent dispatch, reconciliation and parking. Close any gaps upstream and consume a released contract before enabling delegation.
 
 ## 2. Personal environments
 

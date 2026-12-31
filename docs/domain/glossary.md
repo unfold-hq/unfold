@@ -264,6 +264,12 @@ The Client Project without a Client that each Tenant has for the Agency's own wo
 **Also known as:** default Client Project  
 **See also:** [Client Project](#client-project), [Repository Grant](#repository-grant), [Tenant](../reference/glossary.md#tenant)  
 
+## Personal Host
+*Context: Participation · Owner: Unfold*
+
+A person's local computer or private Kubernetes environment running their own companion. Unlike a Workspace for one Run, a Personal Host can outlive a Linked Session. Moving a Linked Session between Personal Hosts requires the source to stop and the destination to verify the approved files and context.
+
+
 ## Ploeg
 *Context: System · Owner: Ploeg*
 

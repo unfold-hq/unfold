@@ -334,3 +334,114 @@ test('rollback cancels waiting messages and does not restore dispatch when write
   await assert.rejects(resumed.request(first, 'device', { ...context, generation, op: 'accept', revision, message: 'queued', ready: true }), { status: 409 });
   resumed.close();
 });
+
+async function portableFixture() {
+  const fixtureState = fixture({ portable: true });
+  const { ask } = fixtureState;
+  const source = (await ask('link', { confirmed: true })).generation;
+  const target = (await ask('link', { confirmed: true }, first, 'host2')).generation;
+  const { chat } = await ask('sync', { generation: source, sequence: 1, entries: [] });
+  const call = (action: string, generation = source, fields: Record<string, unknown> = {}) =>
+    ask('portable', { protocol: 1, action, generation, chat, epoch: 1, operation: action, ...fields }, first, generation === target ? 'host2' : 'host1');
+  await call('register', source, { kind: 'local', confirmed: true });
+  await call('register', target, { kind: 'kubernetes', confirmed: true });
+  await call('enroll', source, { confirmed: true });
+  return { ...fixtureState, call, source, target, chat };
+}
+
+test('personal hosts require explicit negotiation and project access', async () => {
+  const { ask } = fixture();
+  await assert.rejects(ask('portable', { protocol: 1, action: 'hosts' }), { status: 404 });
+  const f = await portableFixture();
+  assert.equal((await f.call('hosts')).hosts.length, 2);
+  await assert.rejects(f.call('hosts', f.source, { protocol: 2 }), { status: 409 });
+  await assert.rejects(f.ask('portable', { protocol: 1, action: 'hosts', generation: f.source }, second), { status: 404 });
+  await assert.rejects(f.ask('portable', { protocol: 1, action: 'hosts', generation: f.source }, first, 'host2'), { status: 404 });
+  f.revoke();
+  await assert.rejects(f.call('hosts'), { status: 404 });
+});
+
+test('one move wins and a disconnected source never transfers control by timeout', async () => {
+  const { call, source, target, advance, ask, chat } = await portableFixture();
+  const move = (operation: string) => call('move', source, { operation, target, confirmed: true });
+  const results = await Promise.allSettled([move('a'), move('b')]);
+  assert.deepEqual(results.map(r => r.status), ['fulfilled', 'rejected']);
+  assert.equal((await move('a')).replayed, true);
+  advance(2);
+  assert.equal((await call('inspect')).phase, 'stopping');
+  await assert.rejects(call('ready', target, { checkpoint: 'a'.repeat(64), verified: true }), { status: 409 });
+  await assert.rejects(call('stopped', target, { checkpoint: 'a'.repeat(64), drained: true }), { status: 409 });
+  await assert.rejects(ask('send', { chat, message: 'late', text: 'late', revision: 1 }, first, ''), { status: 409 });
+  await assert.rejects(ask('sync', { generation: source, sequence: 2, entries: [] }), { status: 409 });
+});
+
+test('a verified move survives a lost reply and restart without a second execution grant', async () => {
+  const { call, source, target, create, chat } = await portableFixture();
+  const checkpoint = 'a'.repeat(64);
+  await call('move', source, { target, confirmed: true });
+  await call('stopped', source, { checkpoint, drained: true });
+  await assert.rejects(call('ready', target, { checkpoint: 'b'.repeat(64), verified: true }), { status: 409 });
+  const result = await call('ready', target, { checkpoint, verified: true });
+  assert.equal(result.epoch, 2);
+  assert.equal(result.holder, target);
+  assert.equal(result.grant, true);
+  const restarted = create();
+  const replay = await restarted.request(first, 'host2', { ...context, op: 'portable', protocol: 1, generation: target, chat, action: 'ready', operation: 'ready', checkpoint, verified: true, epoch: 1 });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.grant, false);
+  await assert.rejects(call('move', source, { operation: 'late', confirmed: true, target }), { status: 409 });
+  await assert.rejects(call('ready', target, { checkpoint: 'c'.repeat(64), verified: true }), { status: 409 });
+  assert.equal((await call('move', target, { operation: 'return', epoch: 2, target: source, confirmed: true })).phase, 'stopping');
+});
+
+test('expiry and explicit cancellation fence delayed restores and keep the original private history', async () => {
+  const { call, source, target, advance, ask, chat } = await portableFixture();
+  const checkpoint = 'c'.repeat(64);
+  await call('move', source, { target, confirmed: true });
+  await call('stopped', source, { checkpoint, drained: true });
+  advance(1);
+  await assert.rejects(call('ready', target, { checkpoint, verified: true }), { status: 409 });
+  await assert.rejects(call('cancel', target, { confirmed: true }), { status: 409 });
+  const result = await call('cancel', source, { confirmed: true });
+  assert.equal(result.epoch, 2);
+  assert.equal(result.holder, source);
+  assert.equal(result.checkpoint, undefined);
+  assert.equal(result.grant, false);
+  await assert.rejects(call('ready', target, { checkpoint, verified: true }), { status: 409 });
+  assert.equal((await ask('read', { chat }, first, '')).chat, chat);
+  await ask('erase', { chat }, first, '');
+  await assert.rejects(call('inspect'), { status: 404 });
+});
+
+test('unsupported and revoked hosts cannot receive work, even after the source drains', async () => {
+  const { call, source, target, ask } = await portableFixture();
+  const other = await ask('link', { id: 'project2', workspace: 'folder2', confirmed: true });
+  await assert.rejects(call('move', source, { target: other.generation, confirmed: true }), { status: 409 });
+  const old = await ask('link', { confirmed: true }, first, 'host3');
+  await assert.rejects(call('move', source, { target: old.generation, confirmed: true }), { status: 409 });
+  await call('move', source, { target, confirmed: true });
+  const checkpoint = 'd'.repeat(64);
+  await call('stopped', source, { checkpoint, drained: true });
+  await ask('unlink', { generation: target }, first, 'host2');
+  await assert.rejects(call('ready', target, { checkpoint, verified: true }), { status: 404 });
+  assert.equal((await call('cancel', source, { confirmed: true })).holder, source);
+});
+
+test('host discovery needs no paired machine and never exposes a device or private chat', async () => {
+  const { ask, revoke } = await portableFixture();
+  const read = { protocol: 1, action: 'directory' };
+  const expected = ['kubernetes', 'local'];
+  const status = await ask('status');
+  assert.equal(status.personal.protocol, 1);
+  assert.equal(status.personal.registered, true);
+  assert.deepEqual(status.personal.hosts.map((host: { kind: string }) => host.kind).sort(), expected);
+  assert.equal((await fixture().ask('status')).personal, undefined);
+  for (const device of ['', 'android']) {
+    const { hosts } = await ask('portable', read, first, device);
+    assert.deepEqual(hosts.map((host: { kind: string }) => host.kind).sort(), expected);
+    assert.deepEqual(Object.keys(hosts[0]).sort(), ['kind', 'project', 'seen']);
+  }
+  assert.deepEqual((await ask('portable', read, second, 'android')).hosts, []);
+  revoke();
+  assert.deepEqual((await ask('portable', read, first, 'android')).hosts, []);
+});

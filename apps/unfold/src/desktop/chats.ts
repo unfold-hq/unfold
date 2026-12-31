@@ -1,3 +1,4 @@
+import { inspect, transition, type Control, type PersonalHost } from './portable.ts';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
@@ -13,11 +14,12 @@ type Entry = { id: string; revision: number; at: number; kind: 'prompt' | 'reply
 type Message = { id: string; text: string; at: number; revision: number; state: 'waiting' | 'accepted' | 'running' | 'complete' | 'failed' | 'cancelled' | 'expired' | 'uncertain' | 'blocked'; error?: string; admission?: string; input?: number | null; output?: number | null; reported?: string; usd?: number | null; costStatus?: string; started?: number; ended?: number };
 type Observation = { id: string; at: number; revision: number; provider: string; model: string; duration: number | null; failed: boolean; input: number | null; output: number | null };
 type Chat = { requested?: number; alias?: string; handoff?: boolean; finished?: boolean; first: number; observations: Observation[]; reportTeam: string; removed: string[]; chat: string; session: string; agent: string; workItem?: string; team: string; model: string; sequence: number; digest: string; revision: number; synced: number; truncated: boolean; entries: Entry[]; messages: Message[]; analytics: boolean };
-type Link = { generation: string; owner: string; tenant: string; project: string; device: string; workspace: string; erased: string[]; chats: Chat[] };
+type Link = { personal?: PersonalHost; controls?: Record<string, Control>; generation: string; owner: string; tenant: string; project: string; device: string; workspace: string; erased: string[]; chats: Chat[] };
 type Options = {
   clock: () => number;
   guard: DatabaseSync;
   readOnly?: boolean;
+  portable?: boolean;
   valid?: (link: Link) => boolean;
   projectTeam?: (project: string) => string | undefined;
   evidence?: (user: User, project: string, alias: string, workItem?: string) => { estimate?: number; handoff: boolean } | undefined;
@@ -147,11 +149,67 @@ export class DesktopChats {
   }
   close() { for (const control of this.running.values()) control.abort(); this.db.close(); this.options.guard.close(); }
 
+  private directory(user: User) {
+    return this.links(user.id).flatMap(({ link }) =>
+      link.personal && link.owner === user.id && this.options.tenant(user, link.project) === link.tenant
+        ? [{ project: link.project, kind: link.personal.kind, seen: link.personal.seen }] : []);
+  }
+
+  private portable(user: User, device: string, project: string, data: Fields) {
+    if (!this.options.portable) return missing();
+    if (data.protocol !== 1) fail(409, 'desktop_version');
+    if (data.action === 'directory') return { protocol: 1, hosts: this.directory(user) };
+    if (!device || !project) return missing();
+    const tenant = this.options.tenant(user, project);
+    if (!tenant) return missing();
+    const rows = this.links(user.id).filter(({ link }) => link.owner === user.id && link.project === project && link.tenant === tenant);
+    const actor = rows.find(({ link }) => link.generation === data.generation && link.device === device && link.workspace === data.workspace);
+    if (!actor) return missing();
+    const now = this.options.clock();
+    if (data.action === 'register') {
+      const kind = data.kind;
+      if ((kind !== 'local' && kind !== 'kubernetes') || data.confirmed !== true) fail();
+      if (actor.link.personal && actor.link.personal.kind !== kind) conflict();
+      actor.link.personal = { kind, seen: now };
+      this.save(actor.link, actor.secret);
+      return { protocol: 1, generation: actor.link.generation };
+    }
+    if (!actor.link.personal) return missing();
+    const hosts = rows.map(row => row.link).filter(link => link.personal);
+    if (data.action === 'hosts') return { protocol: 1, hosts: hosts.map(link => ({ generation: link.generation, ...link.personal })) };
+    const origin = rows.find(({ link }) => link.chats.some(chat => chat.chat === data.chat && !chat.team));
+    if (!origin || !origin.link.personal) return missing();
+    const chat = origin.link.chats.find(item => item.chat === data.chat)!;
+    const current = origin.link.controls?.[chat.chat];
+    if (!current && origin !== actor) return missing();
+    if (current && !hosts.some(host => host.generation === current.holder)) return missing();
+    if (data.action === 'inspect') return current ? inspect(current) : missing();
+    if (!current && chat.messages.some(m => ['waiting','blocked','accepted','running','uncertain'].includes(m.state))) conflict();
+    const { control, result } = transition(current, actor.link, hosts, data, now);
+    if (!result.replayed) {
+      origin.link.controls ??= {};
+      origin.link.controls[chat.chat] = control;
+      this.save(origin.link, origin.secret);
+    }
+    return result;
+  }
+
   async request(user: User, device: string, data: Fields): Promise<Record<string, any>> {
     if (data.version !== 1) fail(409, 'desktop_version');
     const { op } = data;
     const project = data.id ? token(data.id) : '';
     if (this.options.readOnly && !['list','usage','status','read','pending','cancel','erase','unlink','receipt'].includes(String(op))) fail(409, 'desktop_read_only');
+    if (op === 'portable') {
+      this.options.guard.exec('BEGIN IMMEDIATE');
+      try {
+        const response = this.portable(user, device, project, data);
+        this.options.guard.exec('COMMIT');
+        return response;
+      } catch (error) {
+        this.options.guard.exec('ROLLBACK');
+        throw error;
+      }
+    }
     if (device && (op === 'list' || op === 'usage')) missing();
     const teamIds = ['status','managed','accept','usage','sync','pending','read'].includes(String(op)) ? await this.options.teams(user).catch(() => []) : [];
     const offers = teamIds.flatMap(team => Object.hasOwn(this.options.offers, team) ? this.options.offers[team]!.map(model => ({ team, model })) : []);
@@ -162,7 +220,7 @@ export class DesktopChats {
     const tenant = project ? this.options.tenant(user, project) : undefined;
     const all = this.links(op === 'usage' ? undefined : user.id, device && data.generation ? token(data.generation) : undefined);
     const mine = all.filter(({ link }) => link.owner === user.id && this.options.tenant(user, link.project) === link.tenant);
-    if (op === 'list') return { version: 1, chats: mine.flatMap(({ link }) => link.chats.map(c => ({ chat: c.chat, agent: c.agent, model: c.model, synced: c.synced, project: link.project, generation: link.generation }))) };
+    if (op === 'list') return { version: 1, ...(this.options.portable ? { hosts: this.directory(user) } : {}), chats: mine.flatMap(({ link }) => link.chats.map(c => ({ chat: c.chat, agent: c.agent, model: c.model, synced: c.synced, project: link.project, generation: link.generation }))) };
     if (op === 'usage') return this.usage(user, all.map(row => row.link), teamIds);
     const browser = device === '';
     const byChat = ['read','send','cancel','erase','open'].includes(String(op));
@@ -181,7 +239,12 @@ export class DesktopChats {
         for (const chat of found.link.chats) chat.analytics = false;
         this.save(found.link, found.secret);
       }
-      return { version: 1, generation: found?.link.generation, offers, chats: found?.link.chats.map(c => ({ session: c.session, chat: c.chat, agent: c.agent, model: c.model, team: c.team, sequence: c.sequence, revision: c.revision, requested: (c.requested ?? 0) > this.options.clock(), pending: waiting(c)?.state })) ?? [] };
+      const personal = this.options.portable && !this.options.readOnly && found ? {
+        protocol: 1,
+        registered: !!found.link.personal,
+        hosts: this.directory(user).filter(host => host.project === project),
+      } : undefined;
+      return { version: 1, ...(personal ? { personal } : {}), generation: found?.link.generation, offers, chats: found?.link.chats.map(c => ({ session: c.session, chat: c.chat, agent: c.agent, model: c.model, team: c.team, sequence: c.sequence, revision: c.revision, requested: (c.requested ?? 0) > this.options.clock(), pending: waiting(c)?.state })) ?? [] };
     }
     if (!found || (device && device !== found.link.device)) return missing();
     const { link, secret } = found;
@@ -193,6 +256,7 @@ export class DesktopChats {
     }
     const now = this.options.clock();
     let chat = link.chats.find(c => byChat ? c.chat === data.chat : c.session === data.session);
+    if (chat && link.controls?.[chat.chat] && !['read','pending','erase'].includes(String(op))) conflict();
     if (op === 'sync' || op === 'managed') {
       if (!chat) {
         if (link.erased.includes(fingerprint(token(data.session)))) missing();
@@ -234,6 +298,7 @@ export class DesktopChats {
       return { opened };
     }
     if (op === 'pending' || op === 'read') {
+      if (link.controls?.[c.chat]) return { ...visible(c), portable: true };
       if (c.alias && !c.team) {
         const estimate = this.options.evidence?.(user, link.project, c.alias, c.workItem)?.estimate;
         return { ...visible(c), estimate };
@@ -253,6 +318,7 @@ export class DesktopChats {
     if (op === 'erase') {
       this.running.get(c.chat)?.abort();
       link.chats = link.chats.filter(item => item !== c);
+      delete link.controls?.[c.chat];
       link.erased.push(fingerprint(c.session));
       this.save(link, secret);
       return { removed: true };
@@ -468,7 +534,7 @@ export function desktopStorage(options: Omit<Options, 'guard'>) {
   if (!isAbsolute(path)) throw new Error('UNFOLD_DESKTOP_CHAT_DB requires an absolute path');
   if (existsSync(path) && !existsSync(ledger)) throw new Error('Desktop chat ledger unavailable.');
   const db = new DatabaseSync(path);
-  const chats = new DesktopChats(db, key, parsedStoreKey('UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS', process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS), { ...options, guard: new DatabaseSync(ledger), readOnly: process.env.UNFOLD_DESKTOP_CHAT_READ_ONLY === '1' });
+  const chats = new DesktopChats(db, key, parsedStoreKey('UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS', process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS), { ...options, guard: new DatabaseSync(ledger), portable: process.env.UNFOLD_PERSONAL_HOSTS === '1', readOnly: process.env.UNFOLD_DESKTOP_CHAT_READ_ONLY === '1' });
   const timer = setInterval(() => chats.purge(), 60000);
   timer.unref();
   return { chats, close: () => { clearInterval(timer); chats.close(); } };

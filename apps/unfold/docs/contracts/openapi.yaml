@@ -184,7 +184,7 @@ paths:
             schema:
               type: object
               properties:
-                client: { type: string, enum: [vscode, mcp, acp, claude-code, orca] }
+                client: { type: string, enum: [vscode, mcp, acp, claude-code, orca, android] }
                 host: { type: string, maxLength: 63 }
       responses:
         '200':
@@ -5338,7 +5338,11 @@ paths:
               required: [version, op]
               properties:
                 version: { type: integer, const: 1 }
-                op: { type: string, enum: [status, link, unlink, sync, managed, pending, accept, receipt, list, usage, read, send, cancel, erase, open, opened] }
+                op: { type: string, enum: [status, link, unlink, sync, managed, pending, accept, receipt, list, usage, read, send, cancel, erase, open, opened, portable] }
+                protocol: { type: integer, const: 1 }
+                action: { type: string, enum: [directory, register, hosts, enroll, inspect, move, stopped, ready, cancel] }
+                epoch: { type: integer, minimum: 1 }
+                operation: { type: string, pattern: '^[a-zA-Z0-9_-]{1,80}$' }
                 generation: { type: string }
                 chat: { type: string }
                 workspace: { type: string }
@@ -13537,7 +13541,7 @@ components:
         grant_type: { const: 'urn:ietf:params:oauth:grant-type:token-exchange' }
         subject_token: { type: string, maxLength: 16384, description: 'An ID token or JWT access token from the configured issuer.' }
         subject_token_type: { type: string, enum: ['urn:ietf:params:oauth:token-type:id_token', 'urn:ietf:params:oauth:token-type:access_token', 'urn:ietf:params:oauth:token-type:jwt'] }
-        client: { type: string, enum: [vscode, mcp, acp, claude-code, orca] }
+        client: { type: string, enum: [vscode, mcp, acp, claude-code, orca, android] }
         host: { type: string, maxLength: 63 }
     EditorRequest:
       type: object

@@ -12,7 +12,7 @@
 
 ## Records Created
 
-[ADR-0075](../../../docs/adr/adr-0075-one-active-executor-per-portable-session.md#L1) proposes one active executor and explicit transfers.
+[ADR-0075](../../../docs/adr/adr-0075-one-active-executor-per-portable-session.md#L1) records one active executor and explicit transfers.
 
 ## Supersessions
 
@@ -27,4 +27,4 @@ validate-adr-consistency: OK (75 record(s) in docs/adr, registry-checked)
 
 ## Notes
 
-The owner must ratify the proposed decision. No accepted record changed.
+The owner accepted ADR-0075 on 2026-12-31. A disconnected source must confirm it stopped before another host may proceed.
