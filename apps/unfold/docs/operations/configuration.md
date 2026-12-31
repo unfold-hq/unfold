@@ -67,6 +67,8 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_BACKUP_RESTORE` | string |  | `backup.restore` | Name of the backup to go back to at the next start, once. |
 | `UNFOLD_BACKUP_ACCESS_KEY_ID` | secret |  |  | Access key id of the backup bucket; environment only. |
 | `UNFOLD_BACKUP_SECRET_ACCESS_KEY` | secret |  |  | Secret access key of the backup bucket; environment only. |
+| `UNFOLD_GRAFANA_ISSUER` | URL |  |  | HTTPS issuer of forwarded Grafana access tokens. Must share the configured sign-in issuer origin. Both Grafana variables are required for desktop queries. |
+| `UNFOLD_GRAFANA_AUDIENCE` | string |  |  | Expected audience of the forwarded Grafana access token. |
 | `UNFOLD_INSIGHT_EVENTS` | on \| off | `on` |  | Whether product events from the browser are recorded. |
 | `UNFOLD_INSIGHT_EXPORT` | off \| faro \| otlp | `off` |  | Sink product events are exported to. |
 | `UNFOLD_INSIGHT_EXPORT_URL` | URL |  |  | Collector URL of the export; required for faro and otlp. |

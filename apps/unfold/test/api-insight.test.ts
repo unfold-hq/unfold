@@ -1,3 +1,6 @@
+import { desktopMetrics, grafanaIdentity } from '../src/desktop-insight.ts';
+import { subjectUserId } from '../src/oidc.ts';
+import { provider } from './oidc-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
@@ -114,4 +117,72 @@ test('a person posting faster than the per-minute rate gets 429', async t => {
   const limited = await request(app.url, '/api/insight/events', { method: 'POST', cookie, body: { events } });
   assert.equal(limited.status, 429, limited.text);
   assert.equal(limited.body.error.code, 'rate_limited');
+});
+
+test('desktop measurements require current consent, reject arbitrary fields and stay out of product exports', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  const path = '/api/insight/desktop';
+  const post = (body: Record<string, unknown>) => request(app.url, path, { cookie, method: 'POST', body });
+  const initial = await request(app.url, path, { cookie });
+  assert.equal(initial.body.enabled, false);
+  const samples = [{ action: 'session', outcome: 'ok', ms: 80 }];
+  assert.equal((await post({ revision: initial.body.revision, samples })).status, 403);
+  const choice = await post({ revision: initial.body.revision, enabled: true });
+  const revision = choice.body.revision;
+  assert.equal(choice.body.enabled, true);
+  for (const bad of [{ text: 'private' }, { action: '/home' }, { ms: -1 }, { outcome: 'unknown' }]) {
+    assert.equal((await post({ revision, samples: [{ ...samples[0], ...bad }] })).status, 400);
+  }
+  assert.equal((await post({ revision, samples })).body.accepted, 1);
+  const db = app.app.store.db;
+  assert.equal(db.prepare('SELECT count(*) n FROM product_event').get()?.n, 0);
+  assert.equal(db.prepare('SELECT sum(n) n FROM desktop_sample').get()?.n, 1);
+  assert.equal((await request(app.url, path + '/mine/api/v1/query?query=desktop_count', { cookie })).status, 403);
+  assert.equal((await post({ revision, enabled: false })).body.enabled, false);
+  assert.equal((await post({ revision, samples })).status, 403);
+  assert.equal(db.prepare('SELECT count(*) n FROM desktop_sample').get()?.n, 0);
+});
+
+test('private queries isolate each person and shared cells require five people for the same action and outcome', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const store = app.app.store;
+  const now = 100 * 86400000;
+  const add = store.db.prepare('INSERT INTO desktop_sample VALUES(?,?,?,?,?,?)');
+  for (let i = 1; i <= 4; i++) add.run(99, String(i), 'session', 'ok', 10 * i, 10);
+  add.run(99, '5', 'session', 'failed', 90, 1);
+  add.run(100, '5', 'session', 'ok', 80, 5);
+  add.run(92, '5', 'session', 'ok', 120, 10);
+  assert.deepEqual(desktopMetrics(store, null, now).data.result, []);
+  add.run(99, '5', 'session', 'ok', 50, 1);
+  const values = (actor: string | null) => desktopMetrics(store, actor, now).data.result.map(row => row.value[1]);
+  assert.deepEqual(values(null), ['41', '40']);
+  assert.deepEqual(values('1'), ['10', '10']);
+  assert.deepEqual(values('2'), ['10', '20']);
+  assert.deepEqual(values('nobody'), []);
+});
+
+test('Grafana resolves only the configured signed subject and never trusts a claimed account name', async t => {
+  const idp = await provider();
+  t.after(() => idp.close());
+  const app = await application('live');
+  t.after(() => app.close());
+  const primary = 'https://id.example.test/app/';
+  const issuer = 'https://id.example.test/dashboards/';
+  app.config.auth.oidc = { issuer: primary, clientId: 'app', scopes: ['openid'], displayName: 'SSO', groupsClaim: 'groups', roleClaim: 'role', roles: { admin: [], operator: [], viewer: [] } };
+  const id = subjectUserId(primary, 'a');
+  app.app.store.addUser({ id, name: 'first', passwordHash: '', role: 'operator' });
+  const read = grafanaIdentity(app.config, app.app.store, issuer, 'dashboards', async url => {
+    if (String(url).endsWith('/.well-known/openid-configuration')) return Response.json({ issuer, jwks_uri: idp.issuer + '/jwks', authorization_endpoint: issuer, token_endpoint: issuer });
+    return fetch(url);
+  });
+  assert.ok(read);
+  const now = Math.floor(Date.now()/1000);
+  const token = (sub: string, aud = 'dashboards') => 'Bearer ' + idp.mint({ sub, iss: issuer, aud, iat: now, exp: now + 60, name: 'first' });
+  assert.equal((await read(token('a')))?.id, id);
+  assert.equal(await read(token('b')), undefined);
+  assert.equal(await read(token('a','app')), undefined);
+  assert.equal(await read('Bearer invalid'), undefined);
 });

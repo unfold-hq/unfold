@@ -124,8 +124,10 @@ test('the bundle carries no secret: no password hash, token, key, credential or 
     repositories: [{ id: 'repo', name: 'Repo', description: 'd', url: `https://bot:${secrets.repo}@forge.example.test/acme/repo.git`, baseBranch: 'main' }],
     taskSources: [{ id: 'board', name: 'Board', provider: 'forgejo', baseUrl: 'https://forge.example.test', project: 'acme/repo', repositoryId: 'repo', token: secrets.task, executionOwner: 'interactive' }],
   };
+  store.db.prepare('INSERT INTO desktop_sample VALUES(?,?,?,?,?,?)').run(1, 'private-desktop-actor', 'session', 'ok', 42, 1);
   const bundle = await exported(dir, { ...base(store, config), secrets: [secrets.gateway, secrets.task, secrets.repo] });
   const everything = [...bundle.members.values()].map(buffer => buffer.toString('utf8')).join('\n');
+  assert.ok(!everything.includes('private-desktop-actor'));
   for (const [name, value] of Object.entries(secrets)) assert.ok(!everything.includes(value), `the ${name} secret is not in the bundle`);
   assert.ok(!/passwordHash|password_hash|tokenHash|token_hash|refreshToken|accessToken|ciphertext/.test(everything), 'no secret field name appears');
   assert.equal(rows(bundle, 'users')[0].name, 'alice@example.test');
@@ -133,7 +135,7 @@ test('the bundle carries no secret: no password hash, token, key, credential or 
   assert.equal(rows(bundle, 'task-sources')[0].project, 'acme/repo');
   assert.match(rows(bundle, 'session-events')[0].data.text, /\[redacted\]/);
   assert.equal(bundle.manifest.secrets.exported, false);
-  assert.deepEqual(bundle.manifest.excluded.map(entry => entry.table).sort(), ['audit_exports', 'connected_ploegs', 'editor_credentials', 'internal_state', 'jobs', 'linked_session_notice_snapshots', 'logins', 'notify_cursors', 'notify_handed_transitions', 'notify_incidents', 'notify_outbox', 'notify_shown', 'notify_slack_pending', 'outbound_cursors', 'scim_tokens', 'sqlite_sequence', 'tracker_connections']);
+  assert.deepEqual(bundle.manifest.excluded.map(entry => entry.table).sort(), ['audit_exports', 'connected_ploegs', 'desktop_sample', 'editor_credentials', 'internal_state', 'jobs', 'linked_session_notice_snapshots', 'logins', 'notify_cursors', 'notify_handed_transitions', 'notify_incidents', 'notify_outbox', 'notify_shown', 'notify_slack_pending', 'outbound_cursors', 'scim_tokens', 'sqlite_sequence', 'tracker_connections']);
 });
 
 test('with Tenant checks enforced, the bundle holds only what the Tenant owns', async t => {

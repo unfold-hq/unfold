@@ -297,6 +297,12 @@ export class InsightService {
     return key.key;
   }
 
+  desktopActor(user: User): string {
+    return actorHash(this.currentActorKey(), 'desktop', user.id);
+  }
+
+  admitDesktop(user: User, count: number): void { this.admit(user, count); }
+
   private admit(user: User, count: number): void {
     const now = this.now().getTime();
     const window = this.admitted.get(user.id);
@@ -354,6 +360,7 @@ export class InsightService {
     catch (error) { console.error(JSON.stringify({ level: 'error', event: 'store.upkeep_failed', message: String((error as Error)?.message ?? error).slice(0, 300) })); }
     try {
       const now = this.now();
+      this.store.db.prepare('DELETE FROM desktop_sample WHERE day<?').run(Math.floor(now.getTime() / dayMs) - 7);
       this.store.pruneProductEventsBefore(addMonths(now, -retentionMonths).toISOString());
       const finished = utcDay(now.getTime() - lateArrivalMs - dayMs);
       const state = this.store.getSecret<ExportState>(exportStateId) ?? {};

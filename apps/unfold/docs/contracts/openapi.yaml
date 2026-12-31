@@ -1174,6 +1174,96 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/insight/desktop:
+    get:
+      tags: [Workbench]
+      operationId: getDesktopChoice
+      summary: Read the current account’s desktop measurement choice and revision
+      x-unfold-role: operator
+      responses:
+        '200': { description: A boolean enabled flag and an opaque revision. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Desktop measurements are unavailable. }
+    post:
+      tags: [Workbench]
+      operationId: postDesktopMeasurements
+      summary: Change consent or submit a batch under the current revision
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              oneOf:
+                - required: [enabled]
+                - required: [samples]
+              properties:
+                revision: { type: string }
+                enabled: { type: boolean }
+                samples:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [action, outcome, ms]
+                    properties:
+                      action: { type: string, enum: [folder_open, folder_close, folder_menu, folder_create, project, session, chat, cli, input_frame, startup, long_frame, output_frame] }
+                      outcome: { type: string, enum: [ok, failed, cancelled, timeout] }
+                      ms: { type: integer, minimum: 0, maximum: 120000 }
+      responses:
+        '200': { description: Updated enabled flag and revision. }
+        '202': { description: The number of accepted samples. }
+        '400': { description: Invalid measurement batch. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Access is denied or the current consent is missing. }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/insight/desktop/mine/api/v1/query:
+    get:
+      tags: [Workbench]
+      operationId: getDesktopMine
+      summary: Read only the caller’s desktop measurements including today
+      x-unfold-role: viewer
+      security:
+        - grafanaBearer: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, const: desktop_summary }
+      responses:
+        '200': { description: Prometheus instant vector of counts and p95 milliseconds by action and outcome. }
+        '400': { description: Unsupported query. }
+        '403': { description: Missing or invalid Grafana identity. }
+
+  /api/insight/desktop/shared/api/v1/query:
+    get:
+      tags: [Workbench]
+      operationId: getDesktopShared
+      summary: Read seven complete days for groups of at least five consenting accounts
+      x-unfold-role: viewer
+      security:
+        - grafanaBearer: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, const: desktop_summary }
+      responses:
+        '200': { description: Prometheus instant vector of counts and p95 milliseconds by action and outcome. }
+        '400': { description: Unsupported query. }
+        '403': { description: Missing or invalid Grafana identity. }
+
   /api/insight/events:
     post:
       tags: [Workbench]
@@ -11543,6 +11633,10 @@ paths:
 
 components:
   securitySchemes:
+    grafanaBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
     sessionCookie:
       type: apiKey
       in: cookie

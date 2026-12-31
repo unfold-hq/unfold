@@ -149,6 +149,7 @@ export const tableEntities: readonly TableEntity[] = [
 
 /** Every table Unfold keeps that the bundle leaves out. Secrets are never exported. */
 export const excludedTables: readonly ExcludedTable[] = [
+  { table: 'desktop_sample', reason: 'Personal desktop measurements stay on the installation where the person granted consent.' },
   { table: 'logins', reason: 'Secret: hashes of browser sign-in tokens. People sign in again at the destination.' },
   { table: 'editor_credentials', reason: 'Secret: hashes of editor credentials. Editors are signed in again at the destination.' },
   { table: 'internal_state', reason: 'Secret: encrypted workspace credentials, tracker connection tokens and the sign-in access and refresh tokens Unfold keeps to prove a person to Ploeg.' },

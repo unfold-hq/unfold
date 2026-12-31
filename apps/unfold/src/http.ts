@@ -55,6 +55,7 @@ import { publicError } from './error-catalogue.ts';
 import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
 import { readUptake } from './uptake.ts';
+import { desktopChoice, desktopMetrics, grafanaIdentity, recordDesktop } from './desktop-insight.ts';
 import { InsightService, maxEventPayloadBytes, parseInsightEvents } from './insight.ts';
 import { type ReportContext, ReportService } from './reports.ts';
 import { reportWorkReader } from './report-desk.ts';
@@ -474,6 +475,8 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const testedPloeg = pinnedRelease();
   const ploegRelease = () => connectedRelease(ploegs.links[0]?.monitor) ?? testedPloeg;
   const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
+  const grafanaUser = grafanaIdentity(config, store);
+  const desktopEnabled = config.productEvents !== false && config.mode === 'live' && !config.tenancy?.enforce;
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
   const onboarding = new Onboarding({ store, ploeg, config, insight, targets, release: ploegRelease, provesPeople: proofs.configured, stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
@@ -824,6 +827,13 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
         console.log(JSON.stringify({ level: 'info', event: 'editor.rotated', actor: rotated.user.id, familyExpiresAt: rotated.familyExpiresAt }));
         return json(res, 200, rotated);
       }
+      const desktopQuery = path.match(/^\/api\/insight\/desktop\/(mine|shared)\/api\/v1\/query$/);
+      if (method === 'GET' && desktopQuery) {
+        const viewer = desktopEnabled && await grafanaUser?.(req.headers.authorization);
+        if (!viewer) return json(res, 403, { status: 'error', error: 'Sign in with a linked Grafana account.' });
+        if (url.searchParams.get('query') !== 'desktop_summary') return json(res, 400, { status: 'error', error: 'Only the desktop summary is available.' });
+        return json(res, 200, desktopMetrics(store, desktopQuery[1] === 'mine' ? insight.desktopActor(viewer) : null));
+      }
       if (path.startsWith('/api/')) {
         const user = auth.user(req);
         if (!user) return json(res, 401, { error: { code: 'unauthenticated', message: 'Sign in to your workbench.' } });
@@ -854,6 +864,15 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           const answer = await reportRoute(reports, { method, path, query: url.searchParams, user, req, body: () => body(req), filed });
           if (answer && 'png' in answer) return sendPicture(res, answer.png);
           if (answer) return json(res, answer.status, answer.body);
+        }
+        if ((method === 'GET' || method === 'POST') && path === '/api/insight/desktop') {
+          if (!desktopEnabled || user.role === 'viewer') return json(res, 403, { enabled: false });
+          const actor = insight.desktopActor(user);
+          if (method === 'GET') return json(res, 200, desktopChoice(store, actor));
+          if (method === 'POST') {
+            const result = recordDesktop(store, actor, await body(req, maxEventPayloadBytes), count => insight.admitDesktop(user, count));
+            return json(res, result.status, result.body);
+          }
         }
         if (method === 'GET' && path === '/api/insight/uptake') {
           if (user.role !== 'admin') fault(403, 'forbidden', 'Only administrators read how Help and notices are used.');
