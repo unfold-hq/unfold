@@ -38,10 +38,10 @@ jobs:
           chrome=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome-headless-shell | head -n 1)
           test -n "$chrome"
           echo "CHANGEPROOF_CHROME=$chrome" >> "$GITHUB_ENV"
-      - uses: webgrip/changeproof@a35707a52bb96c1efd99c24cecd6471da1f7e468 # v2.5.1
+      - uses: webgrip/changeproof@602d2ee828bf687739aaadfcce43ad58189d3613 # v2.5.2
         id: film
         with:
-          version: v2.5.1
+          version: v2.5.2
           publish: 'false'
 
   page:
@@ -111,9 +111,9 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@a35707a52bb96c1efd99c24cecd6471da1f7e468 # v2.5.1
+      - uses: webgrip/changeproof/comment@602d2ee828bf687739aaadfcce43ad58189d3613 # v2.5.2
         with:
-          version: v2.5.1
+          version: v2.5.2
           place: description
           film-url: ${{ needs.page.outputs.url && format('{0}/film.mp4', needs.page.outputs.url) || needs.film.outputs.film-url }}
           page-url: ${{ needs.page.outputs.url || needs.film.outputs.page-url }}
