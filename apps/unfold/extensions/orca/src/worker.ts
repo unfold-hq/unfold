@@ -232,8 +232,14 @@ export class UnfoldPlugin {
     handle('show', ({ id }) => { this.#asked = { view: id ? 'work' : 'board', id, started: false, at: Date.now() }; this.#publish(); return this.#state(); });
     handle('desktop-chats', async input => {
       if (input.version !== 1 || !input.id) throw new Error('Unsupported Desktop chat version.');
-      const answer = await this.#unfold.post('/api/desktop-chats', input);
-      return { ...answer, page: this.#unfold.base + '/#settings/agent-sessions' };
+      const unfold = this.#unfold;
+      const login = this.#connection.view;
+      const page = unfold.base + '/#settings/agent-sessions';
+      const { server, ...body } = input;
+      if ((input.op !== 'status' || server !== undefined) && server !== page) throw new Error('Check the linked Unfold server.');
+      const answer = await unfold.post('/api/desktop-chats', body);
+      if (this.#connection.view !== login) throw new Error('The Unfold connection changed.');
+      return { ...answer, page };
     });
     handle('project-here', asked => this.#projectHere(asked));
     handle('project-tickets', async ({ id }) => ({ lists: await readTickets(this.#unfold, id, this.#standing) }));
