@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.11",
   "description": "Unfold Desktop alpha for Windows",
   "homepage": "https://unfoldhq.dev/desktop",
   "license": {
@@ -8,8 +8,8 @@
   },
   "architecture": {
     "64bit": {
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/Unfold-Desktop-0.1.0-alpha.5-windows.exe#/installer.7z",
-      "hash": "64fa9bce155acc5ad211b1e2b6d4b3630056a7c8d2e8f707615c4c073f56c153",
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.11/Unfold-Desktop-0.1.0-alpha.11-windows.exe#/installer.7z",
+      "hash": "2444cd45496baf708df02dc77a526c1af0c7a4ae5b260a603f95c6daa7e7c05e",
       "installer": {
         "script": [
           "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-64.7z\" \"$dir\"",
