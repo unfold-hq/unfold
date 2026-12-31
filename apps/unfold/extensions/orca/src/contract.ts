@@ -79,7 +79,7 @@ export type ProjectPart = { kind: 'said'; text: string } | { kind: 'problem'; te
 /** One message with what came of it, or, with an empty `text`, news about work. `doing` is empty once it was answered. */
 export type ProjectTurn = { id: string; text: string; stopped: boolean; doing: string; parts: ProjectPart[] };
 /** What every agent of a project reads or gets, as a person wrote it down. */
-export type ProjectAbout = { brief: string; repositories: string[]; files: { name: string; bytes: number }[]; team: string };
+export type ProjectAbout = { brief: string; repositories: string[]; files: { name: string; bytes: number; id?: string; onDemand?: boolean }[]; team: string };
 /** A project as a person works in it: their conversation, all its work by what it needs, and what every agent there reads. */
 export type ProjectView = { id: string; name: string; page: string; goal: string; notes: string[]; problem: string; about: ProjectAbout; groups: ProjectWorkGroup[]; turns: ProjectTurn[]; older: boolean; answering: boolean; mayTalk: boolean };
 

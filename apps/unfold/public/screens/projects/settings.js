@@ -73,7 +73,7 @@ export function projectSettings({ detail, links = null, notices = null, coordina
     nextMarkup({ detail, links, mayStart }, busy, busySince),
     audienceMarkup(detail.audience),
     givesSection(project, gives, mayEdit, links),
-    section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Every agent gets them as evidence, not as instructions.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` }),
+    section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Choose which files people can request and which go with every start.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` }),
     ...connectedParts(project, links, mayEdit),
     orderSection(order, ordering, open.has('project-order')),
     togetherSection(coordination, open.has('project-together')),

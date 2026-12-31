@@ -26,8 +26,8 @@ async function person(app: App, id: string, role: User['role'], memberships?: Me
 
 const call = (app: App, cookie: string) => (method: string, path: string, body?: object) => request(app.url, `/api/client-projects${path}`, { method, cookie, ...(body ? { body } : {}) });
 
-async function putFile(app: App, cookie: string, id: string, name: string, content: string | Uint8Array<ArrayBuffer>) {
-  const response = await fetch(`${app.url}/api/client-projects/${id}/files?${new URLSearchParams({ name })}`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/octet-stream' }, body: content });
+async function putFile(app: App, cookie: string, id: string, name: string, content: string | Uint8Array<ArrayBuffer>, route = 'files') {
+  const response = await fetch(`${app.url}/api/client-projects/${id}/${route}?${new URLSearchParams({ name })}`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/octet-stream' }, body: content });
   return { status: response.status, body: await response.json() as any };
 }
 
@@ -181,6 +181,7 @@ test('viewers read projects and change nothing; agents and editors cannot write 
   assert.equal((await read('GET', `/${project.id}`)).body.mayEdit, false);
   for (const [method, path, body] of [['POST', '', { name: 'Mine' }], ['PATCH', `/${project.id}`, { goal: 'x' }], ['DELETE', `/${project.id}`], ['DELETE', `/${project.id}/files/${file.id}`]] as const) assert.equal((await read(method, path, body)).status, 403, `${method} ${path}`);
   assert.equal((await putFile(app, viewer, project.id, 'x.md', 'x')).status, 403);
+  assert.equal((await putFile(app, viewer, project.id, 'x.md', 'x', 'references')).status, 403);
   assert.equal((await fetch(`${app.url}/api/client-projects`)).status, 401);
   for (const [method, path] of [['PUT', ''], ['PUT', `/${project.id}`], ['GET', `/${project.id}/files`], ['PATCH', `/${project.id}/files/${file.id}`]] as const) assert.equal((await fetch(`${app.url}/api/client-projects${path}`, { method, headers: { cookie: op, 'x-unfold-request': '1' } })).status, 405, `${method} ${path}`);
   assert.equal((await fetch(`${app.url}/api/client-projects/not-an-id`, { headers: { cookie: op } })).status, 404);
@@ -318,6 +319,13 @@ test('work started from a project carries its text, budget and files, shows on i
   const { project } = (await op('POST', '', { name: 'Checkout', brief: 'Amounts are cents.', targets: ['order-service', 'not-registered'], team: 'delivery', budgetUsd: 3 })).body;
   await putFile(app, cookie, project.id, 'terms.md', 'Cart: a basket.');
   await putFile(app, cookie, project.id, 'refused.pdf', 'x');
+  const reference = await putFile(app, cookie, project.id, 'private.pdf', 'on request', 'references');
+  assert.equal(reference.status, 201);
+  const stored = reference.body.project.files.find((file: any) => file.name === 'private.pdf');
+  assert.equal(stored.onDemand, true);
+  assert.equal((await putFile(app, cookie, project.id, 'private.pdf', 'replace')).status, 409);
+  assert.equal((await putFile(app, cookie, project.id, 'terms.md', 'replace', 'references')).status, 409);
+  assert.equal(await (await fetch(`${app.url}/api/client-projects/${project.id}/files/${stored.id}`, { headers: { cookie } })).text(), 'on request');
   const offered = async () => (await request(app.url, '/api/ploeg/start-options', { cookie })).body.projects;
   const [offer] = await offered();
   assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined, standing: {}, trying: {}, permission: null });

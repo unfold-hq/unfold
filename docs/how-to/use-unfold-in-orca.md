@@ -113,7 +113,7 @@ In a version of Orca newer than 1.4.327 you can also [chat with Unfold itself](u
 
 * **Work** has everything you or agents took on in the project, what waits for you first. Your own work opens your session; an agent at work opens beside it, and the rest opens its Work Item.
 * **Tickets** has each List of the project with its open tickets. A ticket is ready when it says what must change and when it is done; the others stand below, under **Not ready yet**, with what they lack.
-* **Context** has what every agent reads: the brief, the notes and the files.
+* **Context** shows the project brief, notes and files. Documents saved [on request](work-with-a-project.md) stay out of automatic attachments.
 
 You read all of this before the project's code is on your computer. To work on the code yourself, choose **Choose its folder**, or **Clone it**. The sessions you start there stand below the projects, and each project opens again as you left it.
 

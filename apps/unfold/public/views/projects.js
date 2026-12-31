@@ -371,8 +371,8 @@ function removeProject() {
   }, { tone: 'danger' });
 }
 
-async function putFile(id, file) {
-  const response = await fetch(address(id, `/files?${new URLSearchParams({ name: file.name })}`), { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Unfold-Request': '1' }, credentials: 'same-origin' });
+async function putFile(id, file, route) {
+  const response = await fetch(address(id, `/${route}?${new URLSearchParams({ name: file.name })}`), { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Unfold-Request': '1' }, credentials: 'same-origin' });
   const result = await response.json().catch(() => ({}));
   if (response.status === 401) unauthorized();
   if (!response.ok) throw new Error(uploadRefusal(response.status, result, 'Unfold did not store the file.'));
@@ -380,21 +380,23 @@ async function putFile(id, file) {
 
 async function addFiles(input) {
   const { id } = view;
+  const field = input.id;
+  const route = field === 'project-reference' ? 'references' : 'files';
   const files = [...input.files];
   const refused = files.map(projectFileError).filter(Boolean);
   const accepted = files.filter(file => !projectFileError(file));
   view.uploading = true;
   renderProjects();
   for (const file of accepted) {
-    try { await putFile(id, file); }
+    try { await putFile(id, file, route); }
     catch (error) { refused.push(`${file.name}: ${error.message}`); }
   }
   view.uploading = false;
   await loadDetail(id);
   const body = $('#project-files-body');
   if (!body || !visible(id)) return;
-  fieldError(body, 'project-file', refused.join(' '));
-  $('#project-file')?.focus();
+  fieldError(body, field, refused.join(' '));
+  $(`#${field}`)?.focus();
 }
 
 function removeFile(element) {
@@ -505,6 +507,6 @@ export default {
     'start-permission-end': endPermission,
   },
   inputs: { '#talk-text': keepMessage, [fields]: keepDraft, [limits]: readStartPermission },
-  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[data-agents="project-agent"]': showCost, '#project-budget': showCost, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[data-agents="project-agent"]': showCost, '#project-budget': showCost, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#project-reference': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
   forms: { talk: say, project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };

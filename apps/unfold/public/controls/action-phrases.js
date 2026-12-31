@@ -64,6 +64,7 @@ const phrases = [
   ['POST', `client-projects/${id}/guide`, 'let an agent write the guide of a repository'],
   ['PATCH', `client-projects/${id}`, 'changed a project'],
   ['DELETE', `client-projects/${id}`, 'removed a project'],
+  ['POST', `client-projects/${id}/references`, 'added a file to a project'],
   ['POST', `client-projects/${id}/files`, 'added a file to a project'],
   ['DELETE', `client-projects/${id}/files/${id}`, 'took a file off a project'],
   ['POST', `client-projects/${id}/notes`, 'wrote down for every agent of a project what was decided'],

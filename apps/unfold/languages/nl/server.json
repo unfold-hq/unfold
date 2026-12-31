@@ -33,6 +33,7 @@
   "A check failed, so the repository was not added.": "Een controle mislukte, dus de repository is niet toegevoegd.",
   "A commit report needs commit.sha, the full commit id.": "Bij het melden van een commit hoort commit.sha, het volledige commit-id.",
   "A cost export reader reads only GET /api/ploeg/cost-export.": "Wie alleen de kosten mag exporteren, leest alleen GET /api/ploeg/cost-export.",
+  "A file already has this name. Choose another name.": "Er bestaat al een bestand met deze naam. Kies een andere naam.",
   "A guarded cancel needs a command id and a Shift identifier.": "Bij annuleren horen een command id en een Shift-id.",
   "A hand-back needs a command id of 1 to 128 identifier characters.": "Bij teruggeven hoort een command id van 1 tot 128 tekens.",
   "A label is one line of at most {longestLabel} characters.": "Een label is één regel van hoogstens {longestLabel} tekens.",
