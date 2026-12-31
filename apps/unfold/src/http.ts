@@ -1281,7 +1281,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           if (coordinated) return json(res, coordinated.status, sanitize(coordinated.body));
           const ordered = await taskOrderRoute(taskOrder, { method, path, user, body: () => body(req) });
           if (ordered) return json(res, ordered.status, sanitize(ordered.body));
-          const answer = await clientProjectRoute(projectDesk, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
+          const answer = await clientProjectRoute(projectDesk, { browser: auth.scope(req) === 'browser', method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);
           return json(res, answer.status, sanitize(answer.body));

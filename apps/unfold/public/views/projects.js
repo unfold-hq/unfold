@@ -85,6 +85,26 @@ async function loadList() {
   if (read === view.read && visible('')) renderProjects();
 }
 
+async function importProjects({ dataset: { tenant } }) {
+  const choices = view.tenants?.find(entry => entry.tenant === tenant && entry.mayEdit)?.suggested;
+  if (view.busy || !choices?.length) return;
+  view.busy = 'import';
+  renderList();
+  try {
+    for (const { name, targets } of choices) {
+      if (!visible('') || view.busy !== 'import') return;
+      await api('/api/client-projects', { method: 'POST', body: JSON.stringify({ tenant, name, targets }) });
+    }
+  } catch (error) {
+    if (error.status !== 401) notify(error.message, true);
+  } finally {
+    if (view.busy === 'import') {
+      view.busy = '';
+      if (visible('')) await loadList();
+    }
+  }
+}
+
 async function loadNotices(id) {
   if (view.notices || !view.detail?.permissions?.some(permission => permission.mine)) return;
   view.notices = await api('/api/me/notifications').catch(() => null);
@@ -496,6 +516,7 @@ export default {
     'project-repository-remove': removeRepository,
     'project-list-remove': removeList,
     'projects-reload': loadList,
+    'projects-import': importProjects,
     'order-check': compareTasks,
     'order-wait': putInOrder,
     'coordination-edit': editCoordination,
