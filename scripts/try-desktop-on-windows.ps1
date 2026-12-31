@@ -32,7 +32,8 @@ $windows = $manifest.architecture.'64bit'
 
 if ($With -eq 'installer') {
   $installer = Join-Path ([IO.Path]::GetTempPath()) 'unfold-desktop-alpha.exe'
-  curl.exe -fsS --retry 3 -o $installer $windows.url.Split('#')[0]
+  curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o $installer $windows.url.Split('#')[0]
+  Assert ($LASTEXITCODE -eq 0) 'the GitHub release download completes'
   Assert ((Get-FileHash $installer).Hash -eq $windows.hash) 'the installer has the checksum of the manifest'
   $install = Start-Process $installer -ArgumentList '/S' -PassThru -Wait
   Assert ($install.ExitCode -eq 0) 'the installer ends well'
