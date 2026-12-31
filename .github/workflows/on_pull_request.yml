@@ -31,11 +31,16 @@ jobs:
           except: unfold
 
   checks-unfold:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     if: github.repository == 'unfold-hq/unfold' && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
-      warnings: ${{ steps.verify.outputs.warnings }}
+      first: ${{ matrix.shard == 1 && steps.verify.outputs.warnings || '' }}
+      second: ${{ matrix.shard == 2 && steps.verify.outputs.warnings || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +51,7 @@ jobs:
         with:
           only: unfold
           setup: setup-unfold
+          shard: ${{ matrix.shard }}
 
   warnings:
     needs: [checks, checks-unfold]
@@ -56,7 +62,9 @@ jobs:
       - name: Fail when setup or verification printed a warning
         env:
           CHECKS: ${{ needs.checks.outputs.warnings }}
-          UNFOLD: ${{ needs.checks-unfold.outputs.warnings }}
+          UNFOLD: |
+            ${{ needs.checks-unfold.outputs.first }}
+            ${{ needs.checks-unfold.outputs.second }}
         run: |
           REPORT=$(printf '%s\n%s\n' "$CHECKS" "$UNFOLD" | sed '/^$/d')
           if [ -z "$REPORT" ]; then
@@ -127,8 +135,15 @@ jobs:
           cache: false
       - run: mise trust apps/unfold/mise.toml
       - run: mise -C apps/unfold exec -- npm ci
-      - name: Typecheck Unfold
-        run: mise -C apps/unfold exec -- npm run typecheck
+      - name: Run fast checks for Unfold and scheduled workflows
+        if: github.event_name == 'pull_request' && github.base_ref == 'development' && !contains(github.event.pull_request.labels.*.name, 'full-ci')
+        run: |
+          mise -C apps/unfold exec -- node --test test/dutch.test.mjs
+          mise exec node -- node --test scripts/scheduled-ci.test.mjs
+          mise -C apps/unfold exec -- npm run design:check
+          mise -C apps/unfold exec -- npm run icons:check
+          mise -C apps/unfold exec -- npm run license:check
+          mise -C apps/unfold exec -- npm run typecheck
 
   vscode-integration:
     if: github.repository == 'unfold-hq/unfold'

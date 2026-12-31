@@ -21,8 +21,12 @@ for (const [scope, name, variants] of [
   }
 }
 
+const shard = process.env.UNFOLD_TEST_SHARD ?? '';
+if (!['', '1', '2'].includes(shard)) throw new Error('Expected Unfold test shard 1 or 2');
+const unfoldTasks = shard === '2' ? ['test:suite'] : ['typecheck', 'test:suite', 'check', 'design:check', 'icons:check', 'license:check'];
+
 const groups = [
-  { name: 'unfold', inputs: ['apps/unfold', 'docs'], gates: ['typecheck', 'test', 'check', 'design:check', 'icons:check', 'license:check'].map(unfold) },
+  { name: 'unfold', inputs: ['apps/unfold', 'docs'], gates: unfoldTasks.map(unfold) },
   { name: 'docs', gates: [gate('.', 'uv', ['run', '--frozen', 'python', 'scripts/docs.py', '--check'])] },
   { name: 'site', inputs: ['apps/site', 'apps/unfold/public', 'apps/unfold/src', 'apps/unfold/changes', 'apps/unfold/examples', 'apps/unfold/scripts/record-replay.ts', 'apps/unfold/scripts/changelog.ts', 'apps/unfold/package.json'], gates: ['format:check', 'lint', 'typecheck', 'test', 'build'].map(site) },
   { name: 'integration', inputs: ['apps/unfold', 'scripts/fake-litellm.mjs'], gates: [gate('apps/unfold', process.execPath, ['scripts/unified-demo.ts', '--smoke'])] },
@@ -77,7 +81,7 @@ const toolVersions = scope => Object.fromEntries(Object.entries(JSON.parse(execF
 const shared = results && {
   paths: ['mise.toml', 'apps/unfold/mise.toml', 'apps/site/mise.toml', 'scripts/verify.mjs', 'scripts/verify-cache.mjs'],
   tools: Object.fromEntries(['.', 'apps/unfold', 'apps/site'].map(scope => [scope, toolVersions(scope)])),
-  env: { GOFLAGS: process.env.GOFLAGS ?? '', UNFOLD_TEST_TIMEOUT_SCALE: process.env.UNFOLD_TEST_TIMEOUT_SCALE ?? '' },
+  env: { UNFOLD_TEST_SHARD: shard, GOFLAGS: process.env.GOFLAGS ?? '', UNFOLD_TEST_TIMEOUT_SCALE: process.env.UNFOLD_TEST_TIMEOUT_SCALE ?? '' },
 };
 if (shared) for (const group of groups) for (const step of group.gates) {
   if (group.inputs) step.key = gateKey(root, { scope: step.scope, command: step.command === process.execPath ? 'node' : step.command, args: step.args, inputs: group.inputs }, shared);

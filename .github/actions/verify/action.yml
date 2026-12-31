@@ -1,6 +1,9 @@
 name: Verify both applications
 description: Verify both applications, or the gate groups a job names
 inputs:
+  shard:
+    description: Unfold test shard number, empty for the entire suite
+    default: ''
   only:
     description: Comma-separated gate groups to run, as scripts/verify.mjs names them; empty runs every group
     default: ''
@@ -96,8 +99,8 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/unfold-verify
-        key: unfold-verify-${{ runner.os }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: unfold-verify-${{ runner.os }}-${{ github.job }}-
+        key: unfold-verify-${{ runner.os }}-${{ github.job }}-${{ inputs.shard || 'all' }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: unfold-verify-${{ runner.os }}-${{ github.job }}-${{ inputs.shard || 'all' }}-
     - run: set -o pipefail; mise run "$SETUP" 2>&1 | tee "${RUNNER_TEMP:-/tmp}/unfold-output/setup.log"
       shell: bash
       env:
@@ -105,6 +108,7 @@ runs:
     - run: set -o pipefail; mise run verify 2>&1 | tee "${RUNNER_TEMP:-/tmp}/unfold-output/verify.log"
       shell: bash
       env:
+        UNFOLD_TEST_SHARD: ${{ inputs.shard }}
         UNFOLD_REQUIRE_IMPORT_NOTES: 'true'
         GOFLAGS: -count=1
         UNFOLD_TEST_TIMEOUT_SCALE: '2'

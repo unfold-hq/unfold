@@ -213,6 +213,12 @@ test('the page of a change goes online through a job that installs its tools fro
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
   assert.deepEqual(Object.keys(pr.on).sort(), ['merge_group', 'pull_request', 'workflow_dispatch']);
   assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'ploeg-docs', 'ploeg-pin', 'process-map', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
+  for (const workflow of [pr, source, train]) {
+    const job = workflow.jobs['checks-unfold'];
+    assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { shard: [1, 2] } });
+    assert.equal(job.steps.at(-1).with.shard, '${{ matrix.shard }}');
+  }
+  assert.equal(actions.verify.runs.steps.find(step => step.run?.includes('mise run verify')).env.UNFOLD_TEST_SHARD, '${{ inputs.shard }}');
   const withoutCondition = ({ if: _, ...job }) => job;
   for (const name of ['checks', 'checks-unfold']) assert.deepEqual(withoutCondition(pr.jobs[name]), withoutCondition(source.jobs[name]), name);
   for (const name of ['warnings', 'ploeg-pin']) assert.deepEqual(pr.jobs[name], source.jobs[name], name);
@@ -304,7 +310,9 @@ test('a pull request to development runs the fast jobs, and the merge queue, a m
       assert.equal(job.if, guard, `${name} runs on every event`);
     }
   }
-  assert.equal(pr.jobs.typecheck.steps.at(-1).run, 'mise -C apps/unfold exec -- npm run typecheck');
+  const fast = pr.jobs.typecheck.steps.at(-1);
+  for (const [event, full] of events) assert.equal(evaluateFull(fast.if, event), !full);
+  for (const task of ['test/dutch.test.mjs', 'scripts/scheduled-ci.test.mjs', 'design:check', 'icons:check', 'license:check', 'npm run typecheck']) assert.ok(fast.run.includes(task), task);
   assert.deepEqual(pr.jobs['vscode-integration'].steps.at(-1), { if: "steps.scope.outputs.run == 'true'", uses: './.github/actions/vscode-integration' }, 'the pull request runs the suite through the same action as the weekly run');
   assert.equal(actions['vscode-integration'].runs.steps.find(step => step.id === 'suite').run, 'xvfb-run -a mise run vscode-integration', 'the extension runs in a real, headless VS Code');
   assert.deepEqual(actions['vscode-integration'].runs.steps.at(-1).if, 'always()', 'each leg writes its own result to the job summary, red or green');
