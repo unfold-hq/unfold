@@ -41,7 +41,7 @@ jobs:
       - uses: webgrip/changeproof@f0e47a669807be37f88c397a9b88c1b3afb481e3 # v2.6.0
         id: film
         with:
-          version: v2.5.2
+          version: v2.6.0
           publish: 'false'
 
   page:
@@ -113,7 +113,7 @@ jobs:
     steps:
       - uses: webgrip/changeproof/comment@f0e47a669807be37f88c397a9b88c1b3afb481e3 # v2.6.0
         with:
-          version: v2.5.2
+          version: v2.6.0
           place: description
           film-url: ${{ needs.page.outputs.url && format('{0}/film.mp4', needs.page.outputs.url) || needs.film.outputs.film-url }}
           page-url: ${{ needs.page.outputs.url || needs.film.outputs.page-url }}
