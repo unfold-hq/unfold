@@ -497,3 +497,29 @@ test('gateway headers survive a restart and never follow a redirect or change of
   assert.deepEqual(await restored.change(server, { name: 'X-Example' }), []);
   assert.deepEqual(await new Gateway(host).change(server, {}), []);
 });
+
+test('desktop measurements use only the selected account even with two matching user names', async t => {
+  const calls: string[] = [];
+  const { ask } = await plugin(t, fakeOrca(), { fetch: async (url, init) => {
+    const { origin, pathname } = new URL(String(url));
+    if (pathname === '/api/bootstrap') return answered(200, { user: { name: 'Ada' } });
+    if (pathname === '/api/ploeg/now') return answered(200, { projects: [], waiting: [], items: [] });
+    if (pathname !== '/api/insight/desktop') return answered(404, {});
+    calls.push(origin);
+    const data = JSON.parse(String(init?.body ?? '{}'));
+    assert.equal('server' in data || 'user' in data, false);
+    return answered(200, data.samples ? { accepted: 1 } : { enabled: Boolean(data.enabled), revision: 'r' });
+  } });
+  const account = { server: 'https://two.example', user: 'Ada' };
+  await ask('connect', { server: 'https://one.example' });
+  await ask('space-connect', { server: account.server });
+  assert.equal((await ask('space-desktop-choice', { ...account, change: null })).enabled, false);
+  assert.equal((await ask('space-desktop-choice', { ...account, change: { revision: 'r', enabled: true } })).enabled, true);
+  const batch = { ...account, revision: 'r', samples: [{ action: 'project', outcome: 'ok', ms: 14 }] };
+  assert.equal((await ask('space-desktop-samples', batch)).accepted, 1);
+  await assert.rejects(ask('space-desktop-samples', { ...batch, user: 'other' }));
+  await assert.rejects(ask('space-desktop-samples', { ...batch, server: 'https://missing.example' }));
+  await ask('space-remove', { server: account.server });
+  await assert.rejects(ask('space-desktop-samples', batch));
+  assert.deepEqual(calls, [account.server, account.server, account.server]);
+});

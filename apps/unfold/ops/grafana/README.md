@@ -26,7 +26,7 @@ A cell or table row is empty unless at least `min_people` distinct people contri
 
 ## Desktop performance
 
-Desktop users opt in with **Share desktop performance with Unfold**. This applies to the signed-in account on this server. Live single-tenant installations with product events enabled accept samples from operators and admins. Demo mode, enforced tenancy and viewer accounts cannot post. The server checks the current choice on every batch and deletes that account's buckets on withdrawal. A disconnected device can lose a batch. Counts are observations, not billing or audit records.
+Desktop users opt in with **Share desktop performance with Unfold**. Choose separately for each signed-in server account. With multiple servers connected, only actions tied to a specific project server are eligible. App-wide measurements pause. Live single-tenant installations with product events enabled accept samples from operators and admins. Demo mode, enforced tenancy and viewer accounts cannot post. The server checks the current choice on every batch and deletes that account's buckets on withdrawal. A disconnected device can lose a batch. Counts are observations, not billing or audit records.
 
 The plugin reads consent through GET /api/insight/desktop. POST on that route changes the choice or submits at most 50 action, outcome and millisecond triples with the current revision. The payload limit is 32 KiB and the existing per-person insight limit applies. The server aggregates by UTC day, pseudonymous account, action, outcome and duration rounded up to 1 ms below 100 ms, 10 ms below one second and 100 ms thereafter. It keeps today plus seven prior days. It never sends these buckets to the general product event export.
 
