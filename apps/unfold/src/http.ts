@@ -126,7 +126,7 @@ import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
-import { makeTicket, newTicket, newTicketLimit } from './new-ticket.ts';
+import { addedWords, addToTicket, makeTicket, newTicket, newTicketLimit } from './new-ticket.ts';
 import { OwnWorkDesk, isOwnWorkRoute, ownWorkRoute } from './own-work.ts';
 import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
 import { ComputerRelay } from './computer-relay.ts';
@@ -1255,17 +1255,23 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
         if (method === 'GET' && path === '/api/tasks/lookup') return json(res, 200, sanitize(await handoff.lookup(user, url.searchParams.get('provider'), url.searchParams.get('id'), tenants.sources(user))));
-        const taskRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks(?:\/([a-zA-Z0-9_-]+))?$/);
-        if (method === 'POST' && taskRoute && !taskRoute[2]) {
-          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot make tickets.');
-          const source = tenants.source(user, taskRoute[1]);
+        const ticketRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks(?:\/([a-zA-Z0-9_-]+)\/comments)?$/);
+        if (method === 'POST' && ticketRoute) {
+          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot make tickets or add to them.');
+          const source = tenants.source(user, ticketRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
-          if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Making a ticket needs a Developer or Admin membership of the Tenant that owns this connection.');
+          if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Writing a ticket needs a Developer or Admin membership of the Tenant that owns this connection.');
+          const writing = async () => isHeld(source!) ? { ...(await linkedSource(config, links, user.id, source.provider, source.project)).source, name: source.name } : await withUserToken(source!);
+          if (ticketRoute[2]) {
+            const words = addedWords(await body(req));
+            await addToTicket(await writing(), ticketRoute[2], words, isHeld(source!) || sourceLinkProvider(source!) ? '' : user.name);
+            return json(res, 201, { added: true });
+          }
           const ticket = newTicket(await body(req, newTicketLimit));
           if (ticket.picture) parsedBodies.set(req, { ...parsedBodies.get(req), picture: `${ticket.picture.name}, ${ticket.picture.bytes.length} bytes` });
-          const writing = isHeld(source!) ? { ...(await linkedSource(config, links, user.id, source.provider, source.project)).source, name: source.name } : await withUserToken(source!);
-          return json(res, 201, sanitize(await makeTicket(writing, ticket)));
+          return json(res, 201, sanitize(await makeTicket(await writing(), ticket)));
         }
+        const taskRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks(?:\/([a-zA-Z0-9_-]+))?$/);
         if (method === 'GET' && taskRoute) {
           const source = tenants.source(user, taskRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');

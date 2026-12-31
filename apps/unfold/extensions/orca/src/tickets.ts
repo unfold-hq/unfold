@@ -112,6 +112,15 @@ export async function makeTicket(unfold: Unfold, { source, title, text, picture 
   return { source, id: String(task.id), url: String(task.url ?? ''), ...(problem ? { problem } : {}) };
 }
 
+/** Adds words to a ticket that is there already, as a comment in its tracker. */
+export async function addToTicket(unfold: Unfold, { text, ...ref }: TicketRef & { text: string }): Promise<{ said: string }> {
+  await unfold.post(`${taskPath(ref)}/comments`, { text }).catch(error => {
+    const older = error instanceof UnfoldError && (error.status === 405 || error.status === 404 && !['source_not_found', 'task_not_found'].includes(String(error.code)));
+    throw older ? new WorkRefused('unfold_older', 'Your Unfold cannot add to a ticket yet, so it needs an update first.') : error;
+  });
+  return { said: 'Your words stand on the ticket.' };
+}
+
 /** Records that the person does a ticket of `project` themselves. Answers the Work Item that Unfold follows it with. */
 export async function takeTicket(unfold: Unfold, ref: TicketRef, project: string): Promise<string> {
   const task = await readTask(unfold, ref);

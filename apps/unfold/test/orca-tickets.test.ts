@@ -2,7 +2,7 @@ import './trackers-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TicketList } from '../extensions/orca/src/contract.ts';
-import { makeTicket, sourcesOf } from '../extensions/orca/src/tickets.ts';
+import { addToTicket, makeTicket, sourcesOf } from '../extensions/orca/src/tickets.ts';
 import { Unfold } from '../extensions/orca/shared/extensions/acp-agent/lib/unfold.mjs';
 import { definitionOfReady } from '../public/core/ticket-ready.js';
 import type { AppConfig } from '../src/types.ts';
@@ -98,6 +98,20 @@ test('something that comes up becomes a ticket in the List, and no agent starts 
   assert.deepEqual(filed, [{ path: '/api/v1/projects/42/tasks', title: 'Show the total on the button', description: '<p>Seen in <strong>checkout</strong>.</p>' }]);
   assert.deepEqual(ploeg.calls, []);
   await assert.rejects(ask('ticket-make', { source: 'board', title: ' ', text: '' }), /Say in a few words what the ticket is about/);
+});
+
+test('what belongs to a ticket that is there already goes on it, and no agent starts', async t => {
+  const { ask, ploeg, filed } = await atWork(t);
+  assert.deepEqual(await ask('ticket-add', { source: 'board', id: '31', text: 'Two *customers* called.' }), { said: 'Your words stand on the ticket.' });
+  const [{ path, comment }] = filed as [Record<string, string>];
+  assert.deepEqual([path, comment!.endsWith('<p>Two <em>customers</em> called.</p>'), ploeg.calls], ['/api/v1/tasks/31/comments', true, []]);
+});
+
+test('an Unfold that cannot add to a ticket yet says it needs an update, and a List it does not know stays what it is', async () => {
+  const answering = (status: number, code: string) => new Unfold({ url: 'http://unfold.invalid', fetch: (async () => Response.json({ error: { code, message: 'No such address.' } }, { status })) as typeof fetch });
+  const words = { source: 'board', id: '31', text: 'Fine' };
+  await assert.rejects(addToTicket(answering(404, 'not_found'), words), /needs an update first/);
+  await assert.rejects(addToTicket(answering(404, 'source_not_found'), words), /No such address/);
 });
 
 const picture = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300_000)]);

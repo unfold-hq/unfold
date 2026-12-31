@@ -165,6 +165,8 @@ export type Requests = {
   'ticket-teams': { input: TicketRef & { project: string }; output: TicketTeams };
   /** `picture` is a PNG, JPEG or WebP in base64, of at most 3 MiB. `problem` says why a ticket that was made has no picture. */
   'ticket-make': { input: { source: string; title: string; text: string; picture?: string }; output: TicketRef & { url: string; problem?: string } };
+  /** Adds words, in Markdown, to a ticket that is there already. No agent starts on it. */
+  'ticket-add': { input: TicketRef & { text: string }; output: { said: string } };
   'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };
   /** The agents see `picture`, a PNG, JPEG or WebP in base64. */
   'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar; picture?: string }; output: { said: string; workItemId: string } };

@@ -65,6 +65,7 @@
       {"entries": "* /api/tracker-connections*", "step": "start.ticket.pick"},
       {"entries": "* /api/task-setup*", "step": "start.ticket.pick"},
       {"entries": "POST /api/task-sources/{sourceId}/tasks", "step": "own-claude.whole.note-ticket"},
+      {"entries": "POST /api/task-sources/{sourceId}/tasks/{taskId}/comments", "step": "own-claude.whole.note-ticket"},
       {"entries": "POST /api/task-sources/{sourceId}/tasks/{taskId}/handoff", "step": "start.ticket.assign"},
       {"entries": "DELETE /api/task-sources/{sourceId}/tasks/{taskId}/handoff", "step": "steer.stop.unassign"},
       {"entries": "GET /api/task-sources*", "step": "start.ticket.pick"},
