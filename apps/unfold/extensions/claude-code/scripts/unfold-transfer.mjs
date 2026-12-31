@@ -89,7 +89,7 @@ export function linkedHost(url, credential, workspace, generation) {
   return async (action, fields) => {
     const response = await fetch(endpoint, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
-      headers: { authorization: 'Bearer ' + await credential(), 'content-type': 'application/json' },
+      headers: { 'X-Unfold-Request': '1', authorization: 'Bearer ' + await credential(), 'content-type': 'application/json' },
       body: JSON.stringify({ ...fields, version: 1, protocol: 1, op: 'portable', workspace, generation, action }),
     });
     check(response.ok);

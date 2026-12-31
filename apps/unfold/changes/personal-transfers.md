@@ -1,5 +1,5 @@
 ---
 type: added
-nl: In de ontwikkelversie kunnen twee persoonlijke werkplekken een gecontroleerde, versleutelde kopie van lokale wijzigingen uitwisselen.
+nl: In de ontwikkelversie kun je een persoonlijke chat delen met je ingelogde apps en lokale wijzigingen versleuteld overdragen.
 ---
-In development, two personal hosts can exchange an encrypted copy of reviewed local changes.
+In development, you can share a personal chat with signed-in apps and transfer reviewed local changes in encrypted form.

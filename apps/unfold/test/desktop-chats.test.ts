@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { freeze, publish, restore, recover } from '../extensions/claude-code/scripts/unfold-transfer.mjs';
+import { linkedHost, freeze, publish, restore, recover } from '../extensions/claude-code/scripts/unfold-transfer.mjs';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -534,13 +534,13 @@ test('a reviewed private transfer survives partitions without starting twice', a
 });
 
 test('steering and transfers serialize across devices, including a lost claim response', async () => {
-  const { call, source, target, ask, chat, create } = await portableFixture();
+  const { call, source, target, ask, chat, create, time } = await portableFixture();
   const steer = { ...context, op: 'portable', protocol: 1, action: 'steer', epoch: 1, holder: source,
     operation: 'phone', chat, text: 'review the latest edits' };
   await assert.rejects(ask('portable', steer, second, 'android'), { status: 404 });
   const directory = { protocol: 1, action: 'sessions' };
   const sessions = (await ask('portable', directory, first, 'android')).sessions;
-  assert.deepEqual(sessions, [{ chat, holder: source, epoch: 1, phase: 'active' }]);
+  assert.deepEqual(sessions, [{ chat, holder: source, epoch: 1, phase: 'active', agent: 'codex', synced: time(), kind: 'local', delivery: 'idle' }]);
   assert.deepEqual((await ask('portable', directory, second, 'android')).sessions, []);
   const results = await Promise.allSettled([
     ask('portable', steer, first, 'android'),
@@ -554,6 +554,7 @@ test('steering and transfers serialize across devices, including a lost claim re
   await assert.rejects(call('claim', target, fields), { status: 409 });
   const claimed = await call('claim', source, fields);
   assert.equal(claimed.delivery, steer.text);
+  assert.equal((await ask('portable', directory, first, 'android')).sessions[0].delivery, 'claimed');
   const retry = await create().request(first, 'host1', { ...context, op: 'portable', protocol: 1, action: 'claim',
     operation: 'claim', epoch: 1, generation: source, chat, ...fields });
   assert.equal(retry.replayed, true);
@@ -588,4 +589,52 @@ test('unclaimed steering expires while a claimed command fences a move until rec
   await call('settle', source, { command: 'active', drained: true });
   await call('move', source, { target, confirmed: true });
   await assert.rejects(steer('late'), { status: 409 });
+});
+
+test('linked hosts identify mutations and refuse redirects', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
+    assert.equal(url.pathname, '/api/desktop-chats');
+    assert.equal(init.redirect, 'error');
+    assert.equal(new Headers(init.headers).get('x-unfold-request'), '1');
+    return Response.json({ protocol: 1 });
+  });
+  const send = linkedHost('https://example.org', async () => 'fixture', 'workspace', 'generation');
+  await send('sessions', { id: 'project1' });
+});
+
+test('explicit mobile access preserves Desktop delivery, revocation and session isolation', async () => {
+  const { ask, revoke, advance } = fixture({ portable: true });
+  const { generation } = await ask('link', { confirmed: true });
+  const { chat } = await ask('sync', { generation, sequence: 1, entries: [] });
+  const control = (action: string, fields = {}) => ask('portable', { protocol: 1, action, generation, chat, ...fields });
+  const phone = (action: string, fields = {}, user = first) => ask('portable', { protocol: 1, action, chat, ...fields }, user, 'android');
+  await control('register', { kind: 'local', confirmed: true });
+  assert.deepEqual((await phone('sessions')).sessions, []);
+  await assert.rejects(phone('share', { generation, confirmed: true }), { status: 404 });
+  await assert.rejects(control('share'), { status: 409 });
+  await control('share', { confirmed: true, shareRevision: 0 });
+  const [row] = (await phone('sessions')).sessions;
+  const target = { holder: row.holder, epoch: row.epoch, access: row.access };
+  const command = { ...target, text: 'review', operation: 'one' };
+  await assert.rejects(phone('history', target, second), { status: 404 });
+  await assert.rejects(phone('steer', { ...command, epoch: 0 }), { status: 409 });
+  await phone('steer', command);
+  await phone('steer', command);
+  assert.equal((await ask('pending', { generation })).messages.length, 1);
+  assert.equal((await phone('history', target)).messages[0].text, 'review');
+  await control('unshare', { access: row.access });
+  assert.equal((await ask('pending', { generation })).messages[0].state, 'cancelled');
+  await assert.rejects(phone('history', target), { status: 404 });
+  await assert.rejects(control('share', { confirmed: true, shareRevision: 0 }), { status: 409 });
+  await control('share', { confirmed: true, shareRevision: 1 });
+  await assert.rejects(phone('steer', command), { status: 404 });
+  const [again] = (await phone('sessions')).sessions;
+  await phone('steer', { ...command, operation: 'two', access: again.access });
+  advance(2 / 1440);
+  assert.equal((await ask('pending', { generation })).messages[1].state, 'expired');
+  await control('unshare', { access: again.access });
+  await control('enroll', { operation: 'enroll', epoch: 1, confirmed: true });
+  await assert.rejects(phone('steer', { ...command, epoch: 1 }), { status: 404 });
+  revoke();
+  await assert.rejects(phone('sessions'), { status: 404 });
 });

@@ -11,9 +11,9 @@ import type { PloegChatRecord } from '../ploeg.ts';
 
 type Fields = Record<string, unknown>;
 type Entry = { id: string; revision: number; at: number; kind: 'prompt' | 'reply'; text: string; partial: boolean };
-type Message = { id: string; text: string; at: number; revision: number; state: 'waiting' | 'accepted' | 'running' | 'complete' | 'failed' | 'cancelled' | 'expired' | 'uncertain' | 'blocked'; error?: string; admission?: string; input?: number | null; output?: number | null; reported?: string; usd?: number | null; costStatus?: string; started?: number; ended?: number };
+type Message = { mobile?: boolean; id: string; text: string; at: number; revision: number; state: 'waiting' | 'accepted' | 'running' | 'complete' | 'failed' | 'cancelled' | 'expired' | 'uncertain' | 'blocked'; error?: string; admission?: string; input?: number | null; output?: number | null; reported?: string; usd?: number | null; costStatus?: string; started?: number; ended?: number };
 type Observation = { id: string; at: number; revision: number; provider: string; model: string; duration: number | null; failed: boolean; input: number | null; output: number | null };
-type Chat = { requested?: number; alias?: string; handoff?: boolean; finished?: boolean; first: number; observations: Observation[]; reportTeam: string; removed: string[]; chat: string; session: string; agent: string; workItem?: string; team: string; model: string; sequence: number; digest: string; revision: number; synced: number; truncated: boolean; entries: Entry[]; messages: Message[]; analytics: boolean };
+type Chat = { shareRevision?: number; access?: string; requested?: number; alias?: string; handoff?: boolean; finished?: boolean; first: number; observations: Observation[]; reportTeam: string; removed: string[]; chat: string; session: string; agent: string; workItem?: string; team: string; model: string; sequence: number; digest: string; revision: number; synced: number; truncated: boolean; entries: Entry[]; messages: Message[]; analytics: boolean };
 type Link = { personal?: PersonalHost; controls?: Record<string, Control>; generation: string; owner: string; tenant: string; project: string; device: string; workspace: string; erased: string[]; chats: Chat[] };
 type Options = {
   clock: () => number;
@@ -53,7 +53,7 @@ function fingerprint(data: unknown): string { return createHash('sha256').update
 function waiting(chat: Chat) { return chat.messages.find(m => ['waiting', 'accepted', 'running', 'uncertain', 'blocked'].includes(m.state)); }
 function visible(chat: Chat) {
   const { digest, session, analytics, removed, reportTeam, requested, alias, ...view } = chat;
-  return { ...view, messages: chat.messages.map(({ admission, ...message }) => message) };
+  return { ...view, messages: chat.messages.map(({ admission, mobile, ...message }) => message) };
 }
 function expire(link: Link, now: number) {
   for (const control of Object.values(link.controls ?? {})) {
@@ -67,7 +67,7 @@ function expire(link: Link, now: number) {
     chat.entries = chat.entries.filter(e => e.at > keep);
     for (const m of chat.messages) {
       if (now >= m.at + day && m.state === 'accepted') m.state = 'uncertain';
-      if ((m.state === 'waiting' || m.state === 'blocked') && now >= m.at + day) { m.state = 'expired'; m.text = ''; }
+      if ((m.state === 'waiting' || m.state === 'blocked') && now >= m.at + (m.mobile ? 60_000 : day)) { m.state = 'expired'; m.text = ''; }
       if (now >= m.at + day && m.state === 'uncertain') m.text = '';
     }
     chat.messages = chat.messages.filter(m => m.at > keep);
@@ -168,17 +168,26 @@ export class DesktopChats {
     if (!tenant) return missing();
     const rows = this.links(user.id).filter(({ link }) => link.owner === user.id && link.project === project && link.tenant === tenant);
     if (data.action === 'sessions') {
-      const hosts = new Set(rows.filter(({ link }) => link.personal).map(({ link }) => link.generation));
-      return { protocol: 1, sessions: rows.flatMap(({ link }) => link.chats.flatMap(({ chat, team }) => {
+      const hosts = new Map(rows.map(({ link }) => [link.generation, link.personal?.kind]));
+      return { protocol: 1, sessions: rows.flatMap(({ link }) => link.chats.flatMap((item): Fields[] => {
+        const { chat, team, agent, synced, access } = item;
         const control = link.controls?.[chat];
-        if (team || !link.personal || !control || !hosts.has(control.holder)) return [];
+        if (access && !control && link.personal && !team) {
+          const pending = waiting(item);
+          const delivery = !pending ? 'idle' : pending.state === 'waiting' ? 'waiting' : pending.state === 'blocked' || pending.state === 'uncertain' ? 'blocked' : 'claimed';
+          return [{ chat, holder: link.generation, epoch: item.revision + 1, phase: 'active', agent, synced,
+            kind: link.personal.kind, delivery, access }];
+        }
+        const kind = control && hosts.get(control.holder);
+        if (team || !link.personal || !control || !kind) return [];
         const { holder, epoch, phase } = control;
-        return [{ chat, holder, epoch, phase }];
+        const delivery = !control.command ? 'idle' : control.command.claimed ? 'claimed' : 'waiting';
+        return [{ chat, holder, epoch, phase, agent, synced, kind, delivery }];
       })) };
     }
     const actor = rows.find(({ link }) => link.generation === data.generation && link.device === device && link.workspace === data.workspace);
     const steering = data.action === 'steer';
-    if (!actor && !steering) return missing();
+    if (!actor && !steering && data.action !== 'history') return missing();
     const now = this.options.clock();
     if (actor && data.action === 'register') {
       const kind = data.kind;
@@ -188,14 +197,52 @@ export class DesktopChats {
       this.save(actor.link, actor.secret);
       return { protocol: 1, generation: actor.link.generation };
     }
-    if (!steering && !actor?.link.personal) return missing();
+    if (!steering && data.action !== 'history' && !actor?.link.personal) return missing();
     const hosts = rows.map(row => row.link).filter(link => link.personal);
     if (data.action === 'hosts') return { protocol: 1, hosts: hosts.map(link => ({ generation: link.generation, ...link.personal })) };
     const origin = rows.find(({ link }) => link.chats.some(chat => chat.chat === data.chat && !chat.team));
     if (!origin || !origin.link.personal) return missing();
     const chat = origin.link.chats.find(item => item.chat === data.chat)!;
     const current = origin.link.controls?.[chat.chat];
+    if (!current && (steering || data.action === 'history')) {
+      if (!chat.access || data.access !== chat.access || data.holder !== origin.link.generation) return missing();
+      if (data.action === 'history') {
+        return { entries: chat.entries.slice(-50), truncated: chat.truncated || chat.entries.length > 50,
+          messages: chat.messages.slice(-20).map(({ id, text, state }) => ({ id, text, state })) };
+      }
+      const id = token(data.operation);
+      const content = text(data.text, this.options.secrets ?? []);
+      const message = chat.messages.find(m => m.id === id);
+      if (message) {
+        if (!message.mobile || message.text !== content || message.revision + 1 !== data.epoch) conflict();
+      } else {
+        if (data.epoch !== chat.revision + 1 || waiting(chat) || chat.messages.length >= 1000) conflict();
+        chat.messages.push({ id, text: content, revision: chat.revision, state: 'waiting', at: now, mobile: true });
+        this.save(origin.link, origin.secret);
+      }
+      return { holder: origin.link.generation, epoch: chat.revision + 1, appliedEpoch: data.epoch, pending: !message || message.state === 'waiting' ? id : undefined };
+    }
+    if (data.action === 'history' || (steering && data.access !== undefined)) return missing();
     if (!current && origin !== actor) return missing();
+    if (!current && (data.action === 'share' || data.action === 'unshare')) {
+      if (data.action === 'share') {
+        if (data.confirmed !== true || data.shareRevision !== (chat.shareRevision ?? 0)) conflict();
+        chat.access ??= randomUUID();
+      } else {
+        if (!chat.access || data.access !== chat.access) conflict();
+        delete chat.access;
+        chat.shareRevision = (chat.shareRevision ?? 0) + 1;
+        for (const message of chat.messages) {
+          if (message.mobile && (message.state === 'waiting' || message.state === 'blocked')) {
+            message.state = 'cancelled';
+            message.text = '';
+          }
+        }
+      }
+      this.save(origin.link, origin.secret);
+      return { shared: Boolean(chat.access) };
+    }
+    if (chat.access) conflict();
     if (current && !hosts.some(host => host.generation === current.holder)) return missing();
     if (data.action === 'download') {
       if (!current?.packet || current.phase !== 'restoring' || current.target !== actor?.link.generation ||
@@ -266,6 +313,7 @@ export class DesktopChats {
       const personal = this.options.portable && !this.options.readOnly && found ? {
         protocol: 1,
         registered: !!found.link.personal,
+        mobileSharing: 1,
         hosts: this.directory(user).filter(host => host.project === project),
       } : undefined;
       return { version: 1, ...(personal ? { personal } : {}), generation: found?.link.generation, offers, chats: found?.link.chats.map(c => ({ session: c.session, chat: c.chat, agent: c.agent, model: c.model, team: c.team, sequence: c.sequence, revision: c.revision, requested: (c.requested ?? 0) > this.options.clock(), pending: waiting(c)?.state })) ?? [] };
