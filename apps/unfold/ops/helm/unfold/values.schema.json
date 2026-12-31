@@ -4,6 +4,25 @@
   "additionalProperties": false,
   "patternProperties": { "^x-": { "description": "Free for YAML anchors; the chart reads none." } },
   "properties": {
+    "highAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "cluster": { "type": "string", "pattern": "^([a-z][a-z0-9-]*[a-z0-9])?$", "maxLength": 50 },
+        "canary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "host": { "type": "string" },
+            "gateway": { "type": "string" },
+            "gatewayNamespace": { "type": "string" },
+            "prometheus": { "type": "string", "pattern": "^(https?://[^ /]+)?$" }
+          }
+        }
+      }
+    },
     "global": { "type": "object", "description": "Helm passes a parent chart's global values down; this chart reads none." },
     "install": { "const": false, "description": "false installs nothing and runs the preflight instead: one Job that compares these values with the cluster (README.md#check-the-cluster-first). Leave it out to install; the chart refuses true." },
     "image": {

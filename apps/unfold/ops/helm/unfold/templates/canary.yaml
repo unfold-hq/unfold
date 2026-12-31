@@ -1,0 +1,75 @@
+{{- if and (include "unfold.installs" .) .Values.highAvailability.canary.enabled }}
+{{- $name := include "unfold.name" . }}
+{{- $settings := .Values.highAvailability.canary }}
+{{- $target := printf "namespace=%q,pod=~%q" .Release.Namespace (printf "%s-[a-z0-9]+-[a-z0-9]+" $name) }}
+{{- $samples := printf "sum(increase(unfold_requests_total{%s}[1m]))" $target }}
+{{- $errors := printf "sum(increase(unfold_failures_total{%s}[1m]))" $target }}
+{{- $latency := printf "histogram_quantile(0.95,sum by (le)(rate(unfold_duration_seconds_bucket{%s}[1m])))" $target }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $name }}-candidate
+spec:
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 10s
+      path: /metrics
+{{- range $metric, $query := dict "samples" (printf "%s or vector(0)" $samples) "errors" (printf "(100 * %s / clamp_min(%s,1)) or vector(100)" $errors $samples) "latency" (printf "(%s >= 0) or vector(3600)" $latency) }}
+---
+apiVersion: flagger.app/v1beta1
+kind: MetricTemplate
+metadata:
+  name: {{ $name }}-{{ $metric }}
+spec:
+  provider:
+    type: prometheus
+    address: {{ required "Set a Prometheus address for canary analysis" $settings.prometheus | quote }}
+  query: {{ $query | quote }}
+{{- end }}
+---
+apiVersion: flagger.app/v1beta1
+kind: Canary
+metadata:
+  name: {{ $name }}
+spec:
+  provider: gatewayapi:v1
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  progressDeadlineSeconds: 600
+  service:
+    port: {{ .Values.service.port }}
+    targetPort: 4080
+    hosts:
+      - {{ required "Set the canary route host" $settings.host | quote }}
+    gatewayRefs:
+      - name: {{ required "Set the Gateway name" $settings.gateway | quote }}
+        namespace: {{ required "Set the Gateway namespace" $settings.gatewayNamespace | quote }}
+  analysis:
+    interval: 90s
+    threshold: 1
+    stepWeights: [5, 25, 50, 100]
+    metrics:
+      - name: samples
+        templateRef:
+          name: {{ $name }}-samples
+        thresholdRange:
+          min: 100
+        interval: 1m
+      - name: errors
+        templateRef:
+          name: {{ $name }}-errors
+        thresholdRange:
+          max: 0
+        interval: 1m
+      - name: latency
+        templateRef:
+          name: {{ $name }}-latency
+        thresholdRange:
+          max: 0.75
+        interval: 1m
+{{- end }}

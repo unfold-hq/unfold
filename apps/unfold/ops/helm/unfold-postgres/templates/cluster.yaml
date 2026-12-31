@@ -1,0 +1,41 @@
+{{- if not (regexMatch "^.+@sha256:[0-9a-f]{64}$" .Values.imageName) }}{{ fail "Pin the PostgreSQL image by digest" }}{{ end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  instances: 3
+  imageName: {{ .Values.imageName | quote }}
+  enableSuperuserAccess: false
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: unfold
+      owner: unfold
+      encoding: UTF8
+      localeCollate: C
+      localeCType: C
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+      failoverQuorum: true
+    parameters:
+      synchronous_commit: "on"
+  storage:
+    storageClass: {{ required "Set storageClass for each database volume" .Values.storageClass | quote }}
+    size: {{ .Values.size | quote }}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi

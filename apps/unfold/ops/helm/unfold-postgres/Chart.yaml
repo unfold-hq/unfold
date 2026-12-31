@@ -1,0 +1,5 @@
+apiVersion: v2
+name: unfold-postgres
+description: A separate PostgreSQL cluster for Unfold
+type: application
+version: 0.1.0
