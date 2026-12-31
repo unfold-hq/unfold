@@ -7,11 +7,8 @@
 /** The version of the marker format, written as `v=` in every marker. */
 export const aiMarkingVersion = 1;
 
-/** The forge label Unfold puts on the pull requests it opens. */
-export const aiGeneratedLabel = { name: 'ai-generated', color: '#7c3aed', description: 'Written by an AI agent. A person reviews it before merge.' } as const;
-
 /** Where the review of the AI-written change stands: approved by people, merged by a person without a recorded approval, or not reviewed yet. */
-export type AiReview = { state: 'approved'; by: readonly string[] } | { state: 'merged'; by: string } | { state: 'pending' };
+export type AiReview = { state: 'approved'; by: readonly string[] } | { state: 'pending' };
 
 /** What a marker on a pull request, or on a comment about one, says. `subject` is what the AI agent wrote. */
 export type AiMarking = {
@@ -57,7 +54,6 @@ function joined(names: readonly string[]): string {
 /** The one sentence people read, such as "Written by an AI agent and reviewed by Ryan." Names are escaped for Markdown. */
 export function aiDisclosure(review: AiReview): string {
   if (review.state === 'approved' && people(review.by).length) return `Written by an AI agent and reviewed by ${joined(people(review.by).map(markdownName))}.`;
-  if (review.state === 'merged' && singleLine(review.by)) return `Written by an AI agent and merged by ${markdownName(review.by)} without a recorded approval.`;
   return 'Written by an AI agent and awaiting review by a person.';
 }
 
@@ -65,7 +61,6 @@ export function aiDisclosure(review: AiReview): string {
 export function aiGeneratedMarker(marking: AiMarking): string {
   const fields = [`v=${aiMarkingVersion}`, `subject=${marking.subject}`, `review=${marking.review.state}`];
   if (marking.review.state === 'approved') for (const name of people(marking.review.by)) fields.push(`reviewer=${encodeURIComponent(name)}`);
-  if (marking.review.state === 'merged' && singleLine(marking.review.by)) fields.push(`reviewer=${encodeURIComponent(singleLine(marking.review.by).slice(0, 120))}`);
   const traces = [...new Set((marking.agentTraces ?? []).filter(id => uuid.test(id)).map(id => id.toLowerCase()))].slice(0, maxTraces);
   if (traces.length) fields.push(`agent-trace=${traces.join(',')}`);
   const session = safeUrl(marking.session);
@@ -76,12 +71,6 @@ export function aiGeneratedMarker(marking: AiMarking): string {
 /** The marker and the sentence, as the first lines of a pull request body or comment. */
 export function aiMarkingBlock(marking: AiMarking): string {
   return `${aiGeneratedMarker(marking)}\n_${aiDisclosure(marking.review)}_`;
-}
-
-/** Puts the marking at the top of Markdown that does not carry an Unfold AI marker yet; Markdown that does is returned as it is. */
-export function markAiMarkdown(markdown: string, marking: AiMarking): string {
-  if (markdown.includes(markerPrefix)) return markdown;
-  return `${aiMarkingBlock(marking)}\n\n${markdown}`;
 }
 
 /** The fields of the first Unfold AI marker in a text, or null when it carries none. */
@@ -104,24 +93,6 @@ export function readAiMarking(text: string): { version: number; subject: string;
   };
 }
 
-/**
- * Where a pull request's review stands from the forge's reviews: the people whose latest review approved the current
- * head (or any head, when the forge did not say which), else the person who merged it, else pending.
- */
-export function pullRequestReview(pullRequest: { headSha: string | null; mergedBy?: string | null; reviews: readonly { reviewer: string; state: string | null; headSha: string | null; receivedAt: string }[] }): AiReview {
-  const latest = new Map<string, { state: string; headSha: string | null; at: string }>();
-  for (const review of pullRequest.reviews ?? []) {
-    const state = (review.state ?? '').toLowerCase();
-    if (!review.reviewer || !['approved', 'changes_requested', 'request_changes', 'dismissed'].includes(state)) continue;
-    const known = latest.get(review.reviewer);
-    if (!known || known.at <= review.receivedAt) latest.set(review.reviewer, { state, headSha: review.headSha, at: review.receivedAt });
-  }
-  const approvers = [...latest.entries()].filter(([, review]) => review.state === 'approved' && (!review.headSha || !pullRequest.headSha || review.headSha === pullRequest.headSha)).sort((a, b) => a[1].at.localeCompare(b[1].at)).map(([name]) => name);
-  if (approvers.length) return { state: 'approved', by: approvers };
-  if (pullRequest.mergedBy) return { state: 'merged', by: pullRequest.mergedBy };
-  return { state: 'pending' };
-}
-
 function trailerValue(value: string, max: number): string {
   return singleLine(value).slice(0, max);
 }
@@ -142,15 +113,3 @@ export function aiCommitTrailers(marking: AiCommitMarking): string[] {
   ];
 }
 
-const trailerLine = /^[A-Za-z0-9][A-Za-z0-9-]*: \S/;
-
-/** A commit message with trailers added: into its last paragraph when that already holds only trailers, else as a new paragraph. A trailer the message already has is not added twice. */
-export function withTrailers(message: string, trailers: readonly string[]): string {
-  const body = message.replace(/\s+$/, '');
-  const paragraphs = body.split(/\n{2,}/);
-  const last = paragraphs.length > 1 ? paragraphs.at(-1)!.split('\n') : [];
-  const fresh = trailers.filter(trailer => !body.split('\n').includes(trailer));
-  if (!fresh.length) return `${body}\n`;
-  const joinsLast = last.length > 0 && last.every(line => trailerLine.test(line));
-  return `${body}${joinsLast ? '\n' : '\n\n'}${fresh.join('\n')}\n`;
-}

@@ -1,0 +1,139 @@
+name: '[Workflow] On Desktop Installers'
+
+on:
+  pull_request:
+    paths:
+      - 'Casks/**'
+      - 'bucket/**'
+      - 'scripts/try-desktop-*'
+      - 'scripts/fetch-desktop-file.mjs'
+      - '.github/workflows/on_desktop_installers.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Start on Linux and install on Ubuntu
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the AppImage
+        run: |
+          node scripts/fetch-desktop-file.mjs .AppImage unfold.AppImage
+          chmod +x unfold.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum \
+            node scripts/try-desktop-app.mjs --app "$PWD/unfold.AppImage" --picture picture-linux.png -- --no-sandbox --disable-gpu
+      - name: Install the package, start the app in Chromium's sandbox and remove it
+        run: |
+          node scripts/fetch-desktop-file.mjs .deb unfold.deb
+          sudo apt-get update
+          sudo apt-get install --yes ./unfold.deb
+          xvfb-run --auto-servernum \
+            node scripts/try-desktop-app.mjs --app /opt/Unfold/orca-ide --picture picture-ubuntu.png -- --disable-gpu
+          sudo apt-get remove --yes unfold-desktop
+          test ! -e /opt/Unfold/orca-ide
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-linux
+          path: picture-*.png
+          retention-days: 7
+
+  fedora:
+    name: Install on Fedora
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/ublue-os/fedora-toolbox@sha256:152d578a893dc0d96239f92b50e46d3d238c0b4aebca89094ee118f3a407af77
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the package, start the app and remove it
+        run: |
+          dnf install --assumeyes nodejs xorg-x11-server-Xvfb
+          node scripts/fetch-desktop-file.mjs .rpm unfold.rpm
+          dnf install --assumeyes ./unfold.rpm
+          xvfb-run --auto-servernum \
+            node scripts/try-desktop-app.mjs --app /opt/Unfold/orca-ide --picture picture-fedora.png -- --no-sandbox --disable-gpu
+          dnf remove --assumeyes unfold-desktop
+          test ! -e /opt/Unfold/orca-ide
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-fedora
+          path: picture-*.png
+          retention-days: 7
+
+  homebrew:
+    name: Install with Homebrew on a Mac
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the cask
+        run: |
+          git checkout -q -B development
+          brew tap unfold-hq/unfold "$PWD"
+          brew install --cask unfold-hq/unfold/unfold-desktop
+          codesign --verify --deep --strict /Applications/Unfold.app
+      - name: Allow the app once, as a person does in System Settings, and start it
+        run: |
+          xattr -dr com.apple.quarantine /Applications/Unfold.app
+          security dump-keychain | grep 'Safe Storage' | sort > keychain-before.txt || true
+          node scripts/try-desktop-app.mjs --app /Applications/Unfold.app/Contents/MacOS/Unfold --picture picture-mac.png
+      - name: See that the app left the keychain alone, so macOS never asks for a password
+        run: |
+          security dump-keychain | grep 'Safe Storage' | sort > keychain-after.txt || true
+          diff keychain-before.txt keychain-after.txt
+      - name: Remove it again
+        run: |
+          brew uninstall --cask unfold-hq/unfold/unfold-desktop
+          test ! -e /Applications/Unfold.app
+      - name: Check how the cask is written
+        if: always()
+        run: brew style --cask unfold-hq/unfold/unfold-desktop
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-mac
+          path: picture-mac.png
+          retention-days: 7
+
+  windows:
+    name: Install on Windows
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the installer, start the app and remove it
+        run: pwsh -File scripts/try-desktop-on-windows.ps1 -With installer
+      - name: Install with Scoop, start the app and remove it
+        if: always()
+        run: pwsh -File scripts/try-desktop-on-windows.ps1 -With scoop
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-windows
+          path: picture-*.png
+          retention-days: 7

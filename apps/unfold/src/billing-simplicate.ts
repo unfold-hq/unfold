@@ -14,14 +14,13 @@ export function simplicateCredential(value: string | undefined): { key: string; 
   return { key: value.slice(0, at).trim(), secret: value.slice(at + 1).trim() };
 }
 
-function settings(raw: unknown, context: { env: NodeJS.ProcessEnv; agentEnvironment: readonly string[] }): SimplicateSettings {
+function settings(raw: unknown, context: { env: NodeJS.ProcessEnv }): SimplicateSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('billing.simplicate must be an object with domain and tokenEnv');
   const block = raw as Record<string, unknown>;
   const extra = Object.keys(block).filter(key => !['domain', 'apiUrl', 'tokenEnv'].includes(key));
   if (extra.length) throw new Error(`billing.simplicate does not take ${extra.join(', ')}`);
   if (typeof block.tokenEnv !== 'string' || !envName.test(block.tokenEnv)) throw new Error('billing.simplicate.tokenEnv must name an environment variable');
   if (!simplicateCredential(context.env[block.tokenEnv])) throw new Error(`billing.simplicate.tokenEnv names ${block.tokenEnv}, which must hold the Simplicate API key and secret as key:secret`);
-  if (context.agentEnvironment.includes(block.tokenEnv)) throw new Error('The Simplicate credential must never enter an agent workspace');
   let apiUrl: string;
   if (block.apiUrl !== undefined) {
     let parsed: URL;

@@ -25,6 +25,9 @@ Application: `apps/unfold`. No ticket is filed yet; task 1.1 files one.
   path.
 - Every provisioning change and revocation is an Action Record and a log line.
 
+The Shared Signals receiver was built and removed on 2026-12-26 ([ADR 0090](../../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md)), because nobody
+connected a transmitter. SCIM and the revocation function stay.
+
 ## Non-goals
 
 - Polling for SETs (RFC 8936) and calling a transmitter's stream management

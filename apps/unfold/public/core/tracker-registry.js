@@ -3,7 +3,7 @@ let registry = new Map();
 /**
  * Sets the trackers the screens name, from the bootstrap's `trackers` list (the server's tracker registry). Until it
  * is set, every tracker reads as "its tracker".
- * @param {{ name: string, label: string, idMark?: string, handsOffByAssignment?: boolean, fixture?: boolean }[]} list
+ * @param {{ name: string, label: string, idMark?: string, handsOffByAssignment?: boolean, commentsAnswerQuestions?: boolean, fixture?: boolean }[]} list
  */
 export function setTrackers(list) {
   registry = new Map((Array.isArray(list) ? list : []).filter(entry => entry && typeof entry.name === 'string' && typeof entry.label === 'string').map(entry => [entry.name, entry]));
@@ -20,6 +20,9 @@ export function trackerName(provider) {
 
 /** The tracker's name, or `fallback` ("its tracker") when it is not a known real tracker. */
 export function trackerOr(provider, fallback = 'its tracker') { return trackerName(provider) || fallback; }
+
+/** Whether Ploeg reads comments on a task of `provider` as the answer to an agent's question. */
+export function commentsAnswerQuestions(provider) { return trackerOf(provider)?.commentsAnswerQuestions === true; }
 
 /**
  * A task's id as its tracker shows it: `#624` for a number, the tracker's mark before another native id (`#86c0abc12`),

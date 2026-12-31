@@ -18,7 +18,7 @@ type NowRow = { id: string; state: string; title: string; pullRequestUrl?: strin
 type RunRow = { id: string; workItemId: string; role: string; state: string; verdict: string };
 /** The reads of Ploeg the automatic notices need: Now for waiting and active Work Items, and one Work Item's detail for the rest. */
 export type InboxPloeg = {
-  now(user: User): Promise<{ waiting: NowRow[]; active: NowRow[]; recent?: RunRow[] }>;
+  now(user: User): Promise<{ waiting: NowRow[]; own?: NowRow[]; active: NowRow[]; recent?: RunRow[] }>;
   detail(user: User, id: string): Promise<{ item: { id: string; state: string; title: string } }>;
 };
 
@@ -144,7 +144,7 @@ export class LinkedInbox {
     const current: Snapshot = { items: {}, reviews: [] };
     if (ids.length) {
       const board = await this.ploeg.now(user).catch(() => null);
-      const rows = new Map([...(board?.waiting ?? []), ...(board?.active ?? [])].map(row => [String(row.id), row]));
+      const rows = new Map([...(board?.waiting ?? []), ...(board?.own ?? []), ...(board?.active ?? [])].map(row => [String(row.id), row]));
       let reads = 0;
       for (const id of ids) {
         const row = rows.get(id);

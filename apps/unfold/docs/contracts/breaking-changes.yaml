@@ -1,0 +1,781 @@
+breaks:
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/additionalProperties
+    adr: apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md
+    without_warning: No stable release exists yet, and a value the chart does not have never did anything.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/image/additionalProperties
+    adr: apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md
+    without_warning: No stable release exists yet, and a value the chart does not have never did anything.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/ingress/additionalProperties
+    adr: apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md
+    without_warning: No stable release exists yet, and a value the chart does not have never did anything.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /components/schemas/StoredRepository/properties/state/enum/False
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1onboarding/get/responses/200/content/application~1json/schema/properties/storedRepositories/items/properties/state/enum/False
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /components/responses/NotificationsView/content/application~1json/schema/properties/enabled
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1webhooks/get/responses/200/content/application~1json/schema/properties/tenants/items/properties/enabled
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1scim/get/responses/200/content/application~1json/schema/properties/tenants/items/properties/enabled
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1client-sign-off
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1client-sign-off~1withdraw
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1client-sign-off~1exclusions
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1notifications~1channels~1teams~1webhooks
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1notifications~1channels~1teams~1webhooks~1{teamsWebhookId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1{intakeSourceId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1templates
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1sources
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1sources~1{intakeSourceId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1sources~1{intakeSourceId}~1secret
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1requests
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1requests~1{intakeRequestId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/events.asyncapi.yaml
+    pointer: /components/messages/clientSignOffRecorded
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/events.asyncapi.yaml
+    pointer: /components/messages/clientSignOffWithdrawn
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/events.asyncapi.yaml
+    pointer: /components/messages/clientSignOffDismissed
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/notifications/properties/teams
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/intake
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/identity/properties/sharedSignals
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/notifications/properties/teams
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/intake
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/identity/properties/sharedSignals
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1card/get/responses/200/content/application~1json/schema/properties/card/properties/rarity
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/rarity
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/rarity
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /components/responses/AdminFlags/content/application~1json/schema/properties/segments
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1flags~1export
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1flags~1{flagKey}~1rollout
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1flag-segments~1{segment}
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ofrep~1v1~1evaluate~1flags
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation has a client that asks it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ofrep~1v1~1evaluate~1flags~1{ofrepKey}
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation has a client that asks it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/flags/properties/providers
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/flags/properties/strategy
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/flags/properties/console
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/flags/properties/providers
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/flags/properties/strategy
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/flags/properties/console
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1take
+    adr: apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md
+    without_warning: No stable release exists yet, and no installation had switched this form on; its agent had no sandbox.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1hand-in
+    adr: apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md
+    without_warning: No stable release exists yet, and no installation had switched this form on; its agent had no sandbox.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1give-back
+    adr: apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md
+    without_warning: No stable release exists yet, and no installation had switched this form on; its agent had no sandbox.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1card/get/responses/200/content/application~1json/schema/properties/card
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and what left only fed the card. The figures of the Work Item page and the VS Code extension stay.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1crack-candidates
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1cracks
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1evolved
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1cracks~1{crackId}~1{step}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1card-identity
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1binder
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1binder~1seen
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1cards~1{cardId}~1seen
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1cards~1{cardId}~1world
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs~1odds
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs~1{packId}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs~1{packId}~1open
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1season
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes~1{themeId}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes~1{themeId}~1versions
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes~1{themeId}~1versions~1{version}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-assets
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-assets~1{assetId}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-art~1generate
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/ploeg/properties/forgeLogins
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/backfillPeriods
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/teams
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/publishPullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/repositories/additionalProperties/properties/style
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /$defs/pathList
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet. The definition stays; of the lists that use it, only the one that left size out of a rating is refused.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/teams/additionalProperties/properties/referees
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/teams/additionalProperties/properties/hotfixLabels
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/teams/additionalProperties/properties/pullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cardThemes
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/ploeg/properties/forgeLogins
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/backfillPeriods
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/teams
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/publishPullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/repositories/additionalProperties/properties/style
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/repositories/additionalProperties/properties/rarity/properties/sizeExclude
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/teams/additionalProperties/properties/referees
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/teams/additionalProperties/properties/hotfixLabels
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/teams/additionalProperties/properties/pullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cardThemes
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/agent-candidate.v2.schema.json
+    pointer: ''
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold makes no candidates any more.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/sharedExecution
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/deliveryRepositories
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/deliveryPublisher
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/gatewayPolicy
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/teams
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/crews
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/models
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/runtimes
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/placements
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1bootstrap/get/responses/200/content/application~1json/schema/properties/maxConcurrentSessions
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1status/get/responses/200/content/application~1json/schema/properties/waiting
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1status/get/responses/200/content/application~1json/schema/properties/failures
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1health/get/responses/200/content/application~1json/schema/properties/runtimes
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1health/get/responses/200/content/application~1json/schema/properties/workspaceBackend
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1health/get/responses/200/content/application~1json/schema/properties/workspaceBackends
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1models
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1attestations~1public-key
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1agent-host~1sessions~1{sessionId}~1link
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1task-imports
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions/post
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1history
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1events
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1permissions
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1permissions~1{requestId}
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1investigation
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1recovery
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1candidate
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1candidate~1download
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1delivery
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1delivery~1download
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1delivery~1verify
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1delivery~1approve
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1delivery~1publish
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1run-again
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1start
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1pause
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1resume
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1cancel
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1retry
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1capture
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1deliver
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1close-work-item
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1review
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1messages
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1supervision
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1approval
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1sessions~1{sessionId}~1budget
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the engine it served is gone. Unfold answers 410 with the code sessions_removed.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1usage/get/responses/200/content/application~1json/schema/properties/usage/properties/sessions
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1relay~1pool~1claim
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1relay~1{relaySessionId}~1requests
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1relay~1{relaySessionId}~1responses~1{relayRequestId}
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it reported on, or served, the engine that is gone.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/repositories/items/properties/access
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/repositories/items/properties/mcp
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/runtime
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/docker
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/kubernetes
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/execution
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/gatewayPolicy
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/delivery
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and Unfold accepts the setting without effect and names it in its log.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /variables/OPENCODE_URL
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /variables/OPENCODE_SERVER_USERNAME
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /variables/OPENCODE_SERVER_PASSWORD
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /variables/KUBERNETES_SERVICE_PORT
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /variables/PATH
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /variables/TMPDIR
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/docs/contracts/config.v1.environment.json
+    pointer: /workspaceVariables
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and only the engine that is gone read it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/workspaceAgentImage
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/delivery
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/repositories/items/properties/access
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/repositories/items/properties/mcp
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/docker
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/execution
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/gatewayPolicy
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/delivery
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and the chart accepts the value without effect and names it after an install.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /settings/unfold.liveUpdates
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /settings/unfold.notifications.needsYou
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.startInAgentsWindow
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.create
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.findSession
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.reviewNextDecision
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.reviewDecision
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.open
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.openTab
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.openArtifact
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.start
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.pause
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.resume
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.cancel
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.retry
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.review
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.acceptAndOpenPullRequest
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.sendInstruction
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.attachSelection
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.attachFile
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.addBudget
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.setApproval
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.history
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.copyLink
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.openTracker
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.importTask
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.sourceTask
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/extensions/vscode/package.json
+    pointer: /commands/unfold.downloadCandidate
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/src/mcp.ts
+    pointer: /tools/unfold_sessions
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.
+  - surface: apps/unfold/src/mcp.ts
+    pointer: /tools/unfold_steer_session
+    adr: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+    without_warning: No stable release exists yet, and it worked on sessions of the engine that is gone.

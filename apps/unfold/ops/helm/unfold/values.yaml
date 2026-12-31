@@ -25,7 +25,7 @@ affinity: {}
 extraEnv: []
 # Feature flag rules for this deployment, as a flagd document (apps/unfold/docs/operations/feature-flags.md).
 # Mounted as its own ConfigMap and watched every 5 seconds, so a change applies without restarting Unfold.
-# Example: featureFlags: {flags: {work.live-view: {defaultVariant: "on"}}}
+# Example: featureFlags: {flags: {projects.task-order: {defaultVariant: "on"}}}
 featureFlags: {}
 insight:
   events: true
@@ -67,7 +67,6 @@ credentialsSecret: unfold-credentials
 # name in credentialsSecret. Example:
 #   credentialRefs:
 #     PLOEG_OPERATOR_UNFOLD_TOKEN: {name: unfold-operator, key: token}
-#     UNFOLD_VERIFIER_TOKEN: {name: unfold-verifier, key: token}
 #     UNFOLD_EXCHANGE_CLIENT_SECRET: {name: unfold-exchange-client, key: client-secret}
 credentialRefs: {}
 # The key that encrypts the workbench's stored secrets (links, relay credentials, sign-in grants):
@@ -99,104 +98,19 @@ externalSecrets:
     key: ""
     property: ""
   credentials: {}
-workspaceNamespace: unfold-workspaces
-createWorkspaceNamespace: true
-workspaceImage: ""
-workspaceAgentImage:
-  repository: ghcr.io/unfold-hq/unfold-agent
-  tag: ""
-  digest: ""
-workspaceStorageSize: 8Gi
-workspaceStorageClass: ""
-workspaceCpu: "1"
-workspaceMemory: 2Gi
-workspaceCpuRequest: ""
-workspaceMemoryRequest: ""
-workspaceImagePullSecrets: []
-workspaceGitSecretName: ""
-# Git URL prefixes the clone and agent containers fetch from another address,
-# such as the forge's in-cluster Service in place of its public host, so
-# workspaceEgress needs no route to an ingress gateway. Each entry is
-# {url, insteadOf}, both HTTP(S) prefixes ending in /. Repository URLs keep
-# their public form.
-workspaceGitRewrites: []
-workspaceAgentSecrets: []
-workspaceUserNamespaces: false
-# RuntimeClass for agent and export pods under the pod provisioner, such as kata
-# to run each in its own lightweight VM. Empty runs them on the node's default
-# runtime. The sandbox provisioner uses workspaceRuntimeClassName instead.
-workspacePodRuntimeClassName: ""
-# In live mode the chart refuses to render while the provisioner's RuntimeClass
-# is empty. true runs agent workspaces on the node's default runtime anyway,
-# and the install notes warn about it.
-workspaceAllowUnsandboxed: false
-# Days a finished session's workspace volume (pod provisioner) is kept after the
-# session last changed, once its change was captured. 0 keeps every volume.
-workspaceRetentionDays: 7
-# Annotations set on a workspace volume just before the retention sweep deletes
-# it, for clusters whose admission policy refuses unannotated PVC deletes.
-workspaceVolumeDeleteAnnotations: {}
-workspaceTransport: pull
-workspaceRelayUrl: ""
-workspaceProvisioner: pod
-workspaceRuntimeClassName: kata
-workspaceWarmPool: ""
-workspaceEgress: []
-delivery:
-  enabled: false
-  verifierTokenEnv: UNFOLD_VERIFIER_TOKEN
-  policies: []
-  inputs:
-    mountPath: /var/lib/unfold-delivery
-    volume: {}
-  publisher:
-    enabled: false
-    apiUrl: ""
-    username: ""
-    tokenEnv: UNFOLD_PUBLISHER_TOKEN
-    existingSecret: ""
-    secretKey: token
-  verifier:
-    namespace: unfold-verifier
-    createNamespace: true
-    runtimeClassName: kata
-    image: ""
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-      limits:
-        cpu: "1"
-        memory: 512Mi
-    timeoutSeconds: 300
-    networkProbe: {}
-    nodeSelector: {}
-    affinity: {}
-    tolerations: []
-    imagePullSecrets: []
 config:
-  maxConcurrentSessions: 2
   maxBudgetUsd: 10
-  models: []
-  # teams: the Teams sessions run with, each {id, name, description, roles}; unset uses Unfold's defaults.
-  # config.crews is its deprecated name (system ADR-0036): still read, but set teams instead.
-  # Each repository may add `mcp: {litellmTeamId: agents-orders, accessGroups: [observability-read-orders]}`.
-  # Session keys are then minted into that LiteLLM team with exactly those MCP access groups, and the
-  # agent gets one remote MCP server `litellm` at <litellm root>/mcp. Absent means no MCP tools.
   # Each repository and task source may name its owner (system ADR-0017): `tenant` (default `default`) and an
   # optional `client`. One repository, or one tracker project on one instance, registered for two owners stops startup.
   repositories: []
   taskSources: []
   # trustedProxies (optional, none when absent): IP addresses and CIDR ranges of the reverse proxies in front of
-  # Unfold, whose X-Forwarded-For names the client. The sign-in throttles, the Request intake rate limit, the
-  # per-address rateLimits and the security audit's source address key on that address.
+  # Unfold, whose X-Forwarded-For names the client. The sign-in throttles, the per-address
+  # rateLimits and the security audit's source address key on that address.
   # trustedProxies: ["10.42.0.0/16"]
   # hsts (optional): Strict-Transport-Security, sent only when baseUrl is https. The default is below; false turns it
   # off. preload stays off unless set, because the preload list binds every host under the domain.
   # hsts: {maxAge: 63072000, includeSubDomains: true, preload: false}
-  # intake.rateLimit (optional): token buckets of the public Request intake; these are the defaults.
-  # intake:
-  #   rateLimit: {client: {perMinute: 60, burst: 30}, source: {perMinute: 300, burst: 60}, failureCost: 5}
   # rateLimits (optional): token buckets per person (mutation, ask, export) and per client address (scim, mcp, webhook,
   # signIn), each {perMinute, burst}; a refused request gets 429 with Retry-After. These are the defaults.
   # rateLimits:
@@ -210,8 +124,8 @@ config:
   # tenancy.enforce (optional, off when absent): limit each person to what their Tenant and Client memberships reach.
   # tenancy:
   #   enforce: true
-  # billing (optional, off when absent): one line per accepted Work Item into the Agency's billing tool, also behind
-  # the billing.export flag per Tenant. tokenEnv names a variable from credentialsSecret that holds key:secret.
+  # billing (optional, off when absent): one line per accepted Work Item into the Agency's billing tool.
+  # tokenEnv names a variable from credentialsSecret that holds key:secret.
   # billing:
   #   exporter: simplicate
   #   simplicate:
@@ -236,14 +150,26 @@ config:
   #     clientId: unfold-exchange
   #     clientSecretEnv: UNFOLD_EXCHANGE_CLIENT_SECRET
   #     audience: ploeg-for-unfold
-  litellm:
-    ttl: 4h
-    settlementDelayMs: 60000
+  # ploegs (optional, instead of ploeg; system ADR-0074): every Ploeg Unfold is connected to, each of its own release.
+  # Leave out both, and set ploeg.enabled: false, to install Unfold without one and connect it on the screen.
+  # ploegs:
+  #   - id: office
+  #     name: Office
+  #     url: http://ploeg.ploeg.svc:8080
+  #     tokenEnv: PLOEG_OFFICE_TOKEN
+  #   - id: client
+  #     name: Client
+  #     url: https://ploeg.client.example
+  #     tokenEnv: PLOEG_CLIENT_TOKEN
+  litellm: {}
 ingress:
   enabled: false
   className: ""
   host: ""
   tlsSecret: ""
+  # Settings your ingress controller or cert-manager reads from the Ingress. People upload files of up to 20 MiB,
+  # and an nginx controller accepts 1 MiB until nginx.ingress.kubernetes.io/proxy-body-size says otherwise.
+  annotations: {}
 # The Helm test hook `helm test` and Flux spec.test.enable run after an install or upgrade: one pod in the
 # workbench image checks /readyz and its version, /healthz's Ploeg contract and /api/auth/methods through the
 # Service (README.md#smoke-test). networkPolicy.enabled adds a NetworkPolicy, only while the test runs, that
@@ -260,6 +186,22 @@ tests:
     limits:
       cpu: 500m
       memory: 128Mi
+# The check with install: false. Set clusterRights: false when you may only change your own namespaces: the check then
+# asks for no right on the whole cluster and lists what the people who run it have to look up (README.md#check-the-cluster-first).
+preflight:
+  clusterRights: true
+# Before `helm upgrade` changes anything, one pod of the new version starts Unfold with the new settings on an
+# empty data directory; the running version stops only after that worked (README.md#start-check-on-upgrade).
+startCheck:
+  enabled: true
+  timeoutSeconds: 240
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
 ploeg:
   enabled: true
   # Ploeg's object names. Empty would be the release name, which Unfold's own

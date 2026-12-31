@@ -61,9 +61,4 @@ test('the identity block refuses secrets in the file, a missing token and plain 
   assert.throws(() => identitySettings({ scim: { tokenEnv: 'UNFOLD_SCIM_TOKEN' } }, { oidc: false }, env), /needs auth.oidc/);
   assert.throws(() => identitySettings({ scim: { tokenEnv: 'UNFOLD_MISSING' } }, { oidc: true }, env), /must hold at least 32/);
   assert.throws(() => identitySettings({ scim: { token: 'abc' } }, { oidc: true }, env), /identity.scim.token is not a setting/);
-  const transmitter = { name: 'authentik', issuer: 'https://auth.example/ssf', jwksUri: 'http://auth.example/jwks' };
-  assert.throws(() => identitySettings({ sharedSignals: { transmitters: [transmitter] } }, { oidc: true, baseUrl: 'https://unfold.example' }, env), /https URL/);
-  const parsed = identitySettings({ sharedSignals: { transmitters: [{ ...transmitter, jwksUri: 'https://auth.example/jwks' }] } }, { oidc: true, baseUrl: 'https://unfold.example' }, env);
-  assert.equal(parsed.sharedSignals?.audience, 'https://unfold.example');
-  assert.equal(parsed.sharedSignals?.maxAgeHours, 24);
 });

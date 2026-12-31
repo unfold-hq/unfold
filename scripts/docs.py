@@ -24,8 +24,7 @@ parser.add_argument('--check', action='store_true')
 parser.add_argument('--stage-only', action='store_true')
 parser.add_argument('--domain', action='store_true')
 parser.add_argument('--integrations', action='store_true', help='write the site\'s integrations data from docs/integrations.yml after checking it against the pinned Ploeg')
-parser.add_argument('--domain-check', action='store_true', help='check only the pages generated from the domain models and the ADR ledgers, which a Ploeg pin move can break, and the landscape explorer that embeds the glossary')
-parser.add_argument('--without-landscape', action='store_true', help='with --domain-check, skip the landscape explorer: rebuilding it needs a browser, and the weekly ploeg-ahead check looks only for what a person must decide')
+parser.add_argument('--domain-check', action='store_true', help='check only the pages generated from the domain models and the ADR ledgers, which a Ploeg pin move can break')
 args = parser.parse_args()
 ploeg = root / 'apps/ploeg'
 if not (ploeg / 'ploeg-contract.json').is_file():
@@ -38,7 +37,6 @@ domain_models = ['docs/domain']
 glossary_models = ['docs/domain', 'apps/ploeg/docs/domain']
 glossary = 'docs/reference/glossary.md'
 conflict_report = 'ploeg-glossary-conflicts.txt'
-landscape_sources = 'docs/landscape/generated-sources.json'
 integrations = yaml.safe_load((root / 'docs/integrations.yml').read_text())
 site_integrations = 'apps/site/src/data/integrations.json'
 
@@ -72,11 +70,7 @@ def combined_glossary():
     return result.stdout
 
 
-def stale_landscape_sources():
-    return [name for name, expected in json.loads((root / landscape_sources).read_text()).items() if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected]
-
-
-def generated_domain_problems(landscape=True):
+def generated_domain_problems():
     problems = []
     if (root / conflict_report).exists():
         problems.append(f'{conflict_report} is the clash report scripts/renovate-ploeg-docs.sh wrote after a Ploeg pin move. Resolve the clashes it lists, run mise run domain, and delete it.')
@@ -91,16 +85,11 @@ def generated_domain_problems(landscape=True):
             problems.append(f'Stale combined glossary: {glossary}; run mise run domain')
     except SystemExit as clash:
         problems.append(str(clash))
-    decisions = subprocess.run([sys.executable, str(root / 'scripts/docs-decisions.py'), '--check'], cwd=root, capture_output=True, text=True)
-    if decisions.returncode:
-        problems.append((decisions.stderr or decisions.stdout).strip() or 'Stale decision register; run mise run docs-decisions')
-    if landscape:
-        problems.extend(f'Stale landscape: {name} changed since docs/landscape/explorer.html was built; run mise run landscape' for name in stale_landscape_sources())
     return problems
 
 
 def generated_domain_failure(problems):
-    return 'Pages generated from the domain models or the ADR ledgers are wrong; docs/operations/ci.md#the-ploeg-pin-pull-request explains each case:\n' + '\n'.join(f'- {problem}' for problem in problems)
+    return 'Pages generated from the domain models are wrong; docs/operations/ci.md#the-ploeg-pin-pull-request explains each case:\n' + '\n'.join(f'- {problem}' for problem in problems)
 
 
 if args.integrations:
@@ -118,10 +107,10 @@ if args.domain:
     print(f'Unfold domain: {len(domain_models)} model, {glossary} from {len(glossary_models)} models')
     sys.exit()
 if args.domain_check:
-    problems = generated_domain_problems(landscape=not args.without_landscape)
+    problems = generated_domain_problems()
     if problems:
         raise SystemExit(generated_domain_failure(problems))
-    print(f'Unfold domain: {glossary}, the decision register{"" if args.without_landscape else " and the landscape explorer"} match {len(glossary_models)} domain models and the pinned ADR ledgers')
+    print(f'Unfold domain: {glossary} matches {len(glossary_models)} domain models')
     sys.exit()
 staging = root / '.build/docs'
 site = root / '.build/site'
@@ -129,7 +118,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=
 source_url = f'https://github.com/unfold-hq/unfold/blob/{revision}/'
 
 if args.check:
-    for test in ['docs-output.test.py', 'docs-live.test.py', 'docs-rules.test.py', 'docs-decisions.test.py', 'docs-adr.test.py', 'agents-files.test.py', 'stage-explicit-paths.test.py', 'openspec-skills.test.py', 'docs-vale.test.py', 'tutorial-smoke.test.py', 'generate-domain.test.py', 'agent-standards.test.py']:
+    for test in ['docs-output.test.py', 'docs-live.test.py', 'docs-rules.test.py', 'docs-adr.test.py', 'agents-files.test.py', 'stage-explicit-paths.test.py', 'openspec-skills.test.py', 'docs-vale.test.py', 'generate-domain.test.py', 'agent-standards.test.py']:
         subprocess.run([sys.executable, str(root / 'scripts' / test)], check=True)
     problems = generated_domain_problems()
     if problems:

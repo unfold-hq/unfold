@@ -1,0 +1,15 @@
+---
+import ArticlePage from '../../../components/ArticlePage.astro';
+import { articlePaths, type Article } from '../../../lib/articles.ts';
+
+export const getStaticPaths = () => articlePaths('nl');
+
+interface Props {
+  article: Article;
+  next: Article | undefined;
+}
+
+const { article, next } = Astro.props;
+---
+
+<ArticlePage locale="nl" article={article} next={next} />

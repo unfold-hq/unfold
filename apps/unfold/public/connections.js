@@ -1,7 +1,9 @@
 import { escape } from './core/dom.js';
 import { icon } from './core/icons.js';
-import { badge, button, disclosure } from './core/ui.js';
+import { checkRow, howItStands } from './core/check-row.js';
+import { badge, button, card, cluster, disclosure, dl, note, openRow, rows, statusLine } from './components/index.js';
 import { plural, relative } from './core/format.js';
+import { administrator } from './core/administrators.js';
 
 const looks = {
   ok: { tone: 'success', glyph: 'check-circle', label: 'Works' },
@@ -24,10 +26,14 @@ const repoName = repository => `${repository.owner}/${repository.repo}`;
 const branchName = repository => repository.baseBranch || 'its default branch';
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
+const noConnection = 'no runtime forge connection acts on the repository';
+
 function readinessCheck(repository) {
   if (repository.readiness === 'ready') return { id: 'ready', title: 'Ready for agents', status: 'ok', text: `Not archived, not a mirror, and ${repoName(repository)} has an AGENTS.md on ${branchName(repository)}.` };
   if (repository.readiness === 'not_ready') return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `Ploeg refuses every task routed here: ${repository.reason || 'it gave no reason'}.`, fix: `Add an AGENTS.md at the root of ${branchName(repository)}, or unarchive the repository. Ploeg checks again on the next task, so no restart is needed.` };
-  return { id: 'ready', title: 'Ready for agents', status: 'unknown', text: `Ploeg could not ask the forge: ${repository.reason || 'no reason given'}.`, fix: 'Check that Ploeg’s bot can read the repository. Ploeg asks again within the hour.' };
+  if (!repository.reason) return { id: 'ready', title: 'Ready for agents', status: 'unknown', text: 'Ploeg has not asked the forge yet.' };
+  if (repository.reason.includes(noConnection)) return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `No working connection reaches ${repoName(repository)}, so no agent starts on it.`, fix: 'Repair or connect the account that can reach it. If no agent has to work there, ask the person who installed Unfold to take it out of the configuration.' };
+  return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `Ploeg cannot read ${repoName(repository)}, so no agent starts on it: ${repository.reason}.`, fix: 'Check that the forge is up, that its certificate is valid and that Ploeg’s bot can read the repository. Ploeg asks again each time you open this page.' };
 }
 
 function reviewsCheck(repository, windowDays, now) {
@@ -45,6 +51,7 @@ function webhookCheck(board) {
   const name = trackerNames[board.tracker] || board.tracker;
   const cases = {
     present: { status: 'ok', text: `${name} tells Ploeg when a task here is assigned to a Team.` },
+    undelivered: { status: 'problem', text: `The newest task assigned here did not reach Ploeg through the webhook in ${name}. Ploeg also looks for assigned tasks every ten minutes, so work here starts late.`, fix: `Check that the webhook has Ploeg’s address and that ${name} can reach it. If Ploeg was restarting at that moment, nothing is wrong. This goes away within ten minutes of the next task that does arrive.` },
     missing: { status: 'problem', text: 'Assigning a task to a Team here does nothing: the board has no webhook that tells Ploeg.', fix: 'Ploeg’s tracker wiring registers it every 15 minutes once Ploeg’s bot is shared into the board as an admin. Otherwise add a webhook for task.assignee.created to Ploeg’s /webhooks/tracker/vikunja.' },
     unreadable: { status: 'problem', text: 'Ploeg’s bot cannot read this board, so Ploeg cannot check or register its webhook.', fix: 'Share Ploeg’s bot into the board as an admin.' },
     unresolved: { status: 'problem', text: `No ${name} project has this name, so Ploeg routes nothing from it.`, fix: 'Rename the entry in Ploeg’s routing to match the board, or pin its id.' },
@@ -121,33 +128,36 @@ export function connectionsHeadline(model) {
   return `${parts.join(' and ')} across ${what}.`;
 }
 
-function checkRow(check, entryId) {
-  const look = looks[check.status] || looks.info;
-  const fix = check.fix && check.status !== 'ok' ? `<p class="health-next">${icon('arrow')}<span>${escape(check.fix)}</span></p>` : '';
-  return `<li class="health-check" data-tone="${look.tone}" data-status="${check.status}"><span class="health-icon" aria-hidden="true">${icon(look.glyph)}</span><div class="health-main"><div class="health-heading"><h4 class="health-title" id="${escape(`${entryId}-${check.id}`)}">${escape(check.title)}</h4>${badge({ tone: look.tone, label: look.label, size: 'sm' })}</div><p class="health-detail">${escape(check.text)}</p>${fix}</div></li>`;
+const wiringRow = (check, entryId) => checkRow({ id: `${entryId}-${check.id}`, level: 4, title: check.title, look: looks[check.status] || looks.info, text: check.text, next: check.status === 'ok' ? '' : check.fix });
+
+const worst = checks => ['problem', 'warning', 'unknown'].find(status => checks.some(check => check.status === status)) ?? 'ok';
+
+function entryRow(entry) {
+  const standing = worst(entry.checks);
+  const look = looks[standing];
+  return openRow({ id: entry.id, lead: icon(look.glyph), tone: look.tone, title: entry.title, text: entry.subtitle, ...howItStands(look), open: standing === 'problem', body: rows(entry.checks.map(check => wiringRow(check, entry.id)), { ordered: true }) });
 }
 
-function entryCard(entry) {
-  const glyph = entry.kind === 'repository' ? 'folder' : 'inbox';
-  const titleId = escape(`${entry.id}-title`);
-  return `<section class="card settings-card connection-card" aria-labelledby="${titleId}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="${titleId}">${icon(glyph)}<span>${escape(entry.title)}</span></h3>${entry.subtitle ? `<p class="card-subtitle">${escape(entry.subtitle)}</p>` : ''}</div>${badge({ tone: 'neutral', label: 'Configured by the installation', size: 'sm' })}</header><ol class="health-list">${entry.checks.map(check => checkRow(check, entry.id)).join('')}</ol></section>`;
-}
+const wiringCard = (id, title, subtitle, items) => items.length ? card({ id, title, count: items.length, subtitle, flush: true, body: rows(items) }) : '';
 
 /**
- * The Connections page body: the headline, Unfold task sources Ploeg does not route, then every board and every
- * repository as a card of checks with the fix under each problem.
+ * How Ploeg is wired: the headline, Unfold task sources Ploeg does not route, then every board and every repository as
+ * a line that opens on its checks, with the fix under each problem.
  * @param {ReturnType<typeof connectionsModel>} model
  * @param {{ now?: number }} [options]
  * @returns {string}
  */
 export function connectionsMarkup(model, { now = Date.now() } = {}) {
-  const checked = model.checkedAt ? `Boards checked ${escape(relative(model.checkedAt, now))}; Ploeg checks every hour.` : 'Ploeg has not finished its first board check since it started.';
-  const tone = model.problems ? 'danger' : model.warnings ? 'attention' : 'success';
-  const head = `<header class="connections-head" data-tone="${tone}"><p class="connections-headline">${escape(connectionsHeadline(model))}</p>${model.supported ? `<p class="connections-checked">${checked}</p>` : ''}</header>`;
-  if (!model.supported) return `${head}<p class="connections-note">The Ploeg release Unfold runs against does not report how each board and repository is wired; a later one does (Ploeg ADR-0129). Until then, the wiring shows only in Ploeg’s logs and its <code>/readyz</code>.</p>`;
-  const unrouted = model.unrouted.length ? `<section class="card settings-card connection-card" aria-labelledby="connections-unrouted-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="connections-unrouted-title">In Unfold, not routed by Ploeg <span class="count">${model.unrouted.length}</span></h2><p class="card-subtitle">Task sources that hand work to Ploeg on a board Ploeg ignores.</p></div></header><ol class="health-list">${model.unrouted.map(source => checkRow(source.check, `unrouted-${source.id}`)).join('')}</ol></section>` : '';
-  const group = (id, title, subtitle, entries) => entries.length ? `<section class="connections-group" aria-labelledby="${id}"><h2 class="connections-group-title" id="${id}">${escape(title)} <span class="count">${entries.length}</span></h2><p class="connections-group-note">${escape(subtitle)}</p><div class="connections-grid">${entries.map(entryCard).join('')}</div></section>` : '';
-  return `${head}${unrouted}${group('connections-boards', 'Boards', 'Where tasks are handed to a Team.', model.boards)}${group('connections-repositories', 'Repositories', 'Where agents open pull requests.', model.repositories)}`;
+  const checked = model.checkedAt ? `Boards checked ${relative(model.checkedAt, now)}; Ploeg checks every hour.` : 'Ploeg has not finished its first board check since it started.';
+  const tone = !model.supported ? 'neutral' : model.problems ? 'danger' : model.warnings ? 'attention' : 'success';
+  const head = statusLine({ tone, text: connectionsHeadline(model), detail: model.supported ? checked : '' });
+  if (!model.supported) return `${head}${note({ html: 'The Ploeg release Unfold runs against does not report how each board and repository is wired; a later one does (Ploeg ADR-0129). Until then, the wiring shows only in Ploeg’s logs and its <code>/readyz</code>.' })}`;
+  return [
+    head,
+    wiringCard('connections-unrouted', 'In Unfold, not routed by Ploeg', 'Task sources that hand work to Ploeg on a board Ploeg ignores.', model.unrouted.map(source => wiringRow(source.check, `unrouted-${source.id}`))),
+    wiringCard('connections-boards', 'Boards', 'Where tasks are handed to a Team. Set by the installation.', model.boards.map(entryRow)),
+    wiringCard('connections-repositories', 'Repositories', 'Where agents open pull requests. Set by the installation.', model.repositories.map(entryRow)),
+  ].join('');
 }
 
 /**
@@ -162,10 +172,17 @@ export function capWording(cap) {
 function confirmCaps(budget) {
   const open = budget.filter(entry => entry.spendCap && !entry.confirmed);
   if (!open.length) return '';
-  return `<p class="checklist-entry-note">Ploeg starts no Run that would take the Team’s spend this period (UTC) over its cap. Confirming records your name and the time.</p><div class="checklist-confirm">${open.map(entry => button({ label: `Confirm ${capWording(entry.spendCap)} for ${entry.team}`, size: 'sm', icon: 'check', action: 'connections-confirm-cap', data: { team: entry.team, usd: String(entry.spendCap.usd), period: entry.spendCap.period } })).join('')}</div>`;
+  return `<p class="meta">Ploeg starts no Run that would take the Team’s spend this period (UTC) over its cap. Confirming records your name and the time.</p>${cluster(open.map(entry => button({ label: `Confirm ${capWording(entry.spendCap)} for ${entry.team}`, size: 'sm', icon: 'check', action: 'connections-confirm-cap', data: { team: entry.team, usd: String(entry.spendCap.usd), period: entry.spendCap.period } })))}`;
 }
 
-function stageAction(line, values, budget = []) {
+/**
+ * The buttons and disclosures of one checklist line.
+ * @param {object} line A line of a `GET /api/onboarding` response.
+ * @param {object[]} [values] Its `installValues`.
+ * @param {object[]} [budget] Its `budget`.
+ * @returns {string}
+ */
+export function lineActions(line, values = [], budget = []) {
   const actions = [line.action, ...(Array.isArray(line.actions) ? line.actions : [])].filter(Boolean);
   return actions.map(action => oneAction(action, line, values, budget)).join('');
 }
@@ -176,24 +193,24 @@ function oneAction(action, line, values, budget) {
   if (action.kind === 'cancel-prepare') return button({ label: action.label, size: 'sm', icon: 'stop', action: 'connections-cancel-prepare', data: action.data || {} });
   if (action.kind === 'link') return button({ label: action.label, href: action.href, size: 'sm', icon: 'arrow', external: Boolean(action.external) });
   if (action.kind === 'refresh') return button({ label: action.label, size: 'sm', icon: 'refresh', action: 'connections-refresh' });
-  if (action.kind === 'config-entry' && line.configEntry) return disclosure({ summary: action.label, plain: true, body: `<p class="checklist-entry">${escape(line.configEntry)}</p><p class="checklist-entry-note">The configuration wins over anything added on this page later, and Unfold never rewrites it.</p>` });
-  if (action.kind === 'install-values' && values.length) return disclosure({ summary: action.label, plain: true, body: `<p class="checklist-entry-note">Hand these to the person who installed Unfold and Ploeg. They set them once.</p><dl class="checklist-values">${values.map(entry => `<div><dt>${escape(entry.prerequisite)}</dt><dd><code>${escape(entry.value)}</code></dd><dd class="checklist-read">Read from Ploeg: ${escape(entry.read)}</dd></div>`).join('')}</dl>` });
+  if (action.kind === 'config-entry' && line.configEntry) return disclosure({ summary: action.label, plain: true, body: `<p>${escape(line.configEntry)}</p><p class="meta">The configuration wins over anything added on this page later, and Unfold never rewrites it.</p>` });
+  if (action.kind === 'install-values' && values.length) return disclosure({ summary: action.label, plain: true, body: `<p class="meta">Hand these to the person who installed Unfold and Ploeg. They set them once.</p>${dl(values.map(entry => [entry.prerequisite, `<code>${escape(entry.value)}</code><p class="meta">Read from Ploeg: ${escape(entry.read)}</p>`]), { rows: true })}` });
   return '';
 }
 
 function stageRow(line, values, nested = false, budget = []) {
-  const look = stageLooks[line.status] || stageLooks.pending;
-  const heading = nested ? 'h4' : 'h3';
-  const id = escape(`checklist-${line.id}`);
-  const number = nested ? '' : `<span class="checklist-number">${line.stage}</span>`;
-  const configured = line.configured ? badge({ tone: 'neutral', label: 'Configured by the installation', size: 'sm' }) : '';
-  const optIn = line.reason && line.status === 'problem' && line.install && line.reason !== 'check_failed' ? badge({ tone: 'danger', label: 'Not opted in', size: 'sm' }) : '';
-  const waits = line.waitsFor ? `<p class="checklist-waits">Waits for ${escape(line.waitsFor.record)}${line.waitsFor.release ? ` (Ploeg ${escape(line.waitsFor.release)})` : ''}.</p>` : '';
-  const install = line.install && line.status !== 'ok' ? `<p class="checklist-install">Install value: <code>${escape(line.install)}</code></p>` : '';
-  const fix = line.fix && line.status !== 'ok' ? `<p class="health-next">${icon('arrow')}<span>${escape(line.fix)}</span></p>` : '';
-  const action = stageAction(line, values, budget);
-  const checks = line.checks?.length ? `<ol class="health-list checklist-checks" aria-labelledby="${id}">${line.checks.map(check => stageRow(check, values, true, budget)).join('')}</ol>` : '';
-  return `<li class="health-check checklist-line" data-tone="${look.tone}" data-status="${line.status}">${number || `<span class="health-icon" aria-hidden="true">${icon(look.glyph)}</span>`}<div class="health-main"><div class="health-heading"><${heading} class="health-title" id="${id}">${escape(line.title)}</${heading}>${badge({ tone: look.tone, glyph: look.glyph, label: look.label, size: 'sm' })}${configured}${optIn}</div><p class="health-detail">${escape(line.text)}</p>${install}${waits}${fix}${action ? `<div class="checklist-action">${action}</div>` : ''}${checks}</div></li>`;
+  const marks = [
+    line.configured ? 'Set by the installation' : '',
+    line.reason && line.status === 'problem' && line.install && line.reason !== 'check_failed' ? badge({ tone: 'danger', label: 'Not opted in', size: 'sm' }) : '',
+  ];
+  const open = line.status !== 'ok';
+  const extra = [
+    line.install && open ? `<p class="meta">Install value: <code>${escape(line.install)}</code></p>` : '',
+    line.waitsFor ? `<p class="meta">Waits for ${escape(line.waitsFor.record)}${line.waitsFor.release ? ` (Ploeg ${escape(line.waitsFor.release)})` : ''}.</p>` : '',
+    lineActions(line, values, budget),
+    line.checks?.length ? rows(line.checks.map(check => stageRow(check, values, true, budget)), { ordered: true, label: line.title }) : '',
+  ].join('');
+  return checkRow({ id: `checklist-${line.id}`, title: line.title, look: stageLooks[line.status] || stageLooks.pending, level: nested ? 4 : 3, lead: nested ? undefined : `<span class="num">${escape(line.stage)}</span>`, marks, text: line.text, next: open ? line.fix : '', extra });
 }
 
 /**
@@ -221,6 +238,6 @@ export function checklistMarkup(checklist) {
   if (!stages.length) return '';
   const values = Array.isArray(checklist.installValues) ? checklist.installValues : [];
   const budget = Array.isArray(checklist.budget) ? checklist.budget : [];
-  const intro = checklist.manage ? 'From signing in to the first agent pull request. Each line is checked against Ploeg, not against what was submitted.' : 'You can read these lines. Ask an administrator to connect what is missing.';
-  return `<section class="card settings-card checklist" aria-labelledby="checklist-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="checklist-title">Onboarding checklist</h2><p class="card-subtitle">${escape(intro)}</p></div></header><p class="checklist-headline">${escape(checklistHeadline(checklist))}</p><ol class="health-list checklist-stages">${stages.map(line => stageRow(line, values, false, budget)).join('')}</ol></section>`;
+  const intro = checklist.manage ? 'From signing in to the first agent pull request. Each line is checked against Ploeg, not against what was submitted.' : `You can read these lines. Ask ${administrator()} to connect what is missing.`;
+  return card({ id: 'checklist', title: 'Onboarding checklist', subtitle: `${checklistHeadline(checklist)} ${intro}`, flush: true, body: rows(stages.map(line => stageRow(line, values, false, budget)), { ordered: true }) });
 }

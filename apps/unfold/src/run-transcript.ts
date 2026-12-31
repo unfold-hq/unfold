@@ -53,6 +53,18 @@ function object(value: unknown, path: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+const folderAlone = /^\{(?:"(?:cwd|workdir|directory)":"(?:[^"\\]|\\.)*")?\}$/;
+const shellName = /^(?:bash|shell|sh|terminal|execute|exec|command|powershell)$/i;
+
+function whatItDoes(input: string | undefined, title: string | undefined, toolKind: string | undefined): string | undefined {
+  if (toolKind !== 'execute' || !folderAlone.test(input ?? '')) return input === '{}' ? undefined : input;
+  const command = title?.replace(/^`([\s\S]*)`$/, '$1').trim();
+  return command && !shellName.test(command) ? command : undefined;
+}
+
+const systemPrompt = /^\s*System Prompt:/;
+const reasoningLabel = /^\s*\*\*Reasoning\*\*:\s*/;
+
 function entry(value: unknown, path: string): TranscriptEntry | null {
   const raw = object(value, path);
   const position = seq(raw.seq, `${path}.seq`);
@@ -60,7 +72,9 @@ function entry(value: unknown, path: string): TranscriptEntry | null {
   if (typeof raw.kind !== 'string' || !kinds.has(raw.kind)) return null;
   const kind = raw.kind as TranscriptKind;
   const result: TranscriptEntry = { seq: position, at: raw.at, kind };
-  const body = text(raw.text, transcriptLimits.text, `${path}.text`);
+  const written = text(raw.text, transcriptLimits.text, `${path}.text`);
+  if (kind === 'thought' && systemPrompt.test(written ?? '')) return null;
+  const body = kind === 'thought' ? written?.replace(reasoningLabel, '') : written;
   if (body !== undefined && kind !== 'tool_call' && kind !== 'plan') result.text = body;
   if (kind === 'tool_call' || kind === 'tool_output') {
     const id = text(raw.toolCallId, transcriptLimits.toolCallId, `${path}.toolCallId`);
@@ -72,12 +86,12 @@ function entry(value: unknown, path: string): TranscriptEntry | null {
     if (title) result.title = title;
     if (raw.toolKind !== undefined) result.toolKind = typeof raw.toolKind === 'string' && toolKinds.has(raw.toolKind) ? raw.toolKind as TranscriptToolKind : 'other';
     if (raw.status !== undefined) { if (typeof raw.status !== 'string' || !toolStatuses.has(raw.status)) throw new TranscriptError(`${path}.status`); result.status = raw.status as TranscriptToolStatus; }
-    const input = text(raw.input, transcriptLimits.input, `${path}.input`);
+    const input = whatItDoes(text(raw.input, transcriptLimits.input, `${path}.input`), title, result.toolKind);
     if (input) result.input = input;
     if (raw.paths !== undefined) {
       if (!Array.isArray(raw.paths)) throw new TranscriptError(`${path}.paths`);
       const paths = raw.paths.slice(0, transcriptLimits.paths).map((item, index) => text(item, transcriptLimits.path, `${path}.paths[${index}]`)).filter((item): item is string => Boolean(item));
-      if (paths.length) result.paths = paths;
+      if (paths.length && result.toolKind !== 'execute') result.paths = paths;
     }
   }
   if (kind === 'plan') {
@@ -94,7 +108,9 @@ function entry(value: unknown, path: string): TranscriptEntry | null {
 
 /**
  * Reads one page of Ploeg's Run transcript (operator API `transcriptResponse`, ADR-0090) for `runId`, read after `after`.
- * Entries of a kind Unfold does not know are dropped, entries at or before `after` or out of order are dropped, text is
+ * Entries of a kind Unfold does not know are dropped, and so is the system prompt some Harnesses report as the agent's
+ * first thought; their "Reasoning" label goes too. A command that Ploeg recorded by its folder alone, as it did for
+ * OpenCode, takes its title as input, and a command has no paths: they only name that folder. Entries at or before `after` or out of order are dropped, text is
  * cut at Ploeg's limits and passed through Unfold's redaction again. Anything else malformed throws {@link TranscriptError}.
  */
 export function parseTranscriptPage(value: unknown, runId: string, after: number): TranscriptPage {

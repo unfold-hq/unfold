@@ -3,10 +3,9 @@ import { createWriteStream, mkdirSync } from 'node:fs';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { AppConfig, Repository, Session } from './types.ts';
+import type { AppConfig, Repository } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { DeliveryRow } from './delivery-ledger.ts';
-import { publicSession } from './store.ts';
 import { defaultMemberships, defaultTenant, ownership, repositoryKey, storedMemberships } from './tenancy.ts';
 import { withoutKnownSecrets } from './redaction.ts';
 import { TarGzipWriter } from './tar-writer.ts';
@@ -30,12 +29,13 @@ export type Scoping =
 /**
  * One entity read straight from one table: its columns as camelCase fields, JSON columns parsed, BLOB columns as base64.
  * Each `credentialUrls` column is written as its origin, with `<field>Redacted: true` and `<field>Fingerprint`, the
- * SHA-256 in hex of the full stored URL.
+ * SHA-256 in hex of the full stored URL. A `retired` table was made by an earlier version; only a database that still
+ * has it exports it.
  */
-export type TableEntity = { entity: string; table: string; scope: Scoping; json?: string[]; drop?: string[]; credentialUrls?: string[]; collect?: string; description: string };
+export type TableEntity = { entity: string; table: string; scope: Scoping; json?: string[]; drop?: string[]; credentialUrls?: string[]; collect?: string; retired?: true; description: string };
 
 /** A table Unfold keeps that the bundle leaves out, and why. */
-export type ExcludedTable = { table: string; reason: string };
+export type ExcludedTable = { table: string; retired?: true; reason: string };
 
 /** The tables the bundle reads through a curated entity rather than {@link tableEntities}. */
 export const curatedSources: Readonly<Record<string, readonly string[]>> = {
@@ -50,8 +50,8 @@ const byTenant = (column: string): Scoping => ({ by: 'tenant', column });
 
 /** Every table exported as it is stored, in the order the bundle writes them. A parent precedes its children. */
 export const tableEntities: readonly TableEntity[] = [
-  { entity: 'session-events', table: 'events', scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['data'], description: 'The durable event log of each workbench session: status changes, agent messages and tool calls, the session transcript.' },
-  { entity: 'session-permissions', table: 'permissions', scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['body'], description: 'Permission requests a workbench session raised and how they were answered.' },
+  { entity: 'session-events', table: 'events', retired: true, scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['data'], description: 'The durable event log of each workbench session: status changes, agent messages and tool calls, the session transcript.' },
+  { entity: 'session-permissions', table: 'permissions', retired: true, scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['body'], description: 'Permission requests a workbench session raised and how they were answered.' },
   { entity: 'linked-sessions', table: 'linked_sessions', scope: person('owner_id'), json: ['body'], collect: 'id', description: 'Agent sessions people ran in their own editor and linked to Unfold.' },
   { entity: 'linked-session-work-items', table: 'linked_session_work_items', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, description: 'Which Work Items each Linked Session worked on.' },
   { entity: 'linked-session-usage', table: 'linked_session_usage', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, description: 'The cost and tokens Unfold recorded for each Linked Session from Claude Code\'s own estimate at API list prices, so the figure outlives the metrics store.' },
@@ -59,45 +59,48 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'linked-session-messages', table: 'linked_session_messages', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, json: ['body'], description: 'Messages and notices sent to a Linked Session.' },
   { entity: 'linked-session-permissions', table: 'linked_session_permissions', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, json: ['body'], description: 'Permission prompts a Linked Session forwarded and their answers.' },
   { entity: 'linked-session-remote-approval', table: 'linked_session_remote_approval', scope: person('owner_id'), description: 'Whether a person allowed approving a Linked Session from Unfold.' },
-  { entity: 'client-sign-offs', table: 'client_sign_offs', scope: workItem('work_item_id'), json: ['body'], description: 'Client Sign-offs recorded on Work Items, with their state and history.' },
-  { entity: 'client-sign-off-exclusions', table: 'client_sign_off_exclusions', scope: { by: 'repository', column: 'repository' }, json: ['body'], description: 'The paths a Client Sign-off leaves out, per Client and repository.' },
   { entity: 'asks', table: 'asks', scope: person('asker_id'), json: ['body'], description: 'Questions people asked about a Work Item and the answers.' },
   { entity: 'chats', table: 'chats', scope: person('owner_id'), json: ['body'], collect: 'id', description: 'Chats with Unfold.' },
   { entity: 'chat-turns', table: 'chat_turns', scope: { by: 'parent', parent: 'chats', column: 'chat_id' }, json: ['body'], description: 'The turns of each chat.' },
   { entity: 'reports', table: 'reports', scope: person('user_id'), collect: 'id', description: 'Problems people reported, with their filing state.' },
   { entity: 'report-files', table: 'report_files', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, description: 'Files attached to a reported problem, as base64.' },
   { entity: 'report-follow', table: 'report_follow', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, description: 'The last known state of each filed report.' },
+  { entity: 'report-desk', table: 'report_desk', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, json: ['work'], description: 'Who opened a report kept in Unfold, the work it became and how it ended.' },
+  { entity: 'report-notes', table: 'report_notes', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, description: 'What people wrote on a report kept in Unfold.' },
   { entity: 'action-records', table: 'action_records', scope: person('user_id'), json: ['inputs'], description: 'Every state-changing call a person made through Unfold, with its channel and outcome (system ADR-0037). Inputs are stored with secrets already redacted.' },
   { entity: 'product-events', table: 'product_event', scope: { by: 'tenant', column: 'tenant_id' }, json: ['props'], description: 'Product events as stored: the actor is a pseudonym that cannot be reversed without the Tenant actor key, which is not exported.' },
   { entity: 'product-event-daily', table: 'product_event_daily', scope: { by: 'tenant', column: 'tenant_id' }, description: 'Daily product event counts.' },
-  { entity: 'flag-overrides', table: 'flag_overrides', scope: installation, description: 'Feature flag variants an administrator forced.' },
-  { entity: 'flag-rollouts', table: 'flag_rollouts', scope: installation, json: ['spec'], description: 'Authored feature flag rollouts.' },
-  { entity: 'flag-segments', table: 'flag_segments', scope: installation, json: ['spec'], description: 'Named audiences rollouts target.' },
-  { entity: 'flag-audit', table: 'flag_audit', scope: installation, description: 'Every change to a flag override, rollout or segment.' },
+  { entity: 'flag-overrides', table: 'flag_overrides', scope: installation, json: ['teams'], description: 'Feature flag variants an administrator forced, for everyone or for the Teams named.' },
+  { entity: 'ploeg-places', table: 'ploeg_places', scope: installation, credentialUrls: ['url'], description: 'The place of each Ploeg Unfold was ever connected to. The number of a Work Item, Shift or Run elsewhere in this bundle is that place times 1,000,000,000,000 plus the number it has in that Ploeg.' },
+  { entity: 'flag-rollouts', table: 'flag_rollouts', scope: installation, json: ['spec'], description: 'Feature flag rollouts an earlier version stored. They no longer apply.' },
+  { entity: 'flag-segments', table: 'flag_segments', scope: installation, json: ['spec'], description: 'Named audiences those rollouts used.' },
+  { entity: 'flag-audit', table: 'flag_audit', scope: installation, description: 'Every change to a flag override, and to a rollout or segment before they left Unfold.' },
   { entity: 'flag-choices', table: 'flag_choices', scope: person('user_id'), description: 'Labs choices each person made.' },
   { entity: 'now-snoozes', table: 'now_snoozes', scope: person('user_id'), description: 'Rows each person snoozed on Now.' },
   { entity: 'agent-host-views', table: 'agent_host_views', scope: person('user_id'), description: 'What each person has seen of an editor agent host session.' },
-  { entity: 'changeset-reviews', table: 'changeset_reviews', scope: person('user_id'), description: 'The files each person marked as reviewed in an editor agent host changeset.' },
+  { entity: 'changeset-reviews', table: 'changeset_reviews', retired: true, scope: person('user_id'), description: 'The files each person marked as reviewed in an editor agent host changeset.' },
   { entity: 'status-notes', table: 'status_notes', scope: installation, description: 'Notes administrators posted on the Status page.' },
-  { entity: 'card-themes', table: 'card_themes', scope: installation, json: ['body'], description: 'Run card themes (card-theme.v1).' },
-  { entity: 'card-theme-versions', table: 'card_theme_versions', scope: installation, json: ['body'], description: 'Every saved version of each card theme.' },
-  { entity: 'card-assets', table: 'card_assets', scope: installation, description: 'Images uploaded for card themes, as base64.' },
-  { entity: 'card-identities', table: 'card_identities', scope: person('user_id'), json: ['logins'], description: 'The forge logins each person collects Run cards for.' },
-  { entity: 'card-binders', table: 'card_binders', scope: person('user_id'), description: 'When each person started their card binder.' },
-  { entity: 'card-seen', table: 'card_seen', scope: person('user_id'), json: ['snapshot'], description: 'The cards each person has seen.' },
-  { entity: 'card-packs', table: 'card_packs', scope: person('user_id'), json: ['body'], description: 'Card packs each person opened.' },
-  { entity: 'card-pulls', table: 'card_pulls', scope: person('user_id'), description: 'The card each person pulled for a Work Item.' },
-  { entity: 'card-worlds', table: 'card_worlds', scope: person('user_id'), json: ['body'], description: 'The private inner world a card holder decorated.' },
-  { entity: 'card-work-items', table: 'card_work_items', scope: workItem('work_item_id'), description: 'The Work Items Run cards were made from.' },
-  { entity: 'card-epic-links', table: 'card_epic_links', scope: workItem('work_item_id'), description: 'Epics each carded Work Item belonged to.' },
-  { entity: 'card-file-touches', table: 'card_file_touches', scope: workItem('work_item_id'), description: 'Files each merged pull request touched.' },
-  { entity: 'card-cracks', table: 'card_cracks', scope: workItem('card_work_item_id'), description: 'Bugs linked back to the Work Item that caused them.' },
-  { entity: 'card-crack-audit', table: 'card_crack_audit', scope: workItem('card_work_item_id'), json: ['detail'], description: 'Every change to a crack.' },
-  { entity: 'card-rarity', table: 'card_rarity', scope: workItem('work_item_id'), json: ['inputs'], description: 'The rarity each Run card was given and its inputs.' },
-  { entity: 'card-play-shapes', table: 'card_play_shapes', scope: workItem('work_item_id'), description: 'The play shape of each pull request.' },
-  { entity: 'card-comments', table: 'card_comments', scope: workItem('work_item_id'), description: 'The Run card comment Unfold keeps on each pull request.' },
+  { entity: 'card-themes', table: 'card_themes', retired: true, scope: installation, json: ['body'], description: 'Run card themes (card-theme.v1).' },
+  { entity: 'card-theme-versions', table: 'card_theme_versions', retired: true, scope: installation, json: ['body'], description: 'Every saved version of each card theme.' },
+  { entity: 'card-assets', table: 'card_assets', retired: true, scope: installation, description: 'Images uploaded for card themes, as base64.' },
+  { entity: 'card-identities', table: 'card_identities', retired: true, scope: person('user_id'), json: ['logins'], description: 'The forge logins each person collects Run cards for.' },
+  { entity: 'card-binders', table: 'card_binders', retired: true, scope: person('user_id'), description: 'When each person started their card binder.' },
+  { entity: 'card-seen', table: 'card_seen', retired: true, scope: person('user_id'), json: ['snapshot'], description: 'The cards each person has seen.' },
+  { entity: 'card-packs', table: 'card_packs', retired: true, scope: person('user_id'), json: ['body'], description: 'Card packs each person opened.' },
+  { entity: 'card-pulls', table: 'card_pulls', retired: true, scope: person('user_id'), description: 'The card each person pulled for a Work Item.' },
+  { entity: 'card-worlds', table: 'card_worlds', retired: true, scope: person('user_id'), json: ['body'], description: 'The private inner world a card holder decorated.' },
+  { entity: 'card-work-items', table: 'card_work_items', retired: true, scope: workItem('work_item_id'), description: 'The Work Items Run cards were made from.' },
+  { entity: 'card-epic-links', table: 'card_epic_links', retired: true, scope: workItem('work_item_id'), description: 'Epics each carded Work Item belonged to.' },
+  { entity: 'card-file-touches', table: 'card_file_touches', retired: true, scope: workItem('work_item_id'), description: 'Files each merged pull request touched.' },
+  { entity: 'card-cracks', table: 'card_cracks', retired: true, scope: workItem('card_work_item_id'), description: 'Bugs linked back to the Work Item that caused them.' },
+  { entity: 'card-crack-audit', table: 'card_crack_audit', retired: true, scope: workItem('card_work_item_id'), json: ['detail'], description: 'Every change to a crack.' },
+  { entity: 'card-rarity', table: 'card_rarity', retired: true, scope: workItem('work_item_id'), json: ['inputs'], description: 'The rarity Run cards were given by an Unfold that rated them, and its inputs.' },
+  { entity: 'card-play-shapes', table: 'card_play_shapes', retired: true, scope: workItem('work_item_id'), description: 'The play shape of each pull request.' },
+  { entity: 'card-comments', table: 'card_comments', retired: true, scope: workItem('work_item_id'), description: 'The Run card comment Unfold keeps on each pull request.' },
   { entity: 'run-judgements', table: 'run_judgements', scope: workItem('work_item_id'), json: ['body'], description: 'Run health judgements Unfold made while a Run ran.' },
   { entity: 'tripwire-hits', table: 'tripwire_hits', scope: workItem('work_item_id'), description: 'Tool calls and messages the decider flagged, with the verdicts people gave.' },
+  { entity: 'course-alerts', table: 'course_alerts', scope: workItem('work_item_id'), description: 'Every time a running agent went off course and called a person: the problem, when it started and ended, and what the person said about it.' },
+  { entity: 'run-corrections', table: 'run_corrections', scope: workItem('work_item_id'), description: 'What people told a running agent to do instead, and whether it reached the agent.' },
   { entity: 'tripwire-runs', table: 'tripwire_runs', scope: workItem('work_item_id'), json: ['transcript', 'seen'], description: 'How far the decider read each Run.' },
   { entity: 'decider-kinds', table: 'decider_kinds', scope: workItem('work_item_id'), description: 'The Work Kind the decider guessed for a Run.' },
   { entity: 'audit-records', table: 'audit_records', scope: byTenant('tenant_id'), json: ['event'], description: 'The security audit trail of the Tenant as OCSF events, each chained to the one before it by its SHA-256 hash.' },
@@ -112,16 +115,32 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'scim-group-members', table: 'scim_group_members', scope: { by: 'parent', parent: 'scim-users', column: 'member_id' }, description: 'Which SCIM group each provisioned person is in.' },
   { entity: 'scim-group-mappings', table: 'scim_group_mappings', scope: byTenant('tenant'), json: ['clients'], description: 'The customer group names or externalIds the Tenant maps to an Access Role and Client memberships.' },
   { entity: 'idp-user-ids', table: 'idp_user_ids', scope: person('user_id'), description: 'The customer identity provider\'s user id each person\'s last sign-in carried, which links a Tenant\'s SCIM Users to them.' },
-  { entity: 'intake-sources', table: 'intake_sources', scope: byTenant('tenant'), json: ['body'], description: 'Request intake sources: where Requests arrive and how they are mapped. No signing secret.' },
-  { entity: 'intake-requests', table: 'intake_requests', scope: byTenant('tenant'), json: ['body'], collect: 'id', description: 'Requests received through intake, with their state.' },
-  { entity: 'intake-messages', table: 'intake_messages', scope: { by: 'parent', parent: 'intake-requests', column: 'request_id' }, description: 'Which mail message belongs to which Request, so replies stay on their Request.' },
   { entity: 'notify-preferences', table: 'notify_preferences', scope: person('user_id'), json: ['body'], description: 'The channels and triggers each person chose to be notified on.' },
-  { entity: 'notify-targets', table: 'notify_targets', scope: person('user_id'), drop: ['address_key', 'address'], description: 'Which notification targets each person has (ntfy, Web Push, Slack and Microsoft Teams), by channel and date. The ntfy topic, the push endpoint and its keys, the Slack direct-message id and the Teams workflow URL are left out; people subscribe again at the destination.' },
+  { entity: 'notify-targets', table: 'notify_targets', scope: person('user_id'), drop: ['address_key', 'address'], description: 'Which notification targets each person has (ntfy, Web Push and Slack), by channel and date. The ntfy topic, the push endpoint and its keys and the Slack direct-message id are left out; people subscribe again at the destination.' },
   { entity: 'outbound-subscriptions', table: 'outbound_subscriptions', scope: byTenant('tenant'), json: ['types'], credentialUrls: ['url'], collect: 'id', description: 'Outbound webhook subscriptions: the origin of the receiver URL with a SHA-256 fingerprint of the full URL, the event types and whether each is active. No signing secret, and no URL path or query, which receivers such as Slack and Power Automate use as a credential.' },
   { entity: 'outbound-events', table: 'outbound_events', scope: byTenant('tenant'), json: ['body'], description: 'Webhook events still in the outbox, as the CloudEvents they are sent as. They are signed when sent, so no secret is stored with them.' },
   { entity: 'outbound-deliveries', table: 'outbound_deliveries', scope: { by: 'parent', parent: 'outbound-subscriptions', column: 'subscription_id' }, description: 'Each webhook delivery to a subscription still in the delivery log: its status, attempts and the receiver\'s last answer.' },
   { entity: 'notify-slack-links', table: 'notify_slack_links', scope: person('user_id'), description: 'The Slack account each person linked for notifications: workspace and member id. No token.' },
-  { entity: 'client-projects', table: 'client_projects', scope: byTenant('tenant'), json: ['body'], description: 'The Client Projects of the Tenant (system ADR-0048): Own work, the one without a Client, and any made for a Client, with who made each and when.' },
+  { entity: 'agents', table: 'agents', scope: byTenant('tenant'), json: ['body'], collect: 'id', description: 'The agents people of the Tenant made: a harness, a model, instructions, the skills and tools it keeps and its limits, who made and last changed each, and when one was removed.' },
+  { entity: 'agent-versions', table: 'agent_versions', scope: { by: 'parent', parent: 'agents', column: 'agent_id' }, json: ['body'], description: 'Every version of each agent, so that results of earlier work stay about the agent as it was.' },
+  { entity: 'agent-placements', table: 'agent_placements', scope: byTenant('tenant'), description: 'Which agent stands on which step of a Team\'s work, for every project or for one, who put it there and when. An empty agent leaves the step to its Team.' },
+  { entity: 'agent-trials', table: 'agent_trials', scope: byTenant('tenant'), description: 'Which agents were tried on which step next to who does it, for how many tasks, who started it and when, and when it ended.' },
+  { entity: 'agent-lines', table: 'agent_label_lines', scope: byTenant('tenant'), json: ['lines'], description: 'Other agents for the tickets with a label, for every project or for one, in the order they are tried, who wrote them and when.' },
+  { entity: 'client-projects', table: 'client_projects', scope: byTenant('tenant'), json: ['body'], collect: 'id', description: 'The Client Projects of the Tenant (system ADR-0048): Own work, those people made and any made for a Client, with their goal, brief, repositories, default Team and budget, and who made and last changed each.' },
+  { entity: 'client-project-files', table: 'client_project_files', scope: { by: 'parent', parent: 'client-projects', column: 'client_project_id' }, description: 'The files kept on each Client Project, with their content as base64, and who added each when.' },
+  { entity: 'client-project-work', table: 'client_project_work', scope: { by: 'parent', parent: 'client-projects', column: 'client_project_id' }, description: 'Which Work Items belong to which Client Project: started there, by whom and when, or from a task in which of its Lists.' },
+  { entity: 'refinements', table: 'refinements', scope: byTenant('tenant'), json: ['body', 'plan'], collect: 'id', description: 'The Refinements of the Tenant: what each prototype was reduced to, the questions and their answers, the Epics and Stories, and who decided what about them.' },
+  { entity: 'refinement-files', table: 'refinement_files', scope: { by: 'parent', parent: 'refinements', column: 'refinement_id' }, description: 'The files each Refinement was made from, as the text, picture or PDF the model read, with their content as base64.' },
+  { entity: 'refinement-pieces', table: 'refinement_pieces', scope: { by: 'parent', parent: 'refinements', column: 'refinement_id' }, json: ['body'], description: 'What the model found in each piece of a reading that is not finished, kept so that going on does not ask it again.' },
+  { entity: 'refinement-follows', table: 'refinement_follows', scope: { by: 'parent', parent: 'refinements', column: 'refinement_id' }, description: 'Who had a model read a prototype or write its Stories last, kept until they saw how that ended.' },
+  { entity: 'refinement-times', table: 'refinement_times', scope: { by: 'parent', parent: 'refinements', column: 'refinement_id' }, description: 'How many seconds each whole reading and writing of a Refinement took with which model, and how much there was to do.' },
+  { entity: 'refinement-estimates', table: 'refinement_estimates', scope: { by: 'parent', parent: 'refinements', column: 'refinement_id' }, json: ['body'], description: 'What people decided about the amount of each Refinement: the hours they gave Stories, what they left out, the budget and what the client said it is worth.' },
+  { entity: 'estimate-rules', table: 'estimate_rules', scope: byTenant('tenant'), json: ['body'], description: 'How the Tenant estimates: the hours its finished work took per kind and size, how far off that was, its hourly rate, surcharges and what an offer leaves out.' },
+  { entity: 'start-permissions', table: 'start_permissions', scope: { by: 'parent', parent: 'client-projects', column: 'client_project_id' }, json: ['body'], description: 'Who allowed the AI clients they connected to start work in which Client Project without asking each time: the text they agreed to, its limits, its last day and what it was used for on the last day it was used.' },
+  { entity: 'project-coordination', table: 'project_coordination', scope: { by: 'parent', parent: 'client-projects', column: 'client_project_id' }, description: 'Who switched on the coordinator of a Client Project, until which day, and whether it sends an answer or shows it first.' },
+  { entity: 'project-messages', table: 'project_messages', scope: { by: 'parent', parent: 'client-projects', column: 'client_project_id' }, json: ['quotes'], description: 'What the coordinator of a Client Project passed on between its Work Items: questions with their answers and the words those rest on, messages, decisions and what was delivered.' },
+  { entity: 'project-told', table: 'project_told', scope: { by: 'parent', parent: 'client-projects', column: 'client_project_id' }, description: 'Up to which decision each Work Item of a Client Project was told what is settled.' },
+  { entity: 'prepared-starts', table: 'prepared_starts', scope: person('user_id'), json: ['body'], description: 'Work an AI client asked to start where the person could not confirm it, kept for a week: what it wrote, for which project, repository and Team, and the Work Item it became once the person started it.' },
   { entity: 'integration-accounts', table: 'integration_accounts', scope: byTenant('tenant'), json: ['body'], description: 'Integration Accounts people added from the screen (system ADR-0048), such as tracker connections: the role (tracker or forge), the provider, its API root, the account Unfold acts as there, and who added it and when. No token: an administrator pastes one again at the destination.' },
   { entity: 'tracker-connection-sources', table: 'tracker_connection_sources', scope: byTenant('tenant'), json: ['body'], description: 'Task sources people added from the screen under a tracker connection: the project, repository, execution owner, Tenant, Client and the Client Project a source without a Client belongs to. Sources from the server configuration are in task-sources.' },
   { entity: 'stored-repositories', table: 'repositories', scope: byTenant('tenant'), json: ['body'], collect: 'id', description: 'Repositories people added from the screen: the forge URL and its key (forge host and owner/name), name, base branch and the Integration Account it was added through. No credential. Repositories from the server configuration are in repositories.' },
@@ -133,30 +152,28 @@ export const excludedTables: readonly ExcludedTable[] = [
   { table: 'logins', reason: 'Secret: hashes of browser sign-in tokens. People sign in again at the destination.' },
   { table: 'editor_credentials', reason: 'Secret: hashes of editor credentials. Editors are signed in again at the destination.' },
   { table: 'internal_state', reason: 'Secret: encrypted workspace credentials, tracker connection tokens and the sign-in access and refresh tokens Unfold keeps to prove a person to Ploeg.' },
+  { table: 'connected_ploegs', reason: 'Operational: the addresses of the Ploegs an administrator connected on the screen. Connect them again at the destination, with their tokens.' },
   { table: 'linked_session_notice_snapshots', reason: 'Cache: the last notice check of each Linked Session, rebuilt on the next check.' },
-  { table: 'card_import', reason: 'Operational: progress of the one-time import of card records from Ploeg.' },
+  { table: 'card_import', retired: true, reason: 'Operational: progress of the one-time import of card records from Ploeg.' },
   { table: 'sqlite_sequence', reason: 'SQLite internal: the next AUTOINCREMENT value of each table.' },
   { table: 'notify_slack_pending', reason: 'Operational: Slack link requests waiting for their confirmation, with the hash of a one-time code, kept 15 minutes.' },
   { table: 'audit_exports', reason: 'Operational: how far the audit trail of each Tenant was sent to its log collector.' },
   { table: 'scim_tokens', reason: 'Secret: SHA-256 hashes of each Tenant\'s SCIM bearer token. A Tenant administrator issues a new token at the destination.' },
-  { table: 'ssf_seen', reason: 'Deduplication: the ids of Shared Signals events already handled, forgotten after a while.' },
-  { table: 'intake_deliveries', reason: 'Deduplication: the delivery ids each intake source already received and their outcome, kept for a few hours.' },
-  { table: 'notify_outbox', reason: 'Delivery queue: notices waiting to be sent, or already sent, over ntfy, Web Push, Slack and Microsoft Teams.' },
+  { table: 'notify_outbox', reason: 'Delivery queue: notices waiting to be sent, or already sent, over ntfy, Web Push and Slack.' },
   { table: 'jobs', reason: 'Operational: the background job queue, when each pending delivery, notice, billing line, report or comment runs next. The records it works on are exported or excluded under their own tables.' },
+  { table: 'notify_shown', reason: 'Operational: which notices a device or chat still shows, so that Unfold can take them back once nothing waits. Kept 14 days.' },
   { table: 'notify_cursors', reason: 'Operational: how far notifications have read each source.' },
+  { table: 'notify_incidents', reason: 'Operational: what administrators were told stopped on the platform, until it works again, so it is told once. It holds Team and tool names, no person.' },
   { table: 'notify_handed_transitions', reason: 'Operational: the last moment each handed-off Work Item notified about, so a repeat notifies nobody. It holds Work Item and Ploeg event ids, no person.' },
   { table: 'outbound_cursors', reason: 'Operational: how far outbound webhooks have read each source.' },
-  { table: 'mcp_event_subscriptions', reason: 'Operational: the MCP key, lifetime and delivery status of subscriptions MCP clients made. The client owns its subscriptions and subscribes again at the destination; the subscription rows are exported as outbound-subscriptions.' },
-  { table: 'mcp_event_verifications', reason: 'Operational: which callback URLs a person proved to receive MCP events, kept 24 hours.' },
   { table: 'tracker_connections', reason: 'Duplicate: the copy of the tracker Integration Accounts that an Unfold image from before them reads after a rollback. The same rows are exported as integration-accounts.' },
-  { table: 'outbound_sign_off_changes', reason: 'Operational: Client Sign-off changes waiting to become webhook events. The sign-offs are exported as client-sign-offs.' },
 ];
 
 /** What the bundle never contains, as the manifest states it. */
 export const secretsStatement = {
   exported: false,
-  statement: 'This bundle contains no secrets. Password hashes, sign-in and editor token hashes, access and refresh tokens, encryption keys, the product event actor key, task source and repository credentials, gateway keys, webhook and intake signing secrets, push subscription keys and the path and query of webhook receiver URLs are left out, and every configured secret value is replaced by [redacted] wherever it appears in a record.',
-  omitted: ['password hashes', 'sign-in token hashes', 'editor credential hashes', 'OIDC access and refresh tokens', 'the store encryption key', 'the product event actor key', 'task source tokens', 'tracker connection tokens', 'repository access passwords', 'model gateway keys', 'webhook secrets', 'intake source signing secrets', 'Web Push subscription keys and ntfy topics', 'the path and query of webhook receiver URLs'],
+  statement: 'This bundle contains no secrets. Password hashes, sign-in and editor token hashes, access and refresh tokens, encryption keys, the product event actor key, task source and repository credentials, gateway keys, webhook signing secrets, push subscription keys and the path and query of webhook receiver URLs are left out, and every configured secret value is replaced by [redacted] wherever it appears in a record.',
+  omitted: ['password hashes', 'sign-in token hashes', 'editor credential hashes', 'OIDC access and refresh tokens', 'the store encryption key', 'the product event actor key', 'task source tokens', 'tracker connection tokens', 'repository access passwords', 'model gateway keys', 'webhook secrets', 'Web Push subscription keys and ntfy topics', 'the path and query of webhook receiver URLs'],
 };
 
 /** A person as the bundle holds them: no password hash. */
@@ -171,8 +188,6 @@ export type ExportSources = {
   secrets: readonly string[];
   application: { name: string; version: string };
   requestedBy: { id: string; name: string };
-  /** The flagd document the authored rollouts compile to, when flags are available. */
-  flagDocument?: () => unknown;
   /** The delivery ledger rows for the widest window, or a reason they are unavailable. */
   deliveryLedger?: () => Promise<{ rows: DeliveryRow[]; window: string } | { unavailable: string }>;
   /** Which of the given Work Item ids belong to the Tenant. Only consulted while Tenant checks are enforced. */
@@ -214,7 +229,15 @@ function columnsOf(db: DatabaseSync, table: string): Column[] {
   return db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all() as unknown as Column[];
 }
 
-function rowOrder(db: DatabaseSync, table: string): string {
+/** The body of a session an earlier version ran itself, without its workspace and the harness's own run ids. */
+export function exportedSession(body: unknown): unknown {
+  if (!body || typeof body !== 'object') return body;
+  const { workspace: _workspace, runs, ...session } = body as Row;
+  return Array.isArray(runs) ? { ...session, runs: runs.map(({ nativeId: _nativeId, ...run }: Row) => run) } : session;
+}
+
+/** The order the rows of a table are read in: its rowid, or its primary key where it has none. */
+export function rowOrder(db: DatabaseSync, table: string): string {
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table) as { sql?: string } | undefined)?.sql ?? '';
   if (!/WITHOUT\s+ROWID/i.test(sql)) return 'rowid';
   return columnsOf(db, table).filter(column => column.pk > 0).sort((left, right) => left.pk - right.pk).map(column => JSON.stringify(column.name)).join(', ');
@@ -274,10 +297,9 @@ function withoutUrlCredentials(url: string): string {
   } catch { return url.replace(/:\/\/[^\s/@]+@/, '://'); }
 }
 
-/** A repository as the bundle holds it: configuration without `access`, and no credentials in its URL. */
+/** A repository as the bundle holds it: its configuration, and no credentials in its URL. */
 export function exportedRepository(repository: Repository): Row {
-  const { access: _access, ...rest } = repository;
-  return { ...rest, url: withoutUrlCredentials(repository.url), tenant: ownership(repository).tenant };
+  return { ...repository, url: withoutUrlCredentials(repository.url), tenant: ownership(repository).tenant };
 }
 
 /** A task source as the bundle holds it: configuration without its token. */
@@ -328,8 +350,9 @@ async function buildScope(sources: ExportSources, tenant: string): Promise<Scope
   scope.repositories = new Set(repositories.map(entry => entry.id));
   scope.repositoryPaths = new Set(repositories.map(entry => { const key = repositoryKey(entry.url); return key.startsWith('path:') ? key : key.slice(key.indexOf('/') + 1); }));
   const ids = new Set<string>();
+  const present = new Set(databaseTables(db));
   for (const entity of tableEntities) {
-    if (entity.scope.by !== 'work-item') continue;
+    if (entity.scope.by !== 'work-item' || !present.has(entity.table)) continue;
     for (const row of db.prepare(`SELECT DISTINCT ${entity.scope.column} AS id FROM ${entity.table}`).iterate() as Iterable<Row>) ids.add(String(row.id));
   }
   scope.workItems = new Set();
@@ -379,7 +402,8 @@ function urlOrigin(value: string): string {
   } catch { return '[redacted]'; }
 }
 
-function tableRow(entity: TableEntity, row: Row): Row {
+/** A stored row as an export writes it: camelCase fields, JSON parsed, and without the columns the entity drops. */
+export function tableRow(entity: TableEntity, row: Row): Row {
   const out: Row = {};
   for (const [name, value] of Object.entries(row)) {
     if (entity.drop?.includes(name)) continue;
@@ -462,18 +486,21 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
   for (const entry of sources.config.taskSources ?? []) if (!entry.connection && (!scope.enforced || ownership(entry).tenant === tenant)) await taskSources.write(exportedTaskSource(entry));
   await finish(taskSources, { name: 'task-sources', schemaVersion: 1, sources: ['configuration: taskSources'], scope: scopeLabel('config'), description: String(curatedSchemas['task-sources'].description) }, curatedSchema('task-sources'));
 
-  const sessions = open('sessions');
-  const sessionIds = new Set<string>();
-  for (const row of db.prepare('SELECT id, owner_id, updated_at, body FROM sessions ORDER BY rowid').iterate() as Iterable<Row>) {
-    const body = parsed(row.body) as Session;
-    if (scope.repositories !== null && !scope.repositories.has(String(body?.repositoryId))) continue;
-    sessionIds.add(String(row.id));
-    await sessions.write({ id: row.id, ownerId: row.owner_id, updatedAt: row.updated_at, body: body && typeof body === 'object' && Array.isArray(body.runs) ? publicSession(body) : body });
+  if (present.has('sessions')) {
+    const sessions = open('sessions');
+    const sessionIds = new Set<string>();
+    for (const row of db.prepare('SELECT id, owner_id, updated_at, body FROM sessions ORDER BY rowid').iterate() as Iterable<Row>) {
+      const body = exportedSession(parsed(row.body));
+      if (scope.repositories !== null && !scope.repositories.has(String((body as Row | null)?.repositoryId))) continue;
+      sessionIds.add(String(row.id));
+      await sessions.write({ id: row.id, ownerId: row.owner_id, updatedAt: row.updated_at, body });
+    }
+    scope.parents.set('sessions', sessionIds);
+    await finish(sessions, { name: 'sessions', schemaVersion: 1, sources: [...curatedSources.sessions], scope: scope.enforced ? 'sessions on a repository of the Tenant' : 'every session', description: String(curatedSchemas.sessions.description) }, curatedSchema('sessions'));
   }
-  scope.parents.set('sessions', sessionIds);
-  await finish(sessions, { name: 'sessions', schemaVersion: 1, sources: [...curatedSources.sessions], scope: scope.enforced ? 'sessions on a repository of the Tenant' : 'every session', description: String(curatedSchemas.sessions.description) }, curatedSchema('sessions'));
 
   for (const entity of tableEntities) {
+    if (entity.retired && !present.has(entity.table)) continue;
     const file = open(entity.entity);
     const collected = entity.collect ? new Set<string>() : undefined;
     if (present.has(entity.table)) {
@@ -494,7 +521,6 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
   await finish(ledger, { name: 'delivery-ledger', schemaVersion: 1, sources: ['Ploeg delivery facts'], scope: scopeLabel('derived'), description: `${String(curatedSchemas['delivery-ledger'].description)}${'window' in read ? ` Window: ${read.window}.` : ''}`, derived: true, ...('unavailable' in read ? { unavailable: read.unavailable } : {}) }, curatedSchema('delivery-ledger'));
 
   const extras: { path: string; content: Buffer }[] = [{ path: ploegPointerFile, content: Buffer.from(ploegPointer(tenant)) }];
-  if (sources.flagDocument && scope.installation) extras.push({ path: 'flags.flagd.json', content: Buffer.from(`${withoutKnownSecrets(JSON.stringify(sources.flagDocument(), null, 2), sources.secrets)}\n`) });
 
   const sha = (content: Buffer) => createHash('sha256').update(content).digest('hex');
   const files: ManifestFile[] = [
@@ -506,8 +532,8 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
     format: tenantExportFormat, formatVersion: tenantExportFormatVersion,
     tenant, tenancyEnforced: scope.enforced, createdAt: now.toISOString(),
     application: sources.application, requestedBy: sources.requestedBy,
-    secrets: secretsStatement, entities, files, excluded: [...excludedTables],
-    notExported: [{ what: 'signing secrets of outbound webhook subscriptions and intake sources', reason: 'They are secrets. Issue new ones at the destination and configure the senders and receivers with them again.' }, { what: 'tokens of tracker connections added from the screen', reason: 'They are secrets. At the destination each connection shows that its token is missing until an administrator pastes one again under Replace token.' }],
+    secrets: secretsStatement, entities, files, excluded: excludedTables.filter(({ table, retired }) => !retired || present.has(table)).map(({ table, reason }) => ({ table, reason })),
+    notExported: [{ what: 'signing secrets of outbound webhook subscriptions', reason: 'They are secrets. Issue new ones at the destination and configure the receivers with them again.' }, { what: 'tokens of tracker connections added from the screen', reason: 'They are secrets. At the destination each connection shows that its token is missing until an administrator pastes one again under Replace token.' }],
     elsewhere: { holder: 'Ploeg', what: 'Work Items as Ploeg records them, Shifts, Runs, Run transcripts, checkpoints, spend and Ploeg\'s audit log', file: ploegPointerFile },
   };
 

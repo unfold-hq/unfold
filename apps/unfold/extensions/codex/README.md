@@ -16,7 +16,7 @@ Codex was not run while building it. The payloads it reads come from the Codex [
 
 | Codex hook | Sends to `POST /api/linked-sessions/events` | Also |
 | --- | --- | --- |
-| `SessionStart` | `start`, with the repository, branch, model and Codex version (read from the session's rollout file) | Gives the session its Unfold page and the `Unfold-Session:` trailer as `additionalContext` |
+| `SessionStart` | `start`, with the repository, branch, model and Codex version (read from the session's rollout file) | Gives the session its Unfold page and the [commit trailers](../../docs/contracts/ai-marking.md#commit-trailers) as `additionalContext` |
 | `UserPromptSubmit` | `prompt` (never the prompt itself) | |
 | `PermissionRequest` | `waiting` with `permission_prompt` | Prints nothing, so Codex asks you as usual |
 | `PostToolUse` on `apply_patch` | `prompt` if the session was waiting | Remembers fingerprints of the lines the patch adds |

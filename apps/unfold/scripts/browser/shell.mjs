@@ -3,7 +3,7 @@ export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const hash = () => page.evaluate(() => location.hash);
   await page.setViewportSize({ width: 1440, height: 1040 });
-  for (const [from, to, heading] of [['#ploeg/lane/needs_human', '#work?lane=needs_human', 'Work'], ['#ploeg/105', '#work/105', 'Work'], ['#ploeg', '#insights', 'Insights'], ['#ploeg/runs', '#runs', 'Runs'], ['#account', '#settings/accounts', 'Linked accounts'], ['#system', '#settings/environment', 'Environment'], ['#compare/a/b', '#sessions', 'Sessions']]) {
+  for (const [from, to, heading] of [['#ploeg/lane/needs_human', '#work?lane=needs_human', 'Work'], ['#ploeg/105', '#work/105', 'Round half-cent totals consistently'], ['#ploeg', '#insights', 'Insights'], ['#ploeg/runs', '#runs', 'Runs'], ['#account', '#settings/connections', 'Connections'], ['#settings/accounts', '#settings/connections', 'Connections'], ['#system', '#settings/environment', 'Environment'], ['#compare/a/b', '#work', 'Work'], ['#session/0a1b2c', '#work', 'Work']]) {
     await page.goto(`${base}/${from}`);
     await page.getByRole('heading', { level: 1, name: heading, exact: true }).waitFor();
     const landed = await hash();
@@ -18,8 +18,11 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(await page.title(), /^\(\d+\) Activity · Unfold$/, 'the title leads with what waits on you');
   assert.equal(await page.locator('#announcement').textContent(), 'Activity');
   const status = page.locator('.app-topbar').getByRole('group', { name: 'Status' });
-  await status.getByText('Ploeg: demo data', { exact: true }).waitFor();
-  await status.getByText('Demo', { exact: true }).waitFor();
+  assert.equal(await status.locator('[data-ploeg-status]').getAttribute('data-quiet'), 'true', 'the top bar speaks of Ploeg only when something is wrong');
+  await status.getByText('Demo', { exact: true }).click();
+  await status.getByText('No model is called and nothing is spent.').waitFor();
+  await page.keyboard.press('Escape');
+  await status.getByText('No model is called and nothing is spent.').waitFor({ state: 'hidden' });
   const updatedTip = () => page.waitForFunction(() => /Updated /.test(document.querySelector('.app-topbar [data-ploeg-status]')?.title || ''));
   await updatedTip();
   assert.equal(await status.locator('[data-live-updated]').evaluate(element => element.classList.contains('app-visually-hidden')), true, 'the update time is a tooltip, not another visible signal');
@@ -29,16 +32,16 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.prefs')).live), false, 'pausing is remembered');
   await status.getByRole('button', { name: 'Resume auto-refresh' }).click();
   await liveToggle.waitFor();
-  const account = page.getByRole('button', { name: /^Account and theme/ });
+  const account = page.locator('#account-menu > summary');
   await account.click();
-  assert.equal(await account.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('#account-menu').evaluate(menu => menu.open), true);
   await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
   assert.equal(await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed'), 'true');
   await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
   await page.keyboard.press('Escape');
-  assert.equal(await account.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#account-menu').evaluate(menu => menu.open), false);
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Account and theme')), true, 'Escape returns focus to the account button');
   await page.keyboard.press('?');
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
@@ -70,7 +73,12 @@ export async function run({ page, app, assert, screenshot }) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open navigation' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
-  await drawer.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Insights', exact: true }).waitFor();
+  const menu = drawer.getByRole('navigation', { name: 'Primary navigation' });
+  const more = menu.getByRole('button', { name: 'More' });
+  if (await more.getAttribute('aria-expanded') === 'true') await more.click();
+  assert.equal(await menu.getByRole('link', { name: 'Insights', exact: true }).isVisible(), false, 'what people seldom open stands under More');
+  await more.click();
+  await menu.getByRole('link', { name: 'Insights', exact: true }).waitFor();
   await drawer.getByRole('group', { name: 'Theme' }).waitFor();
   await screenshot('navigation-drawer-390');
   await page.keyboard.press('Escape');
@@ -81,7 +89,10 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Runs', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile Runs layout overflows horizontally');
   await page.getByRole('link', { name: 'Unfold home' }).click();
-  await page.locator('.now-group').first().waitFor();
+  await page.locator('#now-head').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile Now layout overflows horizontally');
   await screenshot('mobile');
+  await page.evaluate(() => { location.hash = 'no-such-page'; });
+  await page.locator('#toast').getByText('This address opens no page in Unfold. You are on Now.').waitFor();
+  await page.locator('#now-head').waitFor();
 }

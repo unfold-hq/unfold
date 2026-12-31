@@ -1,6 +1,6 @@
 # 0014 — Candidates are signed with in-toto provenance and an Agent Trace record
 
-Date: 2026-09-10. Status: accepted for 0.3.0.
+Date: 2026-09-10. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 

@@ -1,0 +1,127 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { scenes, examples } = dictionary(Astro.props.locale);
+const t = scenes.sprints;
+const task = examples.tasks.window.name;
+---
+
+<ol class="months" aria-label={t.label}>
+  <li class="card">
+    <span>{t.first}</span>
+    <strong>{task}</strong>
+  </li>
+  {t.moved.map(({ month, why }) => <li>
+    <span>{month}</span>
+    <q>{why}</q>
+  </li>)}
+  <li class="card given">
+    <span>{t.last}</span>
+    <strong>{task}</strong>
+    <em>{t.given}</em>
+  </li>
+</ol>
+
+<style>
+  .months {
+    --shift: clamp(0.5rem, 1.7vw, 1.5rem);
+
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 5.75rem minmax(0, 1fr);
+    gap: 0 var(--space-3);
+    align-items: baseline;
+    max-width: none;
+    margin-inline: calc(var(--step) * var(--shift)) calc((5 - var(--step)) * var(--shift));
+    padding: 0.7rem var(--space-4);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    line-height: 1.35;
+    animation: pushed 420ms calc(var(--step) * 160ms) var(--ease-out) both;
+  }
+
+  li + li {
+    margin-top: -1px;
+  }
+
+  li:nth-child(1) {
+    --step: 0;
+  }
+
+  li:nth-child(2) {
+    --step: 1;
+  }
+
+  li:nth-child(3) {
+    --step: 2;
+  }
+
+  li:nth-child(4) {
+    --step: 3;
+  }
+
+  li:nth-child(5) {
+    --step: 4;
+  }
+
+  li:nth-child(6) {
+    --step: 5;
+  }
+
+  span {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  q {
+    quotes: '“' '”';
+  }
+
+  strong {
+    font-weight: var(--weight-semibold);
+  }
+
+  .card {
+    padding-block: 0.9rem;
+    border-style: solid;
+    background: var(--bg-raised);
+  }
+
+  .given {
+    border-color: var(--you);
+    background: var(--you);
+    color: var(--on-you);
+  }
+
+  .given span {
+    color: inherit;
+  }
+
+  em {
+    grid-column: 2;
+    font-size: var(--text-sm);
+    font-style: normal;
+  }
+
+  @keyframes pushed {
+    from {
+      opacity: 0;
+      transform: translateX(calc(-1 * var(--shift)));
+    }
+  }
+
+  @media (max-width: 40rem) {
+    li {
+      padding-inline: var(--space-3);
+    }
+  }
+</style>

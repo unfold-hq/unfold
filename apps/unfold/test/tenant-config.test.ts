@@ -8,7 +8,7 @@ import { validateTaskSources } from '../src/tasks.ts';
 import { repositoryKey } from '../src/tenancy.ts';
 import type { Repository } from '../src/types.ts';
 
-const repository = (id: string, url: string, owner: { tenant?: string; client?: string } = {}): Repository => ({ id, name: id, description: '', url, baseBranch: 'main', verify: [], ...owner });
+const repository = (id: string, url: string, owner: { tenant?: string; client?: string } = {}): Repository => ({ id, name: id, description: '', url, baseBranch: 'main', ...owner });
 const source = (id: string, repositoryId: string, extra: Record<string, unknown> = {}) => ({ id, name: id, provider: 'vikunja', baseUrl: 'https://tracker.example/api/v1', project: '42', repositoryId, executionOwner: 'ploeg', ...extra });
 
 async function load(t: test.TestContext, value: Record<string, unknown>) {

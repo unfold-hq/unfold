@@ -1,7 +1,23 @@
 import { strict as assert } from 'node:assert';
+import { readFile } from 'node:fs/promises';
 import { describe, test } from 'node:test';
 
-import { LOCAL_SITE_URL, SITE_INDEXABLE, SITE_URL, isIndexable, resolveSiteUrl } from './site.ts';
+import {
+  DEMO_PRACTICE_PATH,
+  LOCAL_SITE_URL,
+  SITE_INDEXABLE,
+  SITE_URL,
+  isIndexable,
+  resolveSiteUrl,
+} from './site.ts';
+
+describe('demo links', () => {
+  test('the practice link names a page that Unfold has', async () => {
+    const page = new URL(DEMO_PRACTICE_PATH, LOCAL_SITE_URL).hash.slice(1);
+    const view = new URL(`../../../unfold/public/views/${page}.js`, import.meta.url);
+    assert.match(await readFile(view, 'utf8'), new RegExp(`hash === '${page}'`));
+  });
+});
 
 describe('site indexing', () => {
   test('a Cloudflare platform hostname is never indexed', () => {

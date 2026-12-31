@@ -19,10 +19,9 @@ Application: `apps/unfold`. Ticket: none yet.
   from a Secret) and **Web Push** (RFC 8030 delivery, RFC 8291 message
   encryption, RFC 8292 VAPID, keys from a Secret, a service worker
   `public/sw.js`, subscribe and unsubscribe in the browser).
-- Five triggers from what Unfold detects today: a Work Item needs you, a
+- Four triggers from what Unfold detects today: a Work Item needs you, a
   question or tool-permission request waits for you, a pull request is ready
-  for review, a Client Sign-off was recorded, and a Shift crossed a budget
-  threshold.
+  for review, and a Shift crossed a budget threshold.
 - Per-person preferences: channels, triggers and quiet hours. Nothing is on
   until the person opts in.
 - A durable outbox in the store, with retries, dedupe per trigger
@@ -34,7 +33,7 @@ Application: `apps/unfold`. Ticket: none yet.
 
 ## Non-goals
 
-- Slack, Microsoft Teams or e-mail adapters. They plug into the same registry
+- Slack or e-mail adapters. They plug into the same registry
   later.
 - The offline shell cache ADR-0026 also describes. `public/sw.js` handles push
   and notification clicks only.

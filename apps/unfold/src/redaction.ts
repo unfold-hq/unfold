@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import type { AppConfig } from './types.ts';
+import { configuredPloegs } from './ploeg-settings.ts';
 import type { SourceApp } from './task-providers/registry.ts';
 
 const maxRuntimeSecrets = 1000;
 const runtimeSecrets = new Set<string>();
+let runtimeChanges = 0;
 
 /** Adds a secret Unfold obtained while running, such as a minted installation token or a private key read from a file, to every later redaction. */
 export function rememberSecret(value: string | undefined): void {
@@ -11,6 +13,7 @@ export function rememberSecret(value: string | undefined): void {
     runtimeSecrets.delete(part);
     if (runtimeSecrets.size >= maxRuntimeSecrets) runtimeSecrets.delete(runtimeSecrets.values().next().value!);
     runtimeSecrets.add(part);
+    runtimeChanges += 1;
   }
 }
 
@@ -34,31 +37,45 @@ function billingSecrets(config: AppConfig): string[] {
   return value ? [value, ...value.split(':').filter(part => part.length >= 8)] : [];
 }
 
-/** The configured secret values the workbench never serves: card theme, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
+/** The configured secret values the workbench never serves: decider, dictation, refiner, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the keys of the audit and backup buckets, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
 export function knownSecrets(config: AppConfig): string[] {
   return [
-    config.cardThemes?.ai ? process.env[config.cardThemes.ai.keyEnv] : undefined,
     config.decider ? process.env[config.decider.keyEnv] : undefined,
-    config.delivery?.verifierTokenEnv ? process.env[config.delivery.verifierTokenEnv] : undefined,
-    config.delivery?.publisher ? process.env[config.delivery.publisher.tokenEnv] : undefined,
-    config.litellm?.masterKey, config.runtime.password, config.auth.bootstrapPassword,
-    config.ploeg?.tokenEnv ? process.env[config.ploeg.tokenEnv] : undefined,
-    config.ploeg?.personTokens ? process.env[config.ploeg.personTokens.clientSecretEnv] : undefined,
+    config.dictation?.keyEnv ? process.env[config.dictation.keyEnv] : undefined,
+    ...(config.refiner ? [config.refiner, ...config.refiner.others ?? []].map(({ keyEnv }) => process.env[keyEnv]) : []),
+    config.auth.bootstrapPassword,
+    ...configuredPloegs(config).flatMap(ploeg => [ploeg.tokenEnv, ploeg.personTokens?.clientSecretEnv].map(name => name ? process.env[name] : undefined)),
+    config.knowledge ? process.env[config.knowledge.personTokens.clientSecretEnv] : undefined,
     ...[...(config.taskSources ?? []), ...(config.reports ? [config.reports.source] : [])].flatMap(source => [source.token, ...secretParts(appKey(source.app))]),
     config.errorReports?.sentryDsn,
+    config.audit?.checkpointStorage?.secretAccessKey, config.backup?.bucket.secretAccessKey,
     ...billingSecrets(config),
     config.notifications?.ntfy?.tokenEnv ? process.env[config.notifications.ntfy.tokenEnv] : undefined,
-    config.notifications?.webPush ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,
+    config.notifications?.webPush && config.notifications.webPush.privateKeyEnv ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,
     config.notifications?.slack ? process.env[config.notifications.slack.tokenEnv] : undefined,
     config.notifications?.slack ? process.env[config.notifications.slack.signingSecretEnv] : undefined,
     ...runtimeSecrets,
   ].filter((value): value is string => Boolean(value));
 }
 
-/** Replaces every occurrence of each of `secrets`, and of every secret remembered while running, with `[redacted]`, longest first. */
+type Prepared = { size: number; runtime: number; longestFirst: string[]; shortest: number };
+const prepared = new WeakMap<readonly string[], Prepared>();
+
+function preparedSecrets(secrets: readonly string[]): Prepared {
+  const known = prepared.get(secrets);
+  if (known && known.size === secrets.length && known.runtime === runtimeChanges) return known;
+  const longestFirst = [...new Set([...secrets, ...runtimeSecrets])].filter(Boolean).sort((a, b) => b.length - a.length);
+  const fresh = { size: secrets.length, runtime: runtimeChanges, longestFirst, shortest: longestFirst.at(-1)?.length ?? Infinity };
+  prepared.set(secrets, fresh);
+  return fresh;
+}
+
+/** Replaces every occurrence of each of `secrets`, and of every secret remembered while running, with `[redacted]`, longest first. A list that is kept between calls may grow, but not change what it holds. */
 export function withoutKnownSecrets(value: string, secrets: readonly string[]): string {
+  const { longestFirst, shortest } = preparedSecrets(secrets);
+  if (value.length < shortest) return value;
   let cleaned = value;
-  for (const secret of [...new Set([...secrets, ...runtimeSecrets])].filter(Boolean).sort((a, b) => b.length - a.length)) cleaned = cleaned.split(secret).join('[redacted]');
+  for (const secret of longestFirst) if (cleaned.includes(secret)) cleaned = cleaned.split(secret).join('[redacted]');
   return cleaned;
 }
 

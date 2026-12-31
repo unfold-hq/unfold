@@ -27,11 +27,9 @@ vocabulary:
     plugin: editor plugin
     oidc: OIDC
     scim: SCIM 2.0
-    ssf: Shared Signals
     otlp: OTLP
     scrape: Prometheus scrape
     files: files
-    email: email
     web-push: Web Push
     cloudevents: CloudEvents
     in-app: the Unfold page
@@ -48,7 +46,6 @@ vocabulary:
     notify: notify
     billing: billing lines
     export: export
-    request: new Work Items
     sign-in: sign-in
     provision: provisioning
     telemetry: telemetry and audit
@@ -75,7 +72,6 @@ ports:
         status: available
         owner: ploeg
         provider: clickup
-        note: handoff
         static: "Ploeg's `trackers.clickup` (chart value `tracker.clickup`), with the Unfold member's token and the member in `trackers.clickup.agents`"
         runtime: [token, oauth]
         mechanisms: [webhooks, rest]
@@ -88,7 +84,6 @@ ports:
         status: available
         owner: ploeg
         provider: vikunja
-        note: handoff
         static: "Ploeg's `PLOEG_VIKUNJA_URL` and `PLOEG_VIKUNJA_TOKEN`"
         mechanisms: [webhooks, rest]
         does: [intake, write-back, hand-off]
@@ -100,7 +95,6 @@ ports:
         status: available
         owner: ploeg
         provider: github
-        note: viaPloeg
         static: "Ploeg's chart value `tracker.github`, a GitHub App"
         runtime: [github_app_manifest, github_app_installation]
         mechanisms: [webhooks, rest]
@@ -112,7 +106,6 @@ ports:
         name: Jira Cloud
         status: available
         owner: unfold
-        note: read
         static: "Unfold's `taskSources` configuration, with an API token"
         mechanisms: [rest]
         does: [read]
@@ -121,7 +114,6 @@ ports:
         name: GitLab
         status: available
         owner: unfold
-        note: read
         static: "Unfold's `taskSources` configuration, with a token that may read the project's issues"
         mechanisms: [rest]
         does: [read]
@@ -130,7 +122,6 @@ ports:
         name: Forgejo
         status: available
         owner: unfold
-        note: read
         static: "Unfold's `taskSources` configuration, with a token that may read the repository's issues"
         mechanisms: [rest]
         does: [read]
@@ -139,7 +130,6 @@ ports:
         name: Jira
         status: planned
         owner: ploeg
-        note: handoff
         mechanisms: [webhooks, rest]
         does: [intake, write-back, hand-off]
       - id: linear
@@ -190,7 +180,6 @@ ports:
         status: experimental
         owner: ploeg
         provider: gitlab
-        note: mergeRequest
         static: "Ploeg's chart value `executor.gitlab`, one token with scope `api` that every writer Run shares"
         runtime: [token, oauth]
         planned: [gitlab_service_account]
@@ -205,17 +194,19 @@ ports:
     openSocket: true
     description: >-
       The agent a Run drives, inside Ploeg. Ploeg lets a worker claim a Run only on a harness qualified to run with its forge
-      token and model key kept out of its reach; the others are built but refused until they are qualified.
+      token and model key kept out of its reach. OpenHands has the most real use; the others passed that qualification with one
+      small Work Item, and a cluster needs a worker image that holds the agent.
     docs: [apps/ploeg/docs/reference/support-matrix.md]
     adapters:
       - {id: openhands, name: OpenHands, status: available, owner: ploeg, mechanisms: [acp], does: [run]}
       - {id: exec, name: Any program that reads the Task Spec, label: anyProgram, status: available, owner: ploeg, mechanisms: [task-spec], does: [run]}
-      - {id: opencode, name: OpenCode, note: notQualified, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
-      - {id: qwen-code, name: Qwen Code, note: notQualified, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
-      - {id: goose, name: Goose, note: notQualified, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
-      - {id: claude-code, name: Claude Code, note: notQualified, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
-      - {id: codex, name: Codex, note: notQualified, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
-      - {id: gemini-cli, name: Gemini CLI, note: notQualified, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: opencode, name: OpenCode, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: qwen-code, name: Qwen Code, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: goose, name: Goose, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: claude-code, name: Claude Code, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: codex, name: Codex, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: pi, name: Pi, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
+      - {id: hermes, name: Hermes, status: experimental, owner: ploeg, mechanisms: [acp], does: [run]}
 
   - id: gateway
     label: Model gateway
@@ -239,7 +230,9 @@ ports:
       - {id: opencode, name: OpenCode 1.x, status: available, owner: unfold, mechanisms: [plugin], does: [follow], docs: [docs/how-to/link-opencode-and-codex-sessions.md]}
       - {id: mcp-apps, name: "claude.ai, ChatGPT and Copilot over MCP", label: mcpApps, status: available, owner: unfold, mechanisms: [mcp], does: [follow], docs: [docs/how-to/serve-unfold-mcp-over-https.md]}
       - {id: acp-editors, name: "JetBrains, Zed and Neovim over ACP", label: acpEditors, status: experimental, owner: unfold, mechanisms: [acp], does: [follow], docs: [docs/how-to/use-unfold-from-an-acp-editor.md]}
-      - {id: codex-cli, name: Codex CLI, note: reporting, status: experimental, owner: unfold, mechanisms: [plugin], does: [follow], docs: [docs/how-to/link-opencode-and-codex-sessions.md]}
+      - {id: orca, name: Orca, status: experimental, owner: unfold, mechanisms: [plugin], does: [follow, notify], docs: [docs/how-to/use-unfold-in-orca.md]}
+      - {id: t3-code, name: T3 Code, status: experimental, owner: unfold, mechanisms: [plugin, mcp, acp], does: [follow], docs: [docs/how-to/use-unfold-in-t3-code.md]}
+      - {id: codex-cli, name: Codex CLI, status: experimental, owner: unfold, mechanisms: [plugin], does: [follow], docs: [docs/how-to/link-opencode-and-codex-sessions.md]}
 
   - id: notify
     label: Notifications
@@ -250,10 +243,9 @@ ports:
     adapters:
       - {id: browser, name: Browser, label: browser, status: available, owner: unfold, mechanisms: [in-app], does: [notify]}
       - {id: vscode, name: VS Code, status: available, owner: unfold, mechanisms: [plugin], does: [notify]}
-      - {id: slack, name: Slack, status: labs, owner: unfold, mechanisms: [rest], does: [notify]}
-      - {id: teams, name: Microsoft Teams, status: labs, owner: unfold, mechanisms: [webhooks], does: [notify]}
-      - {id: ntfy, name: ntfy, status: labs, owner: unfold, mechanisms: [rest], does: [notify]}
-      - {id: web-push, name: Web Push, status: labs, owner: unfold, mechanisms: [web-push], does: [notify]}
+      - {id: slack, name: Slack, status: experimental, owner: unfold, mechanisms: [rest], does: [notify]}
+      - {id: ntfy, name: ntfy, status: experimental, owner: unfold, mechanisms: [rest], does: [notify]}
+      - {id: web-push, name: Web Push, status: experimental, owner: unfold, mechanisms: [web-push], does: [notify]}
 
   - id: billing
     label: Billing tools
@@ -261,27 +253,12 @@ ports:
     openSocket: true
     description: Where accepted work becomes a billing line.
     adapters:
-      - {id: simplicate, name: Simplicate, status: labs, owner: unfold, mechanisms: [rest], does: [billing], docs: [apps/unfold/docs/operations/billing-simplicate.md]}
-      - {id: files, name: CSV and UBL 2.1 files, label: files, status: labs, owner: unfold, mechanisms: [files], does: [billing]}
+      - {id: simplicate, name: Simplicate, status: experimental, owner: unfold, mechanisms: [rest], does: [billing], docs: [apps/unfold/docs/operations/billing-simplicate.md]}
+      - {id: files, name: CSV and UBL 2.1 files, label: files, status: experimental, owner: unfold, mechanisms: [files], does: [billing]}
       - {id: focus, name: FinOps FOCUS 1.4 export, label: focus, status: available, owner: unfold, mechanisms: [files], does: [export], docs: [apps/unfold/docs/operations/focus-cost-export.md]}
       - {id: teamleader, name: Teamleader, status: planned, owner: unfold, mechanisms: [rest], does: [billing]}
       - {id: moneybird, name: Moneybird, status: planned, owner: unfold, mechanisms: [rest], does: [billing]}
       - {id: exact, name: Exact, status: planned, owner: unfold, mechanisms: [rest], does: [billing]}
-
-  - id: intake
-    label: Request intake
-    kind: registry
-    openSocket: true
-    description: How a client's request becomes a Work Item.
-    docs: [apps/unfold/docs/operations/request-intake.md]
-    adapters:
-      - {id: marker-io, name: Marker.io, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: bugherd, name: BugHerd, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: userback, name: Userback, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: freshdesk, name: Freshdesk, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: zendesk, name: Zendesk, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: form, name: Web form, label: form, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: email, name: Email, label: email, status: labs, owner: unfold, mechanisms: [email], does: [request]}
 
   - id: identity
     label: Identity
@@ -291,8 +268,7 @@ ports:
     docs: [apps/unfold/docs/operations/provision-and-deprovision-people.md]
     adapters:
       - {id: oidc, name: OIDC, status: available, owner: unfold, mechanisms: [oidc], does: [sign-in]}
-      - {id: scim, name: SCIM 2.0, status: labs, owner: unfold, mechanisms: [scim], does: [provision]}
-      - {id: shared-signals, name: Shared Signals, status: labs, owner: unfold, mechanisms: [ssf], does: [provision]}
+      - {id: scim, name: SCIM 2.0, status: experimental, owner: unfold, mechanisms: [scim], does: [provision]}
 
   - id: telemetry
     label: Telemetry and audit
@@ -305,7 +281,7 @@ ports:
       - {id: victorialogs, name: VictoriaLogs, status: available, owner: unfold, mechanisms: [logs], does: [telemetry]}
       - {id: sentry, name: Sentry protocol, status: available, owner: unfold, mechanisms: [rest], does: [telemetry]}
       - {id: ocsf, name: OCSF audit trail, label: ocsf, status: available, owner: unfold, mechanisms: [files, otlp], does: [telemetry], docs: [apps/unfold/docs/operations/audit-siem.md]}
-      - {id: events, name: CloudEvents webhooks, label: events, status: labs, owner: unfold, mechanisms: [cloudevents, webhooks], does: [telemetry], docs: [apps/unfold/docs/operations/outbound-events.md]}
+      - {id: events, name: CloudEvents webhooks, label: events, status: experimental, owner: unfold, mechanisms: [cloudevents, webhooks], does: [telemetry], docs: [apps/unfold/docs/operations/outbound-events.md]}
 
 standards:
   - {id: mcp, name: MCP, status: available}
@@ -314,8 +290,7 @@ standards:
   - {id: oidc, name: OIDC, status: available}
   - {id: ocsf, name: OCSF, status: available}
   - {id: focus, name: FinOps FOCUS, status: available}
-  - {id: openfeature, name: "OpenFeature · OFREP", status: available}
   - {id: otlp, name: OTLP, status: available}
   - {id: intoto, name: "in-toto · Agent Trace", status: available}
-  - {id: cloudevents, name: "CloudEvents · Standard Webhooks", status: labs}
-  - {id: scim, name: SCIM 2.0, status: labs}
+  - {id: cloudevents, name: "CloudEvents · Standard Webhooks", status: experimental}
+  - {id: scim, name: SCIM 2.0, status: experimental}

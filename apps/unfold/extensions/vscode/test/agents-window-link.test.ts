@@ -9,13 +9,10 @@ const core = await loadCore(new URL('../media/core/', import.meta.url));
 const view = (extra: Partial<AgentsWindowLinkView> = {}): AgentsWindowLinkView => ({ session: 'ahp-session:/s1', attached: true, address: 'wss://unfold.example', ...extra });
 const hex = (text: string) => `hex-${Buffer.from(text, 'utf8').toString('hex')}`;
 
-test('the command finds its session or Work Item in every row it is offered on', () => {
-  assert.deepEqual(agentsWindowSubject('s1'), { kind: 'sessions', id: 's1' });
-  assert.deepEqual(agentsWindowSubject({ kind: 'session', session: { id: 's2' } }), { kind: 'sessions', id: 's2' }, 'a Sessions row');
-  assert.deepEqual(agentsWindowSubject({ kind: 'session', row: { session: { id: 's3' } } }), { kind: 'sessions', id: 's3' }, 'a Now row for a session');
-  assert.deepEqual(agentsWindowSubject({ kind: 'item', item: { id: '205' }, demo: false }), { kind: 'work-items', id: '205' }, 'a Now or Ploeg row for a Work Item');
-  assert.deepEqual(agentsWindowSubject({ kind: 'run', run: { workItemId: '202' } }), { kind: 'work-items', id: '202' }, 'a Run opens its Work Item');
-  for (const value of [undefined, '', 'a/b', { kind: 'group', id: 'review' }, { kind: 'message', label: 'x' }, { kind: 'item', item: { id: '../x' } }]) assert.equal(agentsWindowSubject(value), undefined, JSON.stringify(value));
+test('the command finds the Work Item in every row it is offered on', () => {
+  assert.deepEqual(agentsWindowSubject({ kind: 'item', item: { id: '205' }, demo: false }), { id: '205' }, 'a Now or Ploeg row for a Work Item');
+  assert.deepEqual(agentsWindowSubject({ kind: 'run', run: { workItemId: '202' } }), { id: '202' }, 'a Run opens its Work Item');
+  for (const value of [undefined, '', 's1', { kind: 'session', session: { id: 's2' } }, { kind: 'group', id: 'review' }, { kind: 'message', label: 'x' }, { kind: 'item', item: { id: '../x' } }]) assert.equal(agentsWindowSubject(value), undefined, JSON.stringify(value));
 });
 
 test('the link names the host as this person\'s own chat.remoteAgentHosts entry spells it, in this editor\'s URL scheme', () => {
@@ -45,15 +42,14 @@ test('without this host in the settings the person connects first, and an unusab
   assert.deepEqual(agentsWindowPlan(view({ session: 'copilotcli:/s1' }), [{ address: 'wss://unfold.example' }], 'vscode', core.agentsWindowSessionLink), { kind: 'unusable' });
 });
 
-test('Open in Agents Window is on the Now, Sessions and Ploeg rows and in the palette once connected', () => {
+test('Open in Agents Window is on the Now and Ploeg rows, and not in the palette, where there is no row to open', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const context: Array<{ command: string; when: string }> = manifest.contributes.menus['view/item/context'].filter((item: { command: string }) => item.command === 'unfold.openInAgentsWindow');
   assert.deepEqual(context.map(item => item.when), [
-    'view == unfold.sessions && viewItem =~ /^session:/',
-    'view == unfold.now && viewItem =~ /^now:(item|run|session)/',
+    'view == unfold.now && viewItem =~ /^now:(item|run)/',
     'view == unfold.ploeg && viewItem == ploeg:item',
   ]);
-  assert.ok(manifest.contributes.menus.commandPalette.some((item: { command: string; when: string }) => item.command === 'unfold.openInAgentsWindow' && item.when === 'unfold.connected'));
+  assert.ok(manifest.contributes.menus.commandPalette.some((item: { command: string; when: string }) => item.command === 'unfold.openInAgentsWindow' && item.when === 'false'));
   assert.equal(manifest.engines.vscode, '^1.99.0', 'the link needs 1.142 in the Agents window, not in this extension');
   assert.match(readFileSync(new URL('../src/extension.ts', import.meta.url), 'utf8'), /vscode\.env\.openExternal\(vscode\.Uri\.parse\(plan\.url, true\)\)/);
 });

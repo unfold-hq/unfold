@@ -7,14 +7,14 @@ const pull = (patch: Partial<FactsPullRequest> = {}): FactsPullRequest => ({
   id: '7', forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 42, url: 'https://forge.example/acme/unfold/pulls/42', shiftId: '3', branch: 'b', baseBranch: 'development',
   state: 'merged', draft: false, author: 'unfold-bot', headSha: 'abcdef1234', mergeCommitSha: 'feedbeef99', openedAt: '2026-10-02T10:00:00Z', firstSeenAt: '2026-10-02T10:00:00Z',
   mergedAt: '2026-10-02T15:00:00Z', mergedBy: 'ryan', closedAt: null, updatedAt: '2026-10-02T15:00:00Z', additions: 1, deletions: 1, changedFiles: 1, labels: null,
-  commits: 2, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null, ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false,
+  activityCapturedAt: null, commitStatus: null, ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false,
   ciRuns: [
     { key: 'r1', headSha: 'aaaaaaa111', workflow: 'verify', status: 'failure', createdAt: '2026-10-02T10:01:00Z', startedAt: '2026-10-02T10:03:00Z', completedAt: '2026-10-02T10:13:00Z', jobs: [{ name: 'test', status: 'failure', attempt: 1 }] },
     { key: 'r2', headSha: 'abcdef1234', workflow: 'verify', status: 'success', createdAt: '2026-10-02T11:00:00Z', startedAt: '2026-10-02T11:00:00Z', completedAt: '2026-10-02T11:09:00Z', jobs: [] },
   ],
   reviews: [{ reviewer: 'ryan', state: 'approved', headSha: 'abcdef1234', receivedAt: '2026-10-02T14:00:00Z' }],
   events: [{ kind: 'ready', actor: 'unfold-bot', at: '2026-10-02T12:00:00Z', state: null, headSha: null }, { kind: 'push', actor: 'unfold-bot', at: '2026-10-02T10:55:00Z', state: null, headSha: null }],
-  filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [],
+  changedPaths: null, reverts: [],
   deployments: [{ environment: 'staging', firstDeployedAt: '2026-10-02T15:20:00Z', sha: 'feedbeef99', deployedAt: '2026-10-02T15:20:00Z', url: null, source: null }],
   ...patch,
 });
@@ -30,8 +30,8 @@ const facts = (patch: Partial<WorkItemFacts> = {}): WorkItemFacts => ({
     { status: 'In progress', gate: 'development', at: '2026-10-02T09:00:00Z', observed: true, receivedAt: '2026-10-02T09:00:00Z' },
     { status: 'Review', gate: 'test', at: '2026-10-02T12:00:00Z', observed: true, receivedAt: '2026-10-02T12:00:00Z' },
   ],
-  gateTransitions: [], deployEnvironments: [{ forge: 'forgejo', owner: 'acme', repo: 'unfold', environment: 'staging', firstDeployedAt: '2026-01-01T00:00:00Z' }, { forge: 'forgejo', owner: 'acme', repo: 'unfold', environment: 'production', firstDeployedAt: '2026-01-02T00:00:00Z' }],
-  roster: [], botLogins: [], truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+  deployEnvironments: [{ forge: 'forgejo', owner: 'acme', repo: 'unfold', environment: 'staging', firstDeployedAt: '2026-01-01T00:00:00Z' }, { forge: 'forgejo', owner: 'acme', repo: 'unfold', environment: 'production', firstDeployedAt: '2026-01-02T00:00:00Z' }],
+  botLogins: [], truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
   ...patch,
 });
 
@@ -72,6 +72,6 @@ test('the value stream names what it does not know', () => {
     'CI shows the latest runs Ploeg read for each pull request, at most 30.',
     'No deploy has been reported for this repository, so environments are not shown.',
   ]);
-  const capped = valueStream(facts({ truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: true, gateTransitions: false } }));
+  const capped = valueStream(facts({ truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: true } }));
   assert.equal(capped.notes[0], 'Ploeg capped the status history; earlier moves are missing.');
 });

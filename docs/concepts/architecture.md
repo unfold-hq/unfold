@@ -98,7 +98,7 @@ flowchart TB
 | Push rights are minted per Run | [Ploeg ADR-0013](../../apps/ploeg/docs/adrs/0013-push-rights-are-minted-per-run.md) |
 | Ploeg is the only engine; Unfold is the front end | [system ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md) |
 
-Every decision across the three ledgers is listed in the [decision register](../reference/decisions.md).
+[Decisions](../reference/decisions.md) links the three ledgers.
 
 ## Risks and known gaps
 
@@ -110,4 +110,4 @@ Every decision across the three ledgers is listed in the [decision register](../
 | Releases have not moved to Unfold yet | See [first cutover](../operations/first-cutover.md) |
 | Agent quality is unmeasured beyond single fixtures | A comparison on real Work Items is an open option. [Proposed KPIs](../reference/kpis.md) define what to measure |
 
-Related: [Ploeg architecture](../../apps/ploeg/docs/architecture.md), [Unfold architecture](../../apps/unfold/docs/architecture.md), [historical C4 views](../landscape/c4.md).
+Related: [every process, step by step](../processes/index.md), [Ploeg architecture](../../apps/ploeg/docs/architecture.md), [Unfold architecture](../../apps/unfold/docs/architecture.md).

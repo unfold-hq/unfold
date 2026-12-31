@@ -1,0 +1,19 @@
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(8px * var(--motion-distance));
+  }
+}
+
+@keyframes slide-in-start {
+  from {
+    opacity: 0;
+    translate: calc(-24px * var(--motion-distance)) 0;
+  }
+}

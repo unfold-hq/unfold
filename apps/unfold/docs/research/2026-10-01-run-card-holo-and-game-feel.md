@@ -1,6 +1,6 @@
 # Run cards: holo, foil and game feel
 
-Status: research record, 2026-10-01. It informs [Unfold ADR 0026](../adrs/0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md) and the proposed [Run cards](../../../../docs/concepts/run-cards.md). It is not current guidance; the ADR and the code in `public/cards/` describe what is built.
+Status: research record, 2026-10-01. It informs [Unfold ADR 0026](../adrs/0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md) and the proposed [Run cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md). It is not current guidance; the ADR and the code in `public/cards/` describe what is built.
 
 **Question.** How do you render foil and holographic cards on the web, and how do you make card events (pull request opened, CI passed, merged, level up, a crack, a kintsugi mend) feel good without harming accessibility, battery or focus?
 

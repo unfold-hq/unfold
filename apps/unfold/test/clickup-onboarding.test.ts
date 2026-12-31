@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig, User } from '../src/types.ts';
 import { Store } from '../src/store.ts';
-import { PloegClient, PloegError, type PloegConnections, type PloegTeam } from '../src/ploeg.ts';
+import { PloegClient, PloegError, type PloegConnections, type PloegTeam, type StepRead } from '../src/ploeg.ts';
 import { Onboarding, ploegSteps } from '../src/onboarding.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
 import { ClickUpOnboarding, sourceLine, type ClickUpChange, type Personal } from '../src/clickup-onboarding.ts';
@@ -27,13 +27,13 @@ const repository = (key: string, repo: string, readiness: 'ready' | 'not_ready')
 const wiring = (): PloegConnections => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [repository('shop', 'shop', 'ready'), repository('docs', 'docs', 'not_ready')], boards: [], unrouted: [], fetchedAt: clock().toISOString() });
 
 type Seen = { method: string; path: string; body: Record<string, unknown> | null };
-type Fake = { seen: Seen[]; states: string[]; answers: Map<string, { status: number; body?: unknown }>; bindings: Record<string, unknown>[]; targets: Record<string, unknown>[] | null; config: { url: string; tokenEnv: string } };
+type Fake = { seen: Seen[]; states: string[]; answers: Map<string, { status: number; body?: unknown }>; bindings: Record<string, unknown>[]; targets: Record<string, unknown>[] | null; alreadyHeld: boolean; config: { url: string; tokenEnv: string } };
 
 /** A fake Ploeg serving the connection and binding routes of Ploeg ADR-0195 and ADR-0186; `answers` overrides one `METHOD path` with a status and body. */
 async function fakePloeg(t: TestContext): Promise<Fake> {
   const env = `UNFOLD_CLICKUP_TEST_${randomBytes(6).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
-  const fake: Fake = { seen: [], states: [], answers: new Map(), bindings: [], targets: null, config: { url: '', tokenEnv: env } };
+  const fake: Fake = { seen: [], states: [], answers: new Map(), bindings: [], targets: null, alreadyHeld: false, config: { url: '', tokenEnv: env } };
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -46,6 +46,8 @@ async function fakePloeg(t: TestContext): Promise<Fake> {
     if (override) return reply(override.status, override.body);
     if (req.method === 'POST' && path === 'connection-flows') { fake.states.push(`state-${randomBytes(12).toString('hex')}`); return reply(201, { flow: { id: 'flow-1', method: body?.method, expiresAt: '2026-11-18T10:15:00Z', state: fake.states.at(-1) }, next: body?.method === 'oauth' ? { authorizeUrl: 'https://app.clickup.com/api?client_id=x&state=s' } : {} }); }
     if (req.method === 'POST' && path === 'connection-flows/complete') {
+      const replacing = fake.seen.findLast(entry => entry.path === 'connection-flows')?.body?.connection;
+      if (fake.alreadyHeld && !replacing) return reply(409, { error: { code: 'already_connected', message: 'That account is already a live connection.', connection: { id: 'clickup-unfold' } } });
       const own = body?.token === adaToken;
       return reply(201, { connection: { id: own ? 'clickup-ada' : 'clickup-unfold', kind: 'clickup', instance: 'clickup', method: body?.token ? 'token' : 'oauth', source: 'runtime', state: 'active', account: own ? { id: '7', login: 'Ada', email: 'ada@agency.example' } : { id: '42', login: 'unfold', email: 'unfold@agency.example' } } });
     }
@@ -86,22 +88,22 @@ async function fakePloeg(t: TestContext): Promise<Fake> {
   return fake;
 }
 
-async function setup(t: TestContext, options: { served?: Record<string, boolean>; teams?: PloegTeam[]; scopesReleased?: boolean; personal?: Personal } = {}) {
+async function setup(t: TestContext, options: { served?: Record<string, StepRead>; teams?: PloegTeam[]; scopesReleased?: boolean; personal?: Personal } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-clickup-'));
   const file = join(directory, 'clickup.sqlite');
   const store = new Store(file);
   t.after(async () => { try { store.close(); } catch {} await rm(directory, { recursive: true, force: true }); });
   const fake = await fakePloeg(t);
   const config: AppConfig = { ...configuration(directory, 'live'), baseUrl: 'https://unfold.example', ploeg: fake.config };
-  config.repositories.push({ id: 'shop', name: 'Shop', description: 'The webshop', url: 'https://github.com/acme/shop.git', baseBranch: 'main', verify: ['true'] }, { id: 'docs', name: 'Docs', description: 'The docs', url: 'https://github.com/acme/docs.git', baseBranch: 'main', verify: ['true'] });
+  config.repositories.push({ id: 'shop', name: 'Shop', description: 'The webshop', url: 'https://github.com/acme/shop.git', baseBranch: 'main' }, { id: 'docs', name: 'Docs', description: 'The docs', url: 'https://github.com/acme/docs.git', baseBranch: 'main' });
   const served = { 'tracker-connections': true, 'tracker-bindings': true, ...options.served };
   const teams = options.teams ?? [capped('delivery', { usd: 20, period: 'day', periodEnd: '2026-11-19T00:00:00Z', remainingUsd: 20 })];
   const reads = { connections: async () => wiring(), routing: async () => ({ all: teams }), serves: async (_user: User, route: string) => served[route as keyof typeof served] ?? false };
-  const onboarding = new Onboarding({ store, ploeg: reads, now: clock, pinned: options.scopesReleased ? '0.2.0-rc.111' : '0.2.0-rc.110', steps: ploegSteps, config: { repositories: config.repositories, taskSources: [] } });
+  const onboarding = new Onboarding({ store, ploeg: reads, now: clock, release: () => options.scopesReleased ? '0.2.0-rc.111' : '0.2.0-rc.110', steps: ploegSteps, config: { repositories: config.repositories, taskSources: [] } });
   const connections = new TrackerConnections(store, config, { enforced: false, now: clock, log: () => undefined });
   const client = new PloegClient(config);
   const changes: ClickUpChange[] = [];
-  const clickup = new ClickUpOnboarding({ steps: onboarding, api: new HttpPloegConnectionApi((user, path, call) => client.operatorCall(user, path, call)), reads, connections, config, store, now: clock, ...(options.personal ? { personal: () => options.personal! } : {}), pinned: '0.2.0-rc.110', audit: change => changes.push(change) });
+  const clickup = new ClickUpOnboarding({ steps: onboarding, api: new HttpPloegConnectionApi((user, path, call) => client.operatorCall(user, path, call)), reads, connections, config, store, now: clock, ...(options.personal ? { personal: () => options.personal! } : {}), release: () => '0.2.0-rc.110', audit: change => changes.push(change) });
   onboarding.useStepLines(manage => clickup.lines(manage));
   return { store, file, fake, config, onboarding, connections, clickup, changes };
 }
@@ -121,6 +123,24 @@ test('while Ploeg does not serve the connection step, connecting is refused with
   await assert.rejects(clickup.connectWithToken(admin, { token: memberToken }), rejects('ploeg_step_unavailable', 503));
   await assert.rejects(clickup.lists(admin, 'tc-000000000000'), rejects('connection_not_found', 404));
   assert.deepEqual(writes(fake), []);
+});
+
+test('an installation that lets Unfold connect nothing shows the install value on Connect ClickUp, not a connection to paste a token into', async t => {
+  const { clickup, fake } = await setup(t, { served: { 'tracker-connections': { refused: 'permission_required' } } });
+  const view = await clickup.view(admin);
+  assert.equal(view.steps.connect, true, 'Ploeg serves the step');
+  assert.equal(view.refused?.code, 'permission_required');
+  assert.match(view.refused!.install!, /manageConnections: true/);
+  assert(!fake.seen.some(entry => entry.path.startsWith('tracker-connections')), 'the refused read is not sent again');
+  assert.equal((await (await setup(t)).clickup.view(admin)).refused, null);
+});
+
+test('an Unfold that cannot prove who asks says so before anyone makes a ClickUp member and a token', async t => {
+  const { clickup, fake } = await setup(t);
+  fake.answers.set('GET tracker-connections?limit=200', { status: 200, body: { connections: [] } });
+  const { refused } = await clickup.view(admin);
+  assert.equal(refused?.code, 'person_token_required');
+  assert.match(refused!.install!, /ploeg\.personTokens/);
 });
 
 test('the member token goes to Ploeg’s token flow once, and Unfold keeps the connection id and never the token', async t => {
@@ -177,7 +197,8 @@ test('binding a List runs the dry run first, offers only ready repositories, and
   assert.deepEqual(dry.checks.map(check => [check.id, check.status]), [['scope_readable', 'ok'], ['targets_ready', 'ok']], 'Ploeg’s own check shape: check, ok, code, message');
   const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
   assert.deepEqual(writes(fake).slice(-2).map(entry => entry.path), ['teams/delivery/tracker-bindings?dryRun=true', 'teams/delivery/tracker-bindings']);
-  assert.deepEqual(writes(fake).at(-1)?.body, { connection: 'clickup-unfold', scope: { id: '777' }, default: 'shop', allow: [] });
+  assert.deepEqual(writes(fake).at(-1)?.body, { connection: 'clickup-unfold', scope: { id: '777' }, default: 'shop', allow: [], statuses: { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'merged' } });
+  assert.deepEqual(made.statuses, { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'merged' });
   assert.equal(made.binding?.state, 'awaiting_webhook');
   assert.equal(made.source?.name, 'Sprint 12');
   const synced = config.taskSources?.find(source => source.id === made.source?.id);
@@ -199,7 +220,7 @@ test('binding a List runs the dry run first, offers only ready repositories, and
 
 test('a repository a person registered with Ploeg at runtime is offered for a List once Ploeg reports it ready, though the connections read leaves it out', async t => {
   const { clickup, fake, config } = await setup(t);
-  config.repositories.push({ id: 'r-paint', name: 'Paint', description: '', url: 'https://gitlab.com/acme/customers/paint/paint', baseBranch: 'development', verify: [] }, { id: 'r-wiki', name: 'Wiki', description: '', url: 'https://gitlab.com/acme/wiki', baseBranch: 'main', verify: [] });
+  config.repositories.push({ id: 'r-paint', name: 'Paint', description: '', url: 'https://gitlab.com/acme/customers/paint/paint', baseBranch: 'development' }, { id: 'r-wiki', name: 'Wiki', description: '', url: 'https://gitlab.com/acme/wiki', baseBranch: 'main' });
   const target = (key: string, repository: string, branch: string, readiness: string, state = 'active') => ({ key, source: 'runtime', state, forge: 'gitlab', repository, branch, label: key, readiness: { state: readiness, reasons: [], prepareAvailable: false } });
   fake.targets = [target('paint', 'acme/customers/paint/paint', 'development', 'ready'), target('wiki', 'acme/wiki', 'main', 'not_ready'), target('gone', 'acme/gone', 'main', 'ready', 'removed'), target('shop', 'acme/shop', 'main', 'not_ready')];
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
@@ -245,7 +266,7 @@ test('a Team that does not accept bindings turns its installation line red, and 
   assert.equal(install?.status, 'problem');
 });
 
-test('removing a binding twice succeeds twice with one delete record, the source loses its target, and a connection in use is not removed', async t => {
+test('removing a List takes its binding and its saved source with it, succeeds twice with one delete record, and frees the connection', async t => {
   const { clickup, fake, connections, config, changes } = await setup(t);
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
   const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
@@ -253,11 +274,63 @@ test('removing a binding twice succeeds twice with one delete record, the source
   assert.deepEqual(await clickup.unbind(admin, made.source!.id), { removed: 'b-1' });
   assert.deepEqual(await clickup.unbind(admin, made.source!.id), { removed: null });
   assert.equal(changes.filter(change => change.entity === 'Tracker binding' && change.action === 'delete').length, 1);
-  assert.equal(config.taskSources?.find(source => source.id === made.source?.id)?.ploeg, undefined);
+  assert.equal(config.taskSources?.find(source => source.id === made.source?.id), undefined);
+  assert.deepEqual(connections.sources(), [], 'no List without a repository is left behind');
   assert.equal(fake.bindings.length, 0);
+  assert.deepEqual(await clickup.removeConnection(admin, kept.id), { removed: kept.id });
 });
 
-test('a binding Ploeg no longer holds turns the List red with Bind again on the next check', async t => {
+test('a List whose binding was removed earlier is removed without asking Ploeg, and a source of another tracker is not touched', async t => {
+  const { clickup, fake, connections } = await setup(t);
+  const kept = await clickup.connectWithToken(admin, { token: memberToken });
+  const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
+  connections.setBinding(made.source!.id, null);
+  assert.equal(sourceLine(connections.sources()[0], true).status, 'pending');
+  const sent = writes(fake).length;
+  assert.deepEqual(await clickup.unbind(admin, made.source!.id), { removed: null });
+  assert.equal(writes(fake).length, sent);
+  assert.deepEqual(connections.sources(), []);
+});
+
+test('a connection Ploeg no longer holds shows as removed, and one that could not be read shows as unknown', async t => {
+  const { clickup, fake } = await setup(t);
+  await clickup.connectWithToken(admin, { token: memberToken });
+  assert.equal((await clickup.view(admin)).connections[0]?.ploeg?.state, 'active');
+  fake.answers.set('GET tracker-connections?limit=200', { status: 200, body: { connections: [] } });
+  assert.deepEqual((await clickup.view(admin)).connections[0]?.ploeg, { id: 'clickup-unfold', state: 'removed', invalidReason: null });
+  fake.answers.set('GET tracker-connections?limit=200', { status: 503, body: { error: { code: 'unavailable', message: 'Try again.' } } });
+  assert.equal((await clickup.view(admin)).connections[0]?.ploeg, null);
+});
+
+test('an installation that signs in to ClickUp is remembered, so its guide ends in signing in until it refuses that too', async t => {
+  const { clickup, fake } = await setup(t);
+  assert.equal((await clickup.view(admin)).method, 'token');
+  fake.answers.set('POST connection-flows', { status: 409, body: { error: { code: 'oauth_required', message: 'This instance has an OAuth application.' } } });
+  await assert.rejects(clickup.connectWithToken(admin, { token: memberToken }), rejects('oauth_required', 409));
+  const signIn = await clickup.view(admin);
+  assert.equal(signIn.method, 'oauth');
+  assert.equal(signIn.guide?.steps.length, 3);
+  assert.doesNotMatch(signIn.guide!.steps.join(' '), /token/i, 'nobody makes a token that is then refused');
+  fake.answers.set('POST connection-flows', { status: 409, body: { error: { code: 'method_not_allowed', message: 'Not allowed.' } } });
+  await assert.rejects(clickup.startOAuth(admin, 'sign-in-1'), rejects('method_not_allowed', 409));
+  assert.equal((await clickup.view(admin)).method, 'token');
+});
+
+test('a List whose repository Ploeg cannot reach points at that forge’s connection, because repairing it is enough', async t => {
+  const { clickup, connections } = await setup(t);
+  const kept = await clickup.connectWithToken(admin, { token: memberToken });
+  await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
+  const [source] = connections.sources();
+  const stopped = { ...source, binding: { ...source.binding!, state: 'invalid' as const, reason: 'target_unavailable' } };
+  const line = sourceLine(stopped, true);
+  assert.equal(line.status, 'problem');
+  assert.equal(line.text, 'Unfold cannot reach acme/shop, so nothing starts from this List.');
+  assert.deepEqual(line.action, { label: 'Open the GitHub connection', href: '#settings/connections/github', kind: 'link' });
+  assert.equal(sourceLine(stopped, false).action, undefined, 'a colleague is told to ask an administrator');
+  assert.equal(sourceLine({ ...stopped, binding: { ...stopped.binding, reason: 'team_removed' } }, true).action?.href, '#settings/connect-clickup');
+});
+
+test('a binding Ploeg no longer holds turns the List red on the next check, and Connect ClickUp adds it again', async t => {
   const { clickup, fake, config, connections } = await setup(t);
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
   const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
@@ -265,7 +338,7 @@ test('a binding Ploeg no longer holds turns the List red with Bind again on the 
   await clickup.check(admin, made.source!.id);
   const line = clickup.lines(true)['bind-lists']!;
   assert.equal(line.status, 'problem');
-  assert.equal(sourceLine(connections.sources()[0], true).action?.label, 'Bind again');
+  assert.equal(sourceLine(connections.sources()[0], true).fix, 'Add the List again.');
   assert.equal(config.taskSources?.find(source => source.id === made.source?.id)?.ploeg, undefined, 'the next sync drops the target');
 });
 
@@ -280,8 +353,8 @@ test('the member guide comes from the ClickUp adapter in plain words', async t =
   const { clickup } = await setup(t);
   const guide = clickup.guide();
   assert.match(guide!.why, /ClickUp has no bot accounts/);
-  assert.equal(guide!.steps.length, 4);
-  assert.match(guide!.steps.at(-1)!, /keeps no copy/);
+  assert.equal(guide!.steps.length, 3);
+  assert.match(guide!.steps.at(-1)!, /copy the token/);
 });
 
 test('the List picker drills down ClickUp’s hierarchy through Ploeg ADR-0196, passing each Scope’s ref back as parent', async t => {
@@ -350,12 +423,32 @@ test('a connection Ploeg holds but Unfold never recorded is listed with Adopt an
   assert.deepEqual(writes(fake).at(-1), { method: 'DELETE', path: 'tracker-connections/clickup-unfold', body: {} });
 });
 
-test('a connect Ploeg answers with 409 already_connected adopts the connection Ploeg names', async t => {
+test('a token pasted for an account Ploeg already holds replaces that connection’s token and keeps its id', async t => {
   const { clickup, fake } = await setup(t);
-  fake.answers.set('POST connection-flows/complete', { status: 409, body: { error: { code: 'already_connected', message: 'This account is already a live connection.', connection: { id: 'clickup-unfold' } } } });
+  fake.alreadyHeld = true;
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
   assert.equal(kept.ploeg?.connection, 'clickup-unfold');
   assert.equal(kept.account, 'unfold');
+  const sent = writes(fake);
+  assert.deepEqual(sent.map(entry => entry.path), ['connection-flows', 'connection-flows/complete', 'connection-flows', 'connection-flows/complete']);
+  assert.equal(sent[2].body?.connection, 'clickup-unfold');
+  assert.deepEqual(sent[3].body, { state: fake.states[1], token: memberToken });
+});
+
+test('a token Ploeg will not put in place of the one it holds is refused, not reported as connected', async t => {
+  const { clickup, fake, connections } = await setup(t);
+  fake.answers.set('POST connection-flows/complete', { status: 409, body: { error: { code: 'already_connected', message: 'This account is already a live connection.', connection: { id: 'clickup-unfold' } } } });
+  await assert.rejects(clickup.connectWithToken(admin, { token: memberToken }), rejects('already_connected', 409));
+  assert.deepEqual(connections.connections(), []);
+});
+
+test('a ClickUp sign-in for an account Ploeg already holds adopts that connection, because its code is spent', async t => {
+  const { clickup, fake } = await setup(t);
+  fake.alreadyHeld = true;
+  await clickup.startOAuth(admin, 'sign-in-1');
+  const kept = await clickup.completeOAuth(admin, 'sign-in-1', 'code-1', fake.states[0]);
+  assert.equal(kept.ploeg?.connection, 'clickup-unfold');
+  assert.equal(writes(fake).length, 2);
 });
 
 test('the own-account check also matches the linked account’s immutable id when Unfold knows it', async t => {

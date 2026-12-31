@@ -1,0 +1,115 @@
+{
+  "unfoldVersion": "0.4.0-rc.406",
+  "stills": {
+    "save-your-limit": {
+      "wide": {
+        "width": 900,
+        "height": 302
+      },
+      "narrow": {
+        "width": 386,
+        "height": 302
+      }
+    },
+    "what-needs-you": {
+      "wide": {
+        "width": 900,
+        "height": 466
+      },
+      "narrow": {
+        "width": 384,
+        "height": 388
+      }
+    },
+    "steer": {
+      "wide": {
+        "width": 900,
+        "height": 156
+      },
+      "narrow": {
+        "width": 386,
+        "height": 252
+      }
+    },
+    "review": {
+      "wide": {
+        "width": 866,
+        "height": 449
+      },
+      "narrow": {
+        "width": 352,
+        "height": 529
+      }
+    },
+    "budget": {
+      "wide": {
+        "width": 900,
+        "height": 311
+      },
+      "narrow": {
+        "width": 386,
+        "height": 230
+      }
+    },
+    "results": {
+      "wide": {
+        "width": 916,
+        "height": 378
+      },
+      "narrow": {
+        "width": 402,
+        "height": 854
+      }
+    },
+    "switch-models": {
+      "wide": {
+        "width": 900,
+        "height": 338
+      },
+      "narrow": {
+        "width": 386,
+        "height": 302
+      }
+    },
+    "refine": {
+      "wide": {
+        "width": 898,
+        "height": 470
+      },
+      "narrow": {
+        "width": 384,
+        "height": 542
+      }
+    },
+    "your-own-servers": {
+      "wide": {
+        "width": 858,
+        "height": 294
+      },
+      "narrow": {
+        "width": 352,
+        "height": 402
+      }
+    },
+    "record": {
+      "wide": {
+        "width": 900,
+        "height": 190
+      },
+      "narrow": {
+        "width": 386,
+        "height": 271
+      }
+    },
+    "in-your-editor": {
+      "wide": {
+        "width": 1110,
+        "height": 650
+      },
+      "narrow": {
+        "width": 336,
+        "height": 264
+      }
+    }
+  }
+}

@@ -24,6 +24,7 @@ test('a hand-off row shows its title as given, its Team, state, why it waits, th
   assert.ok(ready.lines.some(line => /^Handed off from Claude Code to team bronze /.test(line)), ready.lines.join('\n'));
   const waiting = describeHandOff(core, handOff(item('needs_human', { closeReason: 'question_for_person' })), false);
   assert.match(waiting.heading, /^Needs you/);
+  assert.equal(describeHandOff(core, handOff(null, { origin: { kind: 'guide' } }), false).label, 'The guide an agent writes for your repository');
   const pending = describeHandOff(core, handOff(null), false);
   assert.equal(pending.label, 'Task 1694 on Unfold board');
   assert.equal(pending.heading, 'Waiting for Ploeg');

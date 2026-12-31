@@ -29,10 +29,9 @@ const { label } = Astro.props;
     min-height: 2.75rem;
     padding: 0;
     background: transparent;
-    color: var(--fg-muted);
-    border: var(--border-width) solid var(--border);
+    color: var(--fg);
+    border: 0;
     border-radius: var(--radius-sm);
-    cursor: pointer;
   }
 
   .theme-toggle[hidden] {
@@ -40,8 +39,6 @@ const { label } = Astro.props;
   }
 
   .theme-toggle:hover {
-    color: var(--fg);
-    border-color: var(--border-strong);
     background: var(--bg-band);
   }
 

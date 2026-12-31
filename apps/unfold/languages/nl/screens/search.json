@@ -1,0 +1,12 @@
+{
+  "Move": "Verplaatsen",
+  "No Work Item for “{typed}": "Geen Work Item voor “{typed}",
+  "No agent was given this task in the Teams you can see.": "Geen agent kreeg deze taak in de Teams die je kunt zien.",
+  "No matches for “{typed}": "Niets gevonden voor “{typed}",
+  "Retry": "Opnieuw proberen",
+  "Search covers pages and commands.": "Zoeken kijkt in pagina’s en opdrachten.",
+  "Search covers pages, commands and the Work Items this tab has loaded. Paste the link or id of a task to find older work.": "Zoeken kijkt in pagina’s, opdrachten en de Work Items die dit tabblad geladen heeft. Plak de link of het nummer van een taak om ouder werk te vinden.",
+  "Search pages, commands and Work Items": "Zoek pagina’s, opdrachten en Work Items",
+  "Type a number or paste a task link to open its Work Item": "Typ een nummer of plak de link van een taak om het Work Item te openen",
+  "Type a page, a command, a Work Item title or number, or paste the link of a task. Arrow keys choose a result, Enter opens it, Escape closes the search.": "Typ een pagina, een opdracht, de titel of het nummer van een Work Item, of plak de link van een taak. Met de pijltjestoetsen kies je een resultaat, Enter opent het, Escape sluit het zoeken."
+}

@@ -135,7 +135,7 @@ test('Take control is refused before Ploeg is asked when nothing runs, a harness
   const pending = await request(server.url, '/api/ploeg/work-items/102/take-over', { ...op, method: 'POST', body: {} });
   assert.equal(pending.body.error.code, 'take_over_pending');
   delete ploeg.details['102'].takeOver;
-  ploeg.details['102'].events.push({ id: '9999', at: '2026-10-24T09:00:00Z', actor: 'other', action: 'operator.work_item.admitted', workItemId: '102', team: 'delivery', detail: {} });
+  ploeg.details['102'].events.push({ id: '9999', at: '2026-10-24T09:00:00Z', actor: 'operator:unfold:other', action: 'operator.work_item.admitted', workItemId: '102', team: 'delivery', detail: {} });
   const someoneElse = await request(server.url, '/api/ploeg/work-items/102/take-over', { ...op, method: 'POST', body: {} });
   assert.equal(someoneElse.status, 403);
   assert.equal(someoneElse.body.error.code, 'person_forbidden');
@@ -154,7 +154,7 @@ test('Ploeg\'s own refusals of a take-over come back as plain sentences with the
   const cases: [number, string, string, RegExp][] = [
     [409, 'shift_changed', 'open shift is 21', /another attempt since you looked/],
     [409, 'run_client_carried', 'run 820 is client-carried', /own Claude Code/],
-    [409, 'operator_owned', 'operator-owned', /workbench session/],
+    [409, 'operator_owned', 'operator-owned', /session of an earlier Unfold/],
     [409, 'command_conflict', 'conflict', /different take-over under this command/],
     [403, 'person_forbidden', 'acts for someone', /Only they, or an administrator/],
     [409, 'yield_unsupported', 'run 820 uses harness exec', /command Run is not an agent/],

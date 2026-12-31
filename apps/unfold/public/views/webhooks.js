@@ -1,86 +1,90 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify } from '../core/dom.js';
-import { badge, button, callout, chip, disclosure, emptyState, skeleton, table } from '../core/ui.js';
-import { dateTime } from '../core/format.js';
-import { icon } from '../core/icons.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { escape, notify } from '../core/dom.js';
+import { badge, button, callout, card, choices, chip, cluster, copyLine, emptyState, field, form, note, openRow, row, rows, stack } from '../components/index.js';
+import { dateTime, plural } from '../core/format.js';
+import { failureOf } from '../core/failure.js';
 import { confirmAction } from './dialogs.js';
+import { administers, forAdministrators, notReadYet, renderSettings } from './settings-page.js';
 
 const fresh = () => ({ data: null, error: null, secret: null, deliveries: {}, open: null });
 const view = fresh();
 onForget(() => Object.assign(view, fresh()));
 
 const statusLooks = { pending: ['attention', 'Waiting'], delivered: ['success', 'Delivered'], dead: ['danger', 'Gave up'] };
-const isAdmin = () => state.bootstrap?.user?.role === 'admin';
+
+const eventName = type => type.replace('dev.unfold.', '');
 
 function secretCallout() {
   if (!view.secret) return '';
-  const body = `<p>Copy it now: Unfold shows a secret only once. Your receiver verifies each delivery's <code>webhook-signature</code> with it.</p><div class="field"><label class="field-label" for="webhook-secret">Signing secret</label><input id="webhook-secret" class="mono" type="text" readonly autocomplete="off" spellcheck="false" value="${escape(view.secret.secret)}"></div>`;
+  const body = stack(['<p>Copy it now: Unfold shows a secret only once. Your receiver verifies each delivery’s <code>webhook-signature</code> with it.</p>', copyLine({ label: 'Signing secret', text: view.secret.secret })]);
   return callout({ tone: 'attention', title: view.secret.rotated ? 'New signing secret' : 'Webhook created', body, actions: button({ label: 'Done, I copied it', size: 'sm', action: 'webhook-secret-done' }) });
 }
 
-function deliveryTable(id) {
-  const list = view.deliveries[id];
-  if (!list) return skeleton({ rows: 2 });
-  if (!list.length) return '<p class="meta">Nothing sent yet.</p>';
-  return table({
-    caption: 'Latest deliveries', compact: true, contained: true,
-    columns: [{ key: 'event', label: 'Event' }, { key: 'status', label: 'Status' }, { key: 'attempts', label: 'Attempts', numeric: true }, { key: 'answer', label: 'Last answer' }, { key: 'next', label: 'Next try' }, { key: 'action', label: 'Action' }],
-    rows: list.map(delivery => ({
-      event: `<code>${escape(delivery.eventType.replace('dev.unfold.', ''))}</code>`,
-      status: badge({ tone: (statusLooks[delivery.status] ?? ['neutral'])[0], label: (statusLooks[delivery.status] ?? [null, delivery.status])[1], size: 'sm' }),
-      attempts: `<span class="num">${escape(delivery.attempts)}</span>`,
-      answer: escape(delivery.lastStatus ? String(delivery.lastStatus) : delivery.lastError || '—'),
-      next: delivery.nextAttemptAt ? `<time class="num" datetime="${escape(delivery.nextAttemptAt)}">${escape(dateTime(new Date(delivery.nextAttemptAt)))}</time>` : '—',
-      action: delivery.status === 'dead' ? button({ label: 'Send again', size: 'sm', action: 'webhook-resend', data: { id, delivery: delivery.id } }) : '',
-    })),
+function deliveryRow(webhook, delivery) {
+  const [tone, label] = statusLooks[delivery.status] ?? ['neutral', delivery.status];
+  const answer = delivery.lastStatus ? `Answered ${delivery.lastStatus}` : delivery.lastError || 'No answer yet';
+  const next = delivery.nextAttemptAt ? `, next try ${dateTime(new Date(delivery.nextAttemptAt))}` : '';
+  return row({
+    title: eventName(delivery.eventType),
+    meta: badge({ tone, label, size: 'sm' }),
+    text: `${plural(delivery.attempts, 'attempt')}. ${answer}${next}.`,
+    controls: delivery.status === 'dead' ? button({ label: 'Send again', size: 'sm', action: 'webhook-resend', data: { id: webhook, delivery: delivery.id } }) : '',
   });
 }
 
-function subscriptionRow(subscription) {
-  const scope = subscription.client ? `Client ${subscription.client} in ${subscription.tenant}` : `Tenant ${subscription.tenant}`;
-  const counts = subscription.deliveries;
-  const state = subscription.active ? badge({ tone: 'success', label: 'Active', size: 'sm' }) : badge({ tone: 'neutral', label: 'Paused', size: 'sm', title: subscription.disabledReason || 'Paused by an administrator' });
-  const actions = [
-    button({ label: 'Send test event', size: 'sm', action: 'webhook-test', data: { id: subscription.id }, ariaLabel: `Send a test event to ${subscription.url}` }),
-    button({ label: subscription.active ? 'Pause' : 'Resume', size: 'sm', action: 'webhook-toggle', data: { id: subscription.id, active: subscription.active ? 'false' : 'true' }, ariaLabel: `${subscription.active ? 'Pause' : 'Resume'} ${subscription.url}` }),
-    button({ label: 'New secret', size: 'sm', action: 'webhook-rotate', data: { id: subscription.id }, ariaLabel: `Make a new signing secret for ${subscription.url}` }),
-    button({ label: 'Delete', size: 'sm', variant: 'danger-ghost', action: 'webhook-delete', data: { id: subscription.id, url: subscription.url }, ariaLabel: `Delete the webhook ${subscription.url}` }),
-  ].join('');
-  const log = disclosure({ id: `webhook-log-${subscription.id}`, summary: `Deliveries: ${counts.delivered} delivered, ${counts.pending} waiting, ${counts.dead} failed`, open: view.open === subscription.id, body: `${button({ label: 'Refresh', icon: 'refresh', size: 'sm', action: 'webhook-log', data: { id: subscription.id } })}${deliveryTable(subscription.id)}` });
-  const disabled = subscription.disabledReason ? `<p class="settings-item-text">${icon('alert')}<span>${escape(subscription.disabledReason)}</span></p>` : '';
-  return `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('send')}</span><div class="settings-item-main"><p class="settings-item-title"><code>${escape(subscription.url)}</code> ${state}</p>${subscription.description ? `<p class="settings-item-text">${escape(subscription.description)}</p>` : ''}${disabled}<div class="settings-item-meta">${chip({ label: scope, icon: 'user' })}${subscription.types.map(type => chip({ label: type.replace('dev.unfold.', '') })).join('')}</div><div class="settings-item-meta">${actions}</div>${log}</div></li>`;
+function deliveries(id) {
+  const list = view.deliveries[id];
+  return list ? rows(list.map(delivery => deliveryRow(id, delivery)), { label: 'Latest deliveries', empty: 'Nothing sent yet.' }) : button({ label: 'Show the latest deliveries', size: 'sm', action: 'webhook-log', data: { id } });
 }
 
-function createForm(data) {
-  const tenants = data.tenants.filter(entry => entry.enabled);
-  if (!tenants.length) return callout({ tone: 'neutral', title: 'Webhooks are off', body: '<p>Turn on the <code>events.webhooks</code> flag for your Tenant on the <a href="#settings/labs">Labs</a> page, then come back to add a receiver.</p>' });
-  const types = data.eventTypes.map((type, index) => `<label class="flag-check"><input type="checkbox" name="types" value="${escape(type.type)}"${index < 1 ? ' checked' : ''}><span><code>${escape(type.type.replace('dev.unfold.', ''))}</code> ${escape(type.summary)}</span></label>`).join('');
-  const tenantField = tenants.length > 1 ? `<div class="field"><label class="field-label" for="webhook-tenant">Tenant</label><select id="webhook-tenant" name="tenant">${tenants.map(entry => `<option value="${escape(entry.tenant)}">${escape(entry.tenant)}</option>`).join('')}</select></div>` : `<input type="hidden" name="tenant" value="${escape(tenants[0].tenant)}">`;
-  const body = `<form class="settings-form" data-form="webhook-create" novalidate>
-<div class="field"><label class="field-label" for="webhook-url">Receiver URL</label><input id="webhook-url" name="url" type="url" required maxlength="2048" placeholder="https://hooks.example.com/unfold" aria-describedby="webhook-url-hint"><p class="field-hint" id="webhook-url-hint">An https address on the public internet, such as an n8n, Zapier or Make webhook, or a Slack or Teams relay. Private and local addresses are refused unless the server configuration allows them.</p></div>
-${tenantField}
-<div class="field"><label class="field-label" for="webhook-client">Client (optional)</label><input id="webhook-client" name="client" type="text" maxlength="63" pattern="[a-z0-9-]*" aria-describedby="webhook-client-hint"><p class="field-hint" id="webhook-client-hint">Leave empty to receive the whole Tenant's events. A Client id limits this receiver to that Client's work.</p></div>
-<div class="field"><label class="field-label" for="webhook-description">Description (optional)</label><input id="webhook-description" name="description" type="text" maxlength="200"></div>
-<fieldset class="field"><legend class="field-label">Events</legend>${types}</fieldset>
-<div>${button({ label: 'Create webhook', icon: 'plus', variant: 'primary', type: 'submit' })}</div></form>`;
-  return disclosure({ id: 'webhook-create', summary: 'Add a receiver', body, open: !data.subscriptions.length });
+function webhookRow(webhook) {
+  const { id, url, active, disabledReason, deliveries: sent } = webhook;
+  const scope = webhook.client ? `Client ${webhook.client} in ${webhook.tenant}` : `Tenant ${webhook.tenant}`;
+  const standing = sent.dead ? badge({ tone: 'danger', label: `${sent.dead} failed`, size: 'sm' }) : '';
+  const body = stack([
+    disabledReason ? callout({ tone: 'attention', title: 'Unfold paused this one', body: `<p>${escape(disabledReason)}</p>` }) : '',
+    webhook.description ? `<p>${escape(webhook.description)}</p>` : '',
+    cluster([chip({ label: scope, icon: 'user' }), ...webhook.types.map(type => chip({ label: eventName(type) }))]),
+    cluster([
+      button({ label: 'Send test event', size: 'sm', action: 'webhook-test', data: { id }, ariaLabel: `Send a test event to ${url}` }),
+      button({ label: active ? 'Pause' : 'Resume', size: 'sm', action: 'webhook-toggle', data: { id, active: active ? 'false' : 'true' }, ariaLabel: `${active ? 'Pause' : 'Resume'} ${url}` }),
+      button({ label: 'New secret', size: 'sm', action: 'webhook-rotate', data: { id }, ariaLabel: `Make a new signing secret for ${url}` }),
+      button({ label: 'Delete', size: 'sm', variant: 'danger-ghost', action: 'webhook-delete', data: { id, url }, ariaLabel: `Delete the webhook ${url}` }),
+    ]),
+    deliveries(id),
+  ]);
+  return openRow({ id: `webhook-${id}`, title: url, badge: `${active ? '' : badge({ label: 'Paused', size: 'sm' })}${standing}`, text: `${sent.delivered} delivered, ${sent.pending} waiting`, body, open: view.open === id });
+}
+
+function createCard({ tenants, eventTypes }) {
+  if (!tenants.length) return '';
+  const tenant = tenants.length > 1 ? field({ id: 'webhook-tenant', name: 'tenant', label: 'Tenant', type: 'select', width: 'md', options: tenants.map(entry => ({ value: entry.tenant, label: entry.tenant })) }) : `<input type="hidden" name="tenant" value="${escape(tenants[0].tenant)}">`;
+  return card({ id: 'webhook-create', title: 'Add a receiver', body: form({ name: 'webhook-create', fields: [
+    field({ id: 'webhook-url', name: 'url', label: 'Receiver URL', type: 'url', required: true, maxlength: 2048, placeholder: 'https://hooks.example.com/unfold', hint: 'An https address on the public internet, such as an n8n, Zapier or Make webhook, or a Slack or Teams relay. Private and local addresses are refused unless the server configuration allows them.' }),
+    tenant,
+    field({ id: 'webhook-client', name: 'client', label: 'Client', optional: true, maxlength: 63, pattern: '[a-z0-9-]*', width: 'md', hint: 'Leave empty to receive the whole Tenant’s events. A Client id limits this receiver to that Client’s work.' }),
+    field({ id: 'webhook-description', name: 'description', label: 'Description', optional: true, maxlength: 200 }),
+    choices({ name: 'types', legend: 'Events', multiple: true, value: eventTypes.slice(0, 1).map(entry => entry.type), options: eventTypes.map(entry => ({ value: entry.type, label: eventName(entry.type), hint: entry.summary })) }),
+  ], actions: button({ label: 'Create webhook', icon: 'plus', variant: 'primary', type: 'submit' }) }) });
 }
 
 function content() {
-  if (!isAdmin()) return callout({ tone: 'neutral', title: 'Administrators manage webhooks', body: '<p>Ask an administrator to send Unfold events to your tools.</p>' });
-  if (view.error && !view.data) return failureCallout({ title: 'Could not read the webhooks', failure: view.error, action: 'webhook-retry' });
-  if (!view.data) return `<div aria-busy="true">${skeleton({ rows: 3 })}</div>`;
-  const data = view.data;
-  const demo = data.demo ? callout({ tone: 'neutral', title: 'Demo workbench', body: '<p>The demo reads no Ploeg, so it sends no events about work. A test event still goes out, marked as a test.</p>' }) : '';
-  const list = data.subscriptions.length ? `<ul class="settings-items">${data.subscriptions.map(subscriptionRow).join('')}</ul>` : emptyState({ icon: 'send', title: 'No receivers yet', body: 'Add a URL to receive signed CloudEvents when work moves.', compact: true });
-  return `${secretCallout()}${demo}<section class="card settings-card" aria-labelledby="webhooks-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="webhooks-title">Webhooks <span class="count">${data.subscriptions.length}</span></h2><p class="card-subtitle">Signed CloudEvents over Standard Webhooks, retried for a day before they fail.</p></div></header><div class="card-body">${createForm(data)}</div>${list}</section><p class="settings-footnote">${icon('lock')}<span>Each delivery carries <code>webhook-id</code>, <code>webhook-timestamp</code> and <code>webhook-signature</code>. The operations guide <code>docs/operations/outbound-events.md</code> shows how to verify them.</span></p>`;
+  if (!administers()) return forAdministrators('Administrators manage webhooks', 'Ask an administrator to send Unfold events to your tools.');
+  const { data } = view;
+  if (!data) return notReadYet({ error: view.error, title: 'Could not read the webhooks', retry: 'webhook-retry' });
+  const empty = emptyState({ icon: 'send', title: 'No receivers yet', body: 'Add a URL to receive signed CloudEvents when work moves.', compact: true });
+  return [
+    secretCallout(),
+    data.demo ? callout({ title: 'The demo sends no events about work', body: '<p>It reads no Ploeg. A test event still goes out, marked as a test.</p>' }) : '',
+    card({ id: 'webhooks', title: 'Webhooks', count: data.subscriptions.length || null, subtitle: 'Signed CloudEvents over Standard Webhooks, retried for a day before they fail.', flush: true, body: rows(data.subscriptions.map(webhookRow), { emptyHtml: empty }) }),
+    createCard(data),
+    note({ icon: 'lock', html: 'Each delivery carries <code>webhook-id</code>, <code>webhook-timestamp</code> and <code>webhook-signature</code>. The operations guide <code>docs/operations/outbound-events.md</code> shows how to verify them.' }),
+  ];
 }
 
 function render() {
-  renderHtml(shell(`<div class="settings-page">${content()}</div>`, { title: 'Webhooks', subtitle: 'Send Unfold events to n8n, Zapier, Make, your PSA tool or a chat channel.' }));
+  renderSettings(content(), { title: 'Webhooks', subtitle: 'Send Unfold events to n8n, Zapier, Make, your PSA tool or a chat channel.' });
 }
 
 async function load() {
@@ -91,9 +95,9 @@ async function load() {
 }
 
 async function enter() {
-  disconnect(); state.session = null; state.view = 'webhooks';
+  state.view = 'webhooks';
   render();
-  if (isAdmin()) await load();
+  if (administers()) await load();
 }
 
 async function showLog(id) {

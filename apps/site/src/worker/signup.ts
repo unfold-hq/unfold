@@ -1,25 +1,15 @@
 import { PRIVACY_VERSION, SIGNUP_RETENTION_MONTHS } from '../config/site.ts';
 import { isLocale, type Locale } from '../i18n/config.ts';
 import { routePath } from '../i18n/routes.ts';
+import { ensureTable, monthsBefore, type D1Like } from './database.ts';
 
-/** The four answers to "what interests you"; the form, the dictionaries and the database share them. */
-export const INTERESTS = ['hosted', 'agency', 'both', 'self-host-support'] as const;
-export type Interest = (typeof INTERESTS)[number];
+/** The most characters kept of what somebody would give an agent first. */
+export const INTEREST_LIMIT = 500;
 
 /** The form field a person never sees; a request that fills it is answered as a success and stored nowhere. */
 export const HONEYPOT_FIELD = 'homepage';
 
 export const MAX_BODY_BYTES = 8 * 1024;
-
-/** The subset of Cloudflare's D1 binding the sign-up handler uses. */
-export interface D1Statement {
-  bind(...values: unknown[]): D1Statement;
-  run(): Promise<unknown>;
-}
-
-export interface D1Like {
-  prepare(sql: string): D1Statement;
-}
 
 export interface SignupEnv {
   SIGNUPS: D1Like;
@@ -46,11 +36,12 @@ ON CONFLICT(email) DO UPDATE SET
 
 export const DELETE_EXPIRED = 'DELETE FROM signups WHERE updated_at < ?1';
 
-export type SignupError = 'invalid_email' | 'invalid_interest' | 'consent_required' | 'unavailable';
+export type SignupError = 'invalid_email' | 'unavailable';
 
 export interface Signup {
   email: string;
-  interest: Interest;
+  /** What the person would give an agent first, in their own words; empty when they left it out. */
+  interest: string;
   locale: Locale;
 }
 
@@ -69,39 +60,16 @@ export function parseSignup(
   const email = field('email').toLowerCase();
   if (email.length > 254 || !EMAIL.test(email))
     return { ok: false, error: 'invalid_email', locale };
-  const interest = field('interest');
-  if (!(INTERESTS as readonly string[]).includes(interest))
-    return { ok: false, error: 'invalid_interest', locale };
-  if (field('consent') !== 'yes') return { ok: false, error: 'consent_required', locale };
   return {
     ok: true,
-    signup: { email, interest: interest as Interest, locale },
+    signup: { email, interest: field('interest').slice(0, INTEREST_LIMIT), locale },
     spam: field(HONEYPOT_FIELD) !== '',
   };
 }
 
-let tableReady: Promise<unknown> | undefined;
-
-/** Creates the table once per isolate; a failed attempt is retried on the next request. */
-export function ensureTable(db: D1Like): Promise<unknown> {
-  tableReady ??= db
-    .prepare(CREATE_TABLE)
-    .run()
-    .catch((error: unknown) => {
-      tableReady = undefined;
-      throw error;
-    });
-  return tableReady;
-}
-
-/** Forgets that the table exists, so tests start from a fresh isolate. */
-export function resetTableCache(): void {
-  tableReady = undefined;
-}
-
 /** Stores a sign-up, replacing an earlier one with the same lowercase email. */
 export async function storeSignup(db: D1Like, signup: Signup, now: Date): Promise<void> {
-  await ensureTable(db);
+  await ensureTable(db, CREATE_TABLE);
   await db
     .prepare(UPSERT)
     .bind(signup.email, signup.interest, signup.locale, PRIVACY_VERSION, now.toISOString())
@@ -110,14 +78,12 @@ export async function storeSignup(db: D1Like, signup: Signup, now: Date): Promis
 
 /** The moment before which a sign-up has passed its retention period. */
 export function retentionCutoff(now: Date): Date {
-  const cutoff = new Date(now);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - SIGNUP_RETENTION_MONTHS);
-  return cutoff;
+  return monthsBefore(now, SIGNUP_RETENTION_MONTHS);
 }
 
 /** Deletes every sign-up that was last confirmed before the retention cutoff. */
 export async function deleteExpired(db: D1Like, now: Date): Promise<void> {
-  await ensureTable(db);
+  await ensureTable(db, CREATE_TABLE);
   await db.prepare(DELETE_EXPIRED).bind(retentionCutoff(now).toISOString()).run();
 }
 

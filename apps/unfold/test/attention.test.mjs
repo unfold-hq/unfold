@@ -181,3 +181,17 @@ test('the favicon switch points the icon links at a PNG with the dot and puts th
   assert.deepEqual(links.map(item => item.attrs), [{ href: '/favicon.svg', type: 'image/svg+xml' }, { href: '/favicon.ico', sizes: '48x48' }]);
   assert.equal(favicon.visible, false);
 });
+
+test('a running agent that goes off course is announced once per Run, before what waits', () => {
+  const { env, shown, opened } = notificationEnv({ storage: memoryStorage({ [prefsKey]: JSON.stringify({ notify: true }) }) });
+  const attention = createAttention(env);
+  const straying = (runId, title = 'Runs the same command again and again') => ({ runId, workItemId: '5', workItemTitle: 'Describe the retry rule', team: 'delivery', problems: [{ problem: 'repeat', title }] });
+  attention.update({ waiting: 0, items: [], offCourse: [straying('8')] });
+  assert.equal(shown.length, 0, 'what was already there when the page opened is on screen');
+  attention.update({ waiting: 1, items: waiting([101]), offCourse: [straying('8'), straying('9')] });
+  assert.deepEqual(shown.map(each => [each.title, each.body]), [['Describe the retry rule', 'Runs the same command again and again · delivery · #5'], ['Item 101', shown[1].body]]);
+  attention.update({ waiting: 1, items: waiting([101]), offCourse: [straying('9', 'Goes round in circles')] });
+  assert.equal(shown.length, 2, 'one Run calls once, whatever else goes wrong with it');
+  shown[0].onclick();
+  assert.deepEqual(opened, ['work/5']);
+});

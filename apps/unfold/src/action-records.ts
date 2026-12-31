@@ -18,21 +18,41 @@ export type ActionRecord = {
   outcome: 'done' | 'refused' | 'failed';
 };
 
-/** What an action was about: a Ploeg Work Item, a workbench session, a tracker task, or a person or group the identity provider provisions. */
-export type ActionTarget = { kind: 'work-item' | 'session' | 'task' | 'person' | 'group'; id: string };
+/** What an action was about, such as a Ploeg Work Item, a tracker task, a person or a project. */
+export type ActionTarget = { kind: 'work-item' | 'session' | 'task' | 'group' | (typeof changeable)[number][1]; id: string };
 
 /**
  * The channel and confirmation of the request being served, which the Ploeg client forwards as `X-Ploeg-Via` and
  * `X-Ploeg-Confirmation`, the credential kind that authenticated it, for a browser session the hash of its login,
- * whose kept sign-in tokens prove the person to Ploeg, and for a delegated credential the proof it carries.
+ * whose kept sign-in tokens prove the person to Ploeg, for a delegated credential the proof it carries, and what the
+ * action made when its path cannot name it.
  */
-export type ActionContext = { via: string; confirmation: string | null; scope?: 'browser' | 'editor' | 'mcp'; signIn?: string; proof?: DelegatedProof };
+export type ActionContext = { via: string; confirmation: string | null; scope?: 'browser' | 'editor' | 'mcp'; signIn?: string; proof?: DelegatedProof; target?: ActionTarget };
 
 /** Holds the {@link ActionContext} of the request being served. */
 export const actionContext = new AsyncLocalStorage<ActionContext>();
 
-const untracked = [/^\/api\/login$/, /^\/api\/auth\//, /^\/api\/insight\//, /^\/api\/ofrep\//, /^\/api\/linked-sessions\/events$/, /^\/api\/linked-sessions\/[^/]+\/traces$/, /^\/api\/linked-sessions\/[^/]+\/inbox$/, /^\/api\/linked-sessions\/[^/]+\/conversation(?:\/.*)?$/, /^\/api\/linked-sessions\/conversation\/wants$/, /^\/api\/linked-sessions\/[^/]+\/permissions$/, /^\/api\/linked-sessions\/[^/]+\/permissions\/[^/]+\/(?:collect|withdraw)$/, /^\/api\/linked-sessions\/[^/]+\/handoff\/confirmations$/];
-const identifier = /^(?:\d{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{12,128}|[A-Za-z0-9_-]{20,128})$/;
+/** Names what the person agreed to earlier as the confirmation of the request being served, for its Action Record and for Ploeg. */
+export function confirmedEarlier(confirmation: string): void {
+  const context = actionContext.getStore();
+  if (context) context.confirmation = confirmation;
+}
+
+/** The action that starts work, whose Work Item Ploeg names only in its answer. */
+export const startWorkAction = 'POST /api/ploeg/work-items';
+/** The action that lets an agent write the guide of a repository from its project. */
+export const writeGuideAction = 'POST /api/client-projects/:id/guide';
+/** The actions whose Work Item only Ploeg's answer names: {@link startedWorkItem} makes it their target. */
+export const startActions: readonly string[] = [startWorkAction, writeGuideAction, 'POST /api/onboarding/prepare'];
+
+/** Names the Work Item the request being served started as the target of its Action Record. */
+export function startedWorkItem(id: string): void {
+  const context = actionContext.getStore();
+  if (context) context.target = { kind: 'work-item', id };
+}
+
+const untracked = [/^\/api\/login$/, /^\/api\/auth\//, /^\/api\/insight\//, /^\/api\/linked-sessions\/events$/, /^\/api\/linked-sessions\/[^/]+\/traces$/, /^\/api\/linked-sessions\/[^/]+\/inbox$/, /^\/api\/linked-sessions\/[^/]+\/conversation(?:\/.*)?$/, /^\/api\/linked-sessions\/conversation\/wants$/, /^\/api\/linked-sessions\/[^/]+\/permissions$/, /^\/api\/linked-sessions\/[^/]+\/permissions\/[^/]+\/(?:collect|withdraw)$/, /^\/api\/linked-sessions\/[^/]+\/handoff\/confirmations$/, /^\/api\/cockpits\//, /^\/api\/client-projects\/[^/]+\/conversation(?:\/stop)?$/];
+const identifier = /^(?:\d{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:cp|pf|pn|of|ps|ag)-[0-9a-f]{12}|[0-9a-f]{12,128}|[A-Za-z0-9_-]{20,128})$/;
 const secretKey = /token|secret|password|passphrase|credential|authorization|api[-_]?key|cookie/i;
 const confirmationPattern = /^[A-Za-z0-9_.-]{1,100}:[0-9a-f]{64}$/;
 
@@ -41,15 +61,68 @@ export function isAction(method: string, path: string): boolean {
   return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && path.startsWith('/api/') && !untracked.some(pattern => pattern.test(path));
 }
 
-/** The route of an action with its identifiers replaced by `:id`, such as `POST /api/ploeg/work-items/:id/approve`, and what it targets. */
-export function describeAction(method: string, path: string): { action: string; target: ActionTarget | null } {
-  const parts = path.split('/');
-  const template = parts.map((part, index) => index > 1 && identifier.test(part) ? ':id' : part).join('/');
+const changeable = [
+  [/^\/api\/admin\/people\/([^/]+)/, 'person'],
+  [/^\/api\/client-projects\/(?!setup$)([^/]+)/, 'project'],
+  [/^\/api\/agents\/([^/]+)/, 'agent'],
+  [/^\/api\/refinements\/([^/]+)/, 'refinement'],
+  [/^\/api\/estimate-rules\/([^/]+)/, 'tenant'],
+  [/^\/api\/repositories\/([^/]+)/, 'repository'],
+  [/^\/api\/onboarding\/[^/]+\/targets\/([^/]+)/, 'repository'],
+  [/^\/api\/onboarding\/[^/]+\/connections\/([^/]+)/, 'connection'],
+  [/^\/api\/onboarding\/clickup\/(?:connections|unrecorded)\/([^/]+)/, 'connection'],
+  [/^\/api\/onboarding\/clickup\/bindings\/([^/]+)/, 'list'],
+  [/^\/api\/tracker-connections\/([^/]+)/, 'connection'],
+  [/^\/api\/ploegs\/(?!check$)([^/]+)/, 'ploeg'],
+  [/^\/api\/links\/([^/]+)/, 'account'],
+  [/^\/api\/claude-routines\/([^/]+)/, 'team'],
+  [/^\/api\/linked-sessions\/([^/]+)/, 'linked-session'],
+  [/^\/api\/reports\/(?!seen$)([^/]+)/, 'report'],
+  [/^\/api\/(?:admin\/)?flags\/([^/]+)/, 'flag'],
+  [/^\/api\/admin\/webhooks\/([^/]+)/, 'webhook'],
+  [/^\/api\/admin\/scim\/tenants\/([^/]+)/, 'tenant'],
+  [/^\/api\/admin\/tenant-exports\/([^/]+)/, 'export'],
+  [/^\/api\/billing\/lines\/([^/]+)/, 'billing-line'],
+  [/^\/api\/editor-credentials\/([^/]+)/, 'credential'],
+] as const satisfies readonly (readonly [RegExp, string])[];
+
+const signInCode = /^\/api\/editor-requests\//;
+
+function decoded(segment: string): string {
+  try { return decodeURIComponent(segment); } catch { return segment; }
+}
+
+/** What the address of an action names as its target, with the place of that name among the parts of the address. */
+function targetOf(path: string): { target: ActionTarget; part: number } | null {
+  const about = (kind: ActionTarget['kind'], match: RegExpExecArray, id = match[1]): { target: ActionTarget; part: number } => ({ target: { kind, id: decoded(id).slice(0, 200) }, part: match[0].split('/').length - 1 });
   const workItem = /^\/api\/ploeg\/work-items\/([^/]+)/.exec(path) ?? /^\/api\/linked-sessions\/[^/]+\/work-items\/([^/]+)/.exec(path);
+  if (workItem) return about('work-item', workItem);
   const session = /^\/api\/sessions\/([^/]+)/.exec(path);
+  if (session) return about('session', session);
   const task = /^\/api\/task-sources\/([^/]+)\/tasks\/([^/]+)/.exec(path);
-  const target: ActionTarget | null = workItem ? { kind: 'work-item', id: workItem[1] } : session ? { kind: 'session', id: session[1] } : task ? { kind: 'task', id: `${task[1]}:${task[2]}` } : null;
-  return { action: `${method} ${template}`, target };
+  if (task) return about('task', task, `${task[1]}:${task[2]}`);
+  for (const [pattern, kind] of changeable) {
+    const match = pattern.exec(path);
+    if (match) return about(kind, match);
+  }
+  return null;
+}
+
+/**
+ * The route of an action with its identifiers replaced by `:id`, such as `POST /api/ploeg/work-items/:id/approve`, what
+ * it targets, and the other identifiers of the address, so that nothing the address named is lost. The code of an
+ * editor sign-in is left out.
+ */
+export function describeAction(method: string, path: string): { action: string; target: ActionTarget | null; alsoNamed: string[] } {
+  const about = targetOf(path);
+  const alsoNamed: string[] = [];
+  const template = path.split('/').map((part, index) => {
+    if (index === about?.part) return ':id';
+    if (index < 2 || !identifier.test(part)) return part;
+    if (!signInCode.test(path)) alsoNamed.push(decoded(part));
+    return ':id';
+  }).join('/');
+  return { action: `${method} ${template}`, target: about?.target ?? null, alsoNamed };
 }
 
 /** The inputs of an action as recorded: secrets dropped, text clipped to 500 characters, at most 20 items and three levels deep. */

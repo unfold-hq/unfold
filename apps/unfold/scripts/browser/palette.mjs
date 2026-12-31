@@ -7,9 +7,9 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   const notice = palette.locator('#palette-notice');
   const hash = () => page.evaluate(() => location.hash);
   const route = async target => { await page.evaluate(next => { location.hash = next; }, target); await page.waitForFunction(next => location.hash === `#${next}` && document.getElementById('page-title'), target); };
-  const active = () => page.evaluate(() => { const id = document.getElementById('palette-input')?.getAttribute('aria-activedescendant'); const option = id && document.getElementById(id); return option ? { id, selected: option.getAttribute('aria-selected'), role: option.getAttribute('role'), text: option.querySelector('.palette-option-label')?.textContent } : null; });
+  const active = () => page.evaluate(() => { const id = document.getElementById('palette-input')?.getAttribute('aria-activedescendant'); const option = id && document.getElementById(id); return option ? { id, selected: option.getAttribute('aria-selected'), role: option.getAttribute('role'), text: option.querySelector('.search-result-name')?.textContent } : null; });
   const favicon = () => page.evaluate(() => document.querySelector('link[rel~="icon"]')?.getAttribute('href'));
-  const first = label => page.waitForFunction(text => document.querySelector('#palette-option-0 .palette-option-label')?.textContent === text, label);
+  const first = label => page.waitForFunction(text => document.querySelector('#palette-option-0 .search-result-name')?.textContent === text, label);
   const search = async (text, label) => {
     await page.keyboard.press('Control+k');
     await input.waitFor();
@@ -20,6 +20,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
 
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${base}/#work/105`);
+  await page.reload();
   await page.locator('#page-title').waitFor();
   await page.waitForFunction(() => document.querySelector('link[rel~="icon"]')?.getAttribute('href')?.startsWith('data:image/png;base64,'));
   assert.equal(await page.evaluate(() => document.querySelector('link[rel~="icon"]').getAttribute('type')), 'image/png', 'the favicon shows the dot while something waits on you');
@@ -33,7 +34,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   assert.deepEqual(await active(), { id: 'palette-option-0', selected: 'true', role: 'option', text: 'Round half-cent totals consistently' }, 'the Work Item opened last leads the Recent group');
   assert.deepEqual(await results.getByRole('group').evaluateAll(groups => groups.map(group => group.getAttribute('aria-label'))), ['Recent', 'Commands', 'Go to'], 'commands come before the destinations the sidebar already lists');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Round half-cent totals consistently\s*Ready for review\s*#105/ }).waitFor();
-  await results.getByRole('group', { name: 'Go to' }).getByRole('option', { name: /^Now 10 waiting on you$/ }).waitFor();
+  await results.getByRole('group', { name: 'Go to' }).getByRole('option', { name: /^Now 11 waiting on you$/ }).waitFor();
   await results.getByRole('group', { name: 'Commands' }).getByRole('option', { name: 'Switch to dark theme' }).waitFor();
   await screenshot('palette-empty');
   await page.keyboard.press('ArrowDown');
@@ -85,11 +86,11 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await palette.getByText('No matches for “zzqxv”').waitFor();
   assert.equal(await results.locator('.empty-state').count(), 0, 'the empty state sits outside the listbox');
   assert.deepEqual(await active(), { id: 'palette-option-0', selected: 'true', role: 'option', text: 'Open Work' }, 'without a match the one next step is active');
-  assert.equal(await palette.locator('.palette-hints').isVisible(), false, 'no Move or Open hints without results');
+  assert.equal(await palette.locator('.search-keys').isVisible(), false, 'no Move or Open hints without results');
   await page.waitForFunction(() => document.getElementById('palette-status')?.textContent === 'No matches. Enter opens Work.');
   await screenshot('palette-no-results');
   await input.fill('');
-  await page.waitForFunction(() => ['Show VAT per line on the order confirmation', 'Round half-cent totals consistently'].includes(document.querySelector('#palette-option-0 .palette-option-label')?.textContent));
+  await page.waitForFunction(() => ['Show VAT per line on the order confirmation', 'Round half-cent totals consistently'].includes(document.querySelector('#palette-option-0 .search-result-name')?.textContent));
   await close();
 
   await route('settings/preferences');
@@ -159,7 +160,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await close();
   failNow = false;
   await route('now');
-  assert.equal(await page.evaluate(async () => { const { state } = await import('/core/state.js'); for (let tries = 0; tries < 100 && !state.now.data; tries++) await new Promise(done => setTimeout(done, 50)); return Boolean(state.now.data?.waiting?.length); }), true, 'the Now page loaded');
+  await page.locator('[data-now-row]').first().waitFor();
   for (const query of ['dark', 'help', 'settings', 'rou']) {
     await search(query);
     await page.waitForFunction(() => document.querySelector('#palette-option-0'));
@@ -180,28 +181,27 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     window.Notification = class { static permission = 'default'; static async requestPermission() { this.permission = 'granted'; return 'granted'; } constructor(title, options) { window.shownNotifications.push({ title, ...options }); } close() {} };
     document.hasFocus = () => false;
   });
-  assert.equal(await page.evaluate(async () => { const { state } = await import('/core/state.js'); for (let tries = 0; tries < 100 && !state.now.data; tries++) await new Promise(done => setTimeout(done, 50)); return Boolean(state.now.data?.waiting?.length); }), true, 'the Now page loaded what waits');
+  await page.locator('[data-now-row]').first().waitFor();
   await search('desktop notifications', 'Turn on desktop notifications');
   await page.keyboard.press('Enter');
   await page.locator('#toast').getByText(/^Desktop notifications are on\./).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.prefs')).notify), true, 'the choice is remembered in this browser');
-  const sent = await page.evaluate(async () => {
-    const { state } = await import('/core/state.js');
-    const { applyNowCounts } = await import('/core/counts.js');
-    const previous = state.now.data;
-    const next = { ...previous, waiting: [...previous.waiting, { id: '990', team: 'delivery', state: 'needs_human', title: 'A new item that needs you', updatedAt: new Date().toISOString(), closeReason: 'plan_exhausted', latestShift: { closeReason: 'plan_exhausted', closedAt: new Date().toISOString() } }] };
-    state.now.data = next;
-    applyNowCounts(next);
-    const empty = { ...previous, waiting: [], refused: [] };
-    state.now.data = empty;
-    applyNowCounts(empty);
-    const plain = document.querySelector('link[rel~="icon"]').getAttribute('href');
-    state.now.data = previous;
-    applyNowCounts(previous);
-    return { shown: window.shownNotifications, plain };
-  });
+  let answered = data => data;
+  await page.route('**/api/ploeg/now*', async route => { const response = await route.fetch(); await route.fulfill({ response, json: answered(await response.json()) }); });
+  const readAgain = async change => {
+    answered = change;
+    const read = page.waitForResponse(response => response.url().includes('/api/ploeg/now?refresh=1'));
+    await page.locator('#now-refresh').click();
+    await read;
+    await page.waitForFunction(() => !document.querySelector('#now-refresh[aria-busy]'));
+  };
+  await readAgain(data => ({ ...data, waiting: [...data.waiting, { id: '990', team: 'delivery', state: 'needs_human', title: 'A new item that needs you', updatedAt: new Date().toISOString(), closeReason: 'plan_exhausted', latestShift: { closeReason: 'plan_exhausted', closedAt: new Date().toISOString() } }] }));
+  await readAgain(data => ({ ...data, waiting: [], refused: [], offCourse: [] }));
+  const sent = { shown: await page.evaluate(() => window.shownNotifications), plain: await favicon() };
+  await readAgain(data => data);
+  await page.unroute('**/api/ploeg/now*');
   assert.deepEqual(sent.shown.map(item => [item.title, item.tag]), [['A new item that needs you', 'unfold-waiting-990']], 'one notification for the item that started waiting');
-  assert.equal(sent.plain, 'favicon.svg', 'the plain favicon returns when nothing waits');
+  assert.match(sent.plain, /favicon[^/]*\.svg$/, 'the plain favicon returns when nothing waits');
   assert.match(await favicon(), /^data:image\/png;base64,/);
   await search('desktop notifications', 'Turn off desktop notifications');
   await page.keyboard.press('Enter');
@@ -211,6 +211,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.app-topbar').getByRole('button', { name: 'Search and commands' }).click();
   await input.waitFor();
+  await palette.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
   const sheet = await palette.boundingBox();
   assert.deepEqual([Math.round(sheet.x), Math.round(sheet.width)], [0, 390], 'the palette is a full-width sheet on phones');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.getElementById('palette').scrollWidth > document.getElementById('palette').clientWidth), false, 'the phone palette overflows horizontally');
@@ -234,8 +235,8 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     await page.locator('#page-title').waitFor();
   };
   const secret = { kind: 'work', id: '4242', title: 'Confidential acquisition of Acme', at: new Date().toISOString() };
-  await page.goto(`${liveBase}/#settings/accounts`);
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.goto(`${liveBase}/#settings/connections`);
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await page.evaluate(entry => localStorage.setItem('unfold.recent', JSON.stringify([entry])), secret);
   await signIn();
   await search('');
@@ -248,21 +249,21 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   assert.equal(await page.evaluate(() => localStorage.getItem('unfold.recent')), null, 'and are dropped from this browser');
   await close();
   await route('work/4242');
-  await route('settings/accounts');
+  await route('settings/connections');
   await search('');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Work Item #4242/ }).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.recent')).user === 'someone-else'), false, 'the list now belongs to this account');
   await input.fill('sign out');
   await first('Sign out');
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await signIn();
   await search('');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Work Item #4242/ }).waitFor();
   await input.fill('sign out');
   await first('Sign out');
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await page.goto(`${base}/#runs`);
   await page.getByRole('heading', { level: 1, name: 'Runs', exact: true }).waitFor();
 }

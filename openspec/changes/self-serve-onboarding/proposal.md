@@ -108,7 +108,7 @@ Everything below is **proposed**; nothing of it is built.
   [ADR-0047](../../../docs/adr/adr-0047-unfold-describes-a-repository-with-the-ai-codebase-maturity-model-and-delivers-at-level-5.md).
 - **Fixes to what exists.** Saved sources get the Ploeg target that import
   binding needs (today `task_binding_unconfigured`,
-  [task-binding.ts](../../../apps/unfold/src/task-binding.ts)); the Tasks
+  [task-binding.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/task-binding.ts)); the Tasks
   page's "How connections work" dialog stops describing a configuration-only
   flow.
 - **Time to first agent pull request and time to first task pull request as

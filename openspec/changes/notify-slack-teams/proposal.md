@@ -31,6 +31,8 @@ Application: `apps/unfold`. Ticket: none yet.
 - Operations sections *Slack* and *Microsoft Teams*, API and OpenAPI rows, the
   Tenant export classification of the new tables.
 
+The Teams adapter and both flags were removed on 2026-12-26 ([ADR 0090](../../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md)). Slack stays, decided by its settings.
+
 ## Non-goals
 
 - Interactive Teams cards. They need a Teams app with a bot and an Azure

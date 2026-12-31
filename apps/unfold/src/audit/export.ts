@@ -49,23 +49,21 @@ export function otlpRecord(record: StoredAuditRecord): OtlpLogRecord {
 export type AuditOtlpTarget = { url: string; headers: Record<string, string> };
 
 /**
- * Sends each Tenant's new records, oldest first, to the OTLP endpoint while `enabled(tenant)` holds. A batch the
+ * Sends each Tenant's new records, oldest first, to the OTLP endpoint. A batch the
  * collector refuses stays unsent and is retried from the last accepted sequence on the next flush; the records stay.
  */
 export class AuditOtlpExporter {
   private readonly chain: AuditChain;
   private readonly target: AuditOtlpTarget;
-  private readonly enabled: (tenant: string) => Promise<boolean>;
   private readonly environment: string;
   private readonly fetcher: typeof fetch;
   private readonly warn: (message: string) => void;
   private flushing: Promise<boolean> | undefined;
   private again = false;
 
-  constructor(options: { chain: AuditChain; target: AuditOtlpTarget; enabled: (tenant: string) => Promise<boolean>; environment: string; fetch?: typeof fetch; warn: (message: string) => void }) {
+  constructor(options: { chain: AuditChain; target: AuditOtlpTarget; environment: string; fetch?: typeof fetch; warn: (message: string) => void }) {
     this.chain = options.chain;
     this.target = options.target;
-    this.enabled = options.enabled;
     this.environment = options.environment;
     this.fetcher = options.fetch ?? fetch;
     this.warn = options.warn;
@@ -86,7 +84,6 @@ export class AuditOtlpExporter {
 
   private async sendAll(): Promise<boolean> {
     for (const tenant of this.chain.tenants()) {
-      if (!await this.enabled(tenant)) continue;
       for (;;) {
         const records = this.chain.page(tenant, { cursor: this.chain.exportedThrough(tenant), limit: exportBatch });
         if (!records.length) break;

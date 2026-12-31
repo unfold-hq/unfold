@@ -16,7 +16,7 @@ On 2026-11-27 the owner had the value proposition red-teamed. Its findings:
 * Those agencies do not run Kubernetes. A self-hosted-first offering asks them to run a cluster, Ploeg and Unfold before they see one pull request, so it sells them nothing. Money to fund the hosted phase would therefore never come from the self-hosted phase, and the condition in ADR-0005 cannot be met.
 * Self-hosting still matters to the buyers who need sovereignty and inspection (the public sector, the self-hosting community). For them it is the proof that the claims hold, not the first commercial step.
 
-The same day the owner made two related decisions in Ploeg. [Ploeg ADR-0032](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0032-keep-the-dispatch-plane-and-compete-on-authorized-spend.md), as amended on 2026-11-27, positions Ploeg as the open-source governance plane for coding agents you run yourself: a ticket starts only within its budget and you see what each ticket really cost, the agent process never sees your credentials, and every claim is checked against published evidence. A scope freeze, recorded in [Ploeg's decision records](https://github.com/ploeg-hq/ploeg/tree/development/docs/adrs), holds new scope until one outside design partner runs real tickets.
+The same day the owner made a related decision in Ploeg. [Ploeg ADR-0032](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0032-keep-the-dispatch-plane-and-compete-on-authorized-spend.md), as amended on 2026-11-27, positions Ploeg as the open-source governance plane for coding agents you run yourself: a ticket starts only within its budget and you see what each ticket really cost, the agent process never sees your credentials, and every claim is checked against published evidence.
 
 Which comes first commercially: the self-hosted product or the hosted service?
 
@@ -24,7 +24,6 @@ Which comes first commercially: the self-hosted product or the hosted service?
 
 * The first money comes from a buyer who will pay soon, and that buyer does not run Kubernetes.
 * Every claim Unfold and Ploeg make stays checkable by running the open-source code yourself ([ADR-0050](adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)).
-* The scope freeze: no new product surface until one outside design partner runs real tickets.
 * Work already decided for hosting (one Tenant per Agency, one identity broker, per-Tenant SCIM, the public GitHub App) is reused, not redone.
 
 ## Considered Options
@@ -41,8 +40,7 @@ Chosen option: "**Hosted first for a handful of agencies; self-hosted stays supp
 2. **Self-hosted stays supported.** The open-source release, the self-hosting guides and the owner's own installations keep working, and no feature is held back from the open-source code (ADR-0005). Self-hosting is the trust and sovereignty proof for the public sector and the self-hosting community, not the first thing Unfold sells.
 3. **This replaces ADR-0005's phase condition.** Hosted spending, hosting, legal and sales steps no longer wait for the self-hosted phase to work and fund them. Everything else in ADR-0005 stands, including the first segment, the Editions and the pilot terms.
 4. **Pricing starts from what is decided.** The Token Charge, the Delivery Fee in Credits and the Edition's platform fee ([ADR-0006](adr-0006-the-ticket-is-the-billing-unit.md), ADR-0005) are the starting point for the first agencies.
-5. **The scope freeze bounds the work.** Until one outside design partner runs real tickets, hosted work is limited to what that partner needs to run them: the Tenant and sign-in work below, and an environment to run it in.
-6. **Where hosted Unfold runs is not decided here.** Its desired state lives in the repository of the cluster that runs it, never in this repository.
+5. **Where hosted Unfold runs is not decided here.** Its desired state lives in the repository of the cluster that runs it, never in this repository.
 
 Not built. No part of the hosted service exists yet; this record changes the order of the work, not the code.
 

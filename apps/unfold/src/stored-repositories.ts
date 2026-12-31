@@ -1,21 +1,20 @@
 import { randomBytes } from 'node:crypto';
-import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AppConfig, Repository, User } from './types.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, ownership, repositoryKey, validTenancyId } from './tenancy.ts';
 import type { ClientProject, ClientProjects } from './integration-store.ts';
+import { forgeAddressRefusal, internalHost } from './forge-address.ts';
 
 /** What Ploeg reported when it registered a repository as a runtime Work Target (Ploeg ADR-0193): the target key, the forge connection that holds the grant, and the readiness of its last inspection. */
 export type PloegRegistration = { target: string; connection: string; readiness: 'ready' | 'not_ready' | 'unknown'; reasons: string[]; prepareAvailable: boolean; registeredAt: string };
 /** A repository an Admin added from the screen (system ADR-0048): owned by the Tenant, keyed by forge host and `owner/name`. */
-export type StoredRepository = { id: string; key: string; url: string; name: string; description: string; baseBranch: string; tenant: string; integrationAccount?: string; ploeg?: PloegRegistration; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+export type StoredRepository = { id: string; key: string; url: string; name: string; description: string; baseBranch: string; tenant: string; integrationAccount?: string; ploeg?: PloegRegistration; sessionLinks?: true; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /**
  * Whether a stored repository is in use; `shadowed` when a configured repository has its key or id, another Tenant's
- * repository has its `owner/name`, or its forge host is not one the configuration uses; `off` while the
- * `repositories.stored` flag is off.
+ * repository has its `owner/name`, or its forge host is not one the configuration uses.
  */
-export type RepositoryState = 'active' | 'shadowed' | 'off';
+export type RepositoryState = 'active' | 'shadowed';
 /** A Client Project's permission to route work to a repository. */
 export type RepositoryGrant = { clientProject: string; name: string; grantedAt: string; grantedBy: string };
 /** A stored repository as people see it. */
@@ -23,24 +22,17 @@ export type PublicRepository = StoredRepository & { state: RepositoryState; mana
 /** A Repository Grant added or removed, for the audit trail. */
 export type GrantChange = { action: 'create' | 'delete'; repository: StoredRepository; project: ClientProject; user: User };
 
-type Access = { enforced: boolean; manages(user: User, tenant: string): boolean; sees(user: User, tenant: string): boolean; now(): string; log(event: string, fields: Record<string, unknown>): void };
+type Access = { enforced: boolean; manages(user: User, tenant: string): boolean; connects(user: User, tenant: string, keys: string[]): boolean; sees(user: User, tenant: string): boolean; now(): string; log(event: string, fields: Record<string, unknown>): void };
 
 const repositoryId = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Every stored repository id starts with this, and the ids Unfold gives them never equal a configured id. */
 export const storedIdPrefix = 'r-';
-const internalSuffixes = ['.local', '.localhost', '.internal', '.lan', '.home.arpa', '.svc', '.cluster.local', '.corp', '.intranet'];
 const branch = /^(?!.*\.\.)(?!\/)(?!.*\/$)[A-Za-z0-9._/-]{1,255}$/;
 const maxRepositories = 500;
 
 function text(value: unknown, label: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/.test(value)) throw new TaskError(400, 'repository_invalid', `${label} must be text of 1 to ${max} characters.`);
   return value.trim();
-}
-
-/** A host Unfold never reaches for a stored repository: an IP address, a name without a dot, or a name only a private network resolves. */
-export function internalHost(host: string): boolean {
-  const name = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  return isIP(name) !== 0 || !name.includes('.') || name === 'localhost' || internalSuffixes.some(suffix => name.endsWith(suffix));
 }
 
 const hostOf = (key: string) => key.startsWith('path:') ? undefined : key.slice(0, key.indexOf('/'));
@@ -50,9 +42,9 @@ function forgeUrl(value: unknown): { url: string; key: string } {
   const url = text(value, 'Repository URL', 2048);
   let parsed: URL;
   try { parsed = new URL(url); } catch { throw new TaskError(400, 'repository_invalid', 'Repository URL must be an HTTPS address such as https://github.com/acme/shop.'); }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) throw new TaskError(400, 'repository_invalid', 'Repository URL must be an HTTPS address without a user name, password, query or fragment.');
-  if (parsed.port) throw new TaskError(400, 'repository_invalid', 'Repository URL must use the forge\'s standard HTTPS port.');
-  if (internalHost(parsed.hostname)) throw new TaskError(400, 'repository_invalid', 'Repository URL must name a public forge host, not an address or an internal name.');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new TaskError(400, 'repository_invalid', 'Repository URL must be an HTTPS address without a user name, password, query or fragment.');
+  const refusal = forgeAddressRefusal(url);
+  if (refusal) throw new TaskError(400, 'repository_invalid', `Repository URL must be ${refusal.needs}. ${refusal.found}.`);
   const key = repositoryKey(url);
   if (key.split('/').length < 3) throw new TaskError(400, 'repository_invalid', 'Repository URL must name the owner and the repository, such as https://github.com/acme/shop.');
   return { url: url.replace(/\/+$/, ''), key };
@@ -75,7 +67,6 @@ export class StoredRepositories {
   private readonly projects: ClientProjects;
   private readonly access: Access;
   private readonly listeners: ((change: GrantChange) => void)[] = [];
-  private joined = false;
 
   constructor(db: DatabaseSync, config: AppConfig, projects: ClientProjects, access: Access) {
     this.db = db;
@@ -112,7 +103,6 @@ export class StoredRepositories {
    * host, or when its forge host is not one the configuration uses and Ploeg did not register it.
    */
   state(repository: StoredRepository): RepositoryState {
-    if (!this.joined) return 'off';
     const path = pathOf(repository.key);
     const host = hostOf(repository.key);
     if (!host || internalHost(host) || (!this.forgeHosts().has(host) && !repository.ploeg)) return 'shadowed';
@@ -120,21 +110,13 @@ export class StoredRepositories {
     return this.repositories().some(other => other.id !== repository.id && other.tenant !== repository.tenant && pathOf(other.key) === path) ? 'shadowed' : 'active';
   }
 
-  /** Whether stored repositories join `config.repositories`: only while the `repositories.stored` flag is on. Answers whether that changed. */
-  join(on: boolean): boolean {
-    if (this.joined === on) return false;
-    this.joined = on;
-    return true;
-  }
-
-  /** Puts the stored repositories into `config.repositories` after the configured ones, replacing what an earlier sync put there. While they may not join, it only takes them out. */
+  /** Puts the stored repositories into `config.repositories` after the configured ones, replacing what an earlier sync put there. */
   sync(): void {
     const list = this.config.repositories;
     for (let index = list.length - 1; index >= 0; index--) if (list[index].stored) list.splice(index, 1);
-    if (!this.joined) return;
     for (const repository of this.repositories()) {
       if (this.state(repository) !== 'active') { this.access.log('repositories.shadowed', { repository: repository.id, key: repository.key }); continue; }
-      list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, verify: [], tenant: repository.tenant, stored: true });
+      list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, tenant: repository.tenant, ...(repository.sessionLinks ? { sessionLinks: true } : {}), stored: true });
     }
   }
 
@@ -145,12 +127,17 @@ export class StoredRepositories {
   /** The stored repositories of the Tenants `user` reaches. */
   list(user: User): PublicRepository[] { return this.repositories().filter(repository => this.access.sees(user, repository.tenant)).map(repository => this.publicRepository(user, repository)); }
 
-  private owned(user: User, id: string): StoredRepository {
+  private reached(user: User, id: string): StoredRepository {
     const repository = this.repository(id);
     if (!repository || !this.access.sees(user, repository.tenant)) {
       if (!repository && this.configured().some(entry => entry.id === id && this.access.sees(user, ownership(entry).tenant))) throw new TaskError(409, 'repository_read_only', 'This repository is in the server configuration, so it is changed there and not here.');
       throw new TaskError(404, 'repository_not_found', 'There is no such repository. Reload the page to see the ones there are.');
     }
+    return repository;
+  }
+
+  private owned(user: User, id: string): StoredRepository {
+    const repository = this.reached(user, id);
     if (!this.access.manages(user, repository.tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${repository.tenant}` : ''} changes repositories.`);
     return repository;
   }
@@ -171,14 +158,19 @@ export class StoredRepositories {
 
   /**
    * Refuses, before Ploeg is asked anything, a repository Unfold could not store after Ploeg registered it: one the
-   * Tenant already has, stored or configured, or one past the limit of repositories added from the screen.
+   * Tenant already has, stored or configured, or one past the limit of repositories added from the screen. An
+   * administrator adds any repository, a Maintainer the ones they maintain.
    */
   admitRegistration(user: User, url: string, tenant = defaultTenant): void {
-    if (!this.access.manages(user, tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
     const { key } = forgeUrl(url);
+    this.admitAdding(user, tenant, key);
     const stored = this.repositories();
     if (stored.some(entry => entry.tenant === tenant && entry.key === key) || this.configured().some(entry => ownership(entry).tenant === tenant && repositoryKey(entry.url) === key)) throw new TaskError(409, 'repository_exists', `This Tenant already has ${key}, so Unfold asked Ploeg nothing.`);
     if (stored.length >= maxRepositories) throw new TaskError(409, 'repository_invalid', `Unfold keeps at most ${maxRepositories} repositories added from the screen. Remove one first; Unfold asked Ploeg nothing.`);
+  }
+
+  private admitAdding(user: User, tenant: string, key: string): void {
+    if (!this.access.connects(user, tenant, [key])) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
   }
 
   /** Stores a repository Ploeg registered as a runtime Work Target and grants it to Own work. Its forge host comes from Ploeg's forge connection, so it need not be one the configuration uses. */
@@ -190,8 +182,9 @@ export class StoredRepositories {
   create(user: User, input: Record<string, unknown>, registration?: PloegRegistration): PublicRepository {
     const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : input.tenant;
     if (!validTenancyId(tenant)) throw new TaskError(400, 'repository_invalid', 'Tenant must be a Tenant id: lower-case letters, digits and inner hyphens.');
-    if (!this.access.manages(user, tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
+    if (!registration && !this.access.manages(user, tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
     const { url, key } = forgeUrl(input.url);
+    this.admitAdding(user, tenant, key);
     const stored = this.repositories();
     if (stored.length >= maxRepositories) throw new TaskError(409, 'repository_invalid', `Unfold keeps at most ${maxRepositories} repositories added from the screen. Remove one first.`);
     if (stored.some(entry => entry.tenant === tenant && entry.key === key) || this.configured().some(entry => ownership(entry).tenant === tenant && repositoryKey(entry.url) === key)) throw new TaskError(409, 'repository_exists', `This Tenant already has ${key}.`);
@@ -228,6 +221,40 @@ export class StoredRepositories {
     };
     this.db.prepare('UPDATE repositories SET body=? WHERE id=?').run(JSON.stringify(repository), id);
     return this.publicRepository(user, repository);
+  }
+
+  /** Records that Ploeg reaches a stored repository through another forge connection now, kept under `integrationAccount`. */
+  reachThrough(user: User, id: string, connection: string, integrationAccount?: string): void {
+    const { integrationAccount: _, ...repository } = this.owned(user, id);
+    if (!repository.ploeg) throw new TaskError(409, 'repository_read_only', 'Ploeg does not reach this repository through a connection made from the screen.');
+    const account = this.forgeAccount(integrationAccount, repository.tenant);
+    this.db.prepare('UPDATE repositories SET integration_account_id=?, body=? WHERE id=?').run(account ?? null, JSON.stringify({ ...repository, ...(account ? { integrationAccount: account } : {}), ploeg: { ...repository.ploeg, connection }, updatedAt: this.access.now(), updatedBy: user.name }), id);
+  }
+
+  /** Lets the commits and pull requests of Linked Sessions on a stored repository carry the address of their page, or keeps it out, for an administrator or a Maintainer of it. */
+  linkSessions(user: User, id: string, on: boolean): void {
+    const { sessionLinks: _, ...repository } = this.reached(user, id);
+    if (!this.access.connects(user, repository.tenant, [repository.key])) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${repository.tenant}` : ''} or a Maintainer of the repository changes this.`);
+    this.db.prepare('UPDATE repositories SET body=? WHERE id=?').run(JSON.stringify({ ...repository, ...(on ? { sessionLinks: true } : {}), updatedAt: this.access.now(), updatedBy: user.name }), id);
+  }
+
+  /** Grants a stored repository to a Client Project of its own Tenant, next to Own work, for an administrator or a Maintainer of it. A grant that exists changes nothing. */
+  grant(user: User, id: string, project: ClientProject): void {
+    const repository = this.reached(user, id);
+    if (!this.access.connects(user, repository.tenant, [repository.key])) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${repository.tenant}` : ''} changes repositories.`);
+    if (repository.tenant !== project.tenant) throw new TaskError(400, 'repository_invalid', 'A repository goes to a project of its own Tenant only.');
+    const added = this.db.prepare('INSERT OR IGNORE INTO repository_grants(client_project_id,repository_id,granted_at,granted_by) VALUES(?,?,?,?)').run(project.id, id, this.access.now(), user.name);
+    if (Number(added.changes)) for (const listener of this.listeners) listener({ action: 'create', repository, project, user });
+  }
+
+  /** Takes a Client Project's grant of one stored repository back, or all its grants without `id`. The repository itself and its grant to Own work stay. */
+  revoke(user: User, project: ClientProject, id?: string): void {
+    if (project.isDefault) return;
+    const held = (this.db.prepare('SELECT repository_id FROM repository_grants WHERE client_project_id=?').all(project.id) as { repository_id: string }[]).map(row => row.repository_id);
+    for (const granted of held.filter(entry => id === undefined || entry === id)) {
+      this.db.prepare('DELETE FROM repository_grants WHERE client_project_id=? AND repository_id=?').run(project.id, granted);
+      for (const listener of this.listeners) listener({ action: 'delete', repository: this.repository(granted)!, project, user });
+    }
   }
 
   /** Removes a stored repository and its Repository Grants. Refused while `usedBy` names something that still uses it. */

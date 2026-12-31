@@ -1,27 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assignmentEvent, canHandOff, commentOnIssue, createIssue, describeIssueTarget, filesIssues, handoffUnsupported, readIssueState, sourceLinkProvider, validateTaskSources, type FiledIssue, type TaskSourceConfig } from '../src/tasks.ts';
 import { registerTaskProvider, taskProvider, taskProviders, trackerReference, ploegTrackerReference, referencePrefixes, type TaskProviderAdapter } from '../src/task-providers/index.ts';
 import { readOne, listPage } from '../src/task-providers/shared.ts';
 import { descriptionMarkdown } from '../src/rich-text.ts';
-import { itemRef } from '../src/cards/assemble.ts';
 import { branchReferences, trackerReferences } from '../src/linked-sessions.ts';
 import { Links, LinkError, isLinkProvider, linkProviderLabel, linkProviders } from '../src/links.ts';
-import { createDeliveryPublisher, GitHubPublisher, GitLabPublisher, publicationMarker, type PublicationRecord } from '../src/delivery-publisher.ts';
-import { validateDeliveryConfig } from '../src/delivery-config.ts';
 import { reportSettings, ReportService } from '../src/reports.ts';
 import { Store } from '../src/store.ts';
 import type { AppConfig, Repository } from '../src/types.ts';
 
 const ploeg = { url: 'https://ploeg.example', tokenEnv: 'PLOEG_TOKEN' };
-const repositories: Repository[] = [{ id: 'orders', name: 'Orders', description: '', url: 'https://forge.example/team/orders.git', baseBranch: 'main', verify: ['node', '--test'] }];
+const repositories: Repository[] = [{ id: 'orders', name: 'Orders', description: '', url: 'https://forge.example/team/orders.git', baseBranch: 'main' }];
 const sourceOf = (provider: string, overrides: Partial<TaskSourceConfig> = {}): TaskSourceConfig => ({ id: `${provider}-tasks`, name: provider, provider, baseUrl: 'https://tracker.example/api/v1', project: '42', repositoryId: 'orders', executionOwner: 'ploeg', token: 'tracker-token', ...overrides });
 
 async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void) {
@@ -48,17 +43,6 @@ test('every registry refuses a provider no adapter registered', async () => {
   assert.equal(isLinkProvider('jira'), false);
   assert.throws(() => links.describe('u1', 'jira'), (error: unknown) => error instanceof LinkError && error.status === 404);
   assert.equal(await links.token('u1', 'jira'), undefined);
-
-  assert.throws(() => createDeliveryPublisher({ kind: 'bitbucket', apiUrl: 'https://api.bitbucket.org/2.0', tokenEnv: 'PUBLISHER_TOKEN' }), /not a registered forge/);
-  const config = { dataDir: '/nonexistent', repositories: [{ id: 'orders', url: 'https://forge.example/team/orders.git' }], execution: { team: 'delivery' }, ploeg: { tokenEnv: 'EXECUTOR_TOKEN' }, runtime: { agentEnvironment: [] } } as unknown as AppConfig;
-  const policy = { repositoryId: 'orders', approvedBaseSha: 'a'.repeat(40), approvedBaseBundle: '/srv/base.bundle', image: `sha256:${'b'.repeat(64)}`, directory: '/srv/policy', files: { 'package.json': 'c'.repeat(64) }, protectedPaths: [], checks: [{ id: 'test', argv: ['/usr/bin/node', '--test'], stdout: '', exitCode: 0 }] };
-  const delivery = (publisher: unknown) => validateDeliveryConfig({ verifierTokenEnv: 'VERIFIER_TOKEN', policies: [policy], publisher }, config);
-  assert.throws(() => delivery({ kind: 'bitbucket', apiUrl: 'https://api.bitbucket.org/2.0', tokenEnv: 'PUBLISHER_TOKEN' }), /delivery.publisher requires a kind of forgejo, github, gitlab/);
-  assert.equal(delivery({ kind: 'github', apiUrl: 'https://api.github.com', tokenEnv: 'PUBLISHER_TOKEN' })?.publisher?.kind, 'github');
-  assert.equal(delivery({ kind: 'github', apiUrl: 'https://github.example/api/v3', tokenEnv: 'PUBLISHER_TOKEN' })?.publisher?.apiUrl, 'https://github.example/api/v3');
-  assert.throws(() => delivery({ kind: 'github', apiUrl: 'https://github.example/api/v1', tokenEnv: 'PUBLISHER_TOKEN' }), /delivery.publisher/);
-  assert.equal(delivery({ kind: 'gitlab', apiUrl: 'https://gitlab.example/api/v4', tokenEnv: 'PUBLISHER_TOKEN' })?.publisher?.kind, 'gitlab');
-  assert.throws(() => delivery({ kind: 'gitlab', apiUrl: 'https://gitlab.example/api/v3', tokenEnv: 'PUBLISHER_TOKEN' }), /delivery.publisher/);
 });
 
 test('each task provider adapter declares its capabilities and the shared code honours them', () => {
@@ -67,7 +51,7 @@ test('each task provider adapter declares its capabilities and the shared code h
     github: { handoff: false, issues: true, html: false, routes: false, fixture: false },
     gitlab: { handoff: false, issues: false, html: false, link: 'gitlab', routes: false, fixture: false },
     vikunja: { handoff: true, issues: true, html: true, reference: 'VIK-7', routes: true, fixture: false },
-    clickup: { handoff: true, issues: false, html: false, link: 'clickup', routes: false, fixture: false },
+    clickup: { handoff: true, issues: true, html: false, link: 'clickup', routes: false, fixture: false },
     jira: { handoff: false, issues: true, html: true, routes: false, fixture: false },
     demo: { handoff: false, issues: false, html: false, routes: false, fixture: true },
   };
@@ -101,10 +85,6 @@ test('a tracker reference is the adapter\'s format: Vikunja keeps its prefix, Pl
   assert.equal(trackerReference('github', '12'), undefined);
   assert.equal(trackerReference('jira', 'OPS-12'), 'OPS-12', 'a Jira issue key is its own reference');
   assert.equal(trackerReference('jira', '12'), undefined, 'a bare number is no Jira key');
-  assert.equal(itemRef('vikunja', '12'), 'VIK-12');
-  assert.equal(itemRef('', '12'), 'VIK-12');
-  assert.equal(itemRef('github', '12'), 'github-12');
-  assert.equal(itemRef('manual', '12'), '');
   assert.deepEqual(referencePrefixes(), { vik: 'vikunja' });
   assert.deepEqual(branchReferences('feat/vik-2051-login').map(entry => entry.ref), ['VIK-2051']);
   assert.deepEqual(branchReferences('feat/gh-12-login'), [], 'a prefix no adapter supplies names no tracker');
@@ -112,156 +92,6 @@ test('a tracker reference is the adapter\'s format: Vikunja keeps its prefix, Pl
 });
 
 type Call = { method: string; path: string; authorization: string; body: string };
-
-async function fakeForge(kind: 'github' | 'gitlab', token: string) {
-  const root = await mkdtemp(join(tmpdir(), `unfold-${kind}-forge-`));
-  const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', HOME: root, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
-  const work = join(root, 'work');
-  await mkdir(work);
-  execFileSync('git', ['init', '--quiet', '--initial-branch=main', work], { env });
-  await writeFile(join(work, 'README.md'), 'base\n');
-  execFileSync('git', ['add', 'README.md'], { cwd: work, env });
-  execFileSync('git', ['commit', '--quiet', '-m', 'base'], { cwd: work, env });
-  const namespace = kind === 'gitlab' ? 'group/sub' : 'owner';
-  const projects = join(root, 'forge');
-  await mkdir(join(projects, namespace), { recursive: true });
-  const bare = join(projects, namespace, 'repo.git');
-  execFileSync('git', ['clone', '--bare', '--quiet', work, bare], { env });
-  execFileSync('git', ['config', 'http.receivepack', 'true'], { env: { ...env, GIT_DIR: bare } });
-  await writeFile(join(work, 'README.md'), 'change\n');
-  execFileSync('git', ['commit', '--quiet', '-am', 'change'], { cwd: work, env });
-  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: work, env }).toString().trim();
-  const headOf = (branch: string) => { try { return execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { env: { ...env, GIT_DIR: bare }, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
-  const calls: Call[] = [];
-  const pulls: { number: number; title: string; body: string; head: string; base: string; state: string; labels: string[] }[] = [];
-  const labels: string[] = [];
-  const gitUser = kind === 'github' ? 'x-access-token' : 'oauth2';
-  let origin = '';
-  const page = (pull: typeof pulls[number]) => kind === 'github'
-    ? { number: pull.number, html_url: `${origin}/owner/repo/pull/${pull.number}`, body: pull.body, state: pull.state, user: { login: 'unfold-bot' }, head: { ref: pull.head, sha: headOf(pull.head), repo: { full_name: 'Owner/Repo' } }, base: { ref: pull.base, repo: { full_name: 'owner/repo' } } }
-    : { iid: pull.number, web_url: `${origin}/group/sub/repo/-/merge_requests/${pull.number}`, description: pull.body, state: pull.state, author: { username: 'unfold-bot' }, source_branch: pull.head, target_branch: pull.base, sha: headOf(pull.head), source_project_id: 9, target_project_id: 9, labels: pull.labels };
-  const server = await listen(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://forge.invalid');
-    const raw = request.url ?? '/';
-    if (url.pathname.includes('.git/')) {
-      const [user, ...secret] = Buffer.from((request.headers.authorization ?? '').replace(/^Basic /, ''), 'base64').toString().split(':');
-      if (user !== gitUser || secret.join(':') !== token) { response.writeHead(401, { 'www-authenticate': 'Basic realm="forge"' }); response.end(); return; }
-      const cgi = spawn('git', ['http-backend'], { env: { ...env, GIT_PROJECT_ROOT: projects, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: url.pathname, QUERY_STRING: url.search.slice(1), REQUEST_METHOD: request.method ?? 'GET', CONTENT_TYPE: request.headers['content-type'] ?? '', REMOTE_USER: 'publisher', REMOTE_ADDR: '127.0.0.1', ...(request.headers['git-protocol'] ? { GIT_PROTOCOL: String(request.headers['git-protocol']) } : {}) } });
-      request.pipe(cgi.stdin);
-      const chunks: Buffer[] = []; cgi.stdout.on('data', chunk => chunks.push(chunk)); cgi.stderr.resume();
-      cgi.on('close', () => {
-        const output = Buffer.concat(chunks); const split = output.indexOf('\r\n\r\n');
-        const headers: Record<string, string> = {}; let status = 200;
-        for (const line of output.subarray(0, split).toString().split('\r\n')) { const [key, ...rest] = line.split(':'); const value = rest.join(':').trim(); if (key.toLowerCase() === 'status') status = Number(value.split(' ')[0]); else headers[key] = value; }
-        response.writeHead(status, headers); response.end(output.subarray(split + 4));
-      });
-      return;
-    }
-    const body = (await readBody(request)).toString();
-    calls.push({ method: request.method ?? 'GET', path: raw, authorization: String(request.headers.authorization ?? ''), body });
-    if (request.headers.authorization !== `Bearer ${token}`) return reply(response, 401, { message: 'unauthorized' });
-    const input = body ? JSON.parse(body) : {};
-    if (kind === 'github') {
-      const base = '/api/v3/repos/owner/repo';
-      if (raw === `${base}/labels/ai-generated`) return labels.length ? reply(response, 200, { name: 'ai-generated' }) : reply(response, 404, { message: 'Not Found' });
-      if (request.method === 'POST' && raw === `${base}/labels`) { labels.push(input.name); return reply(response, 201, input); }
-      if (request.method === 'POST' && raw === `${base}/pulls`) {
-        if (pulls.some(pull => pull.state === 'open' && pull.head === input.head)) return reply(response, 422, { message: 'Validation Failed', errors: [{ message: 'A pull request already exists' }] });
-        const pull = { number: pulls.length + 1, title: input.title, body: input.body, head: input.head, base: input.base, state: 'open', labels: [] as string[] }; pulls.push(pull);
-        return reply(response, 201, page(pull));
-      }
-      const added = /\/issues\/(\d+)\/labels$/.exec(url.pathname);
-      if (request.method === 'POST' && added) { pulls.find(pull => pull.number === Number(added[1]))!.labels.push(...input.labels); return reply(response, 200, input.labels.map((name: string) => ({ name }))); }
-      if (request.method === 'GET' && url.pathname === `${base}/pulls`) return reply(response, 200, pulls.filter(pull => pull.state === url.searchParams.get('state') && `owner:${pull.head}` === url.searchParams.get('head')).map(page));
-      const single = new RegExp(`^${base}/pulls/(\\d+)$`).exec(url.pathname);
-      const pull = single ? pulls.find(item => item.number === Number(single[1])) : undefined;
-      if (single && !pull) return reply(response, 404, { message: 'Not Found' });
-      if (request.method === 'PATCH' && pull) { pull.state = input.state; return reply(response, 200, page(pull)); }
-      if (request.method === 'GET' && pull) return reply(response, 200, page(pull));
-    } else {
-      const base = '/api/v4/projects/group%2Fsub%2Frepo';
-      if (raw === `${base}/labels/ai-generated`) return labels.length ? reply(response, 200, { name: 'ai-generated' }) : reply(response, 404, { message: '404 Label Not Found' });
-      if (request.method === 'POST' && raw === `${base}/labels`) { labels.push(input.name); return reply(response, 201, input); }
-      if (request.method === 'POST' && raw === `${base}/merge_requests`) {
-        if (pulls.some(pull => pull.state === 'opened' && pull.head === input.source_branch)) return reply(response, 409, { message: ['Another open merge request already exists for this source branch'] });
-        const pull = { number: pulls.length + 1, title: input.title, body: input.description, head: input.source_branch, base: input.target_branch, state: 'opened', labels: input.labels ? [input.labels] : [] }; pulls.push(pull);
-        return reply(response, 201, page(pull));
-      }
-      if (request.method === 'GET' && url.pathname === `${base}/merge_requests`) return reply(response, 200, pulls.filter(pull => pull.state === url.searchParams.get('state') && pull.head === url.searchParams.get('source_branch')).map(page));
-      const single = new RegExp(`^${base.replace(/%/g, '%')}/merge_requests/(\\d+)$`).exec(url.pathname);
-      const pull = single ? pulls.find(item => item.number === Number(single[1])) : undefined;
-      if (single && !pull) return reply(response, 404, { message: '404 Not found' });
-      if (request.method === 'PUT' && pull) { if (input.state_event === 'close') pull.state = 'closed'; return reply(response, 200, page(pull)); }
-      if (request.method === 'GET' && pull) return reply(response, 200, page(pull));
-    }
-    reply(response, 404, { message: 'not found' });
-  });
-  origin = server.origin;
-  return { calls, pulls, labels, sha, gitDirectory: join(work, '.git'), headOf, origin, close: async () => { await server.close(); await rm(root, { recursive: true, force: true }); } };
-}
-
-const facts = (sha: string) => ({ workItemId: '7', sessionId: 's1', sessionUrl: 'https://unfold.example/#session/s1', title: 'Fix rounding', candidateId: 'c'.repeat(32), receiptId: 'r'.repeat(32), approvalId: 'a'.repeat(32), canonicalSha: sha, baseSha: 'b'.repeat(40), treeSha: 't'.repeat(40), policySha256: 'p'.repeat(64), verifierId: 'unfold-docker-v1', approver: 'owner' });
-
-for (const kind of ['github', 'gitlab'] as const) {
-  test(`the ${kind} publisher pushes the branch and opens one labelled proposal through the REST API, and finds it again after a restart`, async t => {
-    const token = `${kind}-publisher-token-0123456789`;
-    process.env.UNFOLD_REGISTRY_PUBLISHER_TOKEN = token;
-    const forge = await fakeForge(kind, token);
-    t.after(() => forge.close());
-    const apiUrl = `${forge.origin}${kind === 'github' ? '/api/v3' : '/api/v4'}`;
-    const publisher = createDeliveryPublisher({ kind, apiUrl, tokenEnv: 'UNFOLD_REGISTRY_PUBLISHER_TOKEN', username: 'unfold-bot' }, { plainHttp: true });
-    assert.ok(publisher instanceof (kind === 'github' ? GitHubPublisher : GitLabPublisher));
-    const repositoryUrl = `${forge.origin}/${kind === 'github' ? 'owner' : 'group/sub'}/repo.git`;
-    const branch = 'unfold/wi-7/cccccccccccc';
-    const operationId = 'pub-op-1';
-    const record: PublicationRecord = { operationId, branch, baseBranch: 'main', repositoryUrl, phase: 'pushed', facts: facts(forge.sha) };
-
-    assert.equal(await publisher.remoteHead(forge.gitDirectory, repositoryUrl, branch), null);
-    assert.equal(await publisher.push(forge.gitDirectory, repositoryUrl, forge.sha, branch), 'pushed');
-    assert.equal(forge.headOf(branch), forge.sha);
-
-    const body = `${publicationMarker(operationId)}\nVerified delivery candidate.`;
-    const created = await publisher.createPullRequest(repositoryUrl, { head: branch, base: 'main', title: 'Unfold: Fix rounding', body });
-    assert.notEqual(created, 'exists');
-    assert.equal((created as { number: number }).number, 1);
-    assert.deepEqual(forge.pulls[0].labels, ['ai-generated']);
-    assert.deepEqual(forge.labels, ['ai-generated'], 'the label is created once, with its colour and description');
-    assert.equal(await publisher.createPullRequest(repositoryUrl, { head: branch, base: 'main', title: 'again', body }), 'exists');
-    assert.equal(forge.pulls.length, 1);
-
-    assert.equal((await publisher.findPullRequest(record))?.number, 1);
-    assert.equal((await publisher.findPullRequest({ ...record, operationId: 'pub-other' })), undefined, 'a proposal without this operation\'s marker is not ours');
-    const evidence = await publisher.verifiedPullRequest(record, 1);
-    assert.deepEqual(evidence, { number: 1, url: kind === 'github' ? `${forge.origin}/owner/repo/pull/1` : `${forge.origin}/group/sub/repo/-/merge_requests/1` });
-    assert.equal(await publisher.verifiedPullRequest({ ...record, facts: facts('f'.repeat(40)) }, 1), undefined, 'another canonical commit is not this publication');
-    assert.equal(await publisher.verifiedPullRequest(record, 99), undefined);
-    await publisher.closePullRequest(record, 1);
-    assert.equal(forge.pulls[0].state, 'closed');
-
-    const api = forge.calls.map(call => `${call.method} ${call.path.replace(/\?.*$/, '')}`);
-    const prefix = kind === 'github' ? '/api/v3/repos/owner/repo' : '/api/v4/projects/group%2Fsub%2Frepo';
-    const proposals = kind === 'github' ? 'pulls' : 'merge_requests';
-    assert.deepEqual(api, kind === 'github'
-      ? [`POST ${prefix}/pulls`, `GET ${prefix}/labels/ai-generated`, `POST ${prefix}/labels`, `POST ${prefix}/issues/1/labels`, `POST ${prefix}/pulls`, `GET ${prefix}/pulls`, `GET ${prefix}/pulls`, `GET ${prefix}/pulls/1`, `GET ${prefix}/pulls/1`, `GET ${prefix}/pulls/99`, `PATCH ${prefix}/pulls/1`]
-      : [`GET ${prefix}/labels/ai-generated`, `POST ${prefix}/labels`, `POST ${prefix}/merge_requests`, `GET ${prefix}/labels/ai-generated`, `POST ${prefix}/merge_requests`, `GET ${prefix}/merge_requests`, `GET ${prefix}/merge_requests`, `GET ${prefix}/merge_requests/1`, `GET ${prefix}/merge_requests/1`, `GET ${prefix}/merge_requests/99`, `PUT ${prefix}/merge_requests/1`]);
-    assert.ok(forge.calls.every(call => call.authorization === `Bearer ${token}`), 'every API call carries the token as a Bearer header');
-    assert.ok(forge.calls.every(call => !call.path.includes(token)), 'the token never appears in a URL');
-    const posted = JSON.parse(forge.calls.find(call => call.method === 'POST' && call.path.endsWith(`/${proposals}`))!.body);
-    assert.equal(kind === 'github' ? posted.head : posted.source_branch, branch);
-    assert.equal(kind === 'github' ? posted.base : posted.target_branch, 'main');
-    const label = JSON.parse(forge.calls.find(call => call.method === 'POST' && call.path.endsWith('/labels'))!.body);
-    assert.equal(label.description, 'Written by an AI agent. A person reviews it before merge.');
-    assert.equal(label.color, kind === 'github' ? '7c3aed' : '#7c3aed');
-  });
-}
-
-test('the GitHub publisher refuses a plain-HTTP API and a missing token before it calls the forge', async () => {
-  delete process.env.UNFOLD_REGISTRY_MISSING_TOKEN;
-  const record: PublicationRecord = { operationId: 'pub-x', branch: 'unfold/wi-1/x', baseBranch: 'main', repositoryUrl: 'https://github.example/owner/repo.git', phase: 'pushed', facts: facts('a'.repeat(40)) };
-  await assert.rejects(new GitHubPublisher({ kind: 'github', apiUrl: 'http://github.example/api/v3', tokenEnv: 'UNFOLD_REGISTRY_MISSING_TOKEN' }).findPullRequest(record), { code: 'publisher_unconfigured' });
-  await assert.rejects(new GitHubPublisher({ kind: 'github', apiUrl: 'https://github.example/api/v3', tokenEnv: 'UNFOLD_REGISTRY_MISSING_TOKEN' }).findPullRequest(record), { code: 'publisher_credential_unavailable' });
-  await assert.rejects(new GitLabPublisher({ kind: 'gitlab', apiUrl: 'https://gitlab.example/api/v4', tokenEnv: 'UNFOLD_REGISTRY_MISSING_TOKEN' }).findPullRequest({ ...record, repositoryUrl: 'https://gitlab.example/repo.git' }), { code: 'publication_repository_unsupported' });
-});
 
 test('Report a problem files into a third registered tracker that declares issue filing', async t => {
   const calls: { method: string; path: string; body: string }[] = [];
@@ -293,6 +123,7 @@ test('Report a problem files into a third registered tracker that declares issue
         form.append('file', new Blob([file.bytes], { type: file.type }), file.name);
         return (await call('POST', `/items/${issue.id}/files`, form) as { download: string }).download;
       },
+      holds: async (_source, _project, issue) => /^[A-Z]+-\d+$/.test(issue.id),
       async state(_source, _project, issue, _version, login, call) {
         const item = await call('GET', `/items/${issue.id}`) as { open: boolean; tags: string[]; owner: string | null; notes: { id: number; by: string; text: string; at: string }[] };
         return { open: item.open, labels: item.tags, assigned: Boolean(item.owner), comments: item.notes.map(note => ({ id: String(note.id), author: note.by, text: note.text, at: note.at, mine: note.by === login })) };
@@ -309,8 +140,8 @@ test('Report a problem files into a third registered tracker that declares issue
 
   const source: TaskSourceConfig = { id: 'desk-feedback', name: 'Feedback', provider: 'desk', baseUrl: `${server.origin}/rest`, project: 'ops', repositoryId: 'orders', executionOwner: 'interactive', token: 'desk-token' };
   assert.deepEqual(reportSettings(undefined, [source], 'live'), { source, project: 'ops' }, 'a registered tracker that files issues can be the default target');
-  assert.throws(() => reportSettings({ source: 'nope' }, [source], 'live'), /must name a Forgejo, GitHub, Vikunja, Jira or Desk task source/);
-  assert.throws(() => reportSettings({ provider: 'gitlab', baseUrl: 'https://gitlab.example/api/v4', project: 'a/b', tokenEnv: 'X' }, [], 'live'), /reports.provider must be forgejo, github, vikunja, jira or desk/);
+  assert.throws(() => reportSettings({ source: 'nope' }, [source], 'live'), /must name a Forgejo, GitHub, Vikunja, ClickUp, Jira or Desk task source/);
+  assert.throws(() => reportSettings({ provider: 'gitlab', baseUrl: 'https://gitlab.example/api/v4', project: 'a/b', tokenEnv: 'X' }, [], 'live'), /reports.provider must be forgejo, github, vikunja, clickup, jira or desk/);
 
   const store = new Store(':memory:');
   t.after(() => store.close());

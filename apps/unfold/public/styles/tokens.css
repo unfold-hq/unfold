@@ -31,7 +31,6 @@
   --text-subtle: light-dark(var(--grafiet), oklch(72% 0.016 200));
   --text-disabled: light-dark(oklch(72% 0.012 210), oklch(50% 0.012 210));
   --text-inverse: var(--vel);
-  --text-inverse-muted: oklch(77.9% 0.014 205);
   --text-on-solid: oklch(100% 0 0);
 
   --border-subtle: light-dark(oklch(90.5% 0.007 209), oklch(30.4% 0.012 233));
@@ -104,28 +103,30 @@
   --live-emphasis: oklch(55.1% 0.094 205);
 
   --focus-ring: light-dark(var(--baken), oklch(72% 0.12 18));
+  --focus-ring-field: var(--text);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --focus-ring-inset: -2px;
 
   --font-sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  --font-stretch: 110%;
+  --font-stretch: 100%;
+  --font-stretch-title: 108%;
 
-  --text-2xs: 0.6875rem;
+  --text-2xs: 0.75rem;
   --leading-2xs: 1rem;
-  --text-xs: 0.75rem;
-  --leading-xs: 1rem;
-  --text-sm: 0.8125rem;
+  --text-xs: 0.8125rem;
+  --leading-xs: 1.125rem;
+  --text-sm: 0.875rem;
   --leading-sm: 1.25rem;
-  --text-md: 0.875rem;
-  --leading-md: 1.375rem;
-  --text-lg: 1rem;
+  --text-md: 0.9375rem;
+  --leading-md: 1.5rem;
+  --text-lg: 1.0625rem;
   --leading-lg: 1.5rem;
-  --text-xl: 1.125rem;
+  --text-xl: 1.1875rem;
   --leading-xl: 1.625rem;
-  --text-2xl: 1.375rem;
-  --leading-2xl: 1.75rem;
+  --text-2xl: 1.5rem;
+  --leading-2xl: 1.875rem;
   --text-3xl: 1.75rem;
   --leading-3xl: 2.125rem;
   --text-4xl: 2.25rem;
@@ -139,7 +140,6 @@
   --weight-semibold: 600;
   --weight-title: 650;
   --weight-bold: 700;
-  --weight-wordmark: 800;
 
   --tracking-tight: -0.02em;
   --tracking-snug: -0.01em;
@@ -160,7 +160,6 @@
   --space-8: 2rem;
   --space-10: 2.5rem;
   --space-12: 3rem;
-  --space-16: 4rem;
 
   --control-xs: 1.5rem;
   --control-sm: 1.75rem;
@@ -174,21 +173,18 @@
   --icon-md: 1rem;
   --icon-lg: 1.25rem;
   --icon-xl: 1.5rem;
-  --icon-2xl: 2rem;
   --icon-stroke: 1.75;
   --sidebar-width: 15rem;
-  --sidebar-rail: 3.5rem;
   --topbar-height: 3rem;
   --tabbar-height: 3.5625rem;
   --bottombar-height: 0px;
   --list-width: clamp(20rem, 30%, 27.5rem);
-  --detail-aside: 18.75rem;
   --prose-max: 72ch;
   --form-max: 45rem;
+  --page-reading: 56rem;
   --dialog-sm: 25rem;
   --dialog-md: 35rem;
   --dialog-lg: 45rem;
-  --drawer-width: min(40rem, 100vw - 3rem);
   --toast-width: min(26.25rem, 100vw - 2rem);
 
   --radius-xs: 4px;
@@ -201,7 +197,6 @@
   --border-width: 1px;
   --border-width-strong: 2px;
 
-  --shadow-color: light-dark(oklch(21% 0.02 240), oklch(0% 0 0));
   --shadow-xs: 0 1px 2px light-dark(oklch(21% 0.02 240 / 0.06), oklch(0% 0 0 / 0.30));
   --shadow-sm: 0 1px 2px light-dark(oklch(21% 0.02 240 / 0.06), oklch(0% 0 0 / 0.35)),
     0 1px 3px light-dark(oklch(21% 0.02 240 / 0.08), oklch(0% 0 0 / 0.25));
@@ -215,30 +210,25 @@
     0 8px 16px -4px light-dark(oklch(21% 0.02 240 / 0.10), oklch(0% 0 0 / 0.45)),
     0 32px 64px -16px light-dark(oklch(21% 0.02 240 / 0.28), oklch(0% 0 0 / 0.70));
 
-  --z-base: 0;
   --z-raised: 1;
   --z-sticky: 10;
   --z-sidebar: 20;
   --z-drawer: 30;
   --z-popover: 40;
   --z-toast: 50;
-  --z-curtain: 55;
   --z-skip-link: 60;
 
-  --duration-instant: 50ms;
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
   --duration-slower: 360ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
-  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
   --motion-distance: 1;
 
   --density-row: var(--row);
   --density-pad-y: var(--space-2-5);
   --density-pad-x: var(--space-3);
-  --density-gap: var(--space-4);
 }
 
 :root[data-theme="light"] {
@@ -253,7 +243,6 @@
   --density-row: var(--row-compact);
   --density-pad-y: var(--space-1-5);
   --density-pad-x: var(--space-2-5);
-  --density-gap: var(--space-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,6 @@
 import { api } from '../core/api.js';
 import { $, escape, notify } from '../core/dom.js';
-import { button, iconButton } from '../core/ui.js';
+import { button, dialogFrame, field } from '../components/index.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { confirmAction } from './dialogs.js';
 
@@ -25,9 +25,12 @@ async function allow(element) {
 function deny(element) {
   const { session, request, line } = element.dataset;
   const dialog = $('#confirm-dialog');
-  dialog.className = 'dialog session-dialog sm';
-  dialog.addEventListener('close', () => dialog.classList.remove('session-dialog'), { once: true });
-  dialog.innerHTML = `<form data-form="linked-permission-deny" data-session="${escape(session)}" data-request="${escape(request)}" novalidate><header class="dialog-header"><h2 id="confirm-title">Deny this tool?</h2>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${escape(`Your session asks: ${line}. The agent is told no and carries on.`)}</p><div class="field"><label class="field-label" for="linked-permission-reason">What should it do instead?</label><textarea id="linked-permission-reason" name="reason" rows="3" maxlength="${reasonLimit}" aria-describedby="linked-permission-reason-hint"></textarea><p class="field-hint" id="linked-permission-reason-hint">Optional. The agent reads it as your instruction.</p></div></div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Deny', icon: 'x', variant: 'danger', type: 'submit' })}</footer></form>`;
+  dialog.className = 'dialog sm';
+  dialog.innerHTML = dialogFrame({
+    title: 'Deny this tool?', titleId: 'confirm-title', closeAction: 'close-dialog', form: 'linked-permission-deny', data: { session, request },
+    body: [`<p>${escape(`Your session asks: ${line}. The agent is told no and carries on.`)}</p>`, field({ id: 'linked-permission-reason', name: 'reason', label: 'What should it do instead?', type: 'textarea', rows: 3, maxlength: reasonLimit, optional: true, hint: 'The agent reads it as your instruction.' })],
+    actions: [button({ label: 'Cancel', action: 'close-dialog' }), button({ label: 'Deny', icon: 'x', variant: 'danger', type: 'submit' })],
+  });
   dialog.showModal();
   dialog.querySelector('#linked-permission-reason')?.focus();
 }

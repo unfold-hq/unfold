@@ -1,0 +1,38 @@
+---
+import type { FeatureId } from '../data/features.ts';
+import type { Locale } from '../i18n/config.ts';
+import LimitScene from './scenes/LimitScene.astro';
+import LoopScene from './scenes/LoopScene.astro';
+import MailScene from './scenes/MailScene.astro';
+import MonthsScene from './scenes/MonthsScene.astro';
+import NightScene from './scenes/NightScene.astro';
+import OpinionsScene from './scenes/OpinionsScene.astro';
+import RecordScene from './scenes/RecordScene.astro';
+import ServersScene from './scenes/ServersScene.astro';
+import SprintsScene from './scenes/SprintsScene.astro';
+import TabsScene from './scenes/TabsScene.astro';
+import TerminalsScene from './scenes/TerminalsScene.astro';
+
+interface Props {
+  locale: Locale;
+  id: Exclude<FeatureId, 'review'>;
+}
+
+const { locale, id } = Astro.props;
+const SCENES = {
+  'save-your-limit': LimitScene,
+  'hand-off': SprintsScene,
+  'what-needs-you': TerminalsScene,
+  steer: LoopScene,
+  'in-your-editor': TabsScene,
+  budget: NightScene,
+  results: OpinionsScene,
+  'switch-models': MonthsScene,
+  refine: MailScene,
+  'your-own-servers': ServersScene,
+  record: RecordScene,
+};
+const Scene = SCENES[id];
+---
+
+<Scene locale={locale} />

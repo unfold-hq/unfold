@@ -30,13 +30,7 @@ function element(tag, attributes = {}, ...children) {
 }
 
 function action(label, type, attributes = {}, ...children) { return element('button', { type: 'button', 'data-action': type, ...attributes }, label, ...children); }
-function currency(value) { const amount = value || 0; const digits = amount > 0 && amount < 0.01 ? 5 : amount > 0 && amount < 1 ? 4 : 2; return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: digits }).format(amount); }
-function readable(value) { return String(value ?? '').replaceAll('_', ' ').replaceAll('.', ' · '); }
-function clock(value) { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
-function ago(value) { const seconds = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 1000)); return !Number.isFinite(seconds) ? '' : seconds < 45 ? 'just now' : seconds < 3600 ? `${Math.round(seconds / 60)}m ago` : seconds < 86400 ? `${Math.round(seconds / 3600)}h ago` : `${Math.round(seconds / 86400)}d ago`; }
-function duration(start, end) { if (!start) return ''; const seconds = Math.max(0, Math.round((Date.parse(end || new Date().toISOString()) - Date.parse(start)) / 1000)); return seconds < 60 ? `${seconds}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`; }
 function announce(text) { const node = document.getElementById('announcement'); if (node) node.textContent = text; }
-function fact(label, value, attributes = {}) { return element('div', { className: 'fact', ...attributes }, element('dt', {}, label), element('dd', {}, value)); }
 function safeHttps(value) { try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
 function inline(text) {
   const fragment = document.createDocumentFragment();

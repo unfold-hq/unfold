@@ -11,6 +11,17 @@ RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && addgroup -g 1000 node \
  && adduser -D -u 1000 -G node -h /home/node -s /sbin/nologin node
 
+FROM node AS browser
+WORKDIR /app
+COPY package.json package-lock.json vite.config.mjs ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY public ./public
+COPY src ./src
+COPY languages ./languages
+COPY scripts/build-browser.mjs ./scripts/build-browser.mjs
+COPY scripts/languages ./scripts/languages
+RUN npm run browser:build
+
 FROM node AS stage
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -18,6 +29,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY src ./src
 COPY ploeg-release.json ./ploeg-release.json
 COPY public ./public
+COPY --from=browser /app/dist ./dist
 COPY examples ./examples
 COPY scripts ./scripts
 COPY changes ./changes
@@ -25,6 +37,7 @@ COPY extensions/claude-code/skills/unfold ./extensions/claude-code/skills/unfold
 COPY extensions/claude-code/skills/link-work-item ./extensions/claude-code/skills/link-work-item
 COPY docs/contracts/openapi.yaml ./docs/contracts/openapi.yaml
 COPY docs/contracts/config.v1.schema.json ./docs/contracts/config.v1.schema.json
+COPY docs/contracts/installation.v1.schema.json ./docs/contracts/installation.v1.schema.json
 ARG IMAGE_VERSION=dev
 RUN if [ "${IMAGE_VERSION}" != dev ]; then node scripts/stamp-version.mjs "${IMAGE_VERSION}" app; fi
 RUN install -d -o node -g node -m 0700 /data && install -d /app/.node-cache && chown -R node:node /app
@@ -32,13 +45,12 @@ RUN install -d -o node -g node -m 0700 /data && install -d /app/.node-cache && c
 FROM ${WOLFI_BASE_IMAGE} AS rootfs
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && apk add --no-cache --no-scripts --root /rootfs --initdb --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
-      wolfi-baselayout ca-certificates-bundle nodejs-26 git \
- && rm -rf /rootfs/var/cache/apk /rootfs/etc/apk/repositories /rootfs/usr/libexec/git-core/git-http-push \
+      wolfi-baselayout ca-certificates-bundle nodejs-26 \
+ && rm -rf /rootfs/var/cache/apk /rootfs/etc/apk/repositories \
  && printf 'node:x:1000:1000:node:/home/node:/sbin/nologin\n' >> /rootfs/etc/passwd \
  && printf 'node:x:1000:\n' >> /rootfs/etc/group \
  && install -d -o 1000 -g 1000 -m 0750 /rootfs/home/node \
  && install -d -m 1777 /rootfs/tmp \
- && chroot /rootfs /usr/bin/git --version \
  && chroot /rootfs /usr/bin/node --version | grep -q '^v26\.'
 
 FROM scratch AS app
@@ -49,15 +61,14 @@ COPY --from=rootfs /rootfs/ /
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 COPY --from=stage --chown=1000:1000 /app /app
 COPY --from=stage --chown=1000:1000 /data /data
-RUN ["git", "--version"]
 WORKDIR /app
-ENV UNFOLD_HOST=0.0.0.0 UNFOLD_PORT=4080 UNFOLD_DATA_DIR=/data UNFOLD_RELEASED_AT=${IMAGE_CREATED}
+ENV UNFOLD_HOST=0.0.0.0 UNFOLD_PORT=4080 UNFOLD_DATA_DIR=/data UNFOLD_BROWSER_DIR=/app/dist UNFOLD_RELEASED_AT=${IMAGE_CREATED}
 EXPOSE 4080
 USER node
 ENV NODE_COMPILE_CACHE=/app/.node-cache
 RUN ["node", "--input-type=module", "-e", "await import('/app/src/main.ts'); const { flushCompileCache, getCompileCacheDir } = await import('node:module'); flushCompileCache(); const { readdirSync } = await import('node:fs'); const written = getCompileCacheDir() ? readdirSync(getCompileCacheDir()).length : 0; if (written < 50) throw new Error('NODE_COMPILE_CACHE wrote ' + written + ' entries; expected one per application module');"]
 LABEL org.opencontainers.image.title="Unfold" \
-    org.opencontainers.image.description="Operator workbench control plane: shell-less Wolfi Node runtime with no package manager, plus git for governed delivery; agent work runs in separate workspaces." \
+    org.opencontainers.image.description="Operator workbench control plane: shell-less Wolfi Node runtime with no package manager. Ploeg runs the agents." \
     org.opencontainers.image.source="https://github.com/unfold-hq/unfold" \
     org.opencontainers.image.vendor="Unfold" \
     org.opencontainers.image.licenses="Apache-2.0" \

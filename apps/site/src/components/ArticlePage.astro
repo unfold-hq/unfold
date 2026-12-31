@@ -1,0 +1,155 @@
+---
+import { render } from 'astro:content';
+
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { articleKey, routePath } from '../i18n/routes.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { cardOf, slugOf, type Article } from '../lib/articles.ts';
+import { isoDay, longDate } from '../lib/dates.ts';
+import CodeLines from './CodeLines.astro';
+import CountedFigure from './CountedFigure.astro';
+import FeatureLinks from './FeatureLinks.astro';
+import SignupForm from './SignupForm.astro';
+
+interface Props {
+  locale: Locale;
+  article: Article;
+  next: Article | undefined;
+}
+
+const { locale, article, next } = Astro.props;
+const { articles: t, nav } = dictionary(locale);
+const { title, description, published, counted } = cardOf(article, locale);
+const { updated, moment } = article.data;
+const { Content, headings } = await render(article);
+const parts = headings.filter(({ depth }) => depth === 2);
+const nextCard = next && cardOf(next, locale);
+---
+
+<BaseLayout
+  locale={locale}
+  routeKey={articleKey(slugOf(article))}
+  title={title}
+  description={description}
+  article={{ headline: title, published: isoDay(published), updated: isoDay(updated ?? published) }}
+>
+  <article class="section page-top">
+    <div class="container">
+      <header class="split">
+        <div>
+          <p class="kicker"><a href={routePath('articles', locale)}>{nav.blog}</a></p>
+          <h1>{title}</h1>
+          <p class="dates caption">
+            <time datetime={isoDay(published)}>{longDate(published, locale)}</time>
+            {updated && <span>
+              · {t.updated} <time datetime={isoDay(updated)}>{longDate(updated, locale)}</time>
+            </span>}
+          </p>
+        </div>
+        <CountedFigure counted={counted} opinion={t.opinion} />
+      </header>
+      <div class="rail body">
+        <nav class="contents type-small" aria-labelledby="contents-title">
+          <p id="contents-title">{t.contents}</p>
+          <ol>
+            {parts.map(({ slug, text }) => <li><a href={`#${slug}`}>{text}</a></li>)}
+          </ol>
+        </nav>
+        <div class="prose">
+          <CodeLines><Content /></CodeLines>
+        </div>
+      </div>
+    </div>
+  </article>
+  <section class="onward">
+    <div class="container">
+      {moment && <div>
+        <h2 class="type-heading">{t.about}</h2>
+        <FeatureLinks locale={locale} ids={[moment]} />
+      </div>}
+      {nextCard && <div class="next">
+        <h2 class="type-heading">{t.next}</h2>
+        <p class="type-statement"><a href={nextCard.path}>{nextCard.title}</a></p>
+      </div>}
+    </div>
+  </section>
+  <SignupForm locale={locale} title={t.ask} lead={t.lead} submit={t.submit} />
+</BaseLayout>
+
+<style>
+  header {
+    align-items: end;
+    padding-bottom: var(--space-7);
+    border-bottom: var(--border-width) solid var(--border-strong);
+  }
+
+  .kicker {
+    margin-bottom: var(--space-5);
+  }
+
+  header h1 {
+    font-size: var(--text-3xl);
+    line-height: var(--leading-title);
+    letter-spacing: var(--tracking-title);
+  }
+
+  .dates {
+    margin-top: var(--space-5);
+  }
+
+  .body {
+    margin-top: var(--space-7);
+  }
+
+  .contents {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-5));
+    align-self: start;
+  }
+
+  .contents p {
+    font-stretch: var(--stretch-label);
+    font-weight: var(--weight-semibold);
+  }
+
+  .contents ol {
+    margin-top: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .contents a {
+    display: block;
+    padding-block: var(--space-2);
+    color: var(--fg-muted);
+    line-height: var(--leading-heading);
+    text-decoration: none;
+  }
+
+  .contents a:hover {
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+  }
+
+  .onward {
+    padding-bottom: var(--space-section);
+  }
+
+  .onward .container {
+    display: grid;
+    gap: var(--space-7);
+  }
+
+  .onward h2 {
+    margin-bottom: var(--space-4);
+    font-size: var(--text-lg);
+  }
+
+  @media (max-width: 56rem) {
+    .contents {
+      display: none;
+    }
+  }
+</style>

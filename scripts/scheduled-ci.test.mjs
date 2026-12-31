@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { budgetExpiries, dueWithin, failureTitle, githubClient, issueAction, notGreen, overview, OVERVIEW_TITLE, report, repositoryExpiries, scheduledWorkflows, staleRenovate, vexExpiries, workflowFile } from './scheduled-ci.mjs';
+import { credentialExpiries, credentials } from './credentials.mjs';
+import { budgetExpiries, dueWithin, failureTitle, flagExpiries, githubClient, issueAction, notGreen, overview, OVERVIEW_TITLE, report, repositoryExpiries, scheduledWorkflows, staleRenovate, vexExpiries, workflowFile } from './scheduled-ci.mjs';
 
 const repoUrl = 'https://github.com/unfold-hq/unfold';
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -77,8 +78,8 @@ test('the client sends the token and fails loudly on an error answer', async () 
   await assert.rejects(request('POST', '/bad', {}), error => error.status === 403 && /POST \/bad answered 403: forbidden/.test(error.message));
 });
 
-test('the scheduled workflows are found from the workflow files themselves, and this repository has the seven it reports on', () => {
-  assert.deepEqual(scheduledWorkflows(root).map(workflow => workflow.file), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
+test('the scheduled workflows are found from the workflow files themselves, and this repository has the eight it reports on', () => {
+  assert.deepEqual(scheduledWorkflows(root).map(workflow => workflow.file), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_weekly_overview.yml']);
   assert.equal(scheduledWorkflows(root).find(workflow => workflow.file === 'on_nightly.yml').name, '[Workflow] On Nightly');
 });
 
@@ -119,8 +120,8 @@ test('only Renovate pull requests older than seven days are listed, oldest first
 });
 
 test('the CVE budget\'s until dates and the OpenVEX statements\' Expires phrases are read with what they hold back', () => {
-  const budgets = 'defaults:\n  mode: enforce\n\nimages:\n  unfold:\n    mode: enforce\n  unfold-agent:\n    mode: report\n    until: 2027-01-31\n';
-  assert.deepEqual(budgetExpiries(budgets), [{ file: 'apps/unfold/ops/security/cve-budgets.yaml', date: '2027-01-31', what: 'the CVE budget of `unfold-agent` returns from `mode: report` to `enforce`' }]);
+  const budgets = 'defaults:\n  mode: enforce\n\nimages:\n  unfold:\n    mode: report\n    until: 2027-01-31\n';
+  assert.deepEqual(budgetExpiries(budgets), [{ file: 'apps/unfold/ops/security/cve-budgets.yaml', date: '2027-01-31', what: 'the CVE budget of `unfold` returns from `mode: report` to `enforce`' }]);
   const statements = JSON.stringify({ statements: [
     { vulnerability: { name: 'CVE-2' }, impact_statement: 'Unreachable. Expires 2027-01-02: re-review then.' },
     { vulnerability: { name: 'CVE-1' }, impact_statement: 'Unreachable. Expires 2027-01-02: re-review then.' },
@@ -133,6 +134,11 @@ test('the CVE budget\'s until dates and the OpenVEX statements\' Expires phrases
   ]);
 });
 
+test('a feature flag with a removal date is listed with what fails after it, and one without a date is not', () => {
+  const registry = JSON.stringify({ flags: { 'trial.new-screen': { metadata: { kind: 'release', expires: '2027-03-01' } }, 'audit.export': { metadata: { kind: 'permission' } } } });
+  assert.deepEqual(flagExpiries(registry), [{ file: 'apps/unfold/src/flag-registry.json', date: '2027-03-01', what: 'the feature flag `trial.new-screen` reaches its removal date, and from the day after `npm run check` fails and nothing merges' }]);
+});
+
 test('only dates within thirty days, or already passed, are due', () => {
   const now = new Date('2026-12-19T00:00:00Z');
   const expiries = [{ date: '2027-01-31' }, { date: '2027-01-18' }, { date: '2027-01-02' }, { date: '2026-12-01' }];
@@ -141,20 +147,36 @@ test('only dates within thirty days, or already passed, are due', () => {
 
 test('the repository\'s own expiry files parse, and each date found is a real date', () => {
   const found = repositoryExpiries(root);
-  assert.ok(found.some(expiry => expiry.file.endsWith('cve-budgets.yaml')), 'the budget file still has an until date, or this test should learn it has none');
-  for (const expiry of found) assert.ok(!Number.isNaN(new Date(`${expiry.date}T00:00:00Z`).getTime()), expiry.date);
+  assert.ok(found.some(expiry => expiry.file.endsWith('flag-registry.json')), 'the flag registry still has a removal date, or this test should learn it has none');
+  for (const { date } of found.filter(expiry => expiry.date)) assert.ok(!Number.isNaN(new Date(`${date}T00:00:00Z`).getTime()), date);
 });
 
-function fixtureRepository(t) {
+test('a secret with an end date is due like any other date, one with an unknown end date is always due, and one that never ends or is not set is not', () => {
+  const page = '## The secrets\n\n### `A_TOKEN`\n\n- **For:** a: b\n- **Ends:** 2027-01-02\n\n### `B_TOKEN`\n\n- **Ends:** unknown\n\n### `C_ID`\n\n- **Ends:** never\n\n### `D_KEY`\n\n- **Ends:** not set\n';
+  assert.deepEqual(credentials(page)[0], { name: 'A_TOKEN', fields: { For: 'a: b', Ends: '2027-01-02' } });
+  const expiries = credentialExpiries(page, 'c.md');
+  assert.deepEqual(expiries, [
+    { file: 'c.md', date: '2027-01-02', what: 'the secret `A_TOKEN` ends' },
+    { file: 'c.md', what: 'the end date of the secret `B_TOKEN` is not on record' },
+  ]);
+  assert.deepEqual(dueWithin(expiries, new Date('2026-12-04T00:00:00Z')).map(expiry => expiry.what), ['the end date of the secret `B_TOKEN` is not on record', 'the secret `A_TOKEN` ends']);
+  assert.deepEqual(dueWithin(expiries, new Date('2026-12-02T00:00:00Z')).map(expiry => expiry.what), ['the end date of the secret `B_TOKEN` is not on record']);
+});
+
+function fixtureRepository(t, secretsPage = '### `A_ID`\n\n- **Ends:** never\n') {
   const directory = mkdtempSync(join(tmpdir(), 'scheduled-ci-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, '.github/workflows'), { recursive: true });
   mkdirSync(join(directory, 'apps/unfold/ops/security'), { recursive: true });
-  mkdirSync(join(directory, 'apps/unfold/ops/vex/statements'), { recursive: true });
+  mkdirSync(join(directory, 'apps/unfold/ops/vex'), { recursive: true });
+  mkdirSync(join(directory, 'apps/unfold/src'), { recursive: true });
+  mkdirSync(join(directory, 'docs/operations'), { recursive: true });
+  writeFileSync(join(directory, 'docs/operations/credentials.md'), secretsPage);
   writeFileSync(join(directory, '.github/workflows/on_nightly.yml'), "name: '[Workflow] On Nightly'\n\non:\n  schedule:\n    - cron: '23 2 * * *'\n");
   writeFileSync(join(directory, '.github/workflows/on_push.yml'), "name: Push\n\non:\n  push:\n");
-  writeFileSync(join(directory, 'apps/unfold/ops/security/cve-budgets.yaml'), 'images:\n  unfold-agent:\n    until: 2027-01-31\n');
-  writeFileSync(join(directory, 'apps/unfold/ops/vex/statements/agent.openvex.json'), JSON.stringify({ statements: [{ vulnerability: { name: 'CVE-9' }, impact_statement: 'Expires 2027-01-02' }] }));
+  writeFileSync(join(directory, 'apps/unfold/ops/security/cve-budgets.yaml'), 'images:\n  unfold:\n    until: 2027-01-31\n');
+  writeFileSync(join(directory, 'apps/unfold/ops/vex/unfold.openvex.json'), JSON.stringify({ statements: [{ vulnerability: { name: 'CVE-9' }, impact_statement: 'Expires 2027-01-02' }] }));
+  writeFileSync(join(directory, 'apps/unfold/src/flag-registry.json'), JSON.stringify({ flags: { 'trial.new-screen': { metadata: { expires: '2027-01-18' } } } }));
   return directory;
 }
 
@@ -167,14 +189,27 @@ test('the weekly overview opens its issue the first time and lists what needs at
     [/^POST \/issues$/, { number: 40 }],
   ]);
   const result = await overview({ request: github.request, repoUrl, root: directory, now: new Date('2026-12-21T07:37:00Z'), runUrl: 'https://run/o' });
-  assert.deepEqual(result, { action: 'open', number: 40, attention: 3 });
+  assert.deepEqual(result, { action: 'open', number: 40, attention: 4 });
   assert.ok(!github.calls.some(call => call.path.includes('on_push.yml')), 'a workflow without a schedule is not asked about');
   const [created] = github.writes();
   assert.equal(created.body.title, OVERVIEW_TITLE);
   assert.match(created.body.body, /\*\*\[Workflow\] On Nightly\*\* \(`on_nightly\.yml`\): \[failure\]\(https:\/\/run\/n\) on 2026-12-20/);
   assert.match(created.body.body, /\[#12\]\(https:\/\/pr\/12\) chore\(deps\): update all \(20 days\)/);
   assert.match(created.body.body, /2027-01-02: 1 OpenVEX statement needs a re-review \(CVE-9\)/);
+  assert.match(created.body.body, /2027-01-18: the feature flag `trial\.new-screen` reaches its removal date/);
   assert.doesNotMatch(created.body.body, /2027-01-31/, 'a date 41 days out is not due yet');
+});
+
+test('the weekly overview lists a secret whose end date is not on record', async t => {
+  const directory = fixtureRepository(t, '### `A_TOKEN`\n\n- **Ends:** unknown\n');
+  const github = fakeGithub([
+    [/^GET \/actions\/workflows/, { workflow_runs: [{ conclusion: 'success' }] }],
+    [/^GET \/(pulls|issues)/, []],
+    [/^POST \/issues$/, { number: 41 }],
+  ]);
+  const result = await overview({ request: github.request, repoUrl, root: directory, now: new Date('2026-11-01T07:00:00Z') });
+  assert.deepEqual(result, { action: 'open', number: 41, attention: 1 });
+  assert.match(github.writes()[0].body.body, /- No date: the end date of the secret `A_TOKEN` is not on record, in \[`docs\/operations\/credentials\.md`\]/);
 });
 
 test('the weekly overview updates its one open issue, comments only when something needs attention, and lists a workflow GitHub does not know yet', async t => {

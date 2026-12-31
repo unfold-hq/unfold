@@ -1,0 +1,312 @@
+model {
+  ship = process 'Change Unfold itself' {
+    description 'Every change goes through the same queue. Ploeg reaches Unfold as a published version.'
+    metadata {
+      begins 'A contributor has a change to Unfold or Ploeg'
+      ends 'The change is in a version that others can install'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/contributing/way-of-working.md', 'unfold:docs/operations/ci.md', 'unfold:docs/operations/stable-releases.md']
+    }
+
+    change = part 'Bring in a change' {
+
+      ticket = step 'Start from a ticket' {
+        description 'It says what is wrong and how to check that it is fixed.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/contributing/way-of-working.md'
+        }
+      }
+
+      local-gate = step 'Run the checks yourself' {
+        description 'The same checks run again later.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:scripts/verify.mjs#verify'
+        }
+      }
+
+      open-pr = step 'Open a pull request' {
+        description 'The quick checks run at once.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_pull_request.yml#ploeg-pin'
+        }
+      }
+
+      review-change = step 'Review it' {
+        description 'A tool looks at format and tests. A person looks at the intent and the risk.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/contributing/review.md'
+        }
+      }
+
+      queue = step 'Run everything in the queue' {
+        description '''
+          The queue tests the change together with everything ahead of it.
+
+          **Watch out:** A pull request can be green and still fail here, because only the queue runs the full checks.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_pull_request.yml#merge_group'
+        }
+      }
+
+      merged = step 'Merge it' {
+        description 'Nobody can skip the queue, administrators included.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/operations/ci.md'
+        }
+      }
+    }
+
+    ploeg-release = part 'Release Ploeg' {
+
+      cut-ploeg = step 'Cut a candidate' {
+        description 'Every merge that people notice makes one, without anyone doing something.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/release-candidate.yml#"Cut the next candidate"'
+        }
+      }
+
+      publish-ploeg = step 'Publish images and chart' {
+        description 'An image with too many known security holes is not published.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/release.yml#"Publish versioned artifacts"'
+        }
+      }
+
+      contracts = step 'Publish the contracts' {
+        description 'These say exactly how Unfold and Ploeg talk to each other.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/contract-bundle.yml#"Publish the contract bundle"'
+        }
+      }
+
+      open-pin = step 'Offer it to Unfold' {
+        description 'Unfold gets a pull request that moves it to the new Ploeg.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/release-consumers.yml#"open its pull request"'
+        }
+      }
+
+      merge-pin = step 'Merge it when it is green' {
+        description 'Older pull requests for the same thing are closed.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_ploeg_pin.yml#"Turn on auto-merge"'
+        }
+      }
+    }
+
+    unfold-release = part 'Release Unfold' {
+
+      train = step 'See if there is something new' {
+        description 'This happens every hour and after each merge that passed.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_release_train.yml#"unreleased application commits"'
+        }
+      }
+
+      tag-it = step 'Tag what was tested' {
+        description 'Only the commit that passed the checks gets a version.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_release_train.yml#"Release only the commit the checks passed"'
+        }
+      }
+
+      build-images = step 'Build, scan and sign' {
+        description 'This covers the images, the chart and the editor extension.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_release_published.yml#"CVE budget gate"'
+        }
+      }
+
+      check-public = step 'Check it from outside' {
+        description 'Only then the release becomes visible.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_release_published.yml#"Verify every artifact anonymously"'
+        }
+      }
+
+      mend = step 'Start a failed release again' {
+        description 'Steps that were done already are skipped.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:apps/unfold/docs/operations/release.md'
+        }
+      }
+    }
+
+    stable = part 'Make it stable' {
+
+      soak = step 'Use a candidate for real' {
+        description 'A new minor version runs for three days, a patch for one.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/operations/stable-releases.md'
+        }
+      }
+
+      tick-gates = step 'Tick what was checked' {
+        description 'This is a public issue with a list: problems, upgrade, new installation and notes.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:scripts/stable_release.py'
+        }
+      }
+
+      promote = step 'Promote it' {
+        description 'The images are the same ones, with a new name.'
+        metadata {
+          certainty 'implemented'
+          source "unfold:.github/workflows/on_stable_promotion.yml#\"Check again, tag the candidate's commit\""
+        }
+      }
+
+      move-plugin = step 'Move the plugin along' {
+        description '''
+          The Claude Code plugin then installs from the stable version.
+
+          **Watch out:** No version has been made stable yet, so nobody has walked this part for real.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:scripts/stable_release.py#pin-plugin'
+        }
+      }
+    }
+  }
+
+  contributor -[does]-> ship.change.ticket
+  ship.change.ticket -[uses]-> tracker
+  contributor -[does]-> ship.change.local-gate
+  contributor -[does]-> ship.change.open-pr
+  ship.change.open-pr -[uses]-> forge
+  maintainer -[does]-> ship.change.review-change
+  ship.change.review-change -[uses]-> forge
+  forge -[does]-> ship.change.queue
+  ship.change.queue -[uses]-> ci
+  forge -[does]-> ship.change.merged
+  ci -[does]-> ship.ploeg-release.cut-ploeg
+  ship.ploeg-release.cut-ploeg -[uses]-> forge
+  ci -[does]-> ship.ploeg-release.publish-ploeg
+  ship.ploeg-release.publish-ploeg -[uses]-> registry
+  ci -[does]-> ship.ploeg-release.contracts
+  ship.ploeg-release.contracts -[uses]-> registry
+  ci -[does]-> ship.ploeg-release.open-pin
+  ship.ploeg-release.open-pin -[uses]-> forge
+  forge -[does]-> ship.ploeg-release.merge-pin
+  ci -[does]-> ship.unfold-release.train
+  ship.unfold-release.train -[uses]-> forge
+  ci -[does]-> ship.unfold-release.tag-it
+  ship.unfold-release.tag-it -[uses]-> forge
+  ci -[does]-> ship.unfold-release.build-images
+  ship.unfold-release.build-images -[uses]-> registry
+  ci -[does]-> ship.unfold-release.check-public
+  ship.unfold-release.check-public -[uses]-> registry
+  maintainer -[does]-> ship.unfold-release.mend
+  ship.unfold-release.mend -[uses]-> ci
+  maintainer -[does]-> ship.stable.soak
+  ship.stable.soak -[uses]-> product.unfold
+  maintainer -[does]-> ship.stable.tick-gates
+  ship.stable.tick-gates -[uses]-> forge
+  ci -[does]-> ship.stable.promote
+  ship.stable.promote -[uses]-> registry
+  maintainer -[does]-> ship.stable.move-plugin
+  ship.stable.move-plugin -[uses]-> forge
+}
+
+views {
+  dynamic view ship_change {
+    title 'Bring in a change'
+    variant sequence
+    contributor -> tracker 'Start from a ticket' {
+      notes '[[ship.change.ticket]]'
+    }
+    contributor -> contributor 'Run the checks yourself' {
+      notes '[[ship.change.local-gate]]'
+    }
+    contributor -> forge 'Open a pull request' {
+      notes '[[ship.change.open-pr]]'
+    }
+    maintainer -> forge 'Review it' {
+      notes '[[ship.change.review-change]]'
+    }
+    forge -> ci 'Run everything in the queue' {
+      notes '[[ship.change.queue]]'
+    }
+    forge -> forge 'Merge it' {
+      notes '[[ship.change.merged]]'
+    }
+  }
+
+  dynamic view ship_ploeg-release {
+    title 'Release Ploeg'
+    variant sequence
+    ci -> forge 'Cut a candidate' {
+      notes '[[ship.ploeg-release.cut-ploeg]]'
+    }
+    ci -> registry 'Publish images and chart' {
+      notes '[[ship.ploeg-release.publish-ploeg]]'
+    }
+    ci -> registry 'Publish the contracts' {
+      notes '[[ship.ploeg-release.contracts]]'
+    }
+    ci -> forge 'Offer it to Unfold' {
+      notes '[[ship.ploeg-release.open-pin]]'
+    }
+    forge -> forge 'Merge it when it is green' {
+      notes '[[ship.ploeg-release.merge-pin]]'
+    }
+  }
+
+  dynamic view ship_unfold-release {
+    title 'Release Unfold'
+    variant sequence
+    ci -> forge 'See if there is something new' {
+      notes '[[ship.unfold-release.train]]'
+    }
+    ci -> forge 'Tag what was tested' {
+      notes '[[ship.unfold-release.tag-it]]'
+    }
+    ci -> registry 'Build, scan and sign' {
+      notes '[[ship.unfold-release.build-images]]'
+    }
+    ci -> registry 'Check it from outside' {
+      notes '[[ship.unfold-release.check-public]]'
+    }
+    maintainer -> ci 'Start a failed release again' {
+      notes '[[ship.unfold-release.mend]]'
+    }
+  }
+
+  dynamic view ship_stable {
+    title 'Make it stable'
+    variant sequence
+    maintainer -> product.unfold 'Use a candidate for real' {
+      notes '[[ship.stable.soak]]'
+    }
+    maintainer -> forge 'Tick what was checked' {
+      notes '[[ship.stable.tick-gates]]'
+    }
+    ci -> registry 'Promote it' {
+      notes '[[ship.stable.promote]]'
+    }
+    maintainer -> forge 'Move the plugin along' {
+      notes '[[ship.stable.move-plugin]]'
+    }
+  }
+}

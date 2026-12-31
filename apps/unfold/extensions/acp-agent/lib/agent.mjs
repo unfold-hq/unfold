@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { waitingQuestions } from '../shared/public/core/blackboard.js';
+import { cents, usd } from '../shared/src/action-text.js';
+import { ownWorkOf } from '../shared/public/core/own-work.js';
+import { answerPlan, notePlan } from '../shared/src/work-plans.js';
+import { actions } from './actions.mjs';
+import { chatFolder, followedBy, isOwnChat, rememberChat } from './chats.mjs';
 import { RpcError, rpcCodes } from './jsonrpc.mjs';
-import { FeedTranslator, TranscriptTranslator, runPlan, say } from './feed.mjs';
+import { TranscriptTranslator, runPlan, say } from './feed.mjs';
+import { demoKeepsNone, ownNext, ownStartForm, ownStartOf, ownStateOf } from './own-work.mjs';
+import { openRepositories, startAnswers, startForm, startOf, startWords } from './start.mjs';
 import { Unfold, UnfoldError, confirmationFor } from './unfold.mjs';
-import { formAnswers, handOffRequest, pullRequestOf, questionForm, resumeOffer, spentOf, waitingQuestions, workItemOfSession, workSessionId } from './work.mjs';
+import { handOffRequest, pullRequestOf, spentOf, workItemOfSession, workSessionId } from './work.mjs';
 
 /** The ACP protocol version this agent speaks. */
 export const protocolVersion = 1;
@@ -14,37 +22,39 @@ export const signInMethod = { id: 'unfold-sign-in', name: 'Sign in to Unfold', d
 /** The slash commands an ACP client lists for the agent. */
 export const commands = [
   { name: 'now', description: 'List the Work Items that wait for you' },
-  { name: 'work', description: 'Follow one Work Item, or one of your workbench sessions', input: { hint: 'Work Item id, session id or Unfold link' } },
+  { name: 'start', description: 'Start new work with a Team. Asks you to confirm first, naming what it may spend', input: { hint: 'what should change, or "in acme/web: what should change"' } },
+  { name: 'work', description: 'Follow one Work Item', input: { hint: 'Work Item id or Unfold link' } },
   { name: 'ask', description: 'Ask about the Work Item. Free from its record; a model call asks you to confirm the spend first', input: { hint: 'question' } },
-  { name: 'steer', description: 'Send the Work Item\'s session a message, or leave a note for its next Run. Asks you to confirm first', input: { hint: 'message' } },
-  { name: 'watch', description: 'Follow the Work Item\'s Runs, or its session, until it waits for you or its pull request is ready' },
+  { name: 'steer', description: 'Leave a note for the Work Item\'s next Run. Asks you to confirm first', input: { hint: 'note' } },
+  { name: 'watch', description: 'Follow the Work Item\'s Runs until it waits for you or its pull request is ready' },
   { name: 'answer', description: 'Answer the question the Work Item waits on. Asks you to confirm first, naming what restarting it spends', input: { hint: 'your answer' } },
   { name: 'handoff', description: 'Hand a tracker task to a Team. Asks you to confirm first', input: { hint: '<source>/<task> to <team>' } },
-  { name: 'propose', description: 'Draft a proposed Work Item for a person to approve. Never starts a Run', input: { hint: 'what should be done' } },
+  ...Object.entries(actions).map(([name, { description, hint }]) => ({ name, description: `${description}. Asks you to confirm first`, ...(hint ? { input: { hint } } : {}) })),
 ];
 
 const modes = [
   { id: 'ask', name: 'Ask', description: 'A message is a question about the Work Item. The team never reads it.' },
-  { id: 'steer', name: 'Steer', description: 'A message goes to the Work Item\'s session, after you confirm.' },
+  { id: 'steer', name: 'Steer', description: 'A message becomes a note for the Work Item\'s next Run, after you confirm.' },
 ];
 
 const stateWords = { ingested: 'being taken in', proposed: 'proposed, waits for approval', queued: 'queued', active: 'running', leased: 'running', needs_human: 'needs you', awaiting_review: 'waits for review', stale: 'stale', done: 'done', withdrawn: 'withdrawn' };
-const finished = new Set(['completed', 'failed', 'cancelled', 'paused', 'interrupted', 'exporting']);
 const settledStates = new Set(['awaiting_review', 'done', 'withdrawn', 'stale', 'proposed']);
 const absolute = path => typeof path === 'string' && (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path));
-const steerable = new Set(['queued', 'running', 'waiting_input', 'paused', 'interrupted']);
-const usd = value => `US$${(Math.round((Number(value) || 0) * 100) / 100).toFixed(2)}`;
+const demoSaid = ' This is the illustrative demo: nothing real changed.';
+const money = value => usd(cents(value));
 const clip = (value, max) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > max ? `${text.slice(0, max - 1)}…` : text; };
+const stateOf = item => ownStateOf(item) || (stateWords[item.state] ?? item.state ?? '');
 const quoted = text => `"${clip(text, 160)}"`;
 
-/** The Work Item id or workbench session id an id, `#work/…`, `#session/…` or Unfold link names, or null. */
+/** The Work Item id an id, `#work/…` or Unfold link names, or ''. */
 export function reference(text) {
-  const value = String(text ?? '').trim();
-  const work = /(?:^|#work\/)([1-9][0-9]{0,18})$/.exec(value);
-  if (work) return { kind: 'work', id: work[1] };
-  const session = /(?:^|#session\/)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(value);
-  if (session) return { kind: 'session', id: session[1].toLowerCase() };
-  return null;
+  return /(?:^|#work\/)([1-9][0-9]{0,18})$/.exec(String(text ?? '').trim())?.[1] ?? '';
+}
+
+/** What Now shows that asks something of the person or is their own work, each Work Item once. */
+function theirsIn(now) {
+  const own = (now?.own ?? []).filter(item => item.ownWork?.mine);
+  return [...new Map([...(now?.waiting ?? []), ...own].map(item => [String(item.id), item])).values()];
 }
 
 /** The command a prompt starts with, and the rest of it. */
@@ -60,23 +70,23 @@ function promptText(blocks) {
 }
 
 /**
- * The `unfold` ACP agent. An ACP session follows one Work Item: a message asks about it (Unfold Ask) or steers its
- * session, its Runs or its workbench session stream back as a plan, agent messages and tool calls, its spend as
- * `usage_update`, and a tool permission the Run's harness asks for reaches the person as an ACP permission prompt with
- * allow and deny only. A question the work waits on arrives as an ACP form elicitation when the client offers one.
+ * The `unfold` ACP agent. An ACP session follows one Work Item: a message asks about it (Unfold Ask) or leaves a
+ * note for its next Run, its Runs stream back as a plan, agent messages and tool calls, and its spend as
+ * `usage_update`. Every question is an ACP form elicitation when the client offers forms, else a permission request.
  * `session/list` offers the Work Items the person handed off or that wait for them; `session/resume` follows one.
- * Anything that spends or changes work asks the person first; a delegation from the editor never starts a Run.
+ * Anything that starts, spends or changes work asks the person first, in the words Unfold's other clients use too.
  */
 export class UnfoldAgent {
   /**
-   * @param {{ url: string, credential: () => Promise<string>, version?: string, pollMs?: number, workItem?: string, fetch?: typeof fetch }} options
+   * @param {{ url: string, credential: () => Promise<string>, version?: string, pollMs?: number, workItem?: string, chats?: string, fetch?: typeof fetch }} options
    */
-  constructor({ url, credential, version = '0.0.0-dev', pollMs = 1000, workItem = '', fetch: fetcher }) {
+  constructor({ url, credential, version = '0.0.0-dev', pollMs = 1000, workItem = '', chats = chatFolder(), fetch: fetcher }) {
     this.url = url;
     this.credential = credential;
     this.version = version;
     this.pollMs = pollMs;
     this.defaultWorkItem = workItem;
+    this.chats = chats;
     this.fetcher = fetcher;
     this.sessions = new Map();
     this.unfold = null;
@@ -158,9 +168,17 @@ export class UnfoldAgent {
   }
 
   open(id, cwd) {
-    const state = { id, cwd, mode: 'ask', workItem: null, workbench: null, handoff: null, turn: null, greeted: false, relayed: new Set(), answered: new Set(), waiting: [], ready: false, usage: null, reportedCost: null };
+    const state = { id, cwd, mode: 'ask', workItem: null, handoff: null, turn: null, greeted: false, answered: new Set(), waiting: [], ready: false, usage: null, reportedCost: null, remembered: '' };
     this.sessions.set(id, state);
     return state;
+  }
+
+  /** Keeps what the chat follows for when its editor starts this agent again. A folder that cannot be written costs only that. */
+  async remember(state) {
+    const now = state.workItem?.id ?? '';
+    if (state.remembered === now) return;
+    state.remembered = now;
+    await rememberChat(state.id, this.url, now, this.chats).catch(() => {});
   }
 
   async opened(state) {
@@ -188,7 +206,7 @@ export class UnfoldAgent {
       sessions: items.map(item => ({
         sessionId: workSessionId(item.id),
         cwd,
-        title: clip(`#${item.id} ${stateWords[item.state] ?? item.state ?? ''} · ${item.title || 'Work Item'}`, 160),
+        title: clip(`#${item.id} ${item.own || (stateWords[item.state] ?? item.state ?? '')} · ${item.title || 'Work Item'}`, 160),
         updatedAt: item.updatedAt || null,
         _meta: { unfold: { workItem: item.id, state: item.state, team: item.team, waitsForYou: item.waitsForYou, handedOff: item.handedOff, pullRequestUrl: item.pullRequestUrl || null, link: this.unfold.workItemLink(item.id) } },
       })),
@@ -200,12 +218,13 @@ export class UnfoldAgent {
     const merge = (id, fields) => {
       const key = String(id);
       if (!/^[1-9][0-9]{0,18}$/.test(key)) return;
-      const known = found.get(key) ?? { id: key, title: '', state: '', team: '', updatedAt: '', pullRequestUrl: '', waitsForYou: false, handedOff: false };
+      const known = found.get(key) ?? { id: key, title: '', state: '', own: '', team: '', updatedAt: '', pullRequestUrl: '', waitsForYou: false, handedOff: false };
       for (const [name, value] of Object.entries(fields)) if (value !== undefined && value !== null && value !== '' && value !== false) known[name] = value;
       found.set(key, known);
     };
     const [now, actions] = await Promise.all([this.unfold.get('/api/ploeg/now').catch(() => null), this.unfold.get('/api/actions?outcome=done&limit=200').catch(() => null)]);
-    for (const item of now?.waiting ?? []) merge(item.id, { title: String(item.title ?? ''), state: String(item.state ?? ''), team: String(item.team ?? ''), updatedAt: String(item.updatedAt ?? ''), pullRequestUrl: pullRequestOf(item), waitsForYou: true });
+    const waits = new Set((now?.waiting ?? []).map(item => String(item.id)));
+    for (const item of theirsIn(now)) merge(item.id, { title: String(item.title ?? ''), state: String(item.state ?? ''), own: ownStateOf(item), team: String(item.team ?? ''), updatedAt: String(item.updatedAt ?? ''), pullRequestUrl: pullRequestOf(item), waitsForYou: waits.has(String(item.id)) });
     const tasks = new Map();
     for (const record of Array.isArray(actions?.actions) ? actions.actions : []) {
       const action = String(record?.action ?? '');
@@ -232,7 +251,10 @@ export class UnfoldAgent {
     return [...found.values()].filter(item => item.title || item.state).sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt))).slice(0, 50);
   }
 
-  /** `session/resume`: follows the Work Item a `session/list` entry names, or picks up a session this agent still holds. */
+  /**
+   * `session/resume`: follows the Work Item a `session/list` entry names, or picks up a chat again, also one from an earlier
+   * start of this agent: it then follows what it followed. The chat's text is the editor's; Unfold's agent keeps none.
+   */
   async resumeSession(params) {
     if (!absolute(params?.cwd)) throw new RpcError(rpcCodes.invalidParams, 'cwd must be an absolute path.');
     await this.signedIn();
@@ -241,14 +263,23 @@ export class UnfoldAgent {
       known.cwd = params.cwd;
       return this.opened(known);
     }
+    if (isOwnChat(params?.sessionId)) return this.reopened(params.sessionId, params.cwd);
     const workItem = workItemOfSession(params?.sessionId);
     if (!workItem) throw new RpcError(rpcCodes.invalidParams, 'Unknown session. Resume one that session/list offers.');
     const state = this.open(String(params.sessionId), params.cwd);
-    try { await this.bind(state, { kind: 'work', id: workItem }, false); }
+    try { await this.bind(state, workItem, false); }
     catch (error) {
       this.sessions.delete(state.id);
       throw new RpcError(error instanceof UnfoldError && error.status === 404 ? rpcCodes.invalidParams : rpcCodes.internal, error instanceof Error ? error.message : String(error));
     }
+    return this.opened(state);
+  }
+
+  async reopened(id, cwd) {
+    const state = this.open(id, cwd);
+    state.greeted = true;
+    const followed = await followedBy(id, this.url, this.chats);
+    if (followed) await this.bind(state, followed, false).catch(() => {});
     return this.opened(state);
   }
 
@@ -260,8 +291,7 @@ export class UnfoldAgent {
   }
 
   /**
-   * Reports what the followed work spent so far as an ACP `usage_update`: the Work Item's Shifts, or a workbench session
-   * without a Work Item. Unfold's chat holds no model context of its own, so `used` and `size` are 0. Nothing is reported
+   * Reports what the followed work spent so far as an ACP `usage_update`: the Work Item's Shifts. Unfold's chat holds no model context of its own, so `used` and `size` are 0. Nothing is reported
    * for the demo, which spends nothing, and nothing when the amount has not changed.
    */
   reportUsage(state, spentUsd, demo) {
@@ -269,16 +299,15 @@ export class UnfoldAgent {
     const amount = Math.round(spentUsd * 1e6) / 1e6;
     if (state.reportedCost === amount) return;
     state.reportedCost = amount;
-    const of = state.workItem ? { workItem: state.workItem.id } : { session: state.workbench?.id ?? '' };
-    state.usage = { sessionUpdate: 'usage_update', used: 0, size: 0, cost: { amount, currency: 'USD' }, _meta: { unfold: { ...of, contextWindow: false } } };
+    state.usage = { sessionUpdate: 'usage_update', used: 0, size: 0, cost: { amount, currency: 'USD' }, _meta: { unfold: { workItem: state.workItem.id, contextWindow: false } } };
     if (state.ready) this.update(state, state.usage);
   }
 
   async configOptions(state) {
     let waiting = [];
-    try { waiting = ((await this.unfold.get('/api/ploeg/now')).waiting ?? []).slice(0, 30); } catch {}
+    try { waiting = theirsIn(await this.unfold.get('/api/ploeg/now')).slice(0, 30); } catch {}
     state.waiting = waiting.map(item => String(item.id));
-    const options = [{ value: 'none', name: 'No Work Item yet' }, ...waiting.map(item => ({ value: String(item.id), name: `#${item.id} ${stateWords[item.state] ?? item.state}: ${clip(item.title, 80)}` }))];
+    const options = [{ value: 'none', name: 'No Work Item yet' }, ...waiting.map(item => ({ value: String(item.id), name: `#${item.id} ${stateOf(item)}: ${clip(item.title, 80)}` }))];
     if (state.workItem && !options.some(option => option.value === state.workItem.id)) options.push({ value: state.workItem.id, name: `#${state.workItem.id}: ${clip(state.workItem.title, 80)}` });
     return [{ id: 'work-item', name: 'Work Item', description: 'The Work Item this session follows. Pick one that waits for you, or use /work with any id.', category: 'other', type: 'select', currentValue: state.workItem?.id ?? 'none', options }];
   }
@@ -293,12 +322,13 @@ export class UnfoldAgent {
   async setConfigOption(params) {
     const state = this.session(params);
     if (params.configId !== 'work-item') throw new RpcError(rpcCodes.invalidParams, 'Unknown configuration option.');
-    if (params.value === 'none') { state.workItem = null; state.workbench = null; }
+    if (params.value === 'none') state.workItem = null;
     else {
       const wanted = reference(params.value);
-      if (!wanted || wanted.kind !== 'work') throw new RpcError(rpcCodes.invalidParams, 'Choose a Work Item from the list.');
+      if (!wanted) throw new RpcError(rpcCodes.invalidParams, 'Choose a Work Item from the list.');
       await this.bind(state, wanted, false);
     }
+    await this.remember(state);
     return { configOptions: await this.configOptions(state) };
   }
 
@@ -319,7 +349,10 @@ export class UnfoldAgent {
     } catch (error) {
       if (error instanceof RpcError && error.code === rpcCodes.authRequired) throw error;
       if (!turn.signal.aborted) this.tell(state, `\n\n${error instanceof Error ? error.message : String(error)}`);
-    } finally { state.turn = null; }
+    } finally {
+      state.turn = null;
+      await this.remember(state);
+    }
     return { stopReason: turn.signal.aborted ? 'cancelled' : 'end_turn' };
   }
 
@@ -328,106 +361,107 @@ export class UnfoldAgent {
     if (command === 'now') return this.listNow(state);
     if (command === 'work') {
       const wanted = reference(rest);
-      if (!wanted) return this.tell(state, 'Name a Work Item id, a session id or an Unfold link: `/work 105`.');
+      if (!wanted) return this.tell(state, 'Name a Work Item id or an Unfold link: `/work 105`.');
       return this.bind(state, wanted, true);
     }
-    if (command === 'propose') return this.propose(state, rest);
+    if (command === 'start') return this.start(state, rest, signal);
+    if (command === 'myself' && (rest || !state.workItem)) return this.takeOn(state, rest);
+    if (Object.hasOwn(actions, command)) return this.act(state, command, rest, signal);
     if (command === 'handoff') return this.handOff(state, rest);
     const spoken = command ? null : /^hand[\s-]?off\s+(.+\sto\s.+)$/i.exec(rest);
     if (spoken) return this.handOff(state, spoken[1]);
     if (command === 'help' || command && !commands.some(entry => entry.name === command)) return this.help(state);
-    if (!state.workItem && !state.workbench) {
-      if (command === 'watch' && state.handoff) return this.watch(state, signal, true);
-      const wanted = command ? null : reference(rest);
+    if (!state.workItem) {
+      if (command === 'watch' && state.handoff) return this.watch(state, signal);
+      const wanted = command ? '' : reference(rest);
       if (wanted) return this.bind(state, wanted, true);
       return this.listNow(state, true);
     }
-    if (command === 'watch') return this.watch(state, signal, true);
+    if (command === 'watch') return this.watch(state, signal);
     if (command === 'answer') return this.answer(state, rest, signal);
     const intent = command || state.mode;
-    if (!rest) return this.tell(state, intent === 'steer' ? 'Write the message after `/steer`.' : 'Write your question after `/ask`.');
-    if (intent === 'steer') return this.steer(state, rest, signal);
+    if (!rest) return this.tell(state, intent === 'steer' ? 'Write the note after `/steer`.' : 'Write your question after `/ask`.');
+    if (intent === 'steer') return this.steer(state, rest);
     return this.ask(state, rest);
   }
 
   help(state) {
-    this.tell(state, ['Commands:', ...commands.map(entry => `- \`/${entry.name}\`${entry.input ? ` *${entry.input.hint}*` : ''}: ${entry.description}.`), '', 'In Ask mode a message is a question about the Work Item; in Steer mode it goes to its session. "hand off board/42 to shop" hands a tracker task to a Team, as `/handoff` does.'].join('\n'));
+    this.tell(state, ['Commands:', ...commands.map(entry => `- \`/${entry.name}\`${entry.input ? ` *${entry.input.hint}*` : ''}: ${entry.description}.`), '', 'In Ask mode a message is a question about the Work Item; in Steer mode it becomes a note for its next Run. "hand off board/42 to shop" hands a tracker task to a Team, as `/handoff` does.'].join('\n'));
   }
 
   async listNow(state, unbound = false) {
     const now = await this.unfold.get('/api/ploeg/now');
     const waiting = now.waiting ?? [];
-    const lines = waiting.slice(0, 20).map(item => `- **#${item.id}** ${stateWords[item.state] ?? item.state} · ${clip(item.team, 40)} · ${quoted(item.title)}`);
+    const waits = new Set(waiting.map(item => String(item.id)));
+    const own = theirsIn(now).filter(item => !waits.has(String(item.id)));
+    const linesOf = items => items.slice(0, 20).map(item => `- **#${item.id}** ${stateOf(item)} · ${clip(item.team, 40)} · ${quoted(item.title)}`);
     this.tell(state, [
       now.demo ? '*Illustrative demo: nothing ran and nothing was spent.*\n' : '',
       waiting.length ? `${waiting.length} Work ${waiting.length === 1 ? 'Item waits' : 'Items wait'} for you:` : 'Nothing waits for you.',
-      ...lines,
+      ...linesOf(waiting),
       waiting.length > 20 ? `- … and ${waiting.length - 20} more in Unfold: ${this.unfold.base}/#now` : '',
+      own.length ? `\nYou do ${own.length === 1 ? 'this' : 'these'} yourself:` : '',
+      ...linesOf(own),
       '',
-      unbound ? 'This session follows no Work Item yet. Pick one with `/work <id>` or the Work Item option, or draft new work with `/propose`.' : '',
+      unbound ? 'This session follows no Work Item yet. Pick one with `/work <id>` or the Work Item option, or start new work with `/start`, or `/myself` for work you do yourself.' : '',
     ].filter(line => line !== '').join('\n'));
   }
 
-  async bind(state, wanted, announce) {
+  async bind(state, id, announce) {
     state.reportedCost = null;
     state.usage = null;
     state.handoff = null;
-    if (wanted.kind === 'session') {
-      const session = await this.unfold.get(`/api/sessions/${wanted.id}`);
-      state.workbench = { id: String(session.id), ownerId: String(session.ownerId ?? ''), title: String(session.title ?? '') };
-      const workItemId = session.execution?.workItemId ? String(session.execution.workItemId) : '';
-      const detail = workItemId ? await this.unfold.get(`/api/ploeg/work-items/${workItemId}`) : null;
-      state.workItem = detail ? this.itemOf(detail, workItemId) : null;
-      this.reportUsage(state, detail ? spentOf(detail) : Number(session.spentUsd), Boolean(this.me.demo || detail?.demo));
-      this.update(state, { sessionUpdate: 'session_info_update', title: clip(`Unfold · ${session.title || session.objective || session.id}`, 120) });
-      if (announce) this.tell(state, `Following your workbench session ${quoted(session.title || session.objective)}, now ${String(session.status).replaceAll('_', ' ')}${state.workItem ? `, for Work Item #${state.workItem.id}` : ''}. ${this.unfold.sessionLink(session.id)}\n\nUse \`/watch\` to stream it, \`/steer\` to message its agent${state.workItem ? ' and `/ask` to ask about the Work Item' : ''}.`);
-      return;
-    }
-    const detail = await this.unfold.get(`/api/ploeg/work-items/${wanted.id}`);
-    state.workItem = this.itemOf(detail, wanted.id);
-    state.workbench = await this.workbenchFor(state.workItem.id);
+    const detail = await this.workItemNow(id);
+    state.workItem = this.itemOf(detail, id);
     this.reportUsage(state, spentOf(detail), Boolean(this.me.demo || detail.demo));
+    await this.remember(state);
     this.update(state, { sessionUpdate: 'session_info_update', title: clip(`Unfold · #${state.workItem.id} ${state.workItem.title}`, 120), ...(detail.item?.updatedAt ? { updatedAt: String(detail.item.updatedAt) } : {}) });
     if (announce) {
-      this.tell(state, this.summary(detail, state));
+      this.tell(state, this.summary(detail));
       this.update(state, { sessionUpdate: 'config_option_update', configOptions: await this.configOptions(state) });
     }
   }
+
+  /** A Work Item as it is now, for what a person agrees to. Otherwise Unfold answers from a few seconds ago. */
+  workItemNow(id) { return this.unfold.get(`/api/ploeg/work-items/${id}?refresh=1`); }
 
   itemOf(detail, id) {
     return { id: String(detail.item?.id ?? id), title: String(detail.item?.title ?? ''), state: String(detail.item?.state ?? ''), team: String(detail.item?.team ?? '') };
   }
 
-  async workbenchFor(workItemId) {
-    const sessions = await this.unfold.get('/api/sessions').catch(() => []);
-    const running = (Array.isArray(sessions) ? sessions : []).filter(session => String(session.execution?.workItemId ?? '') === workItemId && steerable.has(String(session.status)));
-    const own = running.find(session => session.ownerId === this.me.id) ?? running[0];
-    return own ? { id: String(own.id), ownerId: String(own.ownerId ?? ''), title: String(own.title ?? '') } : null;
-  }
-
-  summary(detail, state) {
+  summary(detail) {
     const item = detail.item ?? {};
     const spent = (detail.shifts ?? []).reduce((sum, shift) => sum + (Number(shift.spentUsd) || 0), 0);
     const question = detail.question?.text ?? item.question?.text ?? '';
     return [
       `**Work Item #${item.id}** ${quoted(item.title)}`,
-      `${stateWords[item.state] ?? item.state} · Team ${clip(item.team, 60)} · ${Number(item.attempts) || 0} ${Number(item.attempts) === 1 ? 'attempt' : 'attempts'} · ${detail.demo || this.me.demo ? 'demo, nothing spent' : `${usd(spent)} spent`}`,
-      item.pullRequestUrl || item.pullRequest?.url ? `Pull request: ${item.pullRequestUrl || item.pullRequest.url}` : '',
-      question ? `It waits on this question (written by an agent): ${quoted(question)}. Answer it in Unfold.` : '',
-      state.workbench ? `Workbench session: ${this.unfold.sessionLink(state.workbench.id)}` : '',
+      `${stateOf(item)} · Team ${clip(item.team, 60)} · ${Number(item.attempts) || 0} ${Number(item.attempts) === 1 ? 'attempt' : 'attempts'} · ${detail.demo || this.me.demo ? 'demo, nothing spent' : `${money(spent)} spent`}`,
+      pullRequestOf(item) ? `Pull request: ${pullRequestOf(item)}` : '',
+      question ? `It waits on this question (written by an agent): ${quoted(question)}. Answer it with \`/answer\`.` : '',
       this.unfold.workItemLink(item.id),
-      '',
-      'Ask about it with a message (Ask mode) or `/ask`; steer it with `/steer`.',
+      ownNext(item) ? `\n${ownNext(item)}` : '',
+      `Ask about it with a message (Ask mode) or \`/ask\`${ownWorkOf(item) ? '' : '; steer it with `/steer`'}.`,
     ].filter(Boolean).join('\n');
   }
 
   /**
-   * Asks the person through ACP before an action that spends or changes work, shown as a pending tool call. Resolves
-   * `allow` or `deny` for the option they chose, or `none` when the prompt was cancelled or never answered.
+   * Asks the person through ACP before an action that spends or changes work, shown as a pending tool call. A client
+   * that offers forms gets a form, because T3 Code and Orca allow a permission request by themselves in full access.
+   * Resolves `allow` or `deny` for the option they chose, or `none` when the question was closed or never answered.
    */
   async choose(state, { toolCallId, title, message, allow, deny, kind = 'other' }) {
     const call = { toolCallId, title, kind, status: 'pending', content: [{ type: 'content', content: { type: 'text', text: message } }] };
     this.update(state, { sessionUpdate: 'tool_call', ...call });
+    return this.elicitsForms ? this.chooseInForm(state, { title, message, allow, deny }) : this.chooseByPermission(state, call, { allow, deny });
+  }
+
+  async chooseInForm(state, { title, message, allow, deny }) {
+    const reply = await this.elicit(state, message, { type: 'object', properties: { choice: { type: 'string', title, enum: [allow, deny] } }, required: ['choice'] });
+    if (reply?.action !== 'accept') return 'none';
+    return reply.content?.choice === allow ? 'allow' : reply.content?.choice === deny ? 'deny' : 'none';
+  }
+
+  async chooseByPermission(state, call, { allow, deny }) {
     let answer;
     try { answer = await this.connection.request('session/request_permission', { sessionId: state.id, toolCall: call, options: [{ optionId: 'allow', name: allow, kind: 'allow_once' }, { optionId: 'deny', name: deny, kind: 'reject_once' }] }); }
     catch { answer = null; }
@@ -442,7 +476,6 @@ export class UnfoldAgent {
   }
 
   async ask(state, question) {
-    if (!state.workItem) return this.tell(state, 'This workbench session has no Work Item in Ploeg, so there is nothing to ask about. Use `/steer` to message its agent.');
     if (question.length > 2000) return this.tell(state, 'Ask one question of at most 2000 characters.');
     const id = state.workItem.id;
     const path = `/api/ploeg/work-items/${id}/asks`;
@@ -450,113 +483,41 @@ export class UnfoldAgent {
     catch (error) { if (!(error instanceof UnfoldError) || error.code !== 'ask_needs_model') throw error; }
     const allowance = (await this.unfold.get(path)).allowance;
     if (!allowance?.asksEnabled) return this.tell(state, 'The record does not answer this, and asking a model is not enabled for this Team. Nothing was asked or spent.');
-    const message = `Ask a model about Work Item ${id}? One answer spends up to ${usd(allowance.askBudgetUsd)} from Team ${state.workItem.team}'s Ask Allowance (${usd(allowance.remainingUsd)} left until ${String(allowance.resetAt).slice(0, 10)}). Question: ${clip(question, 300)}`;
+    const message = `Ask a model about Work Item ${id}? One answer spends up to ${money(allowance.askBudgetUsd)} from Team ${state.workItem.team}'s Ask Allowance (${money(allowance.remainingUsd)} left until ${String(allowance.resetAt).slice(0, 10)}). Question: ${clip(question, 300)}`;
     const toolCallId = `unfold-ask-${randomUUID()}`;
-    if (!await this.confirm(state, { toolCallId, title: `Ask a model about Work Item ${id}`, message, allow: `Spend up to ${usd(allowance.askBudgetUsd)}`, deny: 'Do not ask a model', kind: 'fetch' })) return this.tell(state, 'Not asked: you did not confirm the spend. Nothing was spent.');
+    if (!await this.confirm(state, { toolCallId, title: `Ask a model about Work Item ${id}`, message, allow: `Spend up to ${money(allowance.askBudgetUsd)}`, deny: 'Do not ask a model', kind: 'fetch' })) return this.tell(state, 'Not asked: you did not confirm the spend. Nothing was spent.');
     const ask = await this.unfold.post(path, { question, askModel: true }, confirmationFor(message));
     this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: ask.status === 'answered' ? 'completed' : 'failed' });
     return this.answered(state, ask);
   }
 
   answered(state, ask) {
-    const cost = ask.demo ? 'demo, no model call, nothing spent' : ask.source === 'record' ? 'answered from the record, free' : ask.costUsd === null || ask.costUsd === undefined ? 'cost not known yet' : `${usd(ask.costUsd)} from the Ask Allowance${ask.costStatus === 'settled' ? '' : ', not final yet'}`;
+    const cost = ask.demo ? 'demo, no model call, nothing spent' : ask.source === 'record' ? 'answered from the record, free' : ask.costUsd === null || ask.costUsd === undefined ? 'cost not known yet' : `${money(ask.costUsd)} from the Ask Allowance${ask.costStatus === 'settled' ? '' : ', not final yet'}`;
     if (ask.status === 'answered') return this.tell(state, `${ask.answer}${ask.cutOff ? '\n\n*The model stopped at its length limit, so this answer may be cut off.*' : ''}\n\n*Ask · not sent to the team · ${cost}*`);
     this.tell(state, `Not answered. ${ask.failure ?? 'The question could not be answered.'}${ask.retryable ? ' Asking again may help.' : ''}\n\n*${cost}*`);
   }
 
-  async steer(state, text, signal) {
-    if (text.length > 16000) return this.tell(state, 'A message is at most 16000 characters.');
-    if (state.workItem && !state.workbench) state.workbench = await this.workbenchFor(state.workItem.id);
-    if (state.workbench) {
-      const session = await this.unfold.get(`/api/sessions/${state.workbench.id}`);
-      if (session.ownerId !== this.me.id) return this.tell(state, `Only the person who runs workbench session ${quoted(session.title)} can steer it. ${this.unfold.sessionLink(session.id)}`);
-      const message = `${this.me.demo ? 'Illustrative demo: nothing real changes. ' : ''}Send this message to the agent in session ${quoted(session.title || session.objective)}? The agent acts on it and may spend from the session's budget; ${usd(session.spentUsd)} of its ${usd(session.budgetUsd)} is used. Message: ${clip(text, 300)}`;
-      const toolCallId = `unfold-steer-${randomUUID()}`;
-      if (!await this.confirm(state, { toolCallId, title: 'Message the session\'s agent', message, allow: 'Send it', deny: 'Do not send' })) return this.tell(state, 'Not sent: you did not confirm. Nothing was changed.');
-      const result = await this.unfold.post(`/api/sessions/${session.id}/messages`, { text }, confirmationFor(message));
-      this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
-      this.tell(state, `Sent. The session is ${String(result.status ?? '').replaceAll('_', ' ')}.\n\n`);
-      return this.watch(state, signal, false);
-    }
+  async steer(state, text) {
     const detail = await this.unfold.get(`/api/ploeg/work-items/${state.workItem.id}`);
     const item = detail.item ?? {};
     if (['queued', 'leased', 'active'].includes(item.state)) {
-      const open = (detail.shifts ?? []).find(shift => !shift.closedAt);
       if (text.length > 4096) return this.tell(state, 'A note is at most 4096 characters. Nothing was changed.');
-      const message = `${detail.demo || this.me.demo ? 'Illustrative demo: nothing real changes. ' : ''}Leave this note on Work Item ${item.id} ${quoted(item.title)} for its next Run? The running Run does not see it, and the note costs nothing by itself. Note: ${clip(text, 300)}`;
-      const toolCallId = `unfold-note-${randomUUID()}`;
-      if (!await this.confirm(state, { toolCallId, title: 'Leave a note for the next Run', message, allow: 'Leave the note', deny: 'Do not leave it' })) return this.tell(state, 'No note left: you did not confirm. Nothing was changed.');
-      const result = await this.unfold.post(`/api/ploeg/work-items/${item.id}/notes`, { commandId: `acp-${randomUUID()}`, text, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmationFor(message));
-      this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
-      return this.tell(state, result.demo ? 'This is the illustrative demo: the note was not stored.' : `Saved the note for Work Item ${item.id}'s next Run.`);
+      const demo = Boolean(detail.demo || this.me.demo);
+      const said = await this.carryOut(state, { ...notePlan(detail, text, demo), title: 'Leave a note for the next Run', allow: 'Leave the note', deny: 'Do not leave it', demo });
+      return this.tell(state, said ?? 'No note left: you did not confirm. Nothing was changed.');
     }
-    const why = item.state === 'needs_human' ? 'It waits for a person: answer its question, restart it or stop it in Unfold.'
-      : item.state === 'proposed' ? 'It is a proposal: approve or reject it in Unfold first.'
+    const own = ownWorkOf(item);
+    const why = own ? `${own.mine ? 'You do' : `${clip(own.name, 80)} does`} it, so your note would reach nobody.`
+      : item.state === 'needs_human' ? 'It waits for a person: answer its question with `/answer`, start it over with `/retry` or stop it with `/stop`.'
+      : item.state === 'proposed' ? 'It is a proposal: `/approve` or `/reject` it first.'
       : item.state === 'awaiting_review' ? 'Its pull request waits for review in the forge.'
       : `It is ${stateWords[item.state] ?? item.state}.`;
-    this.tell(state, `Nothing runs Work Item ${item.id} now, so there is no session to steer. ${why} ${this.unfold.workItemLink(item.id)}`);
+    this.tell(state, `Nothing runs Work Item ${item.id} now, so there is no agent to steer. ${why} ${this.unfold.workItemLink(item.id)}`);
   }
 
-  async watch(state, signal, replay) {
-    if (!state.workItem && !state.workbench && state.handoff && !await this.awaitPickUp(state, signal)) return;
-    if (state.workItem && !state.workbench) state.workbench = await this.workbenchFor(state.workItem.id);
-    if (!state.workbench) return state.workItem ? this.followWorkItem(state, signal) : this.tell(state, `Nothing to follow yet. ${this.unfold.base}`);
-    const id = state.workbench.id;
-    const translator = new FeedTranslator();
-    const history = await this.unfold.get(`/api/sessions/${id}/history?after=0`);
-    const events = Array.isArray(history) ? history : [];
-    let cursor = events.at(-1)?.id ?? 0;
-    for (const event of replay ? events.slice(-30) : []) for (const update of translator.updates(event)) this.update(state, update);
-    while (!signal.aborted) {
-      const page = await this.unfold.get(`/api/sessions/${id}/history?after=${cursor}`);
-      for (const event of Array.isArray(page) ? page : []) {
-        cursor = Math.max(cursor, Number(event.id) || 0);
-        for (const update of translator.updates(event)) this.update(state, update);
-      }
-      const session = await this.unfold.get(`/api/sessions/${id}`);
-      if (!state.workItem) this.reportUsage(state, Number(session.spentUsd), Boolean(this.me.demo));
-      if (session.status === 'waiting_input' && await this.relayPermissions(state, session, signal) === 'unanswered') return;
-      if (finished.has(session.status)) { this.tell(state, `\n\n${session.status === 'exporting' ? 'The agents are done, and Unfold is preparing the result for review.' : `The session is ${String(session.status).replaceAll('_', ' ')}.`} ${this.unfold.sessionLink(id)}`); return; }
-      await delay(this.pollMs, undefined, { signal }).catch(() => {});
-    }
-  }
-
-  /** Relays each tool permission the session waits on to the person, once, as an ACP prompt with allow and deny only. */
-  async relayPermissions(state, session, signal) {
-    const requests = await this.unfold.get(`/api/sessions/${session.id}/permissions`);
-    for (const request of (Array.isArray(requests) ? requests : []).filter(entry => !entry.resolved && !state.relayed.has(entry.id))) {
-      if (signal.aborted) return;
-      state.relayed.add(request.id);
-      if (request.kind === 'question') {
-        const questions = (Array.isArray(request.questions) ? request.questions : []).slice(0, 20);
-        if (!this.elicitsForms || session.ownerId !== this.me.id || !questions.length) { this.tell(state, `\n\nThe agent asks a question (its own words): ${quoted(request.title)}. Answer it in Unfold: ${this.unfold.sessionLink(session.id)}\n`); continue; }
-        const message = `The agent in session ${quoted(session.title)} asks you (its own words, not checked by Unfold): ${clip(request.title, 300)}${request.detail ? `\n\n${clip(request.detail, 1500)}` : ''}\n\nSubmitting sends your answers to the agent. Closing this form leaves the question waiting in Unfold.`;
-        const reply = await this.elicit(state, message, questionForm(questions));
-        const answers = reply?.action === 'accept' ? formAnswers(questions, reply.content) : null;
-        if (!answers) {
-          state.relayed.delete(request.id);
-          if (signal.aborted) return;
-          this.tell(state, `\n\nNot answered; the question still waits. Answer it here with \`/watch\`, or in Unfold: ${this.unfold.sessionLink(session.id)}\n`);
-          return 'unanswered';
-        }
-        await this.unfold.post(`/api/sessions/${session.id}/permissions/${request.id}`, { answers }, confirmationFor(message));
-        this.tell(state, '\n\nAnswer sent to the agent.\n\n');
-        continue;
-      }
-      if (session.ownerId !== this.me.id) { this.tell(state, `\n\nThe agent waits for its session's owner to allow ${quoted(request.title)}.\n`); continue; }
-      const message = `The agent in session ${quoted(session.title)} asks to use: ${clip(request.title, 300)}${request.detail ? `\n\n${clip(request.detail, 1500)}` : ''}\n\nThe agent wrote this request; Unfold did not check it. Allow runs it this once; Deny refuses it.`;
-      const toolCallId = `unfold-permission-${request.id}`;
-      const choice = await this.choose(state, { toolCallId, title: clip(`Permission: ${request.title}`, 200), message, allow: 'Allow once', deny: 'Deny' });
-      if (choice === 'none') {
-        state.relayed.delete(request.id);
-        this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'Not answered. The request still waits in Unfold.' } }] });
-        if (signal.aborted) return;
-        this.tell(state, `\n\nNot answered; the request still waits. Answer it here with \`/watch\`, or in Unfold: ${this.unfold.sessionLink(session.id)}\n`);
-        return 'unanswered';
-      }
-      await this.unfold.post(`/api/sessions/${session.id}/permissions/${request.id}`, { decision: choice === 'allow' ? 'once' : 'reject' }, confirmationFor(message));
-      this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: choice === 'allow' ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: choice === 'allow' ? 'Allowed once.' : 'Denied.' } }] });
-    }
+  async watch(state, signal) {
+    if (!state.workItem && state.handoff && !await this.awaitPickUp(state, signal)) return;
+    return state.workItem ? this.followWorkItem(state, signal) : this.tell(state, `Nothing to follow yet. ${this.unfold.base}`);
   }
 
   /** Asks the person for structured input through an ACP form elicitation tied to the session. Null when the client failed to answer. */
@@ -590,6 +551,7 @@ export class UnfoldAgent {
         if (!settledStates.has(item.state) && item.state !== 'needs_human') this.tell(state, seen ? `*Work Item #${id} is ${stateWords[item.state] ?? item.state} now.*\n\n` : `*Following Work Item #${id} ${quoted(item.title)}, ${stateWords[item.state] ?? item.state}. Its Runs show as the plan.*\n\n`);
         seen = item.state;
       }
+      if (ownWorkOf(item) && (item.state === 'needs_human' || item.state === 'awaiting_review')) return this.tellOwnWork(state, item);
       if (item.state === 'needs_human') { if (await this.askQuestions(state, detail, signal) !== 'answered') return; }
       else if (settledStates.has(item.state)) return this.settled(state, detail, demo);
       await delay(this.pollMs, undefined, { signal }).catch(() => {});
@@ -625,17 +587,25 @@ export class UnfoldAgent {
     }
   }
 
+  /** Where work stands that a person does themselves, and what they do next. */
+  tellOwnWork(state, item) {
+    const { mine, name } = ownWorkOf(item);
+    const pullRequest = pullRequestOf(item);
+    const next = mine ? ownNext(item) : pullRequest ? `${clip(name, 80)} made this change, no agent did. Review it in the forge.` : 'Nothing is needed from you.';
+    this.tell(state, [`**Work Item #${item.id}** ${quoted(item.title)}: ${stateOf(item)}.${pullRequest ? ` ${pullRequest}` : ''}`, '', next, '', this.unfold.workItemLink(String(item.id))].join('\n'));
+  }
+
   settled(state, detail, demo) {
     const item = detail.item ?? {};
     const id = String(item.id ?? state.workItem.id);
     const shifts = Array.isArray(detail.shifts) ? detail.shifts : [];
-    const money = demo ? 'Illustrative demo: nothing ran and nothing was spent.' : `Spent ${usd(spentOf(detail))} over ${shifts.length} ${shifts.length === 1 ? 'Shift' : 'Shifts'}.`;
+    const spending = demo ? 'Illustrative demo: nothing ran and nothing was spent.' : `Spent ${money(spentOf(detail))} over ${shifts.length} ${shifts.length === 1 ? 'Shift' : 'Shifts'}.`;
     const pullRequest = pullRequestOf(item);
     const link = this.unfold.workItemLink(id);
-    if (item.state === 'awaiting_review') return this.tell(state, [`**The pull request for Work Item #${id} is ready for your review:** ${pullRequest || 'see the Work Item in Unfold.'}`, '', `${quoted(item.title)}, Team ${clip(item.team, 60)}. ${money}`, 'Review it in the forge, then merge it or request changes there; the Team picks up review comments. Unfold has no accept or request-changes action of its own.', `In Unfold: ${link}`].join('\n'));
-    if (item.state === 'done') return this.tell(state, `Work Item #${id} is done.${pullRequest ? ` Its pull request: ${pullRequest}` : ''} ${money} ${link}`);
-    if (item.state === 'proposed') return this.tell(state, `Work Item #${id} is a proposal: it waits for a person to approve or reject it in Unfold before anything runs. ${link}`);
-    return this.tell(state, `Work Item #${id} is ${stateWords[item.state] ?? item.state}; nothing more runs. ${money} Try it again or read why in Unfold: ${link}`);
+    if (item.state === 'awaiting_review') return this.tell(state, [`**The pull request for Work Item #${id} is ready for your review:** ${pullRequest || 'see the Work Item in Unfold.'}`, '', `${quoted(item.title)}, Team ${clip(item.team, 60)}. ${spending}`, 'Review it in the forge, then merge it or request changes there; the Team picks up review comments. Unfold has no accept or request-changes action of its own.', `In Unfold: ${link}`].join('\n'));
+    if (item.state === 'done') return this.tell(state, `Work Item #${id} is done.${pullRequest ? ` Its pull request: ${pullRequest}` : ''} ${spending} ${link}`);
+    if (item.state === 'proposed') return this.tell(state, `Work Item #${id} is a proposal: nothing runs until a person decides. \`/approve\` it, or \`/reject\` it with your reason. ${link}`);
+    return this.tell(state, `Work Item #${id} is ${stateWords[item.state] ?? item.state}; nothing more runs. ${spending}${item.state === 'stale' ? ' Start it over with `/retry`.' : ''} Read why in Unfold: ${link}`);
   }
 
   /**
@@ -651,10 +621,10 @@ export class UnfoldAgent {
     const link = this.unfold.workItemLink(String(item.id));
     if (!question) {
       if (waitingQuestions(detail).length) return 'answered';
-      this.tell(state, `Work Item #${item.id} needs you: it stopped and waits for a person to restart it, answer it or stop it in Unfold. ${link}`);
+      this.tell(state, `Work Item #${item.id} needs you: it stopped and waits for a person. Start it over with \`/retry\` and a note, do it yourself with \`/myself\`, or stop it with \`/stop\`. ${link}`);
       return 'unanswered';
     }
-    const plan = this.answerPlan(item, detail, question, demo);
+    const plan = answerPlan(detail, question, demo);
     if (!this.elicitsForms) {
       this.tell(state, `Work Item #${item.id} waits on a question its ${clip(question.role || 'agent', 40)} Run asked you (the agent's own words): ${quoted(question.text)}\n\nAnswer it here with \`/answer <your answer>\`, or in Unfold: ${link}`);
       return 'unanswered';
@@ -666,30 +636,10 @@ export class UnfoldAgent {
       if (!signal.aborted) this.tell(state, `Not answered; the question stays open. Answer it with \`/answer\`, \`/watch\` to be asked again, or in Unfold: ${link}`);
       return 'unanswered';
     }
-    this.tell(state, `${await plan.perform(text, confirmationFor(message))}\n\n`);
+    const { said } = await plan.perform(text, this.send, confirmationFor(message), `acp-${randomUUID()}`);
+    this.tell(state, `${said}${demo ? demoSaid : ''}\n\n`);
     state.answered.add(question.id);
     return 'answered';
-  }
-
-  /** What answering `question` does next, in words the person agrees to, and the calls that do it. */
-  answerPlan(item, detail, question, demo) {
-    const id = String(item.id);
-    const remaining = waitingQuestions(detail).filter(entry => entry.id !== question.id);
-    const offer = resumeOffer(detail);
-    const resume = !remaining.length && offer?.readyAfter([question.id]) ? offer : null;
-    const budget = item.latestShift?.budgetUsd ?? (Array.isArray(detail.shifts) ? detail.shifts.at(-1)?.budgetUsd : undefined);
-    const next = remaining.length ? `${remaining.length} more ${remaining.length === 1 ? 'question waits' : 'questions wait'} after this one, so nothing restarts yet and nothing is spent.`
-      : resume ? `Then Ploeg resumes Round ${resume.fromRound} on the same branch: this Round up to ${usd(resume.roundCapUsd)}, in total up to ${usd(resume.poolUsd)}, from Team ${item.team}'s budget.`
-      : `Then Ploeg starts it over, spending from Team ${item.team}'s budget${typeof budget === 'number' ? `, up to ${usd(budget)} like the last attempt` : ''}.`;
-    return { next, perform: async (text, confirmation) => {
-      const nonce = randomUUID();
-      try { await this.unfold.post(`/api/ploeg/work-items/${id}/questions/${encodeURIComponent(question.id)}/answer`, { commandId: `acp-${nonce}-answer`, answer: text }, confirmation); }
-      catch (error) { if (!/already answered/i.test(error instanceof Error ? error.message : '')) throw error; }
-      const illustrative = demo ? ' This is the illustrative demo: nothing real changed.' : '';
-      if (remaining.length) return `Answered. ${remaining.length} more ${remaining.length === 1 ? 'question waits' : 'questions wait'}.${illustrative}`;
-      const result = await this.unfold.post(`/api/ploeg/work-items/${id}/requeue`, { commandId: `acp-${nonce}`, expectedState: item.state, ...(resume ? { resume: true } : {}) }, confirmation);
-      return `Answered and ${result.resumed ? 'resumed' : 'restarted'} Work Item ${id} from Round ${result.fromRound ?? 1}; it is ${stateWords[result.state] ?? result.state ?? 'queued'}.${illustrative}`;
-    } };
   }
 
   /** `/answer`: answers the oldest question the Work Item waits on, after the person allows what it spends. */
@@ -702,13 +652,12 @@ export class UnfoldAgent {
     const question = waitingQuestions(detail)[0];
     if (!question) return this.tell(state, `Work Item ${item.id} waits on no question for a person. Nothing was sent. ${this.unfold.workItemLink(String(item.id))}`);
     const demo = Boolean(detail.demo || this.me.demo);
-    const plan = this.answerPlan(item, detail, question, demo);
-    const message = `${demo ? 'Illustrative demo: nothing real changes. ' : ''}Answer the question on Work Item ${item.id} ${quoted(item.title)}? Question (the agent's own words): ${clip(question.text, 300)}\n\n${plan.next} Answer: ${clip(text, 300)}`;
-    const toolCallId = `unfold-answer-${randomUUID()}`;
-    if (!await this.confirm(state, { toolCallId, title: `Answer the question on Work Item ${item.id}`, message, allow: 'Send the answer', deny: 'Do not send' })) return this.tell(state, 'Not answered: you did not confirm. Nothing was changed or spent.');
-    const said = await plan.perform(text, confirmationFor(message));
+    const plan = answerPlan(detail, question, demo);
+    const message = `${plan.message(text)}\n\nQuestion (the agent's own words): ${clip(question.text, 300)}`;
+    const perform = (...agreed) => plan.perform(text, ...agreed);
+    const said = await this.carryOut(state, { message, perform, title: `Answer the question on Work Item ${item.id}`, allow: 'Send the answer', deny: 'Do not send', demo });
+    if (!said) return this.tell(state, 'Not answered: you did not confirm. Nothing was changed or spent.');
     state.answered.add(question.id);
-    this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
     this.tell(state, `${said}\n\n`);
     return this.followWorkItem(state, signal);
   }
@@ -744,7 +693,6 @@ export class UnfoldAgent {
     this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
     const warnings = (Array.isArray(result?.warnings) ? result.warnings : []).map(entry => clip(entry, 300)).join(' ');
     state.workItem = null;
-    state.workbench = null;
     state.handoff = { source, task: wanted.task, team, baseline, title: String(found.title ?? '') };
     this.update(state, { sessionUpdate: 'session_info_update', title: clip(`Unfold · ${source}/${wanted.task} → ${team}`, 120) });
     this.tell(state, `Handed task ${source}/${wanted.task} to Team ${team}.${warnings ? ` ${warnings}` : ''}${demo ? ' This is the illustrative demo: nothing real changed.' : ''} Ploeg picks it up when it next reads the tracker. Follow it here with \`/watch\`, or in Unfold: ${this.unfold.base}/#tasks`);
@@ -759,7 +707,7 @@ export class UnfoldAgent {
       const status = await this.unfold.get(`${path}?refresh=1`);
       const picked = (Array.isArray(status.workItems) ? status.workItems : []).filter(entry => String(entry.team) === ref.team && /^[1-9][0-9]{0,18}$/.test(String(entry.id)) && BigInt(entry.id) > ref.baseline).sort((left, right) => BigInt(left.id) < BigInt(right.id) ? -1 : 1)[0];
       if (picked) {
-        await this.bind(state, { kind: 'work', id: String(picked.id) }, false);
+        await this.bind(state, String(picked.id), false);
         this.tell(state, `Ploeg picked up task ${ref.source}/${ref.task} as Work Item #${picked.id} for Team ${ref.team}. ${this.unfold.workItemLink(String(picked.id))}\n\n`);
         return true;
       }
@@ -770,15 +718,89 @@ export class UnfoldAgent {
     return false;
   }
 
-  async propose(state, brief) {
-    if (!brief) return this.tell(state, 'Describe the work after `/propose`, as you would in a ticket.');
-    this.tell(state, [
-      '**Draft proposal** (nothing was admitted and nothing runs):',
-      '',
-      `> ${clip(brief, 2000)}`,
-      '',
-      'Unfold cannot record a proposed Work Item from an editor yet: Ploeg offers consumers an admission that queues work, and a delegation from an editor must wait for a person, never start a Run. Until Ploeg offers a proposal admission, put this in your tracker and hand it to a Team from Unfold\'s Tasks page, where the Team\'s approval rules apply.',
-      `${this.unfold.base}/#tasks`,
-    ].join('\n'));
+  /**
+   * `/start`: starts a Work Item from a title and a brief once the person agrees to the whole of it, then follows it. The
+   * repository of the chat's folder is where it goes unless the person names a place. With a client that shows forms, a
+   * start that misses something is asked for in one.
+   */
+  async start(state, text, signal) {
+    const [options, open] = await Promise.all([this.unfold.get('/api/ploeg/start-options'), openRepositories(state.cwd)]);
+    const demo = Boolean(options.demo || this.me.demo);
+    const asked = startWords(text);
+    let start = text ? startOf(options, asked, open, demo) : options.message || 'Write what should change after `/start`.';
+    if (typeof start === 'string' && !options.message && this.elicitsForms) {
+      const reply = await this.elicit(state, `${text ? `${start} ` : ''}Say what the agents should do. Nothing starts yet: you see the whole start and what it may spend first.`, startForm(options, asked, open));
+      if (reply?.action !== 'accept') return this.tell(state, 'Nothing was started.');
+      start = startOf(options, startAnswers(reply.content), open, demo);
+    }
+    if (typeof start === 'string') return this.tell(state, `${start} Nothing was started.${options.message ? '' : ' For example: `/start in acme/web: Show VAT per line on the invoice`. Lines after the first are the brief.'}`);
+    let started;
+    const said = await this.carryOut(state, { ...start, title: 'Start new work', allow: 'Start', deny: 'Do not start', demo, done: result => { started = result; } });
+    if (!said) return this.tell(state, 'Not started: you did not confirm. Nothing was changed or spent.');
+    await this.bind(state, String(started.workItem.id), false);
+    this.tell(state, `${said} ${this.unfold.workItemLink(String(started.workItem.id))}\n\n`);
+    return this.followWorkItem(state, signal);
+  }
+
+  /**
+   * `/myself` with words: records work the person does themselves, a tracker task or something new, once they agree to
+   * it, and follows it. No agent starts. The repository of the chat's folder is where it goes unless they name another.
+   */
+  async takeOn(state, text) {
+    if (this.me.demo) return this.tell(state, `${demoKeepsNone} Nothing was changed.`);
+    const [options, open] = await Promise.all([this.unfold.get('/api/ploeg/own-work/options'), openRepositories(state.cwd)]);
+    const words = startWords(text);
+    const titleOfTask = async ({ source, id }) => clip((await this.unfold.get(`/api/task-sources/${source}/tasks/${encodeURIComponent(id)}`)).title, 120);
+    let own = text ? await ownStartOf(options, words, open, titleOfTask) : options.message || 'Write what you do after `/myself`, or follow a Work Item with `/work <id>` first.';
+    if (typeof own === 'string' && !options.message && this.elicitsForms) {
+      const reply = await this.elicit(state, `${text ? `${own} ` : ''}Say what you do yourself. No agent starts on it. You see the whole of it before Unfold keeps it.`, ownStartForm(options, words, open));
+      if (reply?.action !== 'accept') return this.tell(state, 'Nothing was changed.');
+      own = await ownStartOf(options, startAnswers(reply.content), open, titleOfTask);
+    }
+    if (typeof own === 'string') return this.tell(state, `${own} Nothing was changed.${options.message ? '' : ' For example: `/myself in acme/web: Round half cents`.'}`);
+    let kept;
+    const said = await this.carryOut(state, { ...own, title: 'Do it yourself', allow: actions.myself.allow, deny: 'Change nothing', demo: false, done: result => { kept = result; } });
+    if (!said) return this.tell(state, 'You did not confirm. Nothing was changed.');
+    await this.bind(state, String(kept.workItem.id), false);
+    return this.followOwnWork(state);
+  }
+
+  /** Says where the followed Work Item stands after the person changed something about their own work. */
+  async followOwnWork(state) {
+    const { item } = await this.workItemNow(state.workItem.id);
+    state.workItem = this.itemOf({ item }, state.workItem.id);
+    if (ownWorkOf(item)) this.tellOwnWork(state, item);
+  }
+
+  /** Does one of {@link actions} to the followed Work Item after the person agrees, and follows it when agents go on with it. */
+  async act(state, command, text, signal) {
+    const action = actions[command];
+    if (!state.workItem) return this.tell(state, 'This session follows no Work Item. Pick one with `/work <id>`.');
+    if (action.needs && !text) return this.tell(state, action.needs);
+    if (text.length > 4096) return this.tell(state, 'Write at most 4096 characters. Nothing was changed.');
+    const id = state.workItem.id;
+    const detail = await this.workItemNow(id);
+    const demo = Boolean(detail.demo || this.me.demo);
+    const said = await this.carryOut(state, { ...action.plan(detail, text, demo), title: `${action.title} Work Item ${id}`, allow: action.allow, deny: 'Change nothing', demo });
+    if (!said) return this.tell(state, 'You did not confirm. Nothing was changed.');
+    if (command !== 'myself') this.tell(state, `${said}${action.next ? ` ${action.next}` : ''}\n\n`);
+    if (action.goesOn && !demo) return this.followWorkItem(state, signal);
+    if (!demo) return this.followOwnWork(state);
+  }
+
+  /** Sends one change to Unfold as the person, with the confirmation they gave. */
+  send = (path, body, confirmation) => this.unfold.post(path, body, confirmation);
+
+  /** Makes a planned change once the person agrees to its whole text. Resolves what happened, or null when they did not agree. */
+  async carryOut(state, { title, message, allow, deny, perform, demo, done = () => {} }) {
+    const toolCallId = `unfold-${randomUUID()}`;
+    if (!await this.confirm(state, { toolCallId, title, message, allow, deny })) return null;
+    const close = status => this.update(state, { sessionUpdate: 'tool_call_update', toolCallId, status });
+    try {
+      const { said, result } = await perform(this.send, confirmationFor(message), `acp-${randomUUID()}`);
+      close('completed');
+      done(result);
+      return `${said}${demo ? demoSaid : ''}`;
+    } catch (error) { close('failed'); throw error; }
   }
 }

@@ -1,0 +1,317 @@
+---
+import { EXAMPLE_AMOUNTS, EXAMPLE_CHANGE } from '../data/merge-example.ts';
+import { LOCALE_TAGS, type Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
+import { dictionary } from '../i18n/index.ts';
+import Sentences from './Sentences.astro';
+
+interface Props {
+  locale: Locale;
+  title: string;
+  reader: string;
+}
+
+const { locale, title, reader } = Astro.props;
+const t = dictionary(locale).merge;
+const { surprise, asked } = EXAMPLE_AMOUNTS;
+const euro = new Intl.NumberFormat(LOCALE_TAGS[locale], {
+  style: 'currency',
+  currency: 'EUR',
+  maximumFractionDigits: 0,
+});
+const amounts = { before: euro.format(surprise.before), after: euro.format(surprise.after) };
+const signs = { same: ' ', out: '−', in: '+' };
+const spoken = { same: '', out: `${t.removed}: `, in: `${t.added}: ` };
+---
+
+<section class="merge page-top" aria-labelledby="merge-title" data-merge>
+  <div class="container split">
+    <div class="words">
+      <div data-asks>
+        <p class="reader">{reader}</p>
+        <h1 id="merge-title"><Sentences text={title} /></h1>
+        <div class="choices">
+          <button type="button" class="choice" data-choice="merged"><span>{t.yes}</span></button>
+          <button type="button" class="choice" data-choice="checked"><span>{t.no}</span></button>
+        </div>
+      </div>
+      <div class="verdict" data-tells tabindex="-1">
+        <p class="chose" data-chose="merged">{t.merged}</p>
+        <p class="chose" data-chose="checked">{t.checked}</p>
+        <h2 class="type-display">{fill(t.verdict, amounts)}</h2>
+        <p class="type-lede">{fill(t.why, amounts)}</p>
+        <button type="button" class="again" data-again>{t.again}</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="pull panel">
+        <div class="pull-head">
+          <h2>{t.task}</h2>
+          <p><span>{t.by}</span><span class="green">{t.green}</span></p>
+        </div>
+        {EXAMPLE_CHANGE.map(({ path, lines }) => <figure>
+          <figcaption>{path}</figcaption>
+          <pre
+            tabindex="0"
+            role="region"
+            aria-label={path}
+          >{lines.map(({ kind, text }) => <span class="line" data-kind={kind} data-surprise={text.includes(surprise.name) ? '' : undefined}><span class="sr-only">{spoken[kind]}</span><span aria-hidden="true">{signs[kind]}</span>{text}</span>)}</pre>
+        </figure>)}
+        <dl data-tells aria-label={t.seen}>
+          <div class="surprise">
+            <dt>{t.shipping}</dt>
+            <dd>
+              <del><span class="sr-only">{t.removed}: </span>{amounts.before}</del>
+              <span aria-hidden="true">→</span>
+              <ins><span class="sr-only">{t.added}: </span>{amounts.after}</ins>
+              <span class="mark">{t.notInTask}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>{t.discount}</dt>
+            <dd><ins>{asked.after}%</ins> <span class="green mark">{t.inTask}</span></dd>
+          </div>
+        </dl>
+      </div>
+      <p class="caption">{t.example} <span data-tells>{t.seen}</span></p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .merge {
+    padding-bottom: var(--space-section-tight);
+  }
+
+  .split {
+    align-items: center;
+  }
+
+  .reader {
+    margin-bottom: var(--space-5);
+  }
+
+  .choices {
+    margin-top: var(--space-6);
+  }
+
+  .pull {
+    overflow: hidden;
+  }
+
+  .pull-head {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .pull h2 {
+    font-size: var(--text-lg);
+  }
+
+  .pull-head p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-1);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  .green {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    color: var(--fg);
+    font-weight: var(--weight-semibold);
+  }
+
+  .green::before {
+    content: '';
+    width: 0.75em;
+    height: 0.4em;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-0.12em) rotate(-45deg);
+  }
+
+  figure {
+    border-top: 1px solid var(--border);
+  }
+
+  figcaption {
+    padding: var(--space-2) var(--space-5) 0;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-code-sm);
+  }
+
+  pre {
+    padding-block: var(--space-2) var(--space-3);
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: var(--text-code-sm);
+    line-height: 1.65;
+  }
+
+  .line {
+    display: block;
+    padding-inline: var(--space-5);
+    white-space: pre;
+    transition:
+      background-color var(--duration-base) var(--ease-out),
+      color var(--duration-base) var(--ease-out);
+  }
+
+  .line[data-kind='in'] {
+    background: color-mix(in oklab, var(--fg) 9%, transparent);
+  }
+
+  .line[data-kind='out'] {
+    color: var(--fg-muted);
+    text-decoration: line-through;
+  }
+
+  .merge[data-answer] .line:not([data-surprise]) {
+    background: none;
+    color: var(--fg-muted);
+  }
+
+  .merge[data-answer] [data-surprise] {
+    background: var(--you);
+    color: var(--on-you);
+    font-weight: var(--weight-heading);
+  }
+
+  .verdict:focus {
+    outline: none;
+  }
+
+  .verdict h2 {
+    font-size: var(--text-display-half);
+  }
+
+  .verdict h2 + p {
+    margin-top: var(--space-5);
+  }
+
+  .chose {
+    margin-bottom: var(--space-5);
+    font-weight: var(--weight-semibold);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    border-top: 1px solid var(--border-strong);
+  }
+
+  dl > div {
+    padding: var(--space-3) var(--space-5) var(--space-4);
+  }
+
+  dl > div + div {
+    border-inline-start: 1px solid var(--border);
+  }
+
+  dt {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    margin-inline-start: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-display);
+    letter-spacing: -0.02em;
+  }
+
+  .mark {
+    flex-basis: 100%;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0;
+  }
+
+  del {
+    color: var(--fg-muted);
+    text-decoration: none;
+  }
+
+  ins {
+    text-decoration: none;
+  }
+
+  .surprise ins {
+    color: var(--accent);
+  }
+
+  .again {
+    margin-top: var(--space-4);
+    padding: var(--space-2) 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    text-decoration: underline var(--accent-decor);
+    text-underline-offset: 0.22em;
+  }
+
+  .merge:not([data-answer]) .chose,
+  .merge[data-answer='merged'] [data-chose='checked'],
+  .merge[data-answer='checked'] [data-chose='merged'] {
+    display: none;
+  }
+
+  @media (scripting: none) {
+    .choices,
+    .again {
+      display: none;
+    }
+
+    .verdict {
+      margin-top: var(--space-6);
+    }
+
+    .verdict h2 {
+      font-size: var(--text-xl);
+    }
+  }
+
+  @media (scripting: enabled) {
+    .merge:not([data-answer]) [data-tells] {
+      display: none;
+    }
+
+    .merge[data-answer] [data-asks] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .merge[data-answer] .choices {
+      display: none;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .pull-head,
+    .line,
+    figcaption,
+    dl > div {
+      padding-inline: var(--space-4);
+    }
+  }
+</style>
+
+<script>
+  import { askToMerge } from '../lib/merge-client.ts';
+
+  for (const question of document.querySelectorAll<HTMLElement>('[data-merge]'))
+    askToMerge(question);
+</script>

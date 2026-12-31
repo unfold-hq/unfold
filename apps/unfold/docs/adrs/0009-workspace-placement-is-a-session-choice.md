@@ -1,12 +1,12 @@
 # 0009 — Workspace placement is a per-session choice between a container and a pod
 
-Date: 2026-09-09. Status: accepted for 0.3.0; the Docker backend is qualified locally, the Kubernetes backend remains unqualified on a target cluster.
+Date: 2026-09-09. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 
 The first live pilot ran `opencode serve` directly on the operator's workstation as the workbench's own OS user. That backend separates working directories and environment variables, but repository scripts and approved shell commands can read the server's files, its process environment and sibling workspaces. It is a convenience for trusted single-user development, not a boundary.
 
-The estate already has a hardened agent body: the `agent-runner` image in [webgrip/infrastructure](https://forgejo.webgrip.dev/webgrip/infrastructure/src/branch/main/ops/docker/agent-runner) that Ploeg dispatches as one pod per ticket. That image runs OpenHands headless and mints, uses and revokes one LiteLLM key per run. It contains no OpenCode binary and no serving mode, so it cannot host an interactive, steerable session with permissions, questions and an event stream. [Homelab ADR-0051](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/adr/adr-0051-harness-plurality-acp.md) already names the missing sibling, an `opencode-runner` image; Unfold's [agent image](../../ops/agent/Dockerfile) is that image before publication.
+The estate already has a hardened agent body: the `agent-runner` image in [webgrip/infrastructure](https://forgejo.webgrip.dev/webgrip/infrastructure/src/branch/main/ops/docker/agent-runner) that Ploeg dispatches as one pod per ticket. That image runs OpenHands headless and mints, uses and revokes one LiteLLM key per run. It contains no OpenCode binary and no serving mode, so it cannot host an interactive, steerable session with permissions, questions and an event stream. [Homelab ADR-0051](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/adr/adr-0051-harness-plurality-acp.md) already names the missing sibling, an `opencode-runner` image; Unfold's [agent image](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/ops/agent/Dockerfile) is that image before publication.
 
 Unfold does not dispatch through Ploeg. Ploeg owns unattended work; Unfold owns interactive sessions ([ADR 0001](0001-the-human-workbench-beside-ploeg.md)). Both need an isolated body for the agent, and the interactive lane needs one that can be reached from wherever the workbench runs.
 
@@ -28,7 +28,7 @@ The `local` backend stays available for trusted single-user development and is n
 
 An operator on a workstation gets kernel-level isolation for agent work with one image build and no cluster. A team deployment keeps the pod backend. Both share the clone program, the managed OpenCode configuration and the candidate contract, so evidence has the same shape regardless of placement.
 
-The Docker backend is qualified by [an executable probe](../../scripts/probe-docker.mjs) against the pinned image: clone inside the container from a fixture served to it, authenticated health, managed configuration, provider alias, adapter session creation, reconciliation endpoints, event stream, abort, candidate capture after a confirmed stop and container removal, with zero inference requests. Container network egress follows the Docker network it joins; a restricted network is an administrator choice through `docker.network`, not something the workbench enforces.
+The Docker backend is qualified by [an executable probe](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/scripts/probe-docker.mjs) against the pinned image: clone inside the container from a fixture served to it, authenticated health, managed configuration, provider alias, adapter session creation, reconciliation endpoints, event stream, abort, candidate capture after a confirmed stop and container removal, with zero inference requests. Container network egress follows the Docker network it joins; a restricted network is an administrator choice through `docker.network`, not something the workbench enforces.
 
 Publishing the agent image to Harbor as the `opencode-runner` sibling of `agent-runner`, digest-pinned by Renovate, is the convergence step with the estate. Running Unfold sessions inside `agent-runner` would require an OpenHands runner behind the command bridge and is not claimed.
 

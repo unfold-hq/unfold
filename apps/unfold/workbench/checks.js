@@ -48,7 +48,7 @@ function selector(element) {
   return parts.join(' > ');
 }
 
-const visible = element => { const box = element.getBoundingClientRect(); const style = getComputedStyle(element); return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'; };
+const visible = element => { const box = element.getBoundingClientRect(); const style = getComputedStyle(element); return element.checkVisibility() && box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'; };
 const hiddenText = element => {
   if (element.closest('.sr-only, [hidden]')) return true;
   for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
@@ -74,9 +74,9 @@ function name(element) {
  * listed but passes. The rules: `page-overflow` the page scrolls sideways; `element-overflow` an element sticks out
  * of the story outside a scroll box; `clipped-text` a box cuts text off without an ellipsis; `broken-word` an ordinary word breaks across lines; `target-size` a control
  * is under 24 × 24 px and closer than 12 px to another target from its centre, and is not a link inside a sentence
- * (WCAG 2.2 2.5.8 with its spacing and inline exceptions), or is under 44 px tall as a warning; `contrast` text below 4.5:1 (3:1 when large);
- * `name` a control or graphic without an accessible name; `duplicate-id`; `motion` an animation runs under reduced
- * motion; `csp` the page broke its Content Security Policy.
+ * (WCAG 2.2 2.5.8 with its spacing and inline exceptions), or is under 44 px tall as a warning; `contrast` text below 4.5:1 (3:1 when large), except in a disabled control;
+ * `name` a control or graphic without an accessible name; `duplicate-id`; `motion` an animation other than the spinner runs under
+ * reduced motion; `csp` the page broke its Content Security Policy.
  * @param {Element} root
  * @param {{ cspViolations?: string[] }} [context]
  * @returns {{ failures: { rule: string, detail: string, at: string }[], warnings: { rule: string, detail: string, at: string }[] }}
@@ -111,7 +111,7 @@ export function runChecks(root, { cspViolations = [] } = {}) {
     const box = element.getBoundingClientRect();
     const inline = element.localName === 'a' && getComputedStyle(element).display === 'inline';
     if ((box.width < 24 || box.height < 24) && !inline && !spaced(element, box)) add(failures, 'target-size', element, `${Math.round(box.width)}×${Math.round(box.height)}px, under 24×24 and too close to another target`);
-    else if (box.height < 44 && !element.matches('a.lv-row, summary.lv-move-head, input')) add(warnings, 'target-size', element, `${Math.round(box.height)}px tall, under 44`);
+    else if (box.height < 44 && !element.matches('input')) add(warnings, 'target-size', element, `${Math.round(box.height)}px tall, under 44`);
     if (!name(element)) add(failures, 'name', element, 'no accessible name');
   }
   for (const svg of root.querySelectorAll('svg')) {
@@ -123,7 +123,7 @@ export function runChecks(root, { cspViolations = [] } = {}) {
     const style = getComputedStyle(element);
     const svgText = element.localName === 'text';
     const ink = rgba(svgText ? style.fill : style.color);
-    if (!ink) continue;
+    if (!ink || element.closest(':disabled, [aria-disabled="true"]')) continue;
     const ground = backdrop(svgText ? element.closest('svg') : element);
     const ratio = contrast(over({ ...ink, a: ink.a * Number(style.opacity || 1) }, ground), ground);
     const size = parseFloat(style.fontSize);
@@ -150,7 +150,7 @@ export function runChecks(root, { cspViolations = [] } = {}) {
   for (const element of root.querySelectorAll('[id]')) ids.set(element.id, (ids.get(element.id) ?? 0) + 1);
   for (const [id, count] of ids) if (count > 1) add(failures, 'duplicate-id', null, `#${id} appears ${count} times`);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const moving = document.getAnimations().filter(animation => animation.playState === 'running' && Number(animation.effect?.getComputedTiming().duration) > 50);
+    const moving = document.getAnimations().filter(animation => !animation.effect?.target?.matches('.spinner') && animation.playState === 'running' && Number(animation.effect?.getComputedTiming().duration) > 50);
     if (moving.length) add(failures, 'motion', moving[0].effect?.target ?? null, `${moving.length} animations run under reduced motion`);
   }
   for (const violation of cspViolations) add(failures, 'csp', null, violation);

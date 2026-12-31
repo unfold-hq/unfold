@@ -1,5 +1,4 @@
-import { state, disconnect } from './state.js';
-import { api } from './api.js';
+import { state } from './state.js';
 
 const entry = { render: () => {}, boot: async () => {} };
 
@@ -12,8 +11,5 @@ export function render() { return entry.render(); }
 /** Reads the bootstrap again and routes to the current hash. */
 export function boot() { return entry.boot(); }
 
-/** The shared entry for a page view: stops live updates, makes `id` current, reloads the session list and renders. */
-export async function openPage(id) {
-  disconnect(); state.session = null; state.view = id;
-  state.sessions = await api('/api/sessions'); render();
-}
+/** The shared entry for a page view: stops live updates, makes `id` current and renders it. */
+export function openPage(id) { state.view = id; render(); }

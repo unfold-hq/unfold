@@ -24,6 +24,8 @@ function sources(records: ActionRecord[], options: { items?: Record<string, Ploe
   const tenants = new TenantScope({ repositories: [], taskSources: [source('board', 'agency'), source('elsewhere', 'other-agency')], tenancy: tenancySettings({ enforce: true }) });
   return {
     calls, demo: false, tenants,
+    projects: { held: (_user, id) => { if (id !== 'cp-00000000000a') throw new Error('not reached'); return { id, name: 'Checkout' }; } },
+    prepared: (userId, id) => userId === ryan.id && id === 'ps-00000000000a' ? { id, channel: 'mcp:claude-code 2.1.300' } : undefined,
     records: (userId, limit) => records.filter(entry => entry.userId === userId).sort((a, b) => b.id - a.id).slice(0, limit),
     ploeg: {
       trackerItems: async (_user, provider, externalId) => {
@@ -75,6 +77,7 @@ test('a hand-off Ploeg has not listed, or cannot read, says so instead of invent
   const { handoffs } = await listHandOffs(sources([waiting, unreadable], { failing: new Set(['21']) }), ryan);
   assert.deepEqual(handoffs.map(entry => [entry.origin.kind === 'task' ? entry.origin.taskId : '', entry.workItem, entry.team]), [['21', null, 'bronze'], ['20', null, 'bronze']]);
   assert.match(handoffs[0].note, /could not be read/);
+  assert.deepEqual(handoffs.map(entry => entry.unread ?? false), [true, false]);
   assert.match(handoffs[1].note, /not listed/);
 });
 
@@ -91,6 +94,20 @@ test('the read lists only the caller\'s own hand-offs, and leaves out sources ou
   assert.ok(!fake.calls.some(call => call.startsWith('tracker:vikunja:5')), 'a source outside the Tenant is never read');
 });
 
+test('work started in Unfold is followed like a hand-off, with its project while the person still reads it', async () => {
+  const start = (id: string, project?: string) => record({ target: { kind: 'work-item', id }, action: 'POST /api/ploeg/work-items', inputs: { team: 'bronze', ...(project ? { project } : {}) } });
+  const before = record({ target: null, action: 'POST /api/ploeg/work-items' });
+  const records = [before, start('700', 'cp-00000000000a'), start('701'), start('702', 'cp-0000000000ff'), start('700', 'cp-00000000000a')];
+  const details = Object.fromEntries(['700', '701', '702'].map(id => [id, item({ id, state: 'awaiting_review' })]));
+  const { handoffs } = await listHandOffs(sources(records, { details, prUrl: 'https://forgejo.example/acme/unfold/pulls/7' }), ryan);
+  assert.deepEqual(handoffs.map(entry => [entry.workItem?.id, entry.origin]), [
+    ['700', { kind: 'started', project: { id: 'cp-00000000000a', name: 'Checkout' } }],
+    ['702', { kind: 'started', project: null }],
+    ['701', { kind: 'started', project: null }],
+  ], 'a start asked for twice counts once');
+  assert.equal(handoffs[0].workItem?.pullRequestUrl, 'https://forgejo.example/acme/unfold/pulls/7');
+});
+
 test('GET /api/handoffs answers the signed-in person\'s hand-offs only', async t => {
   const server = await application('demo'); t.after(() => server.close());
   const adminUser = (await request(server.url, '/api/bootstrap')).body.user;
@@ -103,4 +120,12 @@ test('GET /api/handoffs answers the signed-in person\'s hand-offs only', async t
   assert.equal(answer.body.demo, true);
   const refused = await request(server.url, '/api/handoffs', { method: 'POST', body: {} });
   assert.equal(refused.status, 405);
+});
+
+test('work a person started from what an AI client prepared names that client and its link, while Unfold keeps the start', async () => {
+  const startOf = (inputs: Record<string, unknown>, id: string) => record({ target: { kind: 'work-item', id }, action: 'POST /api/ploeg/work-items', channel: 'browser', inputs });
+  const records = [startOf({ prepared: 'ps-00000000000a' }, '601'), startOf({ prepared: 'ps-00000000000b' }, '602'), startOf({}, '603'), record({ target: { kind: 'work-item', id: '604' }, channel: 'browser', inputs: { prepared: 'ps-00000000000a' } })];
+  const details = Object.fromEntries(['601', '602', '603', '604'].map(id => [id, item({ id })]));
+  const { handoffs } = await listHandOffs(sources(records, { details }), ryan);
+  assert.deepEqual(handoffs.map(entry => [entry.workItem?.id, entry.channel, entry.prepared]), [['604', 'browser', null], ['603', 'browser', null], ['602', 'browser', null], ['601', 'browser', { id: 'ps-00000000000a', channel: 'mcp:claude-code 2.1.300' }]]);
 });

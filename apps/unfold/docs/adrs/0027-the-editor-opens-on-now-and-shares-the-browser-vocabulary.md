@@ -1,8 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-01
 decision-makers: Ryan Grippeling
-review-by: 2026-10-31
+review-by: 2027-07-31
 ---
 
 # The editor opens on Now and shares the browser's vocabulary
@@ -57,7 +57,7 @@ Chosen option: "Open the sidebar on Now; ship the browser's own vocabulary modul
 
 ### Confirmation
 
-Proposed; implemented in PR #95. In `apps/unfold/extensions/vscode`, `mise exec -- npm test` pins it:
+Implemented in PR #95. In `apps/unfold/extensions/vscode`, `mise exec -- npm test` pins it:
 
 * `test/core.test.ts`: the shipped copies equal `public/core/`, states and amounts read as in the browser, and every glyph has a codicon.
 * `test/now.test.ts`: Now's group order, the badge count, pull request numbers, reason-first Needs-you rows, settled and unknown spend, and demo rows without spend.
@@ -101,3 +101,4 @@ The panel picks up Ploeg's live Run usage (Ploeg ADR-0049), the writer's plain p
 * [ADR 0025](0025-hand-tracker-tasks-to-ploeg-by-assignment.md): the hand-off that the Work Item panel keeps.
 * [ADR 0007](0007-thin-editor-client.md): the thin editor client.
 * [Extension README](../../extensions/vscode/README.md): what the extension shows and how to try it.
+* 2026-12-30 — Accepted after review. The view **Sessions** left the sidebar with the engine ([ADR 0118](0118-the-session-engine-leaves-unfold.md)); Now, Tasks and Work stand as decided. The suite in `extensions/vscode/test/integration` checks them in the current VS Code.

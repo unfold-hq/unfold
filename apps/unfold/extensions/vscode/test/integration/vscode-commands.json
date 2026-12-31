@@ -1,10 +1,7 @@
 {
   "listedByGetCommands": [
     "git.clone",
-    "revealFileInOS",
     "unfold.now.focus",
-    "vscode.changes",
-    "vscode.diff",
     "vscode.openFolder",
     "workbench.action.openAgentsWindow",
     "workbench.action.openSettings",

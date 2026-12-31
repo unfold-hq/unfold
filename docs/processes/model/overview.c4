@@ -1,0 +1,64 @@
+views {
+  view index {
+    title 'All processes'
+    include
+      connect with {
+        navigateTo connect_code
+      },
+      start with {
+        navigateTo start_ticket
+      },
+      build with {
+        navigateTo build_plan
+      },
+      review with {
+        navigateTo review_read
+      },
+      decide with {
+        navigateTo decide_judge
+      },
+      refine with {
+        navigateTo refine_material
+      },
+      follow-up with {
+        navigateTo follow-up_proposed
+      },
+      own-claude with {
+        navigateTo own-claude_join
+      },
+      follow with {
+        navigateTo follow_now
+      },
+      steer with {
+        navigateTo steer_answer
+      },
+      parallel with {
+        navigateTo parallel_before
+      },
+      money with {
+        navigateTo money_reserve
+      },
+      recover with {
+        navigateTo recover_worker-gone
+      },
+      learn with {
+        navigateTo learn_write-down
+      },
+      access with {
+        navigateTo access_sign-in
+      },
+      operate with {
+        navigateTo operate_prepare
+      },
+      account with {
+        navigateTo account_audit
+      },
+      ship with {
+        navigateTo ship_change
+      },
+      upkeep with {
+        navigateTo upkeep_updates
+      }
+    autoLayout LeftRight
+  }
+}

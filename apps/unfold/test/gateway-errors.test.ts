@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gatewayFailure } from '../src/ask/service.ts';
-import { CardArtGenerator } from '../src/card-art.ts';
 import { gatewayError, type BudgetOwner, type GatewayErrorKind } from '../src/gateway-errors.ts';
 
 type Captured = { litellm: string; case: string; status: number; body: string; kind: GatewayErrorKind; budgetOwner: BudgetOwner };
@@ -35,6 +34,7 @@ test('budget wording decides without LiteLLM\'s JSON shape', () => {
     [422, '{"error":{"message":"Budget has been exceeded! Model access group=g-1 Current cost: 2.0, Max budget: 1.0","type":"budget_exceeded","param":null,"code":"422"}}', 'budget_exceeded', 'model_group'],
     [418, '{"error":{"message":"over the limit","type":"budget_exceeded"}}', 'budget_exceeded', null],
     [402, '', 'budget_exceeded', null],
+    [429, '{"error":{"message":"No deployments available - crossed budget: Exceeded budget for provider anthropic: 10.1 >= 10.0","type":"None","code":"429"}}', 'budget_exceeded', 'provider'],
   ];
   for (const [status, body, kind, owner] of cases) assert.deepEqual([gatewayError(status, body).kind, gatewayError(status, body).budgetOwner], [kind, owner], body || `HTTP ${status}`);
 });
@@ -52,15 +52,4 @@ test('an Ask names each captured gateway failure in words that fit it', () => {
     const code = entry.kind === 'budget_exceeded' && entry.budgetOwner !== 'key' ? 'spend_limit_reached' : expected[entry.kind];
     assert.equal(gatewayFailure(entry.status, entry.body), code, `${entry.litellm} ${entry.case}`);
   }
-});
-
-test('a failed art request says what the gateway refused', async () => {
-  process.env.UNFOLD_TEST_GATEWAY_ART = 'sk-unfold-gateway-art-test';
-  const spent = captured.find(entry => entry.litellm === '1.105.1' && entry.budgetOwner === 'key')!;
-  const throttled = captured.find(entry => entry.litellm === '1.105.1' && entry.case === 'key rpm limit')!;
-  const failing = (entry: Captured) => (async () => new Response(entry.body, { status: entry.status, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
-  const config = { mode: 'live', cardThemes: { ai: { baseUrl: 'http://gateway.test/v1', model: 'fake-art', keyEnv: 'UNFOLD_TEST_GATEWAY_ART', requestsPerHour: 30, maxTokens: 100, timeoutMs: 1000 } } } as any;
-  const user = { id: 'admin', name: 'Admin', role: 'admin' } as any;
-  await assert.rejects(new CardArtGenerator(config, failing(spent)).generate(user, { prompt: 'a koi pond' }), (error: Error) => /HTTP 422\. Its gateway budget is used up\./.test(error.message));
-  await assert.rejects(new CardArtGenerator(config, failing(throttled)).generate(user, { prompt: 'a koi pond' }), (error: Error) => /HTTP 429\. Its rate limit is reached/.test(error.message));
 });

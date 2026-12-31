@@ -48,7 +48,7 @@ type Key = keyof typeof owners;
 const keys = Object.keys(owners) as Key[];
 
 function configure(config: AppConfig, trackerUrl: string, withOwners: boolean, tenancy?: unknown) {
-  config.repositories = keys.map((key): Repository => ({ id: `repo-${key}`, name: `Repository ${key}`, description: '', url: `demo://${key}`, baseBranch: 'main', verify: ['true'], ...(withOwners ? owners[key] : {}) }));
+  config.repositories = keys.map((key): Repository => ({ id: `repo-${key}`, name: `Repository ${key}`, description: '', url: `demo://${key}`, baseBranch: 'main', ...(withOwners ? owners[key] : {}) }));
   config.taskSources = keys.map((key): TaskSourceConfig => ({ id: `src-${key}`, name: `Source ${key}`, provider: 'forgejo', baseUrl: `${trackerUrl}/api/v1`, project: `${key}/app`, repositoryId: `repo-${key}`, token: 'tracker-service-token-271828', executionOwner: 'interactive', ...(withOwners ? owners[key] : {}) }));
   if (tenancy !== undefined) config.tenancy = tenancySettings(tenancy);
 }
@@ -68,8 +68,6 @@ async function signIn(server: Awaited<ReturnType<typeof application>>, id: strin
   return new Auth(server.app.store, server.config).issue({ id, name: id, role }).cookie.split(';')[0];
 }
 
-const importBody = (sourceId: string) => ({ sourceId, taskId: '17', revision: 'r', teamId: 'delivery', runtime: 'opencode', budgetUsd: 1 });
-
 async function probes(server: Awaited<ReturnType<typeof application>>, cookie: string, key: Key) {
   const base = `/api/task-sources/src-${key}/tasks`;
   return {
@@ -77,8 +75,6 @@ async function probes(server: Awaited<ReturnType<typeof application>>, cookie: s
     task: await request(server.url, `${base}/17`, { cookie }),
     status: await request(server.url, `${base}/17/ploeg`, { cookie }),
     handoff: await request(server.url, `${base}/17/handoff`, { method: 'POST', cookie, body: { team: 'delivery', revision: 'r' } }),
-    importing: await request(server.url, '/api/task-imports', { method: 'POST', cookie, body: importBody(`src-${key}`) }),
-    session: await request(server.url, '/api/sessions', { method: 'POST', cookie, body: { title: 'T', objective: 'O', repositoryId: `repo-${key}`, teamId: 'delivery', runtime: 'opencode', budgetUsd: 1 } }),
   };
 }
 
@@ -86,12 +82,10 @@ async function assertAbsent(server: Awaited<ReturnType<typeof application>>, coo
   const before = upstream.requests.length;
   const missing = await probes(server, cookie, 'nope' as Key);
   const result = await probes(server, cookie, key);
-  for (const name of ['list', 'task', 'status', 'handoff', 'importing'] as const) {
+  for (const name of ['list', 'task', 'status', 'handoff'] as const) {
     assert.equal(result[name].status, 404, `${who}: ${name} of ${key} is absent: ${result[name].text}`);
     assert.equal(result[name].text, missing[name].text, `${who}: ${name} of ${key} answers exactly like an unknown connection`);
   }
-  assert.equal(result.session.status, 400, result.session.text);
-  assert.equal(result.session.text, missing.session.text, `${who}: a session on repo-${key} answers exactly like an unknown repository`);
   assert.deepEqual(upstream.requests.slice(before), [], `${who}: no tracker request was made with ${key}'s service token`);
   const sources = await request(server.url, '/api/task-sources', { cookie });
   assert(!sources.body.some((entry: { id: string }) => entry.id === `src-${key}`), `${who}: src-${key} is not listed`);
@@ -128,15 +122,14 @@ test('a Client user gets 404 for another Client\'s and the Tenant-wide source, t
   assert.deepEqual((await request(server.url, '/api/task-sources', { cookie: xena })).body.map((entry: { id: string }) => entry.id), ['src-x']);
   assert.equal((await request(server.url, '/api/task-sources/src-x/tasks/17', { cookie: xena })).status, 200);
   const own = await probes(server, xena, 'x');
-  assert.equal(own.importing.status, 403, own.importing.text);
   assert.equal(own.handoff.status, 403, own.handoff.text);
 
   const vera = await signIn(server, 'vera');
   assert.deepEqual((await request(server.url, '/api/task-sources', { cookie: vera })).body.map((entry: { id: string }) => entry.id), ['src-x', 'src-y', 'src-shared'], 'a Tenant membership reaches every Client of the Tenant');
-  assert.equal((await request(server.url, '/api/task-imports', { method: 'POST', cookie: vera, body: importBody('src-shared') })).status, 403, 'a Viewer membership reads but does not import');
+  assert.equal((await probes(server, vera, 'shared')).handoff.status, 403, 'a Viewer membership reads but does not hand off');
   const dana = await signIn(server, 'dana');
-  const allowed = await request(server.url, '/api/task-imports', { method: 'POST', cookie: dana, body: importBody('src-shared') });
-  assert.equal(allowed.status, 409, `a Developer membership passes the Tenant check and reaches the revision check: ${allowed.text}`);
+  const allowed = (await probes(server, dana, 'shared')).handoff;
+  assert.equal(allowed.body.error.code, 'handoff_unsupported', `a Developer membership passes the Tenant check and reaches the check of the tracker: ${allowed.text}`);
 
   const root = await signIn(server, 'root', 'admin');
   assert.deepEqual((await request(server.url, '/api/task-sources', { cookie: root })).body, [], 'a workbench admin without a membership reaches nothing');
@@ -203,7 +196,7 @@ async function ploegUpstream(t: TestContext) {
 
 function ploegClient(upstream: { config: { url: string; tokenEnv: string } }, enforce: boolean) {
   const config: AppConfig = { ...configuration('/unused', 'live'), ploeg: upstream.config };
-  config.repositories = [{ id: 'repo-x', name: 'X', description: '', url: 'https://forge.example/agency/x.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'x' }, { id: 'repo-y', name: 'Y', description: '', url: 'https://forge.example/agency/y.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'y' }];
+  config.repositories = [{ id: 'repo-x', name: 'X', description: '', url: 'https://forge.example/agency/x.git', baseBranch: 'main', tenant: 'agency', client: 'x' }, { id: 'repo-y', name: 'Y', description: '', url: 'https://forge.example/agency/y.git', baseBranch: 'main', tenant: 'agency', client: 'y' }];
   config.tenancy = { enforce };
   return new PloegClient(config);
 }

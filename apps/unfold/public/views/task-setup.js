@@ -1,11 +1,13 @@
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, notify, renderHtml, safeUrl } from '../core/dom.js';
-import { icon } from '../core/icons.js';
-import { badge, button, callout, disclosure, emptyState, skeleton, timeAgo } from '../core/ui.js';
+import { escape, notify, safeUrl } from '../core/dom.js';
+import { checkRow } from '../core/check-row.js';
+import { focusOn } from '../core/focus.js';
 import { date } from '../core/format.js';
-import { shell } from '../shell.js';
+import { button, callout, card, cluster, copyLine, disclosure, emptyState, field, form, guidedSteps, note, row, rows, skeleton, stack, timeAgo } from '../components/index.js';
 import { confirmAction } from './dialogs.js';
+import { failureOf } from '../core/failure.js';
+import { notReadYet, renderSettings } from './settings-page.js';
 
 const fresh = () => ({ providers: null, error: '', provider: '', steps: [], picked: '', check: null, checking: false, checkError: '', repository: '', name: '', sources: null, connections: null, manageTenants: [], tenant: '', tests: {}, replacing: false, connectionBusy: false, connectionError: '', connectionTest: null, saving: false, saveError: '', saved: null });
 const view = fresh();
@@ -20,7 +22,6 @@ const looks = {
 const current = () => (view.providers || []).find(entry => entry.provider === view.provider);
 const levelLabel = (provider, kind) => provider.levels.find(level => level.kind === kind)?.label || kind;
 const projectLabel = provider => provider.levels.at(-1)?.label || 'project';
-const article = word => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 const connectionOf = provider => (view.connections || []).find(entry => entry.provider === provider.provider);
 
 /**
@@ -41,12 +42,7 @@ export function sourceEntry(entry, repositoryId) {
  * @returns {string}
  */
 export function checkList(result, prefix) {
-  return `<ol class="health-list">${result.checks.map(entry => {
-    const look = looks[entry.status] || looks.warning;
-    const fix = entry.fix && entry.status !== 'ok' ? `<p class="health-next">${icon('arrow')}<span>${escape(entry.fix)}</span></p>` : '';
-    const code = entry.code ? ` <code>${escape(entry.code)}</code>` : '';
-    return `<li class="health-check" data-tone="${look.tone}" data-status="${escape(entry.status)}"><span class="health-icon" aria-hidden="true">${icon(look.glyph)}</span><div class="health-main"><div class="health-heading"><h4 class="health-title" id="${escape(`${prefix}-${entry.id}`)}">${escape(entry.title)}</h4>${badge({ tone: look.tone, label: look.label, size: 'sm' })}</div><p class="health-detail">${escape(entry.text)}${code}</p>${fix}</div></li>`;
-  }).join('')}</ol>`;
+  return rows(result.checks.map(entry => checkRow({ id: `${prefix}-${entry.id}`, title: entry.title, look: looks[entry.status] || looks.warning, level: 4, textHtml: `${escape(entry.text)}${entry.code ? ` <code>${escape(entry.code)}</code>` : ''}`, next: entry.status === 'ok' ? '' : entry.fix })), { ordered: true });
 }
 
 /**
@@ -56,14 +52,12 @@ export function checkList(result, prefix) {
  */
 export function previewList(preview) {
   if (!preview.tasks.length) return '';
-  const rows = preview.tasks.map(task => {
-    const href = safeUrl(task.url);
-    const title = href ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(task.title)}<span class="sr-only"> (opens in a new tab)</span></a>` : escape(task.title);
-    const facts = [task.assignees.length ? `Assigned to ${task.assignees.join(', ')}` : 'Nobody assigned', task.labels.length ? task.labels.join(', ') : '', task.dueAt ? `Due ${date(task.dueAt)}` : ''].filter(Boolean).map(escape).join(' · ');
-    const excerpt = task.excerpt ? `<p class="setup-excerpt">${escape(task.excerpt)}</p>` : '<p class="setup-excerpt meta">No description. An agent gets only the title.</p>';
-    return `<li class="setup-task"><p class="setup-task-title"><span class="num">${escape(task.reference)}</span> ${title}</p><p class="meta">${facts}</p>${excerpt}</li>`;
-  }).join('');
-  return `<h3 class="overline">What Unfold reads${preview.more ? ', the first few' : ''}</h3><ul class="setup-tasks">${rows}</ul>`;
+  const lines = preview.tasks.map(task => {
+    const facts = [task.assignees.length ? `Assigned to ${task.assignees.join(', ')}` : 'Nobody assigned', task.labels.length ? task.labels.join(', ') : '', task.dueAt ? `Due ${date(task.dueAt)}` : ''].filter(Boolean).join(' · ');
+    const excerpt = task.excerpt || 'No description. An agent gets only the title.';
+    return row({ level: 4, title: `${task.reference} ${task.title}`, ...(safeUrl(task.url) ? { href: task.url, external: true } : {}), text: task.titleOnly ? '' : facts, extra: task.titleOnly ? '' : `<p class="meta">${escape(excerpt)}</p>` });
+  });
+  return rows([row({ title: `What Unfold reads${preview.more ? ', the first few' : ''}` }), ...lines]);
 }
 
 /**
@@ -77,7 +71,7 @@ export function serviceAccountGuide(provider) {
   const why = `<p>Handing a task to an agent means Unfold assigns it to a Team's ${label} user and leaves a note on it. Unfold does that as a ${escape(guide.noun)} of its own, so a hand-off does not depend on who happens to be signed in, and keeps working when people leave. Everyone still links their own ${label} account to look around; this account only acts when someone hands work off.</p>`;
   const docs = safeUrl(guide.docs);
   const more = docs ? `<p class="meta"><a href="${escape(docs)}" target="_blank" rel="noopener noreferrer">How ${label} tokens work<span class="sr-only"> (opens in a new tab)</span></a></p>` : '';
-  return `${why}<ol class="connections-steps">${guide.steps.map(step => `<li><span>${escape(step)}</span></li>`).join('')}</ol>${more}`;
+  return `${why}${guidedSteps(guide.steps.map(title => ({ title })), { all: true })}${more}`;
 }
 
 /**
@@ -90,29 +84,44 @@ export function serviceAccountGuide(provider) {
 export function connectionCard(provider, connection, { manageTenants = [], tenant = '', replacing = false, busy = false, error = '', test = null } = {}) {
   const guide = provider.serviceAccount;
   if (!guide) return '';
-  const noun = escape(guide.noun);
-  const title = `Unfold's ${noun}`;
-  const failure = error ? `<p class="field-error" role="alert">${escape(error)}</p>` : '';
-  const tokenField = (submit) => `<form data-form="connection-token" class="account-token"><div class="field"><label class="field-label" for="setup-token">${escape(guide.tokenLabel)}</label><input id="setup-token" name="token" type="password" autocomplete="off" spellcheck="false" required aria-describedby="setup-token-hint"><p class="field-hint" id="setup-token-hint">Unfold checks it with ${escape(provider.label)}, stores it encrypted and never shows it again.</p></div>${tenantField(manageTenants, tenant)}${failure}${button({ type: 'submit', label: submit, variant: 'primary', size: 'sm', busy })}</form>`;
+  const title = `Unfold's ${guide.noun}`;
+  const tokenForm = submit => form({
+    name: 'connection-token', error,
+    fields: [field({ id: 'setup-token', name: 'token', label: guide.tokenLabel, type: 'password', autocomplete: 'off', spellcheck: false, required: true, hint: `Unfold checks it with ${provider.label}, stores it encrypted and never shows it again.` }), tenantField(manageTenants, tenant)].filter(Boolean),
+    actions: [button({ type: 'submit', label: submit, variant: 'primary', busy })],
+  });
   if (!connection) {
-    const add = manageTenants.length ? tokenField('Check and save') : `<p class="meta">Only an administrator adds it. Send them this page.</p>`;
-    return `<section class="card settings-card" aria-labelledby="setup-service-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-service-title">${title}</h2><p class="card-subtitle">Not added yet. Saved ${escape(projectLabel(provider))}s can be read, but not handed to agents from Unfold.</p></div></header><div class="card-body">${serviceAccountGuide(provider)}${add}</div></section>`;
+    const add = manageTenants.length ? tokenForm('Check and save') : note({ text: 'Only an administrator adds it. Send them this page.' });
+    return card({ id: 'setup-service', title, subtitle: `Not added yet. Saved ${projectLabel(provider)}s can be read, but not handed to agents from Unfold.`, body: stack([serviceAccountGuide(provider), add]) });
   }
   const missing = connection.token !== 'set';
-  const who = connection.account ? `<strong>${escape(connection.account)}</strong>` : `an account Unfold could not name`;
-  const state = missing
+  const who = connection.account ? `<strong>${escape(connection.account)}</strong>` : 'an account Unfold could not name';
+  const standing = missing
     ? callout({ tone: 'danger', icon: 'x-circle', title: 'No token stored', body: `<p>Unfold cannot hand tasks off until an administrator pastes the token of ${who} again, for example after this Tenant was imported.</p>` })
-    : `<p class="setup-linked">${icon('check-circle')}<span>Unfold hands tasks off as ${who}. Token added ${timeAgo(connection.tokenSetAt || connection.updatedAt)} by ${escape(connection.updatedBy)}.</span></p>`;
-  const tested = test ? (test.busy ? `<div aria-busy="true">${skeleton({ rows: 1 })}</div>` : test.error ? `<p class="meta" role="alert">${escape(test.error)}</p>` : checkList(test.result, 'connection-test')) : '';
+    : note({ icon: 'check-circle', html: `Unfold hands tasks off as ${who}. Token added ${timeAgo(connection.tokenSetAt || connection.updatedAt)} by ${escape(connection.updatedBy)}.` });
+  const tested = test ? `<div role="status">${testAnswer(test, 'connection-test')}</div>` : '';
   const inUse = connection.sources.length > 0;
-  const manage = connection.manage ? `${button({ label: missing ? 'Paste the token' : 'Replace token', icon: 'lock', size: 'sm', action: 'connection-replace', disabled: replacing })}${button({ label: 'Remove', icon: 'trash', size: 'sm', variant: 'danger', action: 'connection-remove', data: { id: connection.id }, disabled: inUse, title: inUse ? 'Remove the task sources that use it first.' : '' })}` : '';
-  const replace = connection.manage && (replacing || missing) ? tokenField('Check and replace') : '';
-  return `<section class="card settings-card" aria-labelledby="setup-service-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-service-title">${title}</h2><p class="card-subtitle">${connection.tenant === 'default' ? '' : `Tenant ${escape(connection.tenant)}. `}${connection.sources.length === 1 ? 'One task source uses it.' : `${connection.sources.length || 'No'} task sources use it.`}</p></div>${button({ label: 'Test', icon: 'refresh', size: 'sm', action: 'connection-test', data: { id: connection.id }, busy: Boolean(test?.busy) })}</header><div class="card-body">${state}<div role="status">${tested}</div>${replace}<div class="settings-card-footer">${manage}</div>${disclosure({ summary: `Why Unfold needs a ${guide.noun} of its own`, body: serviceAccountGuide(provider) })}</div></section>`;
+  const manage = connection.manage ? cluster([
+    button({ label: missing ? 'Paste the token' : 'Replace token', size: 'sm', action: 'connection-replace', disabled: replacing }),
+    button({ label: 'Remove', size: 'sm', variant: 'danger-ghost', action: 'connection-remove', data: { id: connection.id }, disabled: inUse, title: inUse ? 'Remove the task sources that use it first.' : '' }),
+  ]) : '';
+  const uses = connection.sources.length === 1 ? 'One task source uses it.' : `${connection.sources.length || 'No'} task sources use it.`;
+  return card({
+    id: 'setup-service', title, subtitle: `${connection.tenant === 'default' ? '' : `Tenant ${connection.tenant}. `}${uses}`,
+    actions: button({ label: 'Test', icon: 'refresh', size: 'sm', action: 'connection-test', data: { id: connection.id }, busy: Boolean(test?.busy) }),
+    body: stack([standing, tested, connection.manage && (replacing || missing) ? tokenForm('Check and replace') : '', manage, disclosure({ summary: `Why Unfold needs a ${guide.noun} of its own`, plain: true, body: serviceAccountGuide(provider) })].filter(Boolean)),
+  });
+}
+
+function testAnswer({ busy, error, result }, prefix) {
+  if (busy) return `<div aria-busy="true">${skeleton({ rows: 2 })}</div>`;
+  if (error) return `<p role="alert">${escape(error)}</p>`;
+  return `${checkList(result, prefix)}${result.preview ? previewList(result.preview) : ''}`;
 }
 
 function tenantField(tenants, chosen) {
   if (tenants.length < 2) return '';
-  return `<div class="field"><label class="field-label" for="setup-tenant">Tenant</label><select id="setup-tenant" name="tenant" data-setup-tenant>${tenants.map(tenant => `<option value="${escape(tenant)}"${tenant === chosen ? ' selected' : ''}>${escape(tenant)}</option>`).join('')}</select></div>`;
+  return field({ id: 'setup-tenant', name: 'tenant', label: 'Tenant', type: 'select', value: chosen, options: tenants.map(tenant => ({ value: tenant, label: tenant })), data: { setupTenant: '' } });
 }
 
 /**
@@ -121,79 +130,73 @@ function tenantField(tenants, chosen) {
  * @returns {string}
  */
 export function sourceOrigin(source) {
-  return source.managedBy === 'unfold' ? badge({ tone: 'accent', label: 'Added here', size: 'sm' }) : badge({ label: 'Server configuration', size: 'sm' });
+  return source.managedBy === 'unfold' ? 'Added here' : 'Set by the installation';
 }
 
 function providerIntro(provider) {
-  if (provider.linked) return `<p class="setup-linked">${icon('check-circle')}<span>Looking through ${escape(provider.label)} as <strong>${escape(provider.login || 'your linked account')}</strong>. You see only what that account sees.</span></p>`;
-  return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold looks through ${escape(provider.label)} with your own account, so you pick by name instead of copying ids. It only reads while you set up.</p>`, actions: button({ label: 'Open Linked accounts', href: '#settings/accounts', variant: 'primary', size: 'sm' }) });
+  if (provider.linked) return note({ icon: 'check-circle', html: `Looking through ${escape(provider.label)} as <strong>${escape(provider.login || 'your linked account')}</strong>. You see only what that account sees.` });
+  return callout({ tone: 'attention', icon: 'link', title: `Link your ${provider.label} account first`, body: `<p>Unfold looks through ${escape(provider.label)} with your own account, so you pick by name instead of copying ids. It only reads while you set up.</p>`, actions: button({ label: `Link ${provider.label}`, href: `#settings/accounts/${encodeURIComponent(provider.linkProvider)}`, variant: 'primary', size: 'sm' }) });
 }
 
-function pickers(provider) {
-  if (!provider.linked) return '';
-  const fields = view.steps.map((step, index) => {
-    const id = `setup-step-${index}`;
-    const kinds = [...new Set((step.entries || []).map(entry => entry.kind))];
-    const label = index === 0 ? levelLabel(provider, kinds[0] || provider.levels[0].kind) : kinds.map(kind => levelLabel(provider, kind)).join(' or ') || 'Next';
-    if (step.error) return `<div class="field">${callout({ tone: 'danger', icon: 'x-circle', title: `Could not read ${escape(label)}`, body: `<p role="alert">${escape(step.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'setup-retry', data: { step: index } }) })}</div>`;
-    if (!step.entries) return `<div class="field" aria-busy="true">${skeleton({ rows: 1 })}</div>`;
-    if (!step.entries.length) return `<div class="field">${emptyState({ compact: true, icon: 'inbox', title: `Nothing here your account can see`, body: `Archived items are left out. Choose another one above, or ask for access in ${escape(provider.label)}.` })}</div>`;
-    const groups = kinds.map(kind => {
-      const options = step.entries.filter(entry => entry.kind === kind).map(entry => `<option value="${escape(`${entry.kind}:${entry.id}`)}"${step.picked === `${entry.kind}:${entry.id}` ? ' selected' : ''}>${escape(entry.name)}</option>`).join('');
-      return kinds.length > 1 ? `<optgroup label="${escape(levelLabel(provider, kind))}">${options}</optgroup>` : options;
-    }).join('');
-    return `<div class="field"><label class="field-label" for="${id}">${escape(label)}</label><select id="${id}" data-setup-step="${index}"><option value="">Choose ${article(label)} ${escape(label.toLowerCase())}</option>${groups}</select></div>`;
-  }).join('');
-  return `<div class="setup-pickers">${fields}</div>`;
+function stepField(provider, step, index) {
+  const kinds = [...new Set((step.entries || []).map(entry => entry.kind))];
+  const label = index === 0 ? levelLabel(provider, kinds[0] || provider.levels[0].kind) : kinds.map(kind => levelLabel(provider, kind)).join(' or ') || 'Next';
+  if (step.error) return callout({ tone: 'danger', icon: 'x-circle', title: `Could not read ${label}`, body: `<p role="alert">${escape(step.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'setup-retry', data: { step: index } }) });
+  if (!step.entries) return `<div aria-busy="true">${skeleton({ rows: 1 })}</div>`;
+  if (!step.entries.length) return emptyState({ compact: true, icon: 'inbox', title: 'Nothing here your account can see', body: `Archived items are left out. Choose another one above, or ask for access in ${escape(provider.label)}.` });
+  const entriesOf = kind => step.entries.filter(entry => entry.kind === kind).map(entry => ({ value: `${entry.kind}:${entry.id}`, label: entry.name }));
+  const options = kinds.length > 1 ? kinds.map(kind => ({ group: levelLabel(provider, kind), options: entriesOf(kind) })) : entriesOf(kinds[0]);
+  return field({ id: `setup-step-${index}`, label, type: 'select', value: step.picked, options: [{ value: '', label: /^[aeiou]/i.test(label) ? `Choose an ${label.toLowerCase()}` : `Choose a ${label.toLowerCase()}` }, ...options], data: { setupStep: index } });
 }
+
+const pickers = provider => provider.linked ? view.steps.map((step, index) => stepField(provider, step, index)) : [];
 
 function configurationEntry(provider) {
   const last = projectLabel(provider);
-  const entry = sourceEntry(view.check.entry, view.repository);
-  const steps = `<ol class="connections-steps"><li><strong>Add it to the configuration</strong><span>An administrator adds this entry to <code>taskSources</code> and restarts Unfold. The entry holds no token: everyone reads with their own linked ${escape(provider.label)} account.</span></li><li><strong>Let Ploeg route it</strong><span>Handing a task over assigns a Team's ${escape(provider.label)} user. Ploeg starts only when its tracker configuration routes this ${escape(last)} to a Team, the Team's user is a member of the ${escape(last)}, and ${escape(provider.label)} tells Ploeg about assignments. Settings › <a href="#settings/connections">Connections</a> shows each of these after the restart.</span></li></ol>`;
-  return `<div class="field"><label class="field-label" for="setup-entry">Entry for the administrator</label><textarea id="setup-entry" class="mono" rows="9" readonly spellcheck="false">${escape(entry)}</textarea></div>${button({ label: 'Copy the entry', icon: 'copy', action: 'setup-copy', size: 'sm', disabled: !view.repository })}${steps}`;
+  const entry = copyLine({ label: 'Entry for the administrator', text: sourceEntry(view.check.entry, view.repository), multiline: true });
+  return stack([entry, guidedSteps([
+    { title: 'Add it to the configuration', body: `<p>An administrator adds this entry to <code>taskSources</code> and restarts Unfold. The entry holds no token: everyone reads with their own linked ${escape(provider.label)} account.</p>` },
+    { title: 'Let Ploeg route it', body: `<p>Handing a task over assigns a Team's ${escape(provider.label)} user. Ploeg starts only when its tracker configuration routes this ${escape(last)} to a Team, the Team's user is a member of the ${escape(last)}, and ${escape(provider.label)} tells Ploeg about assignments. <a href="#settings/connections">Connections</a> shows each of these after the restart.</p>` },
+  ], { all: true })]);
 }
 
-function saveControls(provider) {
-  const check = view.check;
+function saveForm(provider, fields) {
+  const { check } = view;
+  const noun = provider.serviceAccount.noun;
   const connection = check.connection ? (view.connections || []).find(entry => entry.id === check.connection.id) : undefined;
-  const noun = provider.serviceAccount?.noun || 'account';
-  if (!provider.serviceAccount) return '';
-  if (!connection) return `<p class="meta">Saving here needs Unfold's ${escape(noun)} first, above.</p>`;
-  if (!connection.manage) return `<p class="meta">Only an administrator saves it. Send them this page.</p>`;
-  const failure = view.saveError ? `<p class="field-error" role="alert">${escape(view.saveError)}</p>` : '';
-  return `${failure}${button({ label: 'Save', icon: 'check', action: 'setup-save', variant: 'primary', size: 'sm', disabled: !view.repository || !view.name.trim(), busy: view.saving })}<p class="field-hint">Unfold keeps it in its own database and reads it with ${escape(connection.account || `its ${noun}`)}. Its tasks show on Tasks at once; no restart.</p>`;
+  if (!connection) return stack([...fields, note({ text: `Saving here needs Unfold's ${noun} first, above.` })]);
+  if (!connection.manage) return stack([...fields, note({ text: 'Only an administrator saves it. Send them this page.' })]);
+  const save = button({ type: 'submit', label: 'Save', variant: 'primary', data: { setupSave: '' }, disabled: !view.repository || !view.name.trim(), busy: view.saving });
+  return form({ name: 'setup-save', fields, error: view.saveError, actions: [save], note: `Unfold keeps it in its own database and reads it with ${connection.account || `its ${noun}`}. Its tasks show on Tasks at once; no restart.` });
 }
 
 function addSection(provider) {
-  const check = view.check;
+  const { check } = view;
   if (!check?.entry) return '';
   const last = projectLabel(provider);
-  if (view.saved) return callout({ tone: 'success', icon: 'check-circle', title: `Saved as ${escape(view.saved.name)}`, body: `<p>Its tasks are on <a href="#tasks">Tasks</a>. Ploeg starts work on one only once its tracker configuration routes this ${escape(last)} to a Team; Settings › <a href="#settings/connections">Connections</a> shows whether it does.</p>` });
-  if (check.registered.length) return callout({ tone: 'success', icon: 'check-circle', title: `Already connected`, body: `<p>${escape(check.registered.map(entry => entry.name).join(', '))} already ${check.registered.length === 1 ? 'reads' : 'read'} this ${escape(last)}. Its tasks are on <a href="#tasks">Tasks</a>.</p>` });
+  if (view.saved) return callout({ tone: 'success', icon: 'check-circle', title: `Saved as ${view.saved.name}`, body: `<p>Its tasks are on <a href="#tasks">Tasks</a>. Ploeg starts work on one only once its tracker configuration routes this ${escape(last)} to a Team; <a href="#settings/connections">Connections</a> shows whether it does.</p>` });
+  if (check.registered.length) return callout({ tone: 'success', icon: 'check-circle', title: 'Already connected', body: `<p>${escape(check.registered.map(entry => entry.name).join(', '))} already ${check.registered.length === 1 ? 'reads' : 'read'} this ${escape(last)}. Its tasks are on <a href="#tasks">Tasks</a>.</p>` });
   const repositories = state.bootstrap?.repositories || [];
-  const picker = repositories.length ? `<div class="field"><label class="field-label" for="setup-repository">Repository the work goes to</label><select id="setup-repository" data-setup-repository><option value="">Choose a repository</option>${repositories.map(repository => `<option value="${escape(repository.id)}"${view.repository === repository.id ? ' selected' : ''}>${escape(repository.name)}</option>`).join('')}</select><p class="field-hint">Agents open their pull requests here.</p></div>` : '<p class="meta">No repository is registered yet. An administrator registers one first.</p>';
-  const name = `<div class="field"><label class="field-label" for="setup-name">Name</label><input id="setup-name" data-setup-name maxlength="100" value="${escape(view.name)}"><p class="field-hint">How this ${escape(last)} is named on Tasks and Now.</p></div>`;
-  const saving = provider.serviceAccount ? saveControls(provider) : '';
-  const instead = provider.serviceAccount ? disclosure({ summary: 'Keep it in the server configuration instead', body: configurationEntry(provider) }) : configurationEntry(provider);
-  return `<section class="card settings-card" aria-labelledby="setup-add-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-add-title">Add it to Unfold</h2><p class="card-subtitle">${provider.serviceAccount ? 'Save it here, or hand an administrator the entry for the server configuration.' : 'Connections live in the server configuration, so an administrator adds this one.'}</p></div></header><div class="card-body">${picker}${provider.serviceAccount ? name : ''}${saving}${instead}</div></section>`;
+  const repository = repositories.length
+    ? field({ id: 'setup-repository', label: 'Repository the work goes to', type: 'select', value: view.repository, options: [{ value: '', label: 'Choose a repository' }, ...repositories.map(entry => ({ value: entry.id, label: entry.name }))], hint: 'Agents open their pull requests here.', data: { setupRepository: '' } })
+    : note({ icon: 'alert', text: 'No repository is registered yet. An administrator registers one first.' });
+  const saves = Boolean(provider.serviceAccount);
+  const name = field({ id: 'setup-name', label: 'Name', maxlength: 100, value: view.name, hint: `How this ${last} is named on Tasks and Now.`, data: { setupName: '' } });
+  const body = saves ? [saveForm(provider, [repository, name]), disclosure({ summary: 'Keep it in the server configuration instead', plain: true, body: configurationEntry(provider) })] : [repository, configurationEntry(provider)];
+  return card({ id: 'setup-add', title: 'Add it to Unfold', subtitle: saves ? 'Save it here, or hand an administrator the entry for the server configuration.' : 'Connections live in the server configuration, so an administrator adds this one.', body: stack(body) });
 }
 
 function checkSection(provider) {
-  if (view.checking) return `<section class="card settings-card" aria-busy="true"><div class="card-body"><p class="meta">Checking ${escape(projectLabel(provider))}…</p>${skeleton({ rows: 3 })}</div></section>`;
+  if (view.checking) return card({ title: `Checking ${projectLabel(provider)}`, body: `<div aria-busy="true">${skeleton({ rows: 3 })}</div>` });
   if (view.checkError) return callout({ tone: 'danger', icon: 'x-circle', title: 'Could not check it', body: `<p role="alert">${escape(view.checkError)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'setup-check-again' }) });
-  const check = view.check;
+  const { check } = view;
   if (!check) return '';
   const where = check.project ? [...check.project.path, check.project.name].join(' › ') : '';
-  return `<section class="card settings-card connection-card" aria-labelledby="setup-check-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-check-title">${escape(where || 'Connection check')}</h2><p class="card-subtitle">${check.ok ? 'Unfold can read it. Nothing was changed.' : 'Fix what is broken, then check again. Nothing was changed.'}</p></div>${button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'setup-check-again' })}</header><div class="card-body">${checkList(check, 'setup-check')}${previewList(check.preview)}</div></section>${check.ok ? addSection(provider) : ''}`;
-}
-
-function testResult(id) {
-  const test = view.tests[id];
-  if (!test) return '';
-  if (test.busy) return `<div aria-busy="true">${skeleton({ rows: 2 })}</div>`;
-  if (test.error) return `<p class="meta" role="alert">${escape(test.error)}</p>`;
-  return `${checkList(test.result, `test-${id}`)}${previewList(test.result.preview)}`;
+  const found = card({
+    id: 'setup-check', title: where || 'Connection check', subtitle: check.ok ? 'Unfold can read it. Nothing was changed.' : 'Fix what is broken, then check again. Nothing was changed.',
+    actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'setup-check-again' }), flush: true, body: `${checkList(check, 'setup-check')}${previewList(check.preview)}`,
+  });
+  return `${found}${check.ok ? addSection(provider) : ''}`;
 }
 
 function removable(source) {
@@ -201,30 +204,31 @@ function removable(source) {
   return Boolean((view.connections || []).find(entry => entry.id === source.connection)?.manage);
 }
 
-function registered() {
-  if (!view.sources) return '';
-  if (!view.sources.length) return '';
-  const rows = view.sources.map(source => {
-    const remove = removable(source) ? button({ label: 'Remove', icon: 'trash', size: 'sm', variant: 'ghost', action: 'source-remove', data: { id: source.id, connection: source.connection } }) : '';
-    return `<li class="setup-source"><div class="setup-source-head"><span><strong>${escape(source.name)}</strong> ${sourceOrigin(source)}</span><span>${button({ label: 'Test connection', icon: 'refresh', size: 'sm', action: 'setup-test', data: { id: source.id }, busy: Boolean(view.tests[source.id]?.busy) })}${remove}</span></div><div role="status">${testResult(source.id)}</div></li>`;
-  }).join('');
-  return `<section class="card settings-card" aria-labelledby="setup-sources-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-sources-title">Connected now</h2><p class="card-subtitle">Test one to see whether Unfold can read it, as whom, and what it reads. A test changes nothing.</p></div></header><div class="card-body"><ul class="setup-sources">${rows}</ul></div></section>`;
+function sourceRow(source) {
+  const test = view.tests[source.id];
+  const remove = removable(source) ? button({ label: 'Remove', ariaLabel: `Remove ${source.name}`, size: 'sm', variant: 'ghost', action: 'source-remove', data: { id: source.id, connection: source.connection } }) : '';
+  const again = button({ label: 'Test connection', size: 'sm', action: 'setup-test', data: { id: source.id }, busy: Boolean(test?.busy) });
+  return row({ id: `source-${source.id}`, level: 3, title: source.name, meta: sourceOrigin(source), controls: `${again}${remove}`, extra: test ? `<div role="status">${testAnswer(test, `test-${source.id}`)}</div>` : '' });
 }
 
-function content() {
-  if (view.error) return callout({ tone: 'danger', icon: 'x-circle', title: 'Could not load tracker setup', body: `<p role="alert">${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'setup-reload' }) });
-  if (!view.providers) return `<section class="card settings-card">${skeleton({ rows: 3 })}</section>`;
+const registered = () => view.sources?.length ? card({ id: 'setup-sources', title: 'Connected now', count: view.sources.length, subtitle: 'Test one to see whether Unfold can read it, as whom, and what it reads. A test changes nothing.', flush: true, body: rows(view.sources.map(sourceRow)) }) : '';
+
+function parts() {
+  if (view.error || !view.providers) return [notReadYet({ error: view.error, title: 'Could not load tracker setup', retry: 'setup-reload' })];
   const provider = current();
-  const none = `<section class="card settings-card">${emptyState({ icon: 'link', title: 'No tracker can be set up by name here', body: 'Setting up by name needs a tracker whose accounts people link to this workbench. Until an administrator configures one, connections are added to the server configuration by hand.' })}</section>`;
-  const choose = (view.providers.length > 1) ? `<div class="field"><label class="field-label" for="setup-provider">Tracker</label><select id="setup-provider" data-setup-provider>${view.providers.map(entry => `<option value="${escape(entry.provider)}"${entry.provider === view.provider ? ' selected' : ''}>${escape(entry.label)}</option>`).join('')}</select></div>` : '';
-  const service = provider ? connectionCard(provider, connectionOf(provider), { manageTenants: view.manageTenants, tenant: view.tenant, replacing: view.replacing, busy: view.connectionBusy, error: view.connectionError, test: view.connectionTest }) : '';
-  const setup = provider ? `<section class="card settings-card" aria-labelledby="setup-pick-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-pick-title">Choose where the tasks are</h2><p class="card-subtitle">Pick by name, down to the ${escape(projectLabel(provider).toLowerCase())} whose open tasks Unfold should show.</p></div></header><div class="card-body">${choose}${providerIntro(provider)}${pickers(provider)}</div></section>${service}${checkSection(provider)}` : none;
-  return `${setup}${registered()}`;
+  if (!provider) return [card({ body: emptyState({ icon: 'link', title: 'No tracker can be set up by name here', body: 'Setting up by name needs a tracker whose accounts people link to this workbench. Until an administrator configures one, connections are added to the server configuration by hand.' }) }), registered()];
+  const choose = view.providers.length > 1 ? field({ id: 'setup-provider', label: 'Tracker', type: 'select', value: view.provider, options: view.providers.map(entry => ({ value: entry.provider, label: entry.label })), data: { setupProvider: '' } }) : '';
+  return [
+    card({ id: 'setup-pick', title: 'Choose where the tasks are', subtitle: `Pick by name, down to the ${projectLabel(provider).toLowerCase()} whose open tasks Unfold should show.`, body: stack([choose, providerIntro(provider), ...pickers(provider)].filter(Boolean)) }),
+    connectionCard(provider, connectionOf(provider), { manageTenants: view.manageTenants, tenant: view.tenant, replacing: view.replacing, busy: view.connectionBusy, error: view.connectionError, test: view.connectionTest }),
+    checkSection(provider),
+    registered(),
+  ];
 }
 
 function render() {
   if (state.view !== 'task-setup') return;
-  renderHtml(shell(`<div class="settings-page">${content()}</div>`, { title: 'Connect a tracker', subtitle: 'Pick a board by name, check that Unfold can read it, see what it would import, and save it.' }));
+  renderSettings(parts(), { title: 'Connect a tracker', subtitle: 'Pick a board by name, check that Unfold can read it, see what it would import, and save it.' });
 }
 
 async function loadStep(index, parent) {
@@ -274,15 +278,10 @@ async function test(control) {
   render();
 }
 
-async function copy() {
-  const text = sourceEntry(view.check?.entry, view.repository);
-  try { await navigator.clipboard.writeText(text); notify('Entry copied. Send it to an administrator to add under taskSources.'); }
-  catch { notify('Copy did not work here. Select the entry and copy it yourself.', true); }
-}
-
 async function refreshLists() {
   const [sources, connections] = await Promise.all([api('/api/task-sources'), api('/api/tracker-connections')]);
   view.sources = sources;
+  if (state.bootstrap) state.bootstrap.taskSources = sources;
   view.connections = connections.connections;
   view.manageTenants = connections.manageTenants;
   if (!view.manageTenants.includes(view.tenant)) view.tenant = view.manageTenants[0] || '';
@@ -358,7 +357,7 @@ async function load() {
     const [setup] = await Promise.all([api('/api/task-setup'), refreshLists()]);
     view.providers = setup.providers;
     if (!current()) view.provider = view.providers[0]?.provider || '';
-  } catch (error) { view.error = error.message; }
+  } catch (error) { view.error = failureOf(error); }
   render();
   if (current()?.linked && !view.steps.length) await loadStep(0, undefined);
 }
@@ -374,14 +373,12 @@ export default {
     'setup-retry': control => { const index = Number(control.dataset.step); return loadStep(index, view.steps[index]?.parent); },
     'setup-check-again': () => view.picked ? checkProject(view.picked) : undefined,
     'setup-test': test,
-    'setup-copy': copy,
-    'setup-save': save,
     'connection-test': testConnection,
-    'connection-replace': () => { view.replacing = true; view.connectionError = ''; render(); document.getElementById('setup-token')?.focus(); },
+    'connection-replace': () => { view.replacing = true; view.connectionError = ''; render(); focusOn('setup-token'); },
     'connection-remove': removeConnection,
     'source-remove': removeSource,
   },
-  forms: { 'connection-token': saveToken },
+  forms: { 'connection-token': saveToken, 'setup-save': save },
   changes: {
     '[data-setup-step]': pick,
     '[data-setup-repository]': element => { view.repository = element.value; render(); },
@@ -389,6 +386,6 @@ export default {
     '[data-setup-provider]': element => { view.provider = element.value; view.steps = []; view.check = null; view.replacing = false; view.connectionTest = null; render(); if (current()?.linked) void loadStep(0, undefined); },
   },
   inputs: {
-    '[data-setup-name]': element => { view.name = element.value; const save = document.querySelector('[data-action="setup-save"]'); if (save) save.disabled = !view.repository || !view.name.trim(); },
+    '[data-setup-name]': element => { view.name = element.value; const save = document.querySelector('[data-setup-save]'); if (save) save.disabled = !view.repository || !view.name.trim(); },
   },
 };

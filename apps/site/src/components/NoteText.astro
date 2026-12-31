@@ -1,0 +1,15 @@
+---
+import { noteParts } from '../lib/releases.ts';
+
+interface Props {
+  text: string;
+}
+---
+
+<span lang="en-GB">
+  {noteParts(Astro.props.text).map(({ text, style }) => {
+    if (style === 'strong') return <strong>{text}</strong>;
+    if (style === 'code') return <code>{text}</code>;
+    return <Fragment>{text}</Fragment>;
+  })}
+</span>

@@ -1,0 +1,216 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.loop;
+const RUN = '$ npm test';
+const CHOICES = ['correct', 'takeOver', 'leave'] as const;
+
+interface Line {
+  said: string;
+  result?: string;
+  by?: 'you';
+}
+
+const FAILED: Line = { said: RUN, result: '1 failed' };
+const next: Record<(typeof CHOICES)[number], Line[]> = {
+  correct: [
+    { said: t.correct.you, by: 'you' },
+    { said: t.correct.fresh },
+    { said: RUN, result: '24 passed' },
+  ],
+  takeOver: [
+    { said: t.takeOver.stops },
+    { said: `$ git switch ${t.takeOver.branch}`, by: 'you' },
+    { said: t.takeOver.yours, by: 'you' },
+  ],
+  leave: [FAILED, FAILED, { said: t.leave.stops }],
+};
+---
+
+<form class="loop" autocomplete="off">
+  <div class="terminal panel--ink">
+    <ol>
+      {Array.from({ length: 5 }, () => <li><span>{RUN}</span><span>1 failed</span></li>)}
+      <li class="sixth">
+        <span>{RUN}</span><span class="busy">{t.busy}</span><span class="failed">1 failed</span>
+      </li>
+    </ol>
+    <div class="next" aria-live="polite">
+      <p>{t.warning}</p>
+      {CHOICES.map((choice) => <ol data-next={choice}>
+        {next[choice].map(({ said, result, by }) => <li data-by={by}>
+          <span>{said}</span>
+          {result && <span>{result}</span>}
+        </li>)}
+      </ol>)}
+    </div>
+  </div>
+  <fieldset>
+    <legend>{t.question}</legend>
+    <div class="choices">
+      {CHOICES.map((choice) => <label class="choice">
+        <input type="radio" name="course" value={choice} />
+        <span>{t[choice].choice}</span>
+      </label>)}
+    </div>
+  </fieldset>
+</form>
+
+<style is:global>
+  .loop:has([value='correct']:checked) [data-next='correct'],
+  .loop:has([value='takeOver']:checked) [data-next='takeOver'],
+  .loop:has([value='leave']:checked) [data-next='leave'] {
+    display: block;
+  }
+</style>
+
+<style>
+  .terminal {
+    padding: var(--space-3) var(--space-5) var(--space-4);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: 1.4;
+  }
+
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    max-width: none;
+    padding-block: 0.45rem;
+    border-bottom: 1px solid var(--border);
+    animation: again 380ms calc(var(--time, 0) * 220ms) var(--ease-out) both;
+  }
+
+  li span + span {
+    flex: none;
+    color: var(--fg-muted);
+  }
+
+  li:nth-child(2) {
+    --time: 1;
+  }
+
+  li:nth-child(3) {
+    --time: 2;
+  }
+
+  li:nth-child(4) {
+    --time: 3;
+  }
+
+  li:nth-child(5) {
+    --time: 4;
+  }
+
+  li:nth-child(6) {
+    --time: 5;
+  }
+
+  .sixth {
+    margin: 0.35rem -0.75rem 0;
+    padding: 0.55rem 0.75rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--you);
+    color: var(--on-you);
+  }
+
+  .sixth span + span {
+    color: inherit;
+  }
+
+  .busy::after {
+    content: '';
+    display: inline-block;
+    width: 0.55em;
+    height: 1em;
+    margin-inline-start: 0.4em;
+    background: currentColor;
+    vertical-align: text-bottom;
+    animation: cursor 1.1s steps(2, jump-none) 12;
+  }
+
+  .next p {
+    padding-block: 0.45rem;
+    animation: again 380ms 1500ms var(--ease-out) both;
+  }
+
+  .loop:has(:checked) :is(.busy, .next p),
+  .loop:not(:has(:checked)) .failed {
+    display: none;
+  }
+
+  .next {
+    min-height: 7.6rem;
+    padding-top: 0.35rem;
+  }
+
+  .next ol {
+    display: none;
+  }
+
+  .next li:last-child {
+    border-bottom: 0;
+  }
+
+  .next li:last-child,
+  .next li:last-child span + span {
+    color: var(--fg);
+    font-weight: var(--weight-heading);
+  }
+
+  .next [data-by='you'] {
+    color: var(--accent);
+  }
+
+  .next [data-by='you']:last-child {
+    color: var(--accent);
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: var(--weight-semibold);
+  }
+
+  @keyframes again {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes cursor {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .terminal {
+      padding-inline: var(--space-4);
+    }
+  }
+</style>

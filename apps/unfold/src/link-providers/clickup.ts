@@ -1,5 +1,4 @@
 import type { AppConfig } from '../types.ts';
-import { RuntimeFailure } from '../failures.ts';
 import { findTaskProvider } from '../task-providers/index.ts';
 import type { LinkContext, LinkProviderAdapter } from './registry.ts';
 import { LinkError } from './shared.ts';
@@ -46,11 +45,11 @@ export const clickupLinks: LinkProviderAdapter = {
     const body = JSON.stringify({ client_id: clientId!, client_secret: clientSecret!, code, code_verifier: verifier });
     let response: Response;
     try { response = await context.fetch(url, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(10_000), redirect: 'error' }); }
-    catch { throw new RuntimeFailure('connectivity', 'workspace', 'not_submitted', undefined, 'ClickUp could not be reached to exchange the link code.'); }
-    if (!response.ok) throw new RuntimeFailure(response.status >= 500 ? 'connectivity' : 'workspace_setup', 'workspace', 'not_submitted', response.status, `The ClickUp OAuth exchange answered HTTP ${response.status}`);
+    catch { throw new LinkError(503, 'link_unreachable', 'ClickUp could not be reached to exchange the link code.'); }
+    if (!response.ok) throw new LinkError(response.status >= 500 ? 503 : 502, response.status >= 500 ? 'link_unreachable' : 'link_exchange', `The ClickUp OAuth exchange answered HTTP ${response.status}`);
     let data: any;
-    try { data = await response.json(); } catch { throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'ClickUp returned an invalid token response.'); }
-    if (typeof data?.access_token !== 'string' || !data.access_token) throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'ClickUp returned no access token.');
+    try { data = await response.json(); } catch { throw new LinkError(502, 'link_exchange', 'ClickUp returned an invalid token response.'); }
+    if (typeof data?.access_token !== 'string' || !data.access_token) throw new LinkError(502, 'link_exchange', 'ClickUp returned no access token.');
     const account = await profile(context, api, data.access_token);
     return { accessToken: data.access_token, scopes: [], login: account.login, webUrl: app, linkedAt: new Date().toISOString(), method: 'oauth' };
   },

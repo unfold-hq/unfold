@@ -2,53 +2,50 @@
 type: tutorial
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-10-29
-verified_by: "Read src/config.ts (refuseDemoCredentials), src/ploeg.ts (validatePloeg), src/auth.ts (the demo operator) and ops/helm/unfold/templates/config.yaml for the credentials section. On 2026-10-01 read scripts/record-replay.ts, public/replay/ and the root mise demo-record task for the hosted replay section; Read apps/unfold/package.json (demo, smoke), src/config.ts (demo repository, Team, port 4080, UNFOLD_DATA_DIR), src/runtime/demo.ts, scripts/smoke.mjs and examples/order-service; on 2026-09-30 the landing page, Demo badge, Sessions item, session start, evidence tabs and demo budget label were re-read in apps/unfold/public/app.js, shell.js, views/sessions.js and views/session.js at 68c90cf on feat/unfold-redesign"
+last_verified: 2026-12-30
+verified_by: "On 2026-12-30 the walkthrough was written again without the sessions Unfold ran itself (ADR 0118) and clicked through in Chromium on a checkout; read refuseDemoCredentials in src/config.ts, scripts/record-replay.ts and public/replay/routes.js. The docker command was run that day with 0.4.0-rc.436 and eleven screens opened in Chromium without an error."
 ---
 
 # A ten-minute coworker walkthrough
 
-Purpose: show a consistent way to supervise work and judge its evidence. The demo uses a deterministic agent substitute. It executes real Git and Node commands locally, with no LLM requests, provider credentials or invented token counts. Ten minutes is a walkthrough budget, not a measured onboarding benchmark.
+Purpose: show a coworker how people start, follow and review the work of agents in Unfold. The demo shows made-up Work Items and says so on every page. No agent runs, no model is called and nothing is spent. Ten minutes is a walkthrough budget, not a measured onboarding benchmark.
 
 ## Before the meeting
 
-Use Node 26 and Git. From the Unfold root, run `mise run demo`; from `apps/unfold`, run:
+With Docker, start the released image, which needs no clone:
+
+```sh
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.436
+```
+
+Stopping that container discards what you did in it. From a clone, use Node 26. From the Unfold root, run `mise run demo`; from `apps/unfold`, run:
 
 ```sh
 npm run demo
 ```
 
-Open `http://127.0.0.1:4080`. The explicit demo flag creates the demo operator without a login. Bind only to the default loopback interface for a local demonstration. The same data directory retains sessions across restarts; choose a fresh directory for a fresh demonstration:
+Open `http://127.0.0.1:4080`. The explicit demo flag creates the demo operator without a login. Bind only to the default loopback interface for a local demonstration. The same data directory keeps projects and settings across restarts; choose a fresh directory for a fresh demonstration:
 
 ```sh
 UNFOLD_DATA_DIR=.unfold/demo-walkthrough npm run demo
 ```
 
-Starting this path requires `npm ci --omit=dev` once, for the server's runtime dependencies, `ws` and `hyparquet-writer`; `mise run setup` from the Unfold root already does it. Running the development type checker separately requires `npm ci`.
+Starting this path requires `npm ci --omit=dev` once, for the server's runtime dependencies; `mise run setup` from the Unfold root already does it. Running the development type checker separately requires `npm ci`.
 
 ## Walkthrough
 
 | Time | Show or do | What a coworker should understand |
 | --- | --- | --- |
-| 0–1 min | Open the workbench, which lands on **Now**, and point at the **Demo** badge in the status strip | This is executable workflow evidence with no AI spend |
-| 1–2 min | Open **Sessions**, choose **New session** and create an **Order service** session with **Delivery team**. Use “Fix the rounding regression and independently review the resulting diff.” as the objective | Repository, Team and spending authorization are explicit inputs |
-| 2–4 min | Select **Start team** and follow the **Activity** tab | The implementer copies an isolated fixture, proves the regression, edits source and reruns the checks |
-| 4–5 min | Open the baseline and verification artifacts | A deliberately failing `node --test` baseline is followed by passing tests; green status has executable evidence |
-| 5–6 min | Inspect **Workspace changes** on the **Changes** tab and **Independent review checks** on the **Checks** tab | The reviewer inspects the actual diff and reruns tests; approval is a distinct result |
-| 6–7 min | Reload the browser and return to the session | A connection does not own the work; the result and event history are durable |
-| 7–8 min | Create a second session; start and pause it while it runs, add an instruction, then resume | A recorded instruction and a deliberate execution intervention have different meanings |
-| 8–9 min | Inspect the review outcome and the **Budget** card, which reads **Demo · no model calls** | Completion does not merge or deploy; a person reviews the change |
-| 9–10 min | Explain the live deployment boundary and one-replica limit | Agents move to the server or Kubernetes in live mode; this demo has not qualified a provider or cluster |
+| 0–1 min | Open the workbench, which lands on **Now**, and point at the **Demo** badge in the status strip | One list holds everything that waits for a person, and nothing here is real |
+| 1–3 min | Press **Try it** and follow the practice round: give a task away, answer a question, decide on the result | The whole loop, and why a change whose tests pass can still be wrong |
+| 3–5 min | On **Now**, open **Round half-cent totals consistently** | A Work Item that is ready for review says what was asked, what was delivered, whether the checks passed and what to look at first. The review itself is a pull request on the forge |
+| 5–6 min | Open **Draft the market-sizing section of the research brief** and show where the answer goes; the demo keeps none | An agent that misses something asks, and stops until a person answers |
+| 6–7 min | Open **Reject negative quantities in the cart API** and read why it stopped | Stopped work says why, what it cost and what a person can do about it |
+| 7–8 min | Open **Proposed** and approve or reject a proposal | Agents may propose work; nothing runs until someone approves it |
+| 8–9 min | Open **Tasks**, choose **Start work on this** and read the sheet without starting | A person sees the Team, the agent of each step, the budget and what the agents get before anything starts |
+| 9–10 min | Open **Agents** and **Status** | Which agent stands on each step, and whether agents can work now |
 
-The fixture is `examples/order-service`. Its defect is rounding `1.005` to cents with `Math.round(amount * 100)`. The deterministic writer adds `Number.EPSILON`, verifies the correction and retains the Git diff. The reviewer runs a separate check invocation. If a session fails, inspect its actual artifact and blocker; do not present it as a successful demo.
-
-For a repeatable automated demonstration, leave the server running and execute:
-
-```sh
-npm run smoke
-```
-
-The smoke script refuses a non-demo server. It creates and runs a session, checks retained baseline/verification/review evidence, requires a real Git diff and explicit reviewer approval, and checks the durable history. It does not call a model. A second invocation creates a separate isolated session.
+Nothing you do here reaches a tracker, a forge or an agent. To see work go through a real Ploeg, use the [local demonstration](../../../../docs/workflows/local-demo.md).
 
 ## What demo mode refuses
 
@@ -58,21 +55,19 @@ Demo mode signs every visitor in as `demo-operator`, an administrator, with no l
 | --- | --- | --- |
 | A `ploeg` block without `demo: true` | Every visitor would act on that Ploeg as the operator consumer | `mode: live`, or `ploeg.demo: true` for the illustrative Ploeg |
 | `ploeg.tokenEnv` or `ploeg.personTokens`, also with `ploeg.demo` | The demo Ploeg needs no credential | Remove them |
-| `execution` | It runs agent work under a real Ploeg | `mode: live` |
-| `delivery` | Its verifier and publisher hold forge credentials | `mode: live` |
 | `billing` | It writes lines into a real billing tool with its credential | `mode: live` |
 | `links` | A GitLab or ClickUp account one visitor links would act for every visitor | `mode: live` |
 | A task source's `tokenEnv`, or `reports.tokenEnv` | The tracker token would read and write for every visitor | Remove the token; a task source without one still reads public projects |
-| `apiKeyEnv` or `tokenEnv` on an OFREP provider under `flags.providers` | The flag service credential | Remove the credential |
+| `notifications.slack` | Its bot token would act in a real Slack workspace for every visitor | Remove it, or `mode: live` |
 | `LITELLM_MASTER_KEY` in the environment | The gateway master key | Unset it |
 
-The message reads, for example, `Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo`. The refusal comes before Unfold creates its data directory. The demo already ignores `decider` and `cardThemes.ai`, refuses `UNFOLD_MCP_RESOURCE`, and files no reports. Error reports (`UNFOLD_SENTRY_DSN`, `UNFOLD_ERROR_OTLP_URL`) stay allowed: they only send, and give a visitor nothing to act with.
+The message reads, for example, `Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo`. The refusal comes before Unfold creates its data directory. The demo already ignores `decider`, refuses `UNFOLD_MCP_RESOURCE`, and files no reports. Error reports (`UNFOLD_SENTRY_DSN`, `UNFOLD_ERROR_OTLP_URL`) stay allowed: they only send, and give a visitor nothing to act with.
 
-The Helm chart refuses the same settings under `config` when `mode` is `demo`, at render time, and mounts `credentialsSecret` only in live mode. The local demonstrations that pair the demo runtime with a real local Ploeg, [the local shared execution demonstration](../../../../docs/workflows/local-demo.md) and the qualification scripts, build their configuration in code and bind Unfold to loopback, so they never pass through these checks.
+The Helm chart refuses the same settings under `config` when `mode` is `demo`, at render time, and mounts `credentialsSecret` only in live mode. The local demonstrations that pair the demo runtime with a real local Ploeg, such as [the local demonstration](../../../../docs/workflows/local-demo.md), build their configuration in code and bind Unfold to loopback, so they never pass through these checks.
 
 ## The hosted replay
 
-The marketing site's `/demo/` page replays this demo without a server ([ADR-0015](../../../../docs/adr/adr-0015-the-hosted-demo-is-a-recorded-replay-of-the-deterministic-demo.md)). [The recorder](../../scripts/record-replay.ts) runs the demo in-process on a fixed clock and records every view the interface reads and the demo session above, with one fresh session per review decision. [The replay script](../../public/replay/replay.js) answers the interface's API from that recording on the `/demo` page only; the product never serves `public/replay/`. Its [route table](../../public/replay/routes.js) lists what it refuses, such as pausing or a second session.
+The marketing site's `/demo/` page replays this demo without a server ([ADR-0015](../../../../docs/adr/adr-0015-the-hosted-demo-is-a-recorded-replay-of-the-deterministic-demo.md)). [The recorder](../../scripts/record-replay.ts) runs the demo in-process on a fixed clock and records every view the interface reads. [The replay script](../../public/replay/replay.js) answers the interface's API from that recording on the `/demo` page only; the product never serves `public/replay/`. Its [route table](../../public/replay/routes.js) lists what it refuses, which is almost every change. A page that reads something the recording lacks says **Not in this recording** in a neutral notice, without an error code or **Try again** ([`core/failure.js`](../../public/core/failure.js)).
 
 The site build records the replay itself, from the same checkout, into `apps/site/replay/`, which Git ignores. Nothing is committed after a change to this interface, the demo runtime or the illustrative Ploeg data. The recorder loads the demo with `--demo` and no configuration file, so the refusals above never apply to it. The recording fails, and so does the site build, when Unfold's browser code calls an API path that `routes.js` neither answers nor refuses. `mise run demo-record` from the Unfold root records it on its own.
 

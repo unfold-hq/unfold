@@ -1,0 +1,149 @@
+.toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.toggle > input {
+  margin-top: calc((var(--leading-sm) - 1rem) / 2);
+}
+
+.toggle > input[role="switch"] {
+  margin-top: calc((var(--leading-sm) - 1.125rem) / 2);
+}
+
+.toggle-words {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.toggle-label {
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
+}
+
+.toggle-hint {
+  max-width: var(--prose-max);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.choices > .field-label:not(.sr-only) {
+  float: left;
+  width: 100%;
+}
+
+.choices > .field-label + * {
+  clear: both;
+}
+
+.choice-list {
+  display: grid;
+  margin-top: var(--space-1);
+}
+
+.choices[data-look="tiles"] > .choice-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-0-5) var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  margin-inline: calc(-1 * var(--space-2));
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: var(--bg-hover);
+}
+
+.choice:has(input:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.choice:has(input:disabled) {
+  background: none;
+  cursor: not-allowed;
+}
+
+.choices[data-look="tiles"] .choice {
+  padding: var(--space-2-5) var(--space-3);
+  margin-inline: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.choices[data-look="tiles"] .choice:hover {
+  border-color: var(--border-control);
+}
+
+.choices[data-look="tiles"] .choice:has(input:checked) {
+  border-color: var(--text);
+}
+
+.choices[data-look="tiles"] .choice:has(input:focus-visible) {
+  outline-offset: var(--focus-ring-offset);
+}
+
+.choices[data-look="tiles"] .choice:has(input:disabled) {
+  background: var(--bg-surface-subtle);
+}
+
+.choice > input {
+  margin-top: calc((var(--leading-sm) - 1rem) / 2);
+}
+
+.choice > input:focus-visible {
+  outline: 0;
+}
+
+.choice > :first-child:not(input) {
+  grid-column: 1 / -1;
+  margin-bottom: var(--space-2);
+}
+
+.choice-words {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.choice-label {
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
+}
+
+.choice-hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.choice-detail {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-sm);
+}

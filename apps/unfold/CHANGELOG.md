@@ -214,7 +214,7 @@
 
 Task adapters read provider APIs. They do not change assignment/status, install webhooks or publish proposals. Connection registration uses administrator configuration; OAuth/App installation and a graphical connection wizard remain planned. Ploeg continues to own unattended dispatch; distributed claims and canonical WorkOrders are not supplied by an interactive import.
 
-Candidate export preserves reviewable repository changes. Independent live verification, forge publication, merge and release remain human operations. See [the iteration guide](docs/operations/iteration-0.2.0.md) for supported scope and [validation](docs/validation.md) for executed checks and unqualified integrations.
+Candidate export preserves reviewable repository changes. Independent live verification, forge publication, merge and release remain human operations. See [the iteration guide](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/operations/iteration-0.2.0.md) for supported scope and [validation](docs/validation.md) for executed checks and unqualified integrations.
 
 ## 0.1.1 extension and first implementation increment — 2026-09-09
 

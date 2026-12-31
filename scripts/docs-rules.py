@@ -10,16 +10,10 @@ HISTORY_PARTS = {'research', 'evidence', 'adr', 'adrs', 'design', 'openspec'}
 PARKED_PARTS = {'brand'}
 CURRENT_POLICY_PAGES = {'TRADEMARK'}
 HISTORY_PREFIXES = (
-    'landscape/bottlenecks',
-    'landscape/c4',
-    'landscape/components',
-    'landscape/index',
     'migration-proposal',
     'unfold/PRODUCT-DESIGN',
-    'unfold/contracts/implementation',
     'unfold/operations/backlog',
     'unfold/operations/implementation-progress',
-    'unfold/operations/iteration-',
     'unfold/product/go-to-market',
     'ploeg/backlog',
     'ploeg/history',
@@ -30,6 +24,7 @@ REMOVED_FROM_TREE = {
     'scripts/restore_extension_asset.py': 'c19fdd492b9c866607b6adbca933f1b597b7b86c',
     'scripts/sign_extension_asset.py': 'c19fdd492b9c866607b6adbca933f1b597b7b86c',
     'scripts/workflow-policy.test.cjs': 'c19fdd492b9c866607b6adbca933f1b597b7b86c',
+    'apps/unfold/src/mcp-skills.ts': 'dedd9f5da6c66ce0b4f597768d618f8cdacc4aa8',
 }
 FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$', re.M | re.S)
 FRONT_MATTER = re.compile(r'\A---\n(.*?\n)?---\n', re.S)
@@ -265,6 +260,7 @@ INTEGRATION_CODE = re.compile(r'(^[ \t]*`{3,}[^\n]*\n.*?^[ \t]*`{3,}[^\n]*$|^[ \
 
 CONNECTOR_METHODS = {'Authorizer': ('oauth',), 'Manifest': ('github_app_manifest', 'github_app_installation'), 'Prober': ('token',)}
 PLACEHOLDER_PORTS = ('trackers', 'forges')
+SITE_STATUSES = ('available', 'experimental')
 
 
 def placeholder_categories(data):
@@ -445,12 +441,9 @@ def integration_problems(data, ploeg):
 
 
 def site_integrations(data):
-    """The port board and the standards the marketing site renders, in catalogue order."""
+    """The adapters the marketing site may name: everything that works today, in catalogue order, without what is only planned."""
     def adapter(entry):
         shown = {'label': entry['label']} if entry.get('label') else {'name': entry['name']}
-        return {**shown, **({'note': entry['note']} if entry.get('note') else {}), 'status': entry['status']}
+        return {**shown, 'status': entry['status']}
 
-    return {
-        'ports': [{'id': port['id'], 'kind': port['kind'], 'openSocket': port['openSocket'], 'adapters': [adapter(entry) for entry in port['adapters']]} for port in data['ports']],
-        'standards': [{'id': standard['id'], 'name': standard['name'], 'status': standard['status']} for standard in data['standards']],
-    }
+    return {'ports': [{'id': port['id'], 'adapters': [adapter(entry) for entry in port['adapters'] if entry['status'] in SITE_STATUSES]} for port in data['ports']]}

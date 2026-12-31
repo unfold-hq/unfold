@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0118
 date: 2026-10-11
 decision-makers: Ryan Grippeling
 ---
@@ -34,12 +34,12 @@ The first verifier supports bounded black-box checks with fixed expected output.
 
 ### Confirmation
 
-Run [candidate delivery tests](../../test/delivery.test.ts) with real temporary Git repositories; qualify the [Docker verifier](../../scripts/qualify-delivery.ts) against a pinned local image. Test artifact/tree mismatch, protected policy input changes, nonzero exit with fake success output, zero configured checks and stale candidate approval. Ploeg's delivery tests exercise operation replay and ambiguous external effects.
+Run [candidate delivery tests](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/test/delivery.test.ts) with real temporary Git repositories; qualify the [Docker verifier](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/scripts/qualify-delivery.ts) against a pinned local image. Test artifact/tree mismatch, protected policy input changes, nonzero exit with fake success output, zero configured checks and stale candidate approval. Ploeg's delivery tests exercise operation replay and ambiguous external effects.
 
 ## More Information
 
-- [Candidate delivery contract](../contracts/candidate-delivery.md)
-- [Shared execution contract](../contracts/ploeg-execution.md)
+- [Candidate delivery contract](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/candidate-delivery.md)
+- [Shared execution contract](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md)
 - 2026-09-11 — Recorded before implementation; architecture ratification remains with the owner.
 - 2026-10-11 — Accepted. The owner decided on 2026-10-10 to accept this record and that Accept opens a pull request through a trusted publisher in the Unfold control service. [ADR 0040](0040-accept-opens-a-pull-request-through-the-trusted-publisher-in-the-unfold-control-service.md) records that publisher, its `unfold-publisher` identity and what Accept means; live publication stays disabled until it ships ([VIK-1979](https://vikunja.webgrip.dev/tasks/1979)).
-- 2026-10-11 — A Kubernetes verifier now exists next to the Docker one (`delivery.verifier.kind: kubernetes`, verifier ID `unfold-kubernetes-v1`): one kata pod per check, inputs streamed through the API server, a deny-all NetworkPolicy checked before and probed during each check. The [Kubernetes verifier](../contracts/candidate-delivery.md#kubernetes-verifier) section describes it. The decision is unchanged.
+- 2026-10-11 — A Kubernetes verifier now exists next to the Docker one (`delivery.verifier.kind: kubernetes`, verifier ID `unfold-kubernetes-v1`): one kata pod per check, inputs streamed through the API server, a deny-all NetworkPolicy checked before and probed during each check. The [Kubernetes verifier](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/candidate-delivery.md#kubernetes-verifier) section describes it. The decision is unchanged.

@@ -3,7 +3,7 @@ type: how-to
 audience: [operator, owner]
 owner: unfold
 last_verified: 2026-10-31
-verified_by: "Read against public/views/task-setup.js and src/tracker-connections.ts (adding a connection from the screen), public/start.js (the hand-off sheet, Take back), public/now.js and public/ploeg.js (Now rows, the Work Item page and its task chip), public/core/trackers.js, src/notify/triggers.ts, slack.ts, teams.ts and channels.ts (the task link in notices), src/task-providers/clickup.ts and src/flag-registry.json (client.sign-off); covered by test/trackers-view.test.mjs, test/start.test.mjs and test/notify-task-link.test.ts. Not checked against a real ClickUp Workspace."
+verified_by: "Read against public/views/task-setup.js and src/tracker-connections.ts (adding a connection from the screen), public/start.js (the hand-off sheet, Take back), public/now.js and public/ploeg.js (Now rows, the Work Item page and its task chip), public/core/trackers.js, src/notify/triggers.ts, slack.ts and channels.ts (the task link in notices), and src/task-providers/clickup.ts; covered by test/trackers-view.test.mjs, test/start.test.mjs and test/notify-task-link.test.ts. Not checked against a real ClickUp Workspace."
 ---
 
 # Working with Unfold from ClickUp
@@ -20,7 +20,7 @@ An administrator does this part once, on **Settings › Connect a tracker**, as 
 2. Picks your ClickUp List by name, checks it, chooses the repository the work goes to, and chooses **Save**. Its tasks show in Unfold at once.
 3. Makes sure Ploeg routes that List, and gives each Team a ClickUp user, such as `unfold-bronze`. Assigning that user is how a task reaches the Team.
 
-To look around ClickUp from Unfold, link your own ClickUp account under **Settings › Linked accounts**. Unfold uses it to show you what your own account sees, for example while you set a List up.
+To look around ClickUp from Unfold, link your own ClickUp account under **Your own accounts** on **Settings › Connections**. Unfold uses it to show you what your own account sees, for example while you set a List up.
 
 ## Hand a task to a Team
 
@@ -38,6 +38,16 @@ You can do it from ClickUp or from Unfold. Both do the same thing.
 
 A task works best with a clear description and the conditions that tell when it is done. The sheet has a link to open the task in ClickUp, so you can improve the description first.
 
+## Put tasks that change the same part after each other
+
+Two agents that change the same form at the same time give you two pull requests that conflict. When an administrator has switched on the [flag](feature-flags.md) `projects.task-order`, you can see beforehand which tasks do that:
+
+1. Open the project and go to **Order of tasks**. Choose **Check** and the name of the List. A model reads the titles and descriptions of the open tasks, which takes about a minute. The page says which model that is and where the text goes.
+2. Read each group: the part the tasks change, the words in each task that show it, and which one goes first. **Better one task** means that two tasks ask the same; merge them in ClickUp.
+3. Choose **Put them in this order in ClickUp** when you agree. Each task then says in ClickUp what it waits on, set by your own account.
+
+Ploeg does not start a task while it waits. You can hand it to a Team already: it starts once the one before it is closed in ClickUp. Remove the dependency in ClickUp when it does not have to wait after all.
+
 ## Take it back
 
 Until a worker starts the task, choose **Take back** on Now or on the Tasks page. Unfold removes the Team's user from the task in ClickUp again, and nothing was spent.
@@ -48,7 +58,7 @@ Once a worker has started it, open the Work Item and choose **Cancel**. That sto
 
 * **Now** shows what waits for you first, then what runs and what finished. Every row names the task as ClickUp shows it, such as **ClickUp #86c0abc12** or **ClickUp WEB-12**, and has an **Open in ClickUp** button.
 * The **Work Item page** shows the task's title, the Team and the ClickUp task at the top. Select the ClickUp chip to open the task in a new tab. The page says in plain words what happens next and what you can do.
-* **Notifications** reach you in Slack, Microsoft Teams, ntfy or your browser when work needs you or a pull request is ready. Each one names the ClickUp task. In Slack, Microsoft Teams and ntfy it has two links, **Open in Unfold** and **Open in ClickUp**; a browser notice opens Unfold. You choose which ones you get on the Notifications page, as [Get notified](notifications.md) explains.
+* **Notifications** reach you in Slack, ntfy or your browser when work needs you or a pull request is ready. Each one names the ClickUp task. In Slack and ntfy it has two links, **Open in Unfold** and **Open in ClickUp**; a browser notice opens Unfold. You choose which ones you get on the Notifications page, as [Get notified](notifications.md) explains.
 
 ## When it needs you
 
@@ -71,10 +81,6 @@ You decide on the forge, in the pull request:
 * **Close without merging**: the Work Item comes back to you under Needs you.
 
 Unfold never merges for you.
-
-## Client Sign-off
-
-When your agency has the Client Sign-off feature turned on, someone at the agency can record what the Client thought of a pull request, on the Client's behalf: **looks good** or **needs changes**. A **Client Sign-off** is input to your Acceptance, never Acceptance itself: it merges nothing and changes nothing in ClickUp. It holds for the pull request as it was when it was recorded; a newer commit sets it aside, and the Client is asked again.
 
 ## What Unfold does not show yet
 

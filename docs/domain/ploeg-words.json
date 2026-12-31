@@ -26,7 +26,7 @@
       },
       "unfold": {
         "accepts": "apps/unfold/src/ploeg.ts `ploegAccepted.workItemStates`",
-        "labels": "apps/unfold/public/core/states.js `workItemStates`; the stage strip from apps/unfold/public/core/stages.js `workStages`, without a Run card"
+        "labels": "apps/unfold/public/core/states.js `workItemStates`; the stages from apps/unfold/public/core/stages.js `workStages`, without delivery facts"
       },
       "mcp": "passes Unfold's state through as `state` in unfold_now, unfold_find_work and unfold_get_work; unfold_find_work's `state` filter accepts both `active` and `leased`",
       "values": [
@@ -100,6 +100,20 @@
           "stage": "none: finished",
           "mcp": "done",
           "unfoldOnly": "Unfold derives it for a Done proposal a person rejected; Ploeg keeps the state `done`."
+        },
+        {
+          "value": "reverted",
+          "label": "Reverted",
+          "stage": "none: finished",
+          "mcp": "done",
+          "unfoldOnly": "Unfold derives it for merged work that a later pull request took out; Ploeg keeps the state `done`."
+        },
+        {
+          "value": "own_work",
+          "label": "With a person",
+          "stage": "Execute (stopped)",
+          "mcp": "needs_human",
+          "unfoldOnly": "Unfold derives it while a person does the Work Item themselves and nothing waits for the reader; Ploeg keeps the state `needs_human`."
         }
       ]
     },
@@ -202,7 +216,7 @@
         },
         {
           "value": "yielded",
-          "label": "Stopped for a person",
+          "label": "Stopped by a person",
           "short": "Taken over",
           "mcp": "yielded"
         },
@@ -266,6 +280,20 @@
           "short": "Inconclusive",
           "mcp": "not exposed",
           "unfoldOnly": "Unfold's own session reviewers can report it; Ploeg's schema has no such verdict."
+        },
+        {
+          "value": "task_approve",
+          "label": "Read the task before anything was built: nothing in the way",
+          "short": "Task is clear",
+          "mcp": "approve",
+          "unfoldOnly": "Unfold derives it for `approve` from a Run that read the task before anything was built; Ploeg keeps the verdict."
+        },
+        {
+          "value": "task_request_changes",
+          "label": "Read the task before anything was built: points for the builder",
+          "short": "Points for the builder",
+          "mcp": "request_changes",
+          "unfoldOnly": "Unfold derives it for `request_changes` from a Run that read the task before anything was built; Ploeg keeps the verdict."
         }
       ]
     },
@@ -290,7 +318,7 @@
       "values": [
         {
           "value": "infra_node",
-          "label": "The machine running the Run failed",
+          "label": "Infrastructure stopped the Run",
           "mcp": "infra_node"
         },
         {
@@ -364,11 +392,40 @@
           "mcp": "pull_request_closed"
         },
         {
+          "value": "pull_request_merged",
+          "ploegSource": "pkg/shiftengine/settledpullrequest.go",
+          "label": "A person merged the pull request",
+          "chip": null,
+          "mcp": "pull_request_merged"
+        },
+        {
           "value": "plan_exhausted",
           "ploegSource": "pkg/shiftengine/reviewloop.go",
           "label": "Every planned Round ran",
           "chip": "Every Round ran, no result",
           "mcp": "plan_exhausted"
+        },
+        {
+          "value": "nothing_changed",
+          "label": "The writer changed nothing",
+          "chip": "Answer for you",
+          "mcp": "nothing_changed",
+          "acceptedAhead": "Ploeg sends it from the first release with ploeg-hq/ploeg#528; until then such a Shift ends as `plan_exhausted` or on a stuck reviewer."
+        },
+        {
+          "value": "nothing_left_to_repair",
+          "ploegSource": "pkg/shiftengine/nothingchanged.go",
+          "label": "The pull request needed no more repair",
+          "chip": null,
+          "mcp": "nothing_left_to_repair"
+        },
+        {
+          "value": "request_for_changes_withdrawn",
+          "ploegSource": "pkg/shiftengine/withdrawnrequest.go",
+          "label": "The person who asked for changes approved after all",
+          "chip": null,
+          "mcp": "request_for_changes_withdrawn",
+          "acceptedAhead": "Ploeg sends it from the first release with ploeg-hq/ploeg#590."
         },
         {
           "value": "review_failed",
@@ -450,7 +507,7 @@
         {
           "value": "withdrawn_closed",
           "ploegSource": "pkg/store/withdraw.go",
-          "label": "The task was closed before any Run started",
+          "label": "The task was closed in the tracker",
           "chip": null,
           "mcp": "withdrawn_closed"
         },
@@ -474,6 +531,20 @@
           "label": "The repository was already prepared before any Run started",
           "chip": null,
           "mcp": "already_prepared"
+        },
+        {
+          "value": "another_version_merged",
+          "ploegSource": "pkg/store/versions.go",
+          "label": "Another version of this task was merged",
+          "chip": null,
+          "mcp": "another_version_merged"
+        },
+        {
+          "value": "another_version_chosen",
+          "ploegSource": "pkg/store/version_choice.go",
+          "label": "Another version of this task was chosen",
+          "chip": null,
+          "mcp": "another_version_chosen"
         },
         {
           "value": "operator_adopted",
@@ -510,7 +581,7 @@
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
           "label": "The Unfold session failed",
-          "chip": "Session failed",
+          "chip": "Left behind by a session",
           "mcp": "operator_failed"
         },
         {
@@ -623,101 +694,35 @@
           "value": "operator_paused",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session paused",
+          "chip": "Left behind by a session",
           "mcp": "operator_paused"
         },
         {
           "value": "operator_interrupted",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session interrupted",
+          "chip": "Left behind by a session",
           "mcp": "operator_interrupted"
         },
         {
           "value": "operator_waiting_input",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session needs an answer",
+          "chip": "Left behind by a session",
           "mcp": "operator_waiting_input"
         },
         {
           "value": "operator_failed",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session failed",
+          "chip": "Left behind by a session",
           "mcp": "operator_failed"
         },
         {
           "value": "operator_expired",
           "ploegSource": "pkg/store/operator_execution.go",
-          "chip": "Session lost contact",
+          "chip": "Left behind by a session",
           "mcp": "operator_expired"
-        }
-      ]
-    },
-    {
-      "id": "execution-state",
-      "name": "Operator Execution state",
-      "ploegTerm": "Operator Execution",
-      "ploeg": {
-        "model": "apps/ploeg/docs/domain/model.yaml",
-        "note": "Not in a published schema; the states are the Operator Execution lifecycle in Ploeg's domain model."
-      },
-      "unfold": {
-        "accepts": "apps/unfold/src/execution-authority.ts `executionStates`",
-        "labels": "apps/unfold/public/core/states.js `executionStateText` (the session feed's `execution.authority` line)"
-      },
-      "mcp": "not exposed: unfold_sessions reports Unfold's own session status",
-      "values": [
-        {
-          "value": "admitted",
-          "label": "Ploeg admitted this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "running",
-          "label": "Ploeg marked this execution running",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "waiting_input",
-          "label": "Ploeg is holding this execution for your answer",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "pause_requested",
-          "label": "Ploeg is pausing this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "paused",
-          "label": "Ploeg paused this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "cancel_requested",
-          "label": "Ploeg is cancelling this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "cancelled",
-          "label": "Ploeg cancelled this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "completed",
-          "label": "Ploeg recorded this execution as completed",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "failed",
-          "label": "Ploeg recorded this execution as failed",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "interrupted",
-          "label": "Ploeg recorded this execution as interrupted",
-          "mcp": "not exposed"
         }
       ]
     },
@@ -841,6 +846,12 @@
           "mcp": "not exposed"
         },
         {
+          "value": "work_item.task_closed",
+          "label": "The tracker task was closed",
+          "mcp": "not exposed",
+          "acceptedAhead": "Ploeg writes it from the first release that records a task a person closed while a Run worked; the pinned Ploeg does not yet. Unfold already words it."
+        },
+        {
           "value": "work_item.proposed",
           "composedFrom": "work_item.",
           "label": "Proposed by an agent",
@@ -914,6 +925,18 @@
           "mcp": "not exposed"
         },
         {
+          "value": "review.commented",
+          "ploegTerm": "Verdict",
+          "label": "A person commented on the pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "review.comment_taken_back",
+          "ploegTerm": "Verdict",
+          "label": "A comment on the pull request was taken back",
+          "mcp": "not exposed"
+        },
+        {
           "value": "review.changes_requested",
           "ploegTerm": "Verdict",
           "label": "Changes requested on the pull request",
@@ -953,6 +976,30 @@
           "value": "run.expired",
           "ploegTerm": "Run",
           "label": "An agent stopped responding",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "run.shared_forge_token",
+          "ploegTerm": "Run",
+          "label": "An agent pushes with the token all agents share",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "run.reselected",
+          "ploegTerm": "Run",
+          "label": "Waiting work moved to the agent and model its Team uses now",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "run.started_on_own_computer",
+          "ploegTerm": "Run",
+          "label": "An agent goes to a person’s own computer",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "run.moved_to_cluster",
+          "ploegTerm": "Run",
+          "label": "An agent runs on the cluster instead of a person’s own computer",
           "mcp": "not exposed"
         },
         {
@@ -1006,6 +1053,16 @@
         {
           "value": "operator.attribution_refused",
           "label": "Ploeg refused a change that did not prove who made it",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "operator.note.added",
+          "label": "Left a note for the agents",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "operator.note.consumed",
+          "label": "A Run was briefed with the note",
           "mcp": "not exposed"
         },
         {
@@ -1131,6 +1188,36 @@
           "mcp": "not exposed"
         },
         {
+          "value": "work_item.own_work_started",
+          "label": "A person does it themselves",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_pull_request_bound",
+          "label": "Found the person’s own pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_review_requested",
+          "label": "Asked Ploeg to read their own pull request",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.own_work_handed_over",
+          "label": "Handed their own work to the agents",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.version_superseded",
+          "label": "Its pull request was closed",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.version_chosen",
+          "label": "Chosen to go on with",
+          "mcp": "not exposed"
+        },
+        {
           "value": "pull_request.mergeable",
           "ploegTerm": "Forge Event",
           "label": "The merge conflict is resolved",
@@ -1140,6 +1227,11 @@
           "value": "pull_request.conflicted",
           "ploegTerm": "Forge Event",
           "label": "The pull request has a merge conflict",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "pull_request.fit_tried",
+          "label": "Merged on trial with the other open pull requests",
           "mcp": "not exposed"
         },
         {

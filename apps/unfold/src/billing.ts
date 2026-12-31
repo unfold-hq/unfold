@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { WorkItemFacts } from './cards/facts.ts';
 import { BillingSendError, billingCsv, billingSizes, billingTarget, priceCents, ublInvoiceLines, type BilledAcceptance, type BillingExporter, type BillingExporterDefinition, type BillingLine, type BillingSettings, type BillingSize, type BillingTarget } from './billing-export.ts';
-import { economicsPageBound, economicsWindows, type FactsSource } from './delivery-economics.ts';
+import { economicsWindows, type FactsSource } from './delivery-economics.ts';
 import { defaultAcceptanceCalendar, deliveryRow, type AcceptanceCalendar } from './delivery-ledger.ts';
 import { ownership, validTenancyId, type Ownership } from './tenancy.ts';
 import { actsFor, reaches, type TenantScope } from './tenant-scope.ts';
@@ -107,7 +107,7 @@ export class BillingStore {
 /** What the billing service needs from the rest of Unfold. */
 export type BillingOptions = {
   settings?: BillingSettings; definition?: BillingExporterDefinition; exporter?: BillingExporter;
-  facts?: FactsSource; tenants: TenantScope; enabled: (tenant: string) => Promise<boolean>;
+  facts?: FactsSource; tenants: TenantScope;
   calendar?: AcceptanceCalendar; demo: boolean; now?: () => number; schedule?: boolean;
   /** The markups on recorded costs, which Billing settings change. */
   markups?: UsageMarkupStore;
@@ -117,6 +117,7 @@ export type BillingOptions = {
 export type BillingSyncResult = { added: number; unmapped: number; sent: number; failed: number; waiting: number };
 
 const day = 86_400_000;
+const factsPageBound = 400;
 const dateText = /^\d{4}-\d{2}-\d{2}$/;
 const billed = new Set<string>(['merged', 'approved', 'silent']);
 const ownerOf = (line: BillingLine): Ownership => ({ tenant: line.tenant, ...(line.client ? { client: line.client } : {}) });
@@ -170,7 +171,7 @@ export class BillingService {
 
   /**
    * Reads the delivery facts of the last 30 days, adds a line for each Work Item accepted on or after its mapping's
-   * `since` date whose Tenant has `billing.export` on, notes reverts found within 14 days of a sent line's Acceptance,
+   * `since` date, notes reverts found within 14 days of a sent line's Acceptance,
    * then sends what is due.
    */
   async sync(): Promise<BillingSyncResult> {
@@ -181,7 +182,7 @@ export class BillingService {
       const since = until - economicsWindows['30d'];
       const seen = new Set<string>();
       let before: string | undefined;
-      for (let page = 0; page < economicsPageBound; page++) {
+      for (let page = 0; page < factsPageBound; page++) {
         const found = await this.options.facts.factsPage({ since: this.iso(since), limit: 25, ...(before ? { before } : {}) }, true);
         for (const facts of found.facts) {
           if (seen.has(facts.workItem.id)) continue;
@@ -199,9 +200,9 @@ export class BillingService {
 
   private async consider(facts: WorkItemFacts, until: number): Promise<'added' | 'unmapped' | 'skipped'> {
     const row = deliveryRow(facts, { until, calendar: this.options.calendar ?? defaultAcceptanceCalendar });
-    if (!billed.has(row.acceptance.kind) || !row.acceptance.at) return 'skipped';
+    if (!billed.has(row.acceptance.kind) || !row.acceptance.at || row.doneBy === 'person') return 'skipped';
     const owner = this.options.tenants.workItemOwner(facts.workItem.target);
-    if (!owner || !(await this.options.enabled(owner.tenant))) return 'skipped';
+    if (!owner) return 'skipped';
     const key = `unfold:${owner.tenant}:${facts.workItem.id}:acceptance`;
     const existing = this.store.byKey(key);
     if (existing) { this.noteRevert(existing, facts); return 'skipped'; }
@@ -246,7 +247,6 @@ export class BillingService {
     if (!record || record.state !== 'pending') return { done: true };
     if (!this.active) return { later: now + 3_600_000 };
     if (record.nextAttemptAt && Date.parse(record.nextAttemptAt) > now) return { later: Date.parse(record.nextAttemptAt) };
-    if (!(await this.options.enabled(record.line.tenant))) return { later: now + 60_000 };
     const after = await this.attempt(record);
     const tally = this.tally ?? { sent: 0, failed: 0, waiting: 0 };
     if (after.state === 'sent') { tally.sent++; return { done: true }; }
@@ -318,7 +318,7 @@ export class BillingService {
     this.requireAdmin(user);
     if (this.options.demo) return { demo: true };
     const definition = this.options.definition;
-    const owners = await Promise.all(this.owners(user).map(async owner => ({ tenant: owner.tenant, client: owner.client ?? null, enabled: this.active ? await this.options.enabled(owner.tenant) : false, mapping: this.store.mapping(owner) ?? null })));
+    const owners = this.owners(user).map(owner => ({ tenant: owner.tenant, client: owner.client ?? null, mapping: this.store.mapping(owner) ?? null }));
     const lines = this.store.recent(billingLimits.listed).filter(record => this.visible(user, ownerOf(record.line)));
     const counts = Object.fromEntries((['pending', 'needs_price', 'sending', 'sent', 'failed', 'cancelled'] as const).map(state => [state, lines.filter(record => record.state === state).length]));
     return {

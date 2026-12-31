@@ -4,10 +4,11 @@ import { actionContext } from './action-records.ts';
 import { plainRedactedText } from './redaction.ts';
 import { LinkedSessionError, LinkedSessions, type LinkedHandover, type LinkedSession, type PresentedLinkedSession } from './linked-sessions.ts';
 import { digestSessionLimit, readSessionsCost } from './linked-telemetry.ts';
+import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegClientClaim, type PloegConnectionRepository, type PloegRequeued, type PloegState } from './ploeg.ts';
 
 /** The Ploeg calls moving work between a person's own sessions and Ploeg needs. */
-export type HandoffPloeg = Pick<PloegClient, 'detail' | 'teams' | 'connections' | 'admitWorkItem' | 'requeue' | 'claimClientRun' | 'refuseWhenIncompatible'>;
+export type HandoffPloeg = Pick<PloegClient, 'detail' | 'teams' | 'connections' | 'admitWorkItem' | 'requeue' | 'claimClientRun' | 'refuseWhenIncompatible' | 'addressFor'>;
 /** Where a claimed Run's credential and an issued hand-off confirmation wait, encrypted, until they are used. */
 export type ClaimVault = { setSecret(id: string, value: unknown): void; getSecret<T>(id: string): T | undefined; deleteSecret(id: string): void; secretIds(prefix: string): string[] };
 
@@ -217,11 +218,32 @@ export function repositoryName(address: string): string {
 }
 
 /** The registered, ready Work Targets a Work Item can be admitted to, and the one the session's repository names, if any. */
-export function admissionTargets(repositories: PloegConnectionRepository[], sessionRepository: string): { targets: { key: string; repository: string; baseBranch: string }[]; suggested: string | null } {
-  const targets = repositories.filter(entry => entry.readiness === 'ready' && commandPattern.test(entry.key)).map(entry => ({ key: entry.key, repository: `${entry.owner}/${entry.repo}`, baseBranch: entry.baseBranch }));
+/** A repository work can start in. With several Ploegs connected, `ploegs` names those that have it. */
+export type AdmissionTarget = { key: string; repository: string; baseBranch: string; ploegs?: string[] };
+export function admissionTargets(repositories: PloegConnectionRepository[], sessionRepository: string): { targets: AdmissionTarget[]; suggested: string | null } {
+  const targets = repositories.filter(entry => entry.readiness === 'ready' && commandPattern.test(entry.key)).map(entry => ({ key: entry.key, repository: `${entry.owner}/${entry.repo}`, baseBranch: entry.baseBranch, ...(entry.ploegs ? { ploegs: entry.ploegs } : {}) }));
   const name = repositoryName(sessionRepository);
   const matching = name ? targets.filter(entry => entry.repository.toLowerCase() === name) : [];
   return { targets, suggested: matching.length === 1 ? matching[0].key : null };
+}
+
+/** What a person fills in to start a Work Item, with the request id that makes a retry replay Ploeg's first answer. */
+export type StartInput = { requestId: string; team: string; target: string; title: string; brief: string };
+
+/** The {@link StartInput} a request carries, trimmed; 400 `start_input` names the first field that is wrong. Without a `requestId` it gets a new one that starts with `origin`. */
+export function startInput(input: Record<string, unknown>, origin: string, briefMax = briefLimit): StartInput {
+  const text = (value: unknown, label: string, max: number): string => {
+    const entry = typeof value === 'string' ? value.trim() : '';
+    if (!entry || entry.length > max) fail(400, 'start_input', `${label} must be 1 to ${max} characters.`);
+    return entry;
+  };
+  const team = text(input.team, 'Team', 128);
+  const target = text(input.target, 'Repository', 128);
+  const title = text(input.title, 'Title', 200);
+  const brief = text(input.brief, 'Brief', briefMax);
+  const requestId = input.requestId === undefined ? `${origin}-${randomUUID()}` : String(input.requestId);
+  if (!commandPattern.test(team) || !commandPattern.test(target) || !commandPattern.test(requestId)) fail(400, 'start_input', 'Choose a Team and a repository from the lists.');
+  return { requestId, team, target, title, brief };
 }
 
 type StoredClaim = { userId: string; workItemId: string; runToken: string; controlToken: string | null; workerId: string | null; environmentId: string; baseBranch: string; title: string; reference: string; deadline: string };
@@ -238,10 +260,12 @@ export class LinkedHandoff {
   private config: AppConfig;
   private fetcher: typeof fetch;
   private clock: () => Date;
-  constructor(linked: LinkedSessions, ploeg: HandoffPloeg, vault: ClaimVault, config: AppConfig, options: { fetch?: typeof fetch; now?: () => Date } = {}) {
+  private registered: RegisteredTargets;
+  constructor(linked: LinkedSessions, ploeg: HandoffPloeg, vault: ClaimVault, config: AppConfig, options: { fetch?: typeof fetch; now?: () => Date; registered?: RegisteredTargets } = {}) {
     this.linked = linked; this.ploeg = ploeg; this.vault = vault; this.config = config;
     this.fetcher = options.fetch ?? fetch;
     this.clock = options.now ?? (() => new Date());
+    this.registered = options.registered ?? (async () => []);
   }
 
   /** What the person's own sessions did in `window`: sessions, Work Items touched, commits, AI-written lines and the estimated cost. */
@@ -271,9 +295,8 @@ export class LinkedHandoff {
   /** The Teams and ready Work Targets a person can start a Work Item from their own session with, the session's repository preselected when it matches one. */
   async startOptions(user: User, id: string): Promise<{ teams: string[]; targets: { key: string; repository: string; baseBranch: string }[]; suggested: string | null; message: string }> {
     const session = this.owned(user, id, false);
-    const teams = (await this.ploeg.teams(user)).map(team => team.id);
-    const connections = await this.ploeg.connections(user);
-    const { targets, suggested } = admissionTargets(connections.repositories, session.repository);
+    const [teams, { connections, registered }] = await Promise.all([this.ploeg.teams(user).then(teams => teams.map(team => team.id)), connectedRepositories(user, this.ploeg.connections(user), this.registered)]);
+    const { targets, suggested } = admissionTargets([...connections.repositories, ...registered], session.repository);
     const message = !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.' : !targets.length ? 'Ploeg has no ready repository to start a Work Item in.' : '';
     return { teams, targets, suggested, message };
   }
@@ -282,19 +305,9 @@ export class LinkedHandoff {
   async startWorkItem(user: User, id: string, input: Record<string, unknown>, base: string): Promise<{ workItem: PloegAdmitted; session: PresentedLinkedSession | null; linkError: string; link: string }> {
     const owned = this.owned(user, id, false);
     this.confirmedByPerson(user, () => confirmedHandoff('start', owned.id, '', input));
-    const text = (value: unknown, label: string, max: number) => {
-      const entry = typeof value === 'string' ? value.trim() : '';
-      if (!entry || entry.length > max) fail(400, 'start_input', `${label} must be 1 to ${max} characters.`);
-      return entry;
-    };
-    const team = text(input.team, 'Team', 128);
-    const target = text(input.target, 'Repository', 128);
-    const title = text(input.title, 'Title', 200);
     const context = input.context === undefined ? null : handoffContext(input.context);
-    const brief = text(input.brief, 'Brief', context ? briefLimit - noteLimit - 2 : briefLimit);
+    const { requestId, team, target, title, brief } = startInput(input, 'unfold-linked', context ? briefLimit - noteLimit - 2 : briefLimit);
     const description = context ? `${brief}\n\n${contextNote(context, LinkedSessions.page(base, owned.id))}` : brief;
-    const requestId = input.requestId === undefined ? `unfold-linked-${randomUUID()}` : String(input.requestId);
-    if (!commandPattern.test(team) || !commandPattern.test(target) || !commandPattern.test(requestId)) fail(400, 'start_input', 'Choose a Team and a repository from the lists.');
     const workItem = await this.ploeg.admitWorkItem(user, { requestId, team, target, title, description });
     let session: PresentedLinkedSession | null = null;
     let linkError = '';
@@ -417,7 +430,7 @@ export class LinkedHandoff {
     if (!/^(?:session|cse)_[A-Za-z0-9_-]{4,200}$/.test(sessionId)) fail(400, 'claude_session_id', 'sessionId must be the session_… or cse_… id Claude Code printed.');
     const stored = this.vault.getSecret<StoredClaim>(`client-claim:${runId}`);
     if (!stored || stored.userId !== user.id || stored.workItemId !== workItemId) fail(404, 'claim_not_found', 'Unfold holds no claim of yours for this Run. Start it again with /unfold:start.');
-    const ploegUrl = this.config.ploeg?.url;
+    const ploegUrl = this.ploeg.addressFor(workItemId);
     this.ploeg.refuseWhenIncompatible();
     if (!ploegUrl) return fail(503, 'ploeg_unconfigured', 'Connect the Ploeg operator API in the server configuration.');
     const clip = (value: string) => value.slice(0, 512);

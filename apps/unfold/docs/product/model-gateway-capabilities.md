@@ -1,6 +1,6 @@
 # Model gateway capabilities
 
-Unfold never talks to a model provider. Every session gets one LiteLLM virtual key that the control plane mints with an alias, a dollar ceiling, a lifetime and a model allow-list, and the workspace sees only that key and the gateway URL ([src/broker.ts](../../src/broker.ts), [src/runtime/workspace.ts](../../src/runtime/workspace.ts)). That single seam is what makes the list below possible: anything LiteLLM can attach to a key, a request or a proxy config becomes something Unfold can offer without the harness knowing.
+Unfold never talks to a model provider. Every session gets one LiteLLM virtual key that the control plane mints with an alias, a dollar ceiling, a lifetime and a model allow-list, and the workspace sees only that key and the gateway URL ([src/broker.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/broker.ts), [src/runtime/workspace.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/workspace.ts)). That single seam is what makes the list below possible: anything LiteLLM can attach to a key, a request or a proxy config becomes something Unfold can offer without the harness knowing.
 
 This page is an inventory of what the gateway can do as of LiteLLM v1.100.0 and what Unfold would have to change to hand each capability to a user. It is not a claim that any of it is exercised; [validation](../validation.md) is the record of what was.
 
@@ -42,7 +42,7 @@ These are exposed by the proxy as ordinary model names or key fields, so an Unfo
 
 ## Could offer with broker changes
 
-Each row is a small, contained change to [src/broker.ts](../../src/broker.ts) or the harness config in [src/runtime/workspace.ts](../../src/runtime/workspace.ts).
+Each row is a small, contained change to [src/broker.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/broker.ts) or the harness config in [src/runtime/workspace.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/workspace.ts).
 
 | Capability | What the user gets | Since | Broker change |
 |---|---|---|---|

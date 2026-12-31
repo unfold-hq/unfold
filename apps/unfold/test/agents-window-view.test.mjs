@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentsWindowAvailable, agentsWindowButton, agentsWindowDialogMarkup } from '../public/agents-window.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const link = attached => ({
@@ -14,7 +14,7 @@ test('the Agents window action is offered to people who can attach an agent host
   assert.equal(agentsWindowAvailable({ agentHost: true, user: { id: 'u1', role: 'viewer' } }), false);
   assert.equal(agentsWindowAvailable({ agentHost: false, user: { id: 'u1', role: 'admin' } }), false);
   assert.equal(agentsWindowAvailable(null), false);
-  assert.match(agentsWindowButton('sessions', 's1'), /data-action="session-agents-window" data-kind="sessions" data-id="s1">.*Open in Agents window/);
+  assert.match(agentsWindowButton('102'), /data-action="work-agents-window" data-id="102">.*Open in Agents window/);
 });
 
 test('with an Agents window attached the dialog opens the session in Stable or Insiders', () => {
@@ -37,23 +37,21 @@ test('without an attached Agents window the dialog explains it and links to the 
 });
 
 test('a refusal says why and shows no link', () => {
-  const missing = agentsWindowDialogMarkup({ kind: 'sessions', error: Object.assign(new Error('Session not found.'), { status: 404, code: 'not_found' }) });
-  assert.match(missing, /This session is not in your Agents window/);
-  const viewer = agentsWindowDialogMarkup({ kind: 'sessions', error: Object.assign(new Error('Viewers cannot connect an agent host.'), { status: 403, code: 'forbidden' }) });
+  const viewer = agentsWindowDialogMarkup({ error: Object.assign(new Error('Viewers cannot connect an agent host.'), { status: 403, code: 'forbidden' }) });
   assert.match(viewer, /Your account cannot open the Agents window/);
-  const hidden = agentsWindowDialogMarkup({ kind: 'work-items', error: Object.assign(new Error('No'), { status: 404, code: 'not_found' }) });
+  const hidden = agentsWindowDialogMarkup({ error: Object.assign(new Error('No'), { status: 404, code: 'not_found' }) });
   assert.match(hidden, /This Work Item has no session in your Agents window/);
-  const broken = agentsWindowDialogMarkup({ kind: 'sessions', link: { links: { stable: '', insiders: '' }, attached: true } });
+  const broken = agentsWindowDialogMarkup({ link: { links: { stable: '', insiders: '' }, attached: true } });
   assert.match(broken, /The link could not be built/);
-  for (const markup of [missing, viewer, hidden, broken]) assert.doesNotMatch(markup, /agent-host-session/);
-  assert.match(agentsWindowDialogMarkup({ kind: 'sessions', loading: true }), /aria-busy="true"/);
+  for (const markup of [viewer, hidden, broken]) assert.doesNotMatch(markup, /agent-host-session/);
+  assert.match(agentsWindowDialogMarkup({ loading: true }), /aria-busy="true"/);
 });
 
 test('the Work Item page offers the Agents window only when the person can attach one, and never in the demo', () => {
   const live = structuredClone(ploegDemo.details['102']);
   live.demo = false;
   const model = extra => ({ lane: 'needs_human', team: '', detailId: '102', listHref: '#work', canCancel: true, sessions: [], userId: 'u1', now: Date.now(), ...extra });
-  assert.match(detailMarkup(live, model({ agentsWindow: true })), /data-action="work-agents-window" data-kind="work-items" data-id="102"/);
+  assert.match(detailMarkup(live, model({ agentsWindow: true })), /data-action="work-agents-window" data-id="102"/);
   assert.doesNotMatch(detailMarkup(live, model({ agentsWindow: false })), /work-agents-window/);
   assert.doesNotMatch(detailMarkup({ ...live, demo: true }, model({ agentsWindow: true })), /work-agents-window/);
 });

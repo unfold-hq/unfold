@@ -1,4 +1,9 @@
+import { language, wordLocale } from './language.js';
+
 const dutch = 'nl-NL';
+/** The sign for an hour behind a number: `6 h`. */
+export const hourSign = language === 'nl' ? 'u' : 'h';
+const h = hourSign;
 let locale = dutch;
 const formatters = new Map();
 
@@ -22,6 +27,9 @@ function pieces(date, options) {
   return Object.fromEntries(formatter('date', { ...options, hourCycle: 'h23' }).formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
 }
 
+/** A sentence’s first words as they read in the middle of another one: its article in lower case. */
+export const midSentence = text => text.replace(/^(?:The|De|Het) /, article => article.toLowerCase());
+
 /** What every formatter shows for a value the server did not report. Unknown is never shown as zero. */
 export const notReported = 'Not reported';
 
@@ -42,23 +50,6 @@ export function money(value) {
   if (!isAmount(value)) return notReported;
   if (value > 0 && value < 0.01) return `< ${usd(2, 2).format(0.01)}`;
   return usd(2, 2).format(value);
-}
-
-/** Formats US dollars with up to five decimals, for the `title` of a rounded amount. */
-export function moneyExact(value) {
-  if (!isAmount(value)) return notReported;
-  return usd(2, 5).format(value);
-}
-
-/**
- * Renders an amount as `<span class="num money">`, with the exact value in `title` when rounding hid it.
- * An unknown amount renders as `<span class="num money unknown">Not reported</span>`.
- */
-export function moneyHtml(value) {
-  if (!isAmount(value)) return `<span class="num money unknown">${notReported}</span>`;
-  const text = money(value);
-  const exact = moneyExact(value);
-  return `<span class="num money"${exact === text ? '' : ` title="${html(exact)}"`}>${html(text)}</span>`;
 }
 
 /** Writes an amount for a form field with two decimals and no currency or grouping (`5,00` in nl-NL); a non-number is ''. */
@@ -87,12 +78,6 @@ export function parseAmount(text) {
 export function count(value) {
   if (!isAmount(value)) return '—';
   return formatter('number', { maximumFractionDigits: 0 }).format(value);
-}
-
-/** Formats a score on a half-step scale (`8,5`, `10` in nl-NL); a missing score reads `—`. */
-export function score(value) {
-  if (!isAmount(value)) return '—';
-  return formatter('number', { minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(value);
 }
 
 /** Formats a number with at most `digits` decimals (`0,25` in nl-NL); a missing number reads `—`. */
@@ -152,6 +137,13 @@ export function plural(value, singular, pluralForm = `${singular}s`) {
   return `${count(value)} ${value === 1 ? singular : pluralForm}`;
 }
 
+const joiningWords = { and: 'and' };
+
+/** Parts of a sentence as one list: `a`, `a and b`, `a, b and c`, or with another `last` word than "and". */
+export function listed(parts, last = joiningWords.and) {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} ${last} ${parts.at(-1)}`;
+}
+
 /** Formats a date and time as `30-09-2026 21:30` (24-hour, browser time zone); empty for a missing or invalid value. */
 export function dateTime(value) {
   const date = toDate(value);
@@ -178,7 +170,7 @@ export function namedDate(value) {
   const moment = toDate(value);
   if (!moment) return '';
   if (!locale) return formatter('date', { dateStyle: 'medium' }).format(moment);
-  return `${moment.getDate()} ${new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(moment)} ${moment.getFullYear()}`;
+  return `${moment.getDate()} ${new Intl.DateTimeFormat(wordLocale, { month: 'short' }).format(moment)} ${moment.getFullYear()}`;
 }
 
 /**
@@ -191,7 +183,7 @@ export function relativeWords(value, now = Date.now()) {
   const seconds = (moment.getTime() - now) / 1000;
   const span = Math.abs(seconds);
   if (span < 45) return 'just now';
-  const words = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const words = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
   if (span < 3570) return words.format(Math.round(seconds / 60), 'minute');
   if (span < 84600) return words.format(Math.round(seconds / 3600), 'hour');
   return words.format(Math.round(seconds / 86400), 'day');
@@ -227,7 +219,7 @@ export function dayLabel(value, now = Date.now()) {
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days === -1) return 'Tomorrow';
-  return `${new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(moment)} ${date(moment)}`;
+  return `${new Intl.DateTimeFormat(wordLocale, { weekday: 'long' }).format(moment)} ${date(moment)}`;
 }
 
 /**
@@ -242,20 +234,26 @@ export function relative(value, now = Date.now()) {
   if (span < 5) return 'just now';
   const days = Math.floor(span / 86400);
   if (days > 7) return date(moment);
-  const text = span < 60 ? `${span} s` : span < 3600 ? `${Math.floor(span / 60)} min` : span < 86400 ? `${Math.floor(span / 3600)} h` : `${days} d`;
+  const text = span < 60 ? `${span} s` : span < 3600 ? `${Math.floor(span / 60)} min` : span < 86400 ? `${Math.floor(span / 3600)} ${h}` : `${days} d`;
   return seconds < 0 ? `in ${text}` : `${text} ago`;
 }
 
-/** Formats a duration in seconds: "45 s", "12 min", "1 h 05 min", "2 d 03 h". Empty for a missing value. */
+/** Formats a duration in seconds: "45 s", "1 min 03 s", "12 min", "1 h 05 min", "2 d 03 h". Empty for a missing value. */
 export function duration(seconds) {
   if (!isAmount(seconds)) return '';
   const total = Math.max(0, Math.round(seconds));
   if (total < 60) return `${total} s`;
   const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return total % 60 ? `${minutes} min ${String(total % 60).padStart(2, '0')} s` : `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
-  return `${Math.floor(hours / 24)} d ${String(hours % 24).padStart(2, '0')} h`;
+  if (hours < 24) return `${hours} ${h} ${String(minutes % 60).padStart(2, '0')} min`;
+  return `${Math.floor(hours / 24)} d ${String(hours % 24).padStart(2, '0')} ${h}`;
+}
+
+/** Formats a duration that is still running like `duration`, and keeps the seconds in place on the whole minute: "12 min 00 s". */
+export function elapsed(seconds) {
+  const text = duration(seconds);
+  return /^\d+ min$/.test(text) ? `${text} 00 s` : text;
 }
 
 /**
@@ -269,10 +267,10 @@ export function compactDuration(seconds) {
   const minutes = Math.floor(total / 60);
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  if (hours < 24) return minutes % 60 ? `${hours} ${h} ${minutes % 60} min` : `${hours} ${h}`;
   const days = Math.floor(hours / 24);
   if (days >= 10) return `${count(days)} d`;
-  return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
+  return hours % 24 ? `${days} d ${hours % 24} ${h}` : `${days} d`;
 }
 
 /**
@@ -282,13 +280,13 @@ export function compactDuration(seconds) {
 export function workingDuration(seconds) {
   if (!isAmount(seconds)) return '';
   const total = Math.max(0, Math.round(seconds));
-  if (total === 0) return '0 h';
+  if (total === 0) return `0 ${h}`;
   if (total < 60) return `${total} s`;
   const minutes = Math.floor(total / 60);
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours >= 10) return `${count(hours)} h`;
-  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  if (hours >= 10) return `${count(hours)} ${h}`;
+  return minutes % 60 ? `${hours} ${h} ${minutes % 60} min` : `${hours} ${h}`;
 }
 
 /** Formats a sub-minute latency in milliseconds as seconds with one decimal: `1250` is "1,3 s" in nl-NL. Empty for a missing value. */
@@ -312,3 +310,14 @@ export function timeHtml(value, { display = 'relative', now = Date.now() } = {})
 export const clock = value => time(value, { seconds: true });
 /** The earlier name for `relative(value)`, kept for the views that still call it. */
 export const ago = value => relative(value);
+
+/** A running clock for elapsed seconds: "0:07", "12:05", "1:02:03". Empty for a missing value. */
+export function elapsedClock(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '';
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Names in one phrase, with “and” before the last. */
+export const andList = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;

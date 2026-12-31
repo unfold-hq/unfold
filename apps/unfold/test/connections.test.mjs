@@ -40,6 +40,33 @@ test('each broken wire is a problem with its fix, and broken entries sort first'
   assert.match(html, /Boards checked 20 min ago/);
 });
 
+test('a webhook whose assignments do not arrive is a problem to fix', () => {
+  const model = connectionsModel(data({ boards: [board('Unfold', { webhook: 'undelivered' })] }), at);
+  const check = model.boards[0].checks.find(entry => entry.id === 'webhook');
+  assert.equal(check.status, 'problem');
+  assert.match(check.text, /did not reach Ploeg through the webhook in Vikunja/);
+  assert.match(check.fix, /Vikunja can reach it/);
+  assert.equal(connectionsHeadline(model), '1 problem to fix across 1 board and 2 repositories.');
+});
+
+test('a repository Ploeg cannot read is a problem to fix with the forge’s own reason, and one not asked for yet is not', () => {
+  const reason = 'could not read acme/unfold from forge "forgejo": tls: failed to verify certificate: x509: certificate has expired or is not yet valid';
+  const ready = extra => connectionsModel(data({ repositories: [repository('unfold', extra)] }), at).repositories[0].checks.find(check => check.id === 'ready');
+  const unreadable = ready({ readiness: 'unknown', reason });
+  assert.equal(unreadable.status, 'problem');
+  assert.equal(unreadable.text, `Ploeg cannot read acme/unfold, so no agent starts on it: ${reason}.`);
+  assert.match(unreadable.fix, /its certificate is valid/);
+  assert.equal(ready({ readiness: 'unknown' }).status, 'unknown');
+});
+
+test('a repository no working connection reaches says so without Ploeg’s own error', () => {
+  const reason = 'could not read acme/old from forge "gitlab": worktarget: no runtime forge connection acts on the repository: acme/old on gitlab';
+  const ready = connectionsModel(data({ repositories: [repository('old', { readiness: 'unknown', reason })] }), at).repositories[0].checks.find(check => check.id === 'ready');
+  assert.equal(ready.status, 'problem');
+  assert.equal(ready.text, 'No working connection reaches acme/old, so no agent starts on it.');
+  assert.match(ready.fix, /Repair or connect the account that can reach it\./);
+});
+
 test('a task source that sends work elsewhere than the board routes is flagged', () => {
   const model = connectionsModel(data({ boards: [board('Unfold', { sources: [{ id: 'u', name: 'Unfold tasks', target: 'acme/other@main', routed: false }] })] }), at);
   const check = model.boards[0].checks.find(entry => entry.id === 'unfold');
@@ -91,9 +118,9 @@ test('someone who does not manage the Tenant reads the checklist without actions
   assert.doesNotMatch(html, /Show the install values|Show the configuration entry|<button/);
 });
 
-test('every configured board and repository says it is configured by the installation', () => {
+test('every configured board and repository says it is set by the installation', () => {
   const html = connectionsMarkup(connectionsModel(data(), at), { now: at });
-  assert.equal(html.match(/Configured by the installation/g).length, 3);
+  assert.equal(html.match(/Set by the installation/g).length, 2);
 });
 
 test('the Budget line offers one confirm button per unconfirmed cap, naming the amount, its period and the Team in full', () => {

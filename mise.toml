@@ -88,8 +88,9 @@ run = "uv run --frozen python scripts/agent-standards.py render"
 description = "Check the agent-standards catalogue and regenerate its pages in apps/unfold/docs/research/agent-standards"
 
 [tasks.integration]
-run = "node scripts/integration.mjs"
-description = "Qualify standalone and Ploeg-managed execution without paid models"
+dir = "apps/unfold"
+run = "node scripts/unified-demo.ts --smoke"
+description = "Start, follow and cancel work in Unfold against the pinned Ploeg and a temporary PostgreSQL, without a model"
 
 [tasks.evaluate]
 run = "node scripts/eval/eval.mjs"
@@ -131,15 +132,22 @@ description = "Regenerate Unfold's error codes page, apps/unfold/docs/contracts/
 
 [tasks.domain-check]
 run = "uv run --frozen python scripts/docs.py --domain-check"
-description = "Check the domain pages, the combined glossary, the decision register and the landscape explorer against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
+description = "Check the domain pages and the combined glossary against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
 
-[tasks.landscape]
-run = "node apps/unfold/scripts/build-landscape.mjs"
-description = "Rebuild the landscape explorer, which embeds the glossary, the domain rules and the landscape pages; needs Unfold's npm packages and Playwright's Chromium"
+[tasks.process-map]
+run = [
+  "npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund",
+  "node scripts/process-map/build.mjs",
+]
+description = "Check docs/processes against the code of Unfold and Ploeg and build the process map into .build/process-map/site; --output <directory> writes it elsewhere"
 
-[tasks.docs-decisions]
-run = "uv run --frozen python scripts/docs-decisions.py"
-description = "Regenerate the decision register from the three ADR ledgers"
+[tasks.process-map-check]
+run = [
+  "npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund",
+  "npm --prefix scripts/process-map test",
+  "npm --prefix scripts/process-map run check",
+]
+description = "Fail when a step in docs/processes points at code, a test or a guide that is gone, or when a screen, API call, job, workflow, flag or guide belongs to no step"
 
 [tasks.docs-build]
 run = "uv run --frozen python scripts/docs.py"
@@ -182,20 +190,25 @@ depends = ["demo-record"]
 run = "npm run replay:conformance"
 description = "Replay /demo in Chromium against the real UI: no unmatched request, page error or CSP violation"
 
-[tasks.site-timeline]
+[tasks.site-film]
 dir = "apps/site"
-run = "node scripts/demo-timeline.ts"
-description = "Rewrite the site's walkthrough timeline from a run of Unfold's deterministic demo"
+run = "corepack pnpm run film"
+description = "Record the site's film in Unfold's demo as it is now; needs ffmpeg and a Chromium (CHROME_PATH)"
 
-[tasks.site-video]
+[tasks.site-film-check]
 dir = "apps/site"
-run = "node scripts/record-demo-video.ts"
-description = "Record the deterministic demo in Unfold for the site; needs a local Chromium, uses ffmpeg when it can"
+run = "corepack pnpm run validate:film"
+description = "Walk every chapter of the site's film in Unfold's demo, so a feature that changed stops the pull request"
+
+[tasks.site-share-cards]
+dir = "apps/site"
+run = "corepack pnpm run share-cards --required"
+description = "Draw the link preview of every page into the site that was just built; needs a Chromium (CHROME_PATH)"
 
 [tasks.demo-unified]
 dir = "apps/unfold"
 run = "npm run demo:unified"
-description = "Run both applications and PostgreSQL with a deterministic runtime"
+description = "Run Unfold with the pinned Ploeg, a temporary PostgreSQL and a stand-in for the agents"
 
 [tasks.release-check-github]
 run = [
@@ -208,10 +221,6 @@ description = "Test the GitHub Actions workflows, their release policy and relea
 [tasks.docs-stale]
 run = "uv run --frozen python scripts/docs-stale.py"
 description = "List current pages whose last_verified is older than 180 days; reports only"
-
-[tasks.docs-tutorial-smoke]
-run = "bash scripts/tutorial-smoke.sh"
-description = "Start the documented deterministic demo, then stop it; skips when PostgreSQL is missing"
 
 [tasks.docs-links-external]
 tools = { lychee = "0.24.2" }

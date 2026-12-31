@@ -3,7 +3,7 @@ type: explanation
 audience: [owner, operator, integrator]
 owner: unfold
 last_verified: 2026-10-30
-verified_by: "Every bullet read against apps/unfold/docs/features.md (snapshot 6738fb37) and its status; In Labs statuses checked in apps/unfold/src/flag-registry.json; each 'new here' claim checked against apps/unfold/docs/research/market-landscape.md, the fit records in docs/research and apps/unfold/docs/research; mise run docs-check"
+verified_by: "On 2026-12-26 the statuses were matched to src/flag-registry.json and scripts/proof-matrix.json after ADR 0089 and ADR 0090. Before that: Every bullet read against apps/unfold/docs/features.md (snapshot 6738fb37) and its status; In Labs statuses checked in apps/unfold/src/flag-registry.json; each 'new here' claim checked against apps/unfold/docs/research/market-landscape.md, the fit records in docs/research and apps/unfold/docs/research; mise run docs-check"
 ---
 
 # Unfold at a glance
@@ -40,18 +40,17 @@ All ten are available today. The sections below carry each one's status and evid
 Works with:
 
 - **Trackers.** Hand off by assignment in ClickUp and Vikunja; read tasks from Forgejo, GitHub, GitLab and Jira Cloud. Jira has no hand-off yet. `Available` · [Execution](../features.md#context-execution)
-- **Forges.** Pull requests on Forgejo, GitHub and GitLab (a merge request on GitLab), each through its own publisher. `Available` for Forgejo and GitHub, `Experimental` for GitLab, whose writer Runs share one push token outside Ploeg's supported profile · [Execution](../features.md#context-execution)
+- **Forges.** Pull requests on Forgejo, GitHub and GitLab (a merge request on GitLab), each through its own publisher. `Available` for Forgejo and GitHub, `Experimental` for GitLab, whose push token per Run Ploeg has tested only against a fake GitLab · [Execution](../features.md#context-execution)
 - **Agent tools.** A Claude Code plugin that also installs as an Agent Plugin in Codex, Copilot, VS Code, Cursor and Kiro; an OpenCode 1.x plugin; any Agent Client Protocol (ACP) agent through a pass-through proxy. `Available` · [Participation](../features.md#context-participation)
 - **Codex CLI reporting.** Reports Codex sessions to Unfold; tested with recorded payloads only. `Experimental` · [Participation](../features.md#context-participation)
 - **Model providers.** Any provider your LiteLLM gateway serves. `Available` · [Execution](../features.md#context-execution)
 - **Editors.** VS Code with its Agents window. JetBrains IDEs, Zed and Neovim connect through ACP, not yet tried in a real install of those editors. `Available` for VS Code, `Experimental` for ACP editors · [Participation](../features.md#context-participation)
 - **AI apps.** Claude Code and other apps that speak MCP over HTTP with OAuth, such as claude.ai, ChatGPT and Copilot, reach Unfold over MCP (Model Context Protocol, the standard way AI apps call tools). `Available` · [Participation](../features.md#context-participation)
-- **Chat and notifications.** Slack, Microsoft Teams, ntfy and Web Push, with quiet hours. Browser and VS Code notifications are `Available`. `In Labs` · [Participation](../features.md#context-participation)
+- **Chat and notifications.** Slack, ntfy and Web Push, with quiet hours. Browser and VS Code notifications are `Available`. `Experimental` · [Participation](../features.md#context-participation)
 - **Billing and FinOps.** Model cost as FinOps FOCUS 1.4 files for any FinOps tool. `Available` · [Billing](../features.md#context-billing)
-- **Billing tools.** Lines for accepted Work Items into Simplicate, or as CSV and UBL 2.1 files for any other tool. `In Labs` · [Billing](../features.md#context-billing)
+- **Billing tools.** Lines for accepted Work Items into Simplicate, or as CSV and UBL 2.1 files for any other tool. `Experimental` · [Billing](../features.md#context-billing)
 - **Identity.** Single sign-on with any OIDC provider; local sign-in can be turned off. `Available` · [Participation](../features.md#context-participation)
-- **Provisioning.** SCIM 2.0 and Shared Signals, so your identity provider adds and removes people. `In Labs` · [Participation](../features.md#context-participation)
-- **Feedback tools and email.** Requests from Marker.io, BugHerd, Userback, Freshdesk, Zendesk, a web form or email. `In Labs` · [Offering](../features.md#context-offering)
+- **Provisioning.** SCIM 2.0, so your identity provider adds and removes people. `Experimental` · [Participation](../features.md#context-participation)
 - **Observability.** Grafana, Prometheus and VictoriaLogs for logs and telemetry; any Sentry-protocol tracker (Sentry, GlitchTip, Bugsink) for errors. `Available` · [Shared kernel](../features.md)
 
 ## You stay in control
@@ -68,21 +67,18 @@ Works with:
 - **Check the brief first.** A cheap model checks that a task can be acted on and asks questions before the first Run. `Available` · [Work](../features.md#context-work)
 - **Merging stays with people.** Unfold opens the pull request; your forge and your reviewers decide the merge. `Available` · [Execution](../features.md#context-execution)
 - **Who sees what.** Viewer, operator and administrator roles from your identity provider, and a per-person limit on which Teams they see. `Available` · [Participation](../features.md#context-participation)
-- **Client Sign-off.** Record a Client's "looks good" or "needs changes" on the exact commit under review; API only for now. `In Labs` · [Offering](../features.md#context-offering)
 
 ## Security and isolation
 
-- **Agents work in sandboxes.** Each workspace runs in a limited Docker container, a Kubernetes pod with egress rules, or a pre-warmed Kata sandbox (a lightweight virtual machine). `Available` · [Execution](../features.md#context-execution)
-- **No master keys inside a workspace.** A workspace gets a scoped model key from Ploeg that is blocked when the work ends, and never your Kubernetes or another person's credentials. `Available` · [Execution](../features.md#context-execution)
-- **Changes checked outside the agent.** Before publishing, the change is rebuilt outside the agent's workspace and its checks run in network-less containers from a pinned image. `Available` · [Execution](../features.md#context-execution)
-- **Signed changes.** Each captured change carries an in-toto attestation you can verify offline; changes touching secret files are refused. `Available` · [Participation](../features.md#context-participation)
+- **Agents work apart from Unfold.** Ploeg runs each agent in a pod of its own with limits on what it can reach, and Unfold has no rights on that cluster. `Available` · [Execution](../features.md#context-execution)
+- **No master keys near an agent.** Each Run gets a model key of its own from Ploeg, with a budget, that is blocked when the Run ends. `Available` · [Execution](../features.md#context-execution)
 - **Secrets stopped at hand-off.** Handing your own uncommitted change to a Team is refused on any secret-scanner hit. `Available` · [Participation](../features.md#context-participation)
 - **Editors sign in only with your approval.** An editor gets its own credential after you approve its code in the browser; AI apps get short-lived, route-limited tokens. `Available` · [Participation](../features.md#context-participation)
 - **The person is proven to Ploeg.** Each change made for you carries a token exchanged from your own sign-in, once configured. `Available` · [Participation](../features.md#context-participation)
 - **Separate Tenants and Clients.** With the Tenant boundary on, people reach only the repositories, tasks and Work Items of their own organisation and Client. `Available` · [Offering](../features.md#context-offering)
 - **Tracker text treated as data.** Text from trackers and agents reaches AI apps marked as untrusted, so it is not followed as instructions. `Available` · [Participation](../features.md#context-participation)
 - **Hardened by default.** A strict content security policy, cross-site request checks, rate limits, secret redaction in every answer and encrypted internal state. `Available` · [Shared kernel](../features.md)
-- **Leavers lose access at once.** Deprovisioning a person in your identity provider ends every session and credential they hold. `In Labs` · [Participation](../features.md#context-participation)
+- **Leavers lose access at once.** Deprovisioning a person in your identity provider ends every session and credential they hold. `Experimental` · [Participation](../features.md#context-participation)
 
 ## Cost and spend you can see
 
@@ -93,7 +89,7 @@ Works with:
 - **Spend alerts in the editor.** The VS Code Agents window tells you at 50, 80 and 100 % of a budget. `Available` · [Participation](../features.md#context-participation)
 - **Questions answered free when possible.** Asking about a Work Item answers from the record at no cost, and states the cost before any model call. `Available` · [Participation](../features.md#context-participation)
 - **Your own agents' cost too.** Your Claude Code sessions show an API-price estimate beside the Runs Ploeg pays for. `Available` · [Participation](../features.md#context-participation)
-- **Bill accepted work.** Send one line per accepted Work Item to your billing tool, at your own price per Client. `In Labs` · [Billing](../features.md#context-billing)
+- **Bill accepted work.** Send one line per accepted Work Item to your billing tool, at your own price per Client. `Experimental` · [Billing](../features.md#context-billing)
 
 ## Visibility and evidence
 
@@ -108,9 +104,9 @@ Works with:
 - **AI-written lines per commit.** Agent Trace records which lines an agent wrote in each commit. `Available` · [Participation](../features.md#context-participation)
 - **Your own sessions in the picture.** Claude Code, OpenCode and Codex sessions report their state and commits next to Ploeg's Runs, never their prompt text. `Available` · [Participation](../features.md#context-participation)
 - **A delivery brief you can hand on.** The Claude Code plugin turns the commands that proved a change into one page per audience, each claim marked verified or not. `Available` · [Work](../features.md#context-work)
-- **Run Cards.** Each delivered change becomes a card with its cost, flow figures and life in production; a card describes a change, never a person. `Available` · [Cards](../features.md#context-cards)
-- **Audit to your SIEM.** Audit records leave as OTLP logs or NDJSON. `In Labs` · [Shared kernel](../features.md)
-- **Events to your systems.** Work Item, pull request and Run events as signed CloudEvents webhooks. `In Labs` · [Shared kernel](../features.md)
+- **Delivery figures.** Every piece of work shows what it cost, how long it took, who reviewed it and since when it is live; a figure describes a change, never a person. `Available` · [Delivery facts](../features.md#context-delivery-facts)
+- **Audit to your SIEM.** Audit records leave as OTLP logs or NDJSON. `Experimental` · [Shared kernel](../features.md)
+- **Events to your systems.** Work Item, pull request and Run events as signed CloudEvents webhooks. `Experimental` · [Shared kernel](../features.md)
 
 ## Works where you work
 
@@ -120,7 +116,6 @@ Works with:
 - **Claude Code.** Commands to claim a Run on your own seat, hand off your uncommitted change, take over and hand back. `Available` · [Participation](../features.md#context-participation)
 - **AI apps over MCP.** Find, follow, hand off and approve work from Claude Code, claude.ai, ChatGPT or Copilot, with Work Item cards where the app shows them. `Available` · [Participation](../features.md#context-participation)
 - **Follow a hand-off as an MCP task.** Claude Code's terminal follows a hand-off until its pull request is ready. `In Labs` · [Participation](../features.md#context-participation)
-- **Tell your AI app when work needs you.** Apps such as ChatGPT subscribe to "needs you", "pull request ready" and "Run finished". `In Labs` · [Participation](../features.md#context-participation)
 - **Chat with Unfold.** Ask the Unfold agent in VS Code's Agents window; it acts only after you confirm. `Available` · [Participation](../features.md#context-participation)
 - **Messages to your own session.** Send a note to a running Claude Code session; it picks it up on its next prompt. `Available` · [Participation](../features.md#context-participation)
 
@@ -129,24 +124,23 @@ Works with:
 - **Open source.** Apache-2.0, with no feature held back from the open code. `Available` · [Who Unfold is for](../../../../docs/concepts/who-unfold-is-for.md)
 - **Runs on your own cluster.** One Helm chart carries the Ploeg it was tested with; Docker Compose for local use. A guide covers [self-hosting the whole stack in the EU](../../../../docs/how-to/self-host-the-whole-stack.md). `Available` · [Release](../features.md#context-release)
 - **Choose your models.** Any provider behind your LiteLLM gateway, a provider and region allow-list for work started in Unfold, and a "Where your data goes" view. `Available` · [Execution](../features.md#context-execution)
-- **Take your data with you.** Export everything Unfold holds for a Tenant as JSON Lines with a schema per file. `In Labs` · [Offering](../features.md#context-offering)
+- **Take your data with you.** Export everything Unfold holds for a Tenant as JSON Lines with a schema per file. `Experimental` · [Offering](../features.md#context-offering)
 - **Try it without spending.** A deterministic demo with illustrative records that makes no model calls and spends nothing. `Available` · [System](../features.md#context-system)
 
 Standards it speaks:
 
-- MCP (revision 2026-07-28, with the Apps extension), ACP, VS Code's Agent Host Protocol, OIDC with RFC 8693 token exchange, in-toto, Agent Trace, OCSF 1.9.0 audit records, FinOps FOCUS 1.4, OpenFeature with flagd and OFREP, and OTLP. `Available` · [Tooling](../features.md#context-tooling)
-- CloudEvents 1.0 over Standard Webhooks, MCP Tasks and Events, SCIM 2.0, Shared Signals (CAEP and RISC) and UBL 2.1. `In Labs` · [Tooling](../features.md#context-tooling)
+- MCP (revision 2026-07-28, with the Apps extension), ACP, VS Code's Agent Host Protocol, OIDC with RFC 8693 token exchange, in-toto, Agent Trace, OCSF 1.9.0 audit records, FinOps FOCUS 1.4, and OTLP. `Available` · [Tooling](../features.md#context-tooling)
+- CloudEvents 1.0 over Standard Webhooks, SCIM 2.0 and UBL 2.1. `Experimental` · [Tooling](../features.md#context-tooling)
+- MCP Tasks. `In Labs` · [Tooling](../features.md#context-tooling)
 
 ## What's new here
 
 Each item says why it matters and what the [market landscape](../research/market-landscape.md) and the fit records found. Where no record shows the idea is unusual, the item says only that it is built in.
 
 - **A budget before the spend.** It matters because a stuck agent cannot run up a bill. The surveys found [Fullsend](../../../../docs/research/2026-10-27-fullsend-fit.md) with no budget before spend, [Hive](../../../../docs/research/2026-10-27-hive-fit.md) with a soft weekly estimate, and LiteLLM's `agent()` reporting cost after the call. `Available`
-- **Changes verified outside the agent and signed.** It matters because the agent cannot mark its own homework. The [sandbox landscape](../research/2026-09-10-sandbox-landscape.md) found nobody combining agent provenance records with signing, and the market landscape counts signed changes among what no surveyed vendor carries. `Available`
 - **Forgejo as a first-class forge.** It matters for teams who host their own code. The October refresh found no large commercial vendor supporting Forgejo or Gitea; OpenHands does. `Available`
 - **Control plane and agents both on your infrastructure.** It matters when code and transcripts must stay in-house. Only Coder Agents and OpenHands do both among the products surveyed; the model labs keep the control plane in their cloud. `Available`
-- **A Client approves the exact commit.** It matters for agencies whose clients sign off on work. The surveys found that elsewhere "approval" means an AI approving or a person approving a plan, and none lets an agency's client approve ready work. `In Labs` (API only; the Client Portal is Planned)
-- **Billing per accepted Work Item.** It matters because an agency charges for delivered work. The October refresh found every other product billing per seat, credit, token or ACU. `In Labs`
+- **Billing per accepted Work Item.** It matters because an agency charges for delivered work. The October refresh found every other product billing per seat, credit, token or ACU. `Experimental`
 - **A hand-off you follow as an MCP task.** It matters because your AI app tracks the work until the pull request is ready. The [MCP extensions fit record](../research/2026-10-30-mcp-extensions-fit.md) found no competitor's MCP server returning tasks. `In Labs`
 - **Take over a running agent and hand it back.** It matters when an agent is close but stuck. Built in. `Available`
 - **Your own agent sessions beside the agents' Runs.** It matters because people and agents work the same backlog, and collisions on one branch are flagged. Built in. `Available`

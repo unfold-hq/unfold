@@ -60,6 +60,20 @@ type Head = { sequence: number; hash: string; uid: string; typeUid: number };
 const record = (row: Row): StoredAuditRecord => ({ tenant: row.tenant_id, sequence: Number(row.seq), at: row.at, previousHash: row.prev_hash, hash: row.hash, event: JSON.parse(row.event) });
 const headQuery = "SELECT seq, hash, json_extract(event, '$.metadata.uid') AS uid, json_extract(event, '$.type_uid') AS type_uid FROM audit_records";
 
+const verifySlice = 500;
+
+function brokenAt(tenant: string, row: Row, expected: number, previous: string): AuditVerification['break'] {
+  const sequence = Number(row.seq);
+  if (sequence !== expected) return { sequence: expected, reason: 'sequence_gap' };
+  let event: OcsfEvent;
+  try { event = JSON.parse(row.event); } catch { return { sequence, reason: 'unreadable' }; }
+  const own = chainAttestation(event);
+  const linked = own?.prev_event?.fingerprint?.value ?? genesisHash;
+  if (row.prev_hash !== previous || linked !== previous || (previous === genesisHash) === Boolean(own?.prev_event)) return { sequence, reason: 'previous_hash' };
+  if (event.metadata?.sequence !== sequence || event.metadata.tenant_uid !== tenant || own?.fingerprint?.value !== row.hash || recordHash(event) !== row.hash) return { sequence, reason: 'hash' };
+  return undefined;
+}
+
 /**
  * Unfold's security audit in its SQLite store: one append-only hash chain per Tenant. Triggers refuse any update and
  * any delete that no retention anchor covers. Someone who can write the database file can still drop the triggers and
@@ -148,19 +162,34 @@ export class AuditChain {
     let checked = 0;
     const result = (extra: Partial<AuditVerification>): AuditVerification => ({ tenant, ok: !extra.break, checked, anchor, head: checked || anchor ? { sequence: expectedSequence - 1, hash: previous } : null, ...extra });
     for (const row of this.db.prepare('SELECT * FROM audit_records WHERE tenant_id=? AND seq>? ORDER BY seq').iterate(tenant, anchor?.sequence ?? 0) as Iterable<Row>) {
-      const sequence = Number(row.seq);
-      if (sequence !== expectedSequence) return result({ break: { sequence: expectedSequence, reason: 'sequence_gap' } });
-      let event: OcsfEvent;
-      try { event = JSON.parse(row.event); } catch { return result({ break: { sequence, reason: 'unreadable' } }); }
-      const own = chainAttestation(event);
-      const linked = own?.prev_event?.fingerprint?.value ?? genesisHash;
-      if (row.prev_hash !== previous || linked !== previous || (previous === genesisHash) === Boolean(own?.prev_event)) return result({ break: { sequence, reason: 'previous_hash' } });
-      if (event.metadata?.sequence !== sequence || event.metadata.tenant_uid !== tenant || own?.fingerprint?.value !== row.hash || recordHash(event) !== row.hash) return result({ break: { sequence, reason: 'hash' } });
+      const broken = brokenAt(tenant, row, expectedSequence, previous);
+      if (broken) return result({ break: broken });
       previous = row.hash;
       expectedSequence++;
       checked++;
     }
     return result({});
+  }
+
+  /**
+   * Checks a Tenant's chain as {@link verify} does, a slice at a time so that requests are answered in between. Records
+   * may be removed for their age meanwhile, so a break is confirmed by checking the whole chain at once.
+   */
+  async verifyInSlices(tenant: string): Promise<AuditVerification> {
+    const anchor = this.anchor(tenant);
+    let sequence = anchor?.sequence ?? 0;
+    let previous = anchor?.hash ?? genesisHash;
+    const slice = this.db.prepare('SELECT * FROM audit_records WHERE tenant_id=? AND seq>? ORDER BY seq LIMIT ?');
+    for (;;) {
+      const rows = slice.all(tenant, sequence, verifySlice) as Row[];
+      for (const row of rows) {
+        if (brokenAt(tenant, row, sequence + 1, previous)) return this.verify(tenant);
+        previous = row.hash;
+        sequence++;
+      }
+      if (rows.length < verifySlice) return { tenant, ok: true, checked: sequence - (anchor?.sequence ?? 0), anchor, head: sequence ? { sequence, hash: previous } : null };
+      await new Promise(resolve => setImmediate(resolve));
+    }
   }
 
   /** Removes every Tenant's records older than `before` (an ISO time), each behind a new anchor; returns what each lost. */

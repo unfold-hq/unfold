@@ -1,3 +1,4 @@
 {
-  "contract": "ghcr.io/ploeg-hq/ploeg-contract:0.2.0-rc.153@sha256:232ffcd7682b18175b65fc470aabd3657b07ea2f6888a52fd27856e3aeb427a1"
+  "contract": "ghcr.io/ploeg-hq/ploeg-contract:0.2.0-rc.308@sha256:9d5b56f0a06a17543a7adde4ed516ba61e5f25facc78a3c63f800a24e8ea11d9",
+  "agentImage": "ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.308@sha256:57906e933e0d046fc4cdaf07d11b382d0f245580aba24f5ba83a441a51b5f28a"
 }

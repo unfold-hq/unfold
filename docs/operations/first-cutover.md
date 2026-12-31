@@ -8,6 +8,8 @@ verified_by: "Updated on 2026-11-16 after the move to GitHub against the publish
 
 # First Unfold release and live test
 
+This page is the plan for the first release, kept as it was used. It speaks of sessions and of a second image, `unfold-agent`: both left Unfold on 30 December 2026 ([ADR 0118](../../apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md)).
+
 The project home moved from Forgejo to GitHub `unfold-hq/unfold` on 2026-11-16; [Move the home to GitHub](#move-the-home-to-github) at the end of this page records how. Releases come only from GitHub Actions, `UNFOLD_RELEASES_ENABLED` is `true`, and `unfold-v0.4.0-rc.132` is the first release published from GitHub.
 
 Use this playbook to qualify a published release and test it in a controlled environment. Sections 2 to 6 are the gates for publishing a release; rerun them when the release path changes, with `UNFOLD_RELEASES_ENABLED` set back to `false` until they pass again.
@@ -160,7 +162,7 @@ Follow [managed setup and recovery](../workflows/managed-execution.md) and the [
 | Check | Pass condition |
 | --- | --- |
 | Identity and readiness | The intended user signs in through the real login flow. Registered repository, model, Team and spending limit are correct. Authenticated health passes; public `/healthz` alone does not prove provider access. |
-| Standalone refusal | Standalone live mode is retired. Started with no Ploeg connection or execution binding, a separate live configuration refuses to start and names the settings it needs. Never test this by removing authority from a managed session. |
+| Standalone refusal | Standalone live mode is retired. A separate live configuration without a Ploeg connection starts, says that none is connected and starts no work. Never test this by removing authority from a managed session. |
 | Managed authority | Starting the managed session creates exactly one corresponding Ploeg Work Item/Shift/Run. The repository, actor, team and budget match. |
 | Actual execution | The workspace clones the intended Unfold or fixture revision, the configured model is called, and the recorded verification command really runs. Evidence identifies the candidate and the test output. |
 | Disconnect and resume | Close and reopen the browser while the session runs; the same session and durable events remain. There is no second start or duplicate paid execution. |

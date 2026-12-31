@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppConfig, Repository } from './types.ts';
+import { takesWork } from './ploeg-settings.ts';
 import { descriptionMarkdown } from './rich-text.ts';
 import { configuredOwnership, describeOwnership, ownership } from './tenancy.ts';
 import { andList, appCredentialFields, findTaskProvider, handoffLabels, issueLabels, orList, taskProvider, taskProviders, type IssueFiling, type TaskHandoff } from './task-providers/index.ts';
@@ -12,8 +13,13 @@ export type TaskProvider = string;
 export type TaskTarget = { forge: string; owner: string; repo: string; baseBranch: string };
 export type PloegTaskSource = { workItemId: string; provider: string; externalId: string; expectedBaseUrl: string; expectedScope: string; expectedRevision: string; expectedUpdatedAt: string; expectedTarget: TaskTarget };
 /** A registered task source. `tenant` (the default Tenant when absent) and `client` name its owner (system ADR-0017). */
-export type TaskSourceConfig = { id: string; name: string; provider: TaskProvider; baseUrl: string; project: string; repositoryId: string; token?: string; tokenType?: 'bearer'; app?: SourceApp; executionOwner: 'interactive' | 'ploeg'; ploeg?: { target: TaskTarget }; tenant?: string; client?: string; connection?: string };
-export type TaskSnapshot = { key: string; sourceId: string; provider: TaskProvider; id: string; revision: string; title: string; description: string; url: string; status: 'open' | 'closed' | 'unknown'; updatedAt?: string; repositoryId: string; nativeRevision?: string; scope?: string; ploeg?: PloegTaskSource; bindingConfig?: string; bindingRevision?: string; ploegUnavailable?: { code: string; message: string }; labels?: TaskLabel[]; assignees?: TaskAssignee[]; priority?: number; dueAt?: string; identifier?: string; descriptionTruncated?: true };
+export type TaskSourceConfig = { id: string; name: string; provider: TaskProvider; baseUrl: string; project: string; repositoryId: string; token?: string; tokenType?: 'bearer'; app?: SourceApp; executionOwner: 'interactive' | 'ploeg'; ploeg?: { target: TaskTarget }; tenant?: string; client?: string; connection?: string; held?: HeldConnection };
+/** The tracker connection Ploeg holds for a source (system ADR-0060): its id at Ploeg, the tracker account it works as, and the Team the source's List is bound to. Unfold has no token for it. */
+export type HeldConnection = { connection: string; member: string; binding?: { team: string; state: string } };
+/** A source whose tasks Unfold reads through Ploeg. */
+export type HeldSource = TaskSourceConfig & { held: HeldConnection };
+/** `titleOnly` marks a list row read without its description and labels, which come with the task itself. */
+export type TaskSnapshot = { key: string; sourceId: string; provider: TaskProvider; id: string; revision: string; title: string; description: string; url: string; status: 'open' | 'closed' | 'unknown'; updatedAt?: string; repositoryId: string; nativeRevision?: string; scope?: string; ploeg?: PloegTaskSource; bindingConfig?: string; bindingRevision?: string; ploegUnavailable?: { code: string; message: string }; labels?: TaskLabel[]; assignees?: TaskAssignee[]; priority?: number; dueAt?: string; identifier?: string; descriptionTruncated?: true; titleOnly?: true };
 export type TaskLabel = { name: string; color?: string };
 export type TaskAssignee = { username: string; name?: string };
 export type TaskPage = { tasks: TaskSnapshot[]; nextPage?: number };
@@ -58,7 +64,6 @@ export function validateTaskSources(raw: unknown, repositories: Repository[], mo
     if (adapter.fixture && mode !== 'demo') throw new Error('Fixture task sources require explicit demo mode');
     if (typeof source.repositoryId !== 'string' || !repositories.some(repository => repository.id === source.repositoryId)) throw new Error('Task source must map to a registered repository');
     if (source.executionOwner !== 'interactive' && source.executionOwner !== 'ploeg') throw new Error('Task source executionOwner must explicitly be interactive or ploeg');
-    if (source.executionOwner === 'interactive' && repositories.find(repository => repository.id === source.repositoryId)?.executionOwner === 'ploeg') throw new Error('An interactive task source cannot override a Ploeg-owned repository');
     const baseUrl = apiRoot(source.baseUrl, provider);
     const project = configuredProject(source.project, provider);
     let ploeg: TaskSourceConfig['ploeg'];
@@ -131,17 +136,24 @@ export function handoffUnsupported(source: TaskSourceConfig, ploeg: AppConfig['p
   if (adapter.fixture) return 'Demo fixture tasks are not linked to Ploeg.';
   if (!adapter.handoff) return handoffOnly();
   if (source.executionOwner !== 'ploeg') return 'This connection is not assigned to Ploeg. An administrator sets its executionOwner to "ploeg" to enable hand-off.';
+  if (isHeld(source)) return `Ploeg holds this connection, so Unfold assigns nothing itself. In ${adapter.label}, assign the task to ${memberName(source.held)}.`;
   if (!hasCredential(source)) return 'This connection has no tracker token, so the workbench cannot assign its tasks.';
   if (ploeg?.demo) return 'Ploeg is showing illustrative demo records. Hand-off needs a live Ploeg operator connection.';
-  if (!ploeg?.url || !ploeg.tokenEnv) return 'Connect the authenticated Ploeg operator API in the server configuration to hand tasks off.';
+  if (!takesWork(ploeg)) return 'Connect the authenticated Ploeg operator API in the server configuration to hand tasks off.';
   return undefined;
 }
 
 /** Whether a source holds the deterministic demo's fixture tasks. */
 export function isFixtureSource(source: TaskSourceConfig): boolean { return Boolean(findTaskProvider(source.provider)?.fixture); }
 
-/** The link provider whose personal token a source without a token of its own reads with, or undefined. */
-export function sourceLinkProvider(source: TaskSourceConfig): string | undefined { return hasCredential(source) ? undefined : findTaskProvider(source.provider)?.linkedAccount; }
+/** Whether Ploeg holds the source's tracker connection, so its tasks are read through Ploeg. */
+export function isHeld(source: TaskSourceConfig): source is HeldSource { return source.held !== undefined; }
+
+/** How a sentence names the tracker account a held connection works as. */
+export function memberName(held: HeldConnection): string { return held.member ? `“${held.member}”` : 'the member Unfold works as'; }
+
+/** The link provider whose personal token a source without a token of its own reads with, or undefined; a source Ploeg reads needs none. */
+export function sourceLinkProvider(source: TaskSourceConfig): string | undefined { return hasCredential(source) || isHeld(source) ? undefined : findTaskProvider(source.provider)?.linkedAccount; }
 
 /** A source that reads with a person's linked token. */
 export function withLinkedToken(source: TaskSourceConfig, linked: { token: string; type: 'bearer' | 'private' }): TaskSourceConfig {
@@ -149,7 +161,7 @@ export function withLinkedToken(source: TaskSourceConfig, linked: { token: strin
 }
 
 export function publicTaskSource(source: TaskSourceConfig, ploeg?: AppConfig['ploeg']) {
-  return { id: source.id, name: source.name, provider: source.provider, repositoryId: source.repositoryId, executionOwner: source.executionOwner, ...(source.ploeg ? { ploeg: source.ploeg } : {}), handoff: !handoffUnsupported(source, ploeg), managedBy: source.connection ? 'unfold' as const : 'configuration' as const, ...(source.connection ? { connection: source.connection } : {}) };
+  return { id: source.id, name: source.name, provider: source.provider, repositoryId: source.repositoryId, executionOwner: source.executionOwner, ...(source.ploeg ? { ploeg: source.ploeg } : {}), handoff: !handoffUnsupported(source, ploeg), managedBy: source.connection ? 'unfold' as const : 'configuration' as const, ...(source.connection ? { connection: source.connection } : {}), ...(source.held ? { held: { member: source.held.member, ...(source.held.binding ? { binding: source.held.binding } : {}) } } : {}) };
 }
 
 function taskId(source: TaskSourceConfig, value: unknown): string { return nativeTaskId(taskProvider(source.provider).taskId, value); }
@@ -176,6 +188,8 @@ export function presentTask(source: TaskSourceConfig, task: TaskSnapshot): Prese
 
 function digest(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
 
+function taskKey(source: TaskSourceConfig, project: string | undefined, id: string): string { return `task:${digest([source.provider, source.baseUrl.replace(/\/+$/, ''), project, id])}`; }
+
 function snapshot(source: TaskSourceConfig, raw: unknown, truncate = false): TaskSnapshot {
   const value = record(raw);
   const adapter = taskProvider(source.provider);
@@ -187,7 +201,7 @@ function snapshot(source: TaskSourceConfig, raw: unknown, truncate = false): Tas
     title = title.replaceAll(secret, '[redacted]');
     description = description.replaceAll(secret, '[redacted]');
   }
-  const key = `task:${digest([source.provider, source.baseUrl.replace(/\/+$/, ''), project, id])}`;
+  const key = taskKey(source, project, id);
   const url = taskUrl(source, id, value);
   if (secret) {
     let decoded: string;
@@ -203,8 +217,20 @@ function snapshot(source: TaskSourceConfig, raw: unknown, truncate = false): Tas
   return result;
 }
 
-export function taskBindingConfiguration(source: TaskSourceConfig, repository: Repository): string {
-  return digest({ provider: source.provider, baseUrl: source.baseUrl, project: source.project, repositoryId: source.repositoryId, executionOwner: source.executionOwner, ploeg: source.ploeg, repositoryUrl: repository.url, baseBranch: repository.baseBranch });
+/**
+ * A task Ploeg read from a connection it holds, in the shape the adapters give, with the key a direct read of the
+ * same task has. Without a `description` it is a list row.
+ */
+export function heldSnapshot(source: HeldSource, item: { id: string; url: string; title: string; closed: boolean; updatedAt: string | null; description?: string; labels?: string[] }): TaskSnapshot {
+  const id = taskId(source, item.id);
+  const key = taskKey(source, source.project, id);
+  const title = item.title.trim() || `Task ${id}`;
+  const description = item.description ?? '';
+  const status = item.closed ? 'closed' as const : 'open' as const;
+  const updatedAt = item.updatedAt ?? undefined;
+  const url = /^https?:\/\//.test(item.url) ? item.url : sourceTaskUrl(source, id);
+  const labels = (item.labels ?? []).filter(name => name.trim()).map(name => ({ name }));
+  return { key, sourceId: source.id, provider: source.provider, id, revision: digest({ key, title, description, status, updatedAt, url }), title, description, url, status, ...(updatedAt ? { updatedAt } : {}), repositoryId: source.repositoryId, ...(labels.length ? { labels } : {}), ...(item.description === undefined ? { titleOnly: true as const } : {}) };
 }
 
 function reading(source: TaskSourceConfig): TaskReading {
@@ -377,11 +403,22 @@ function trackerLogin(source: TaskSourceConfig): Promise<string> {
   let login = trackerLogins.get(key);
   if (!login) {
     const app = source.app ? taskProvider(source.provider).appAuth : undefined;
-    login = app ? app.login(source) : fileRequest(source, 'GET', filing(source).loginPath ?? '/user').then(value => String(record(value)[filing(source).loginField] ?? ''));
+    login = app ? app.login(source) : fileRequest(source, 'GET', filing(source).loginPath ?? '/user').then(value => String(filing(source).loginField.split('.').reduce<unknown>((held, name) => record(held)[name], value) ?? ''));
     login.catch(() => trackerLogins.delete(key));
     trackerLogins.set(key, login);
   }
   return login;
+}
+
+/** Whether the tracker reports go to now holds a filed issue. After the target changed, the same number can name an issue that has nothing to do with the report. */
+export async function trackerHolds(source: TaskSourceConfig, project: string, issue: FiledIssue): Promise<boolean> {
+  const target = reportProject(source, project);
+  try {
+    return await filing(source).holds(source, target, issue, call(source));
+  } catch (error) {
+    if (error instanceof TaskError && error.code === 'report_target_missing') return false;
+    throw error;
+  }
 }
 
 /** Reads what the tracker says about a filed issue or task now: open or closed, labels, whether someone is assigned, the latest comments as plain text, and, where the tracker's adapter follows them, the fix and the release that shipped it. */
@@ -395,4 +432,13 @@ export async function readIssueState(source: TaskSourceConfig, project: string, 
 export async function commentOnIssue(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string): Promise<void> {
   const target = reportProject(source, project);
   await filing(source).comment(source, target, issue, body, call(source));
+}
+
+/** Whether a closed issue of `source`'s tracker can be opened again from Unfold. */
+export function canReopenIssue(source: TaskSourceConfig): boolean { return Boolean(filing(source).reopen); }
+
+/** Opens a closed issue again, on a tracker that can. */
+export async function reopenIssue(source: TaskSourceConfig, project: string, issue: FiledIssue): Promise<void> {
+  const target = reportProject(source, project);
+  await filing(source).reopen?.(source, target, issue, call(source));
 }

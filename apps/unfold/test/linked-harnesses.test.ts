@@ -107,10 +107,11 @@ test('the OpenCode plugin reports start, working, waiting, idle, commits with Ag
   assert.equal(unfold.received[0].client, 'opencode-plugin');
   assert.equal('title' in unfold.received[0].body, false, 'OpenCode titles are written from the prompt, so they stay on the machine');
 
-  await plugin['chat.message']({ sessionID: id, agent: 'build', model: { providerID: 'anthropic', modelID: 'claude-sonnet-5' } }, { message: {}, parts: [{ type: 'text', text: 'SECRET-PROMPT' }] });
+  await plugin['chat.message']({ sessionID: id, agent: 'build', model: { providerID: 'anthropic', modelID: 'claude-sonnet-5' } }, { message: {}, parts: [{ type: 'text', text: 'SECRET-PROMPT VIK-77' }, { type: 'text', text: 'VIK-78', synthetic: true }] });
   await plugin.event({ event: { type: 'session.status', properties: { sessionID: id, status: { type: 'busy' } } } });
   await until(() => events(unfold.received).includes('prompt'), 'a prompt reports working');
   assert.equal(unfold.received.at(-1)!.body.model, 'anthropic/claude-sonnet-5');
+  assert.deepEqual(unfold.received.at(-1)!.body.mentions, { refs: [], workItems: [], tasks: ['VIK-77'] }, 'only the id of the task a prompt names is sent, and text OpenCode adds itself names nothing');
   const system = { system: ['You are OpenCode.'] };
   await plugin['experimental.chat.system.transform']({ sessionID: id, model: {} }, system);
   assert.deepEqual(system.system, ['You are OpenCode.', `Unfold records this session as http://unfold.test/#linked-session/${id}.`], 'the session learns its Unfold page and trailer');
@@ -204,8 +205,11 @@ test('the Codex hook reports start, working, waiting for approval, commits with 
   assert.deepEqual([unfold.received[0].body.harness, unfold.received[0].body.event, unfold.received[0].body.harnessVersion, unfold.received[0].body.model, unfold.received[0].body.branch], ['codex', 'start', '0.130.0', 'gpt-5.5-codex', 'feat/vik-2051-login']);
   assert.equal(unfold.received[0].client, 'codex-hook');
 
-  await runCodex({ ...base, hook_event_name: 'UserPromptSubmit', turn_id: 't1', prompt: 'SECRET-PROMPT' }, env);
+  await runCodex({ ...base, hook_event_name: 'UserPromptSubmit', turn_id: 't1', prompt: 'SECRET-PROMPT VIK-77' }, { ...env, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'T3 Code' });
   assert.equal(unfold.received.at(-1)!.body.event, 'prompt');
+  assert.deepEqual(unfold.received.at(-1)!.body.mentions, { refs: [], workItems: [], tasks: ['VIK-77'] }, 'only the id of the task a prompt names is sent');
+  assert.deepEqual(unfold.received.at(-1)!.body.cockpit, { app: 't3-code' });
+  assert.equal('cockpit' in unfold.received[0].body, false, 'a session in a plain terminal names no cockpit');
   const asked = await runCodex({ ...base, hook_event_name: 'PermissionRequest', turn_id: 't1', tool_name: 'Bash', tool_input: { command: 'git push', description: 'SECRET-PROMPT' } }, env);
   assert.equal(asked.stdout, '', 'the hook never answers an approval itself');
   assert.deepEqual([unfold.received.at(-1)!.body.event, unfold.received.at(-1)!.body.waitingFor], ['waiting', 'permission_prompt']);

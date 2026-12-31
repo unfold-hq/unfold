@@ -149,7 +149,7 @@ test('deleting a User through SCIM revokes it and keeps the account off', async 
 test('a Group grants its membership and role at once, and removing a member through SCIM is enforced on the next request', async t => {
   const { server, idp } = await identityBench(t, { configure: config => {
     config.tenancy = { enforce: true };
-    config.repositories = [...config.repositories, { id: 'acme-site', name: 'Acme site', description: 'Owned by Tenant acme', url: 'https://forge.example/acme/site.git', baseBranch: 'main', verify: [], tenant: 'acme' }];
+    config.repositories = [...config.repositories, { id: 'acme-site', name: 'Acme site', description: 'Owned by Tenant acme', url: 'https://forge.example/acme/site.git', baseBranch: 'main', tenant: 'acme' }];
   } });
   const user = (await scim(server.url, '/Users', { method: 'POST', body: { schemas: [userSchema], userName: subject, externalId: subject } })).body;
   const cookie = cookieOf((await signIn(server, idp)).callback);

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://docs.unfoldhq.dev/unfold/contracts/installation.v1.schema.json
+url: https://unfold.example.com
+webhookUrl: https://ploeg.example.com
+ingress:
+  className: nginx
+  tlsSecret: unfold-tls
+  namespace: ingress-nginx
+signIn:
+  issuer: https://auth.example.com/application/o/unfold/
+  tokenExchange:
+    url: https://auth.example.com/application/o/token/
+    issuer: https://auth.example.com/application/o/ploeg-for-unfold/
+models:
+  gateway: http://litellm.ai.svc.cluster.local:4000
+  names: [coding]
+team:
+  taskBudgetUsd: 5
+  dailyCapUsd: 20
+agents:
+  runtimeClass: kata
+connect:
+  github: true
+  clickup: true

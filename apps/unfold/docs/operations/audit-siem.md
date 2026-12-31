@@ -23,19 +23,18 @@ Every record has `class_uid`, `activity_id`, `type_uid`, `time` (milliseconds), 
 | Agents-window connection token issued or revoked | Entity Management (3004) | Create (1) or Delete (4) | `entity.type` `Agents window token` |
 | GitLab or ClickUp account linked with a pasted token, or unlinked | Entity Management (3004) | Create (1) or Delete (4) | `entity.type` `Linked account` |
 | Account created or renamed | Account Change (3001) | Create (1), Other (99, `Rename`) | From single sign-on, the bootstrap administrator or `npm run user:add` |
+| Account turned on or off, or its password replaced, by an administrator | Account Change (3001) | Enable (2), Password Reset (4), Disable (5) | From `npm run user:on`, `user:password` and `user:off` |
 | Account role changed | User Access Management (3005) | Assign Role (3) | `iam_role.name` is the new role, `unmapped.previous_role` the old one |
 | Tenant or Client membership added, removed or given another role | Group Management (3006) | Add User (3), Remove User (4), Assign Roles (12) | `group.type` is `Tenant` or `Client` |
-| Feature flag override, rollout or segment changed | Entity Management (3004) | Update (3) or Delete (4) | `entity.data` holds the change, the variant and the reason |
-| Client Sign-off recorded or withdrawn, exclusions set | Entity Management (3004) | Create (1), Deactivate (11), Update (3) | |
+| Feature flag override changed | Entity Management (3004) | Update (3) or Delete (4) | `entity.data` holds the change, the variant and the reason |
 | Candidate, delivery bundle, delivery ledger, flag rules, Agent Trace, audit, billing lines, FOCUS cost export or Tenant export download | Web Resources Activity (6001) | Export (7) | Declares the `host` profile, which gives this class its `actor` |
 | Tenant export started | Web Resources Activity (6001) | Export (7) | Recorded in the chain of the Tenant it exports |
 | Webhook subscription created, changed, deleted or its secret rotated | Entity Management (3004) | Create (1), Update (3), Delete (4) | `entity.type` `Webhook subscription`; a rotation has `entity.data.change` `secret_rotated`. A test delivery or a resend is API Activity |
-| Intake source added, removed or its secret replaced | Entity Management (3004) | Create (1), Delete (4), Update (3) | `entity.type` `Intake source`; a new secret has `entity.data.change` `secret_replaced` |
 | Tracker connection added, its token replaced, or removed; task source saved under it, changed or removed | Entity Management (3004) | Create (1), Update (3), Delete (4) | `entity.type` `Tracker connection` (`data.change` `token_replaced`) or `Task source` (`data.change` `added_from_screen` on Create); recorded in the chain of the connection's Tenant, refused attempts too. Never the token |
 | Billing mapping set or removed; billing line sent again, marked found, priced or reversed | Entity Management (3004) | Update (3), Delete (4), Deactivate (11) for a reversal | `entity.uid` is the Owner (`tenant` or `tenant/client`) or the line id; `entity.data.change` names the line change |
 | Tenant export deleted | Entity Management (3004) | Delete (4) | |
 | Request to `unfold-mcp` over HTTP, and each call it delegates | API Activity (6003) | Create (1) | `ai_agent` is the MCP client, `delegation.uid` a hash of the short-lived credential, so a tool call and the API calls it made correlate. Declares the `ai_operation` profile. Refused tokens and accounts are recorded too |
-| Every other Action (a state-changing API call) | API Activity (6003) | Create, Update or Delete by method | `api.operation` is the route with ids as `:id`; `api.request.data` holds the inputs with secrets removed, as Action Records keep them |
+| Every other Action (a state-changing API call) | API Activity (6003) | Create, Update or Delete by method | `api.operation` is the route with ids as `:id`; `unmapped.target` is what the address named (`{kind, id}`, such as the person, project, repository or flag); `api.request.data` holds the inputs with secrets removed, as Action Records keep them, and under `alsoNamed` any other id of the address |
 
 Unfold cannot tell whether a person or an agent drives an MCP client; it records the client as `ai_agent` because MCP clients are agent harnesses. Ordinary reads are not recorded, except downloads and reads of the audit itself.
 
@@ -48,7 +47,7 @@ Not recorded yet:
 
 ## Which Tenant sees a record
 
-Each Tenant has its own chain. A record about a person (sign-in, sign-out, credentials, account, role) goes to every Tenant that person belongs to. A membership record goes to that membership's Tenant only. A record of a webhook subscription or intake source being created, a billing mapping being set or removed, or a Tenant export being started goes to the Tenant the request named, once the request succeeded. Any other record goes to the Tenant of what it targets when Unfold can tell (a task connection, a session's repository), else to the actor's only Tenant, else to the install's `default` Tenant.
+Each Tenant has its own chain. A record about a person (sign-in, sign-out, credentials, account, role) goes to every Tenant that person belongs to. A membership record goes to that membership's Tenant only. A record of a webhook subscription being created, a billing mapping being set or removed, or a Tenant export being started goes to the Tenant the request named, once the request succeeded. Any other record goes to the Tenant of what it targets when Unfold can tell (a task connection, a session's repository), else to the actor's only Tenant, else to the install's `default` Tenant.
 
 ## How the audit is kept, and what that guarantees
 
@@ -65,6 +64,8 @@ Records older than the retention are removed once an hour. Before that, an ancho
 | `UNFOLD_AUDIT_OTLP_HEADERS` | none | Headers for that endpoint as `key=value` pairs separated by commas, URL-encoded, as `OTEL_EXPORTER_OTLP_HEADERS` writes them. Keep the value in a secret |
 
 Check a Tenant's chain on **Settings › Administration** with **Check the audit trail**, which says in sentences whether it is intact and, if not, which record broke it and why, or with `GET /api/admin/audit/verify?tenant=<id>`. It answers `{tenant, ok, checked, anchor, head, break, checkpoints}`, where `break` names the first sequence whose link or fingerprint does not match, and `checkpoints` is the check against the signed copies of the next section (`null` when none are configured).
+
+Nobody has to remember that. Unfold checks every chain a minute after it starts and once a day, with the newest signed copy where there is one. When a record was changed or removed, it logs `audit.changed` at level `error` with the Tenant and the first record that shows it, and tells the administrators of that Tenant who chose **Agents stop starting, a connection breaks, backups stop, or somebody changed the audit trail** under Settings › Notifications: "Somebody changed the audit trail". Without signed copies a restart forgets how far the chain reached, so records removed from its end between two checks and a restart go unnoticed; [sign the chain head](#sign-the-chain-head-and-copy-it-off-the-box) to catch those too.
 
 ## Sign the chain head and copy it off the box
 
@@ -155,23 +156,17 @@ Checkpoints older than the retention anchor are counted in `pruned` and not comp
 
 Without Unfold, check a downloaded checkpoint with OpenBao (`bao write transit/verify/unfold-audit input=<base64 of the JCS payload> signature=<signature>`), or with the key's public half from `bao read transit/keys/unfold-audit` and any Ed25519 library, then compare `head_hash` with the record of that sequence in your exported NDJSON.
 
-## Turn export on
+## Export
 
-Export is the `audit.export` flag ([feature flags](feature-flags.md)), off by default and evaluated per Tenant: the context carries `tenantId` and the targeting key `tenant:<id>`. To turn it on for one Tenant:
-
-```json
-{ "flags": { "audit.export": { "defaultVariant": "off", "targeting": { "if": [{ "===": [{ "var": "tenantId" }, "default"] }, "on", null] } } } }
-```
-
-Recording, retention and verification run whatever the flag says. With the flag on, two ways out exist, and you can use both.
+Two ways out exist, and you can use both. Recording, retention and verification run whether or not you use either.
 
 ### OTLP logs
 
-Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, Unfold sends each enabled Tenant's records it has not sent yet, oldest first, 200 per request. One log record per OCSF event: the event as JSON in `body`, and the attributes `event.name` `unfold.audit`, `ocsf.version`, `ocsf.class_uid`, `ocsf.activity_id`, `ocsf.type_uid`, `unfold.tenant`, `unfold.audit.sequence` and `unfold.audit.hash`. The scope is `unfold.audit` and the service `unfold`. A batch the collector refuses stays stored and is sent again from the last accepted record; a failure is logged once an hour as `audit.export_failed`.
+Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, Unfold sends each Tenant's records it has not sent yet, oldest first, 200 per request. One log record per OCSF event: the event as JSON in `body`, and the attributes `event.name` `unfold.audit`, `ocsf.version`, `ocsf.class_uid`, `ocsf.activity_id`, `ocsf.type_uid`, `unfold.tenant`, `unfold.audit.sequence` and `unfold.audit.hash`. The scope is `unfold.audit` and the service `unfold`. A batch the collector refuses stays stored and is sent again from the last accepted record; a failure is logged once an hour as `audit.export_failed`.
 
 ### NDJSON from the API
 
-`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
+`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. While `tenancy.enforce` is off, an administrator without any Tenant membership may read every Tenant's: that is what single sign-on makes of somebody in an `auth.oidc.roles.admin` group. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $UNFOLD_EDITOR_TOKEN" \

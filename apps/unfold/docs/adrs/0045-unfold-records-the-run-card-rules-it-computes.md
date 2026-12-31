@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by ADR-0115
 date: 2026-10-14
 decision-makers: Ryan Grippeling
 review-by: 2027-01-14
 ---
 
 # Unfold records the Run card rules it computes
+
+**Update, 2026-12-30.** The cards left Unfold ([ADR 0115](0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md)), so this record describes what was. The rules that stayed, who the Steward is and when a change counts as released, are in [`assemble.ts`](../../src/cards/assemble.ts).
 
 ## Context and Problem Statement
 
@@ -32,7 +34,7 @@ Where is the live decision record of how a card is assembled, graded, tiered, cr
 
 * A new Unfold ADR that records the rules as built in `apps/unfold/src/cards/`
 * Re-accept the rejected Ploeg ADRs
-* Leave the rules in code and in the [Run Cards](../../../../docs/concepts/run-cards.md) concept page
+* Leave the rules in code and in the [Run Cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) concept page
 
 ## Decision Outcome
 
@@ -52,7 +54,7 @@ The rules below are the ones the code applies. A change to any of them needs a n
 
 ### Grade
 
-[`grade.ts`](../../src/cards/grade.ts) `computeGrade` grades the change from 1 to 10 in half steps (ties round up). Every read uses formula **2026.3** (`currentGradeFormula`). Formulas 2026.1 and 2026.2 are kept and computable, but no card is graded under them.
+`grade.ts` `computeGrade` grades the change from 1 to 10 in half steps (ties round up). Every read uses formula **2026.3** (`currentGradeFormula`). Formulas 2026.1 and 2026.2 are kept and computable, but no card is graded under them.
 
 * **When.** No grade until a human approved or requested changes on a Play, or a Play merged.
 * **Weights.** Reliability 40 %, durability 25 %, delivery 20 %, review 15 %.
@@ -67,7 +69,7 @@ The rules below are the ones the code applies. A change to any of them needs a n
 
 ### Gates and bounces
 
-[`gate.ts`](../../src/cards/gate.ts) `walk` reads the gate moves in Ploeg's facts: development, test, acceptance and done, in that order. Ploeg records each move and its bounce reason.
+`gate.ts` `walk` reads the gate moves in Ploeg's facts: development, test, acceptance and done, in that order. Ploeg records each move and its bounce reason.
 
 * A move back to an earlier gate is a **bounce**, with a reason: `defect`, `requirement`, `misunderstood`, `environment` or `unknown` (no reason recorded).
 * Only `defect` and `unknown` bounces count against delivery and against right first time.
@@ -76,9 +78,9 @@ The rules below are the ones the code applies. A change to any of them needs a n
 
 ### Cracks and mends
 
-[`cracks.ts`](../../src/cards/cracks.ts) `CrackWorkflow` runs every step in one store transaction and writes an audit row.
+`cracks.ts` `CrackWorkflow` runs every step in one store transaction and writes an audit row.
 
-* **Candidates.** Unfold lists earlier merged Plays of the bug's Team that touched a file the bug's fix touched, within a year before the bug was raised. It ranks them by shared files, then newest first ([`service.ts`](../../src/cards/service.ts) `crackCandidates`). It never turns a candidate into a crack.
+* **Candidates.** Unfold lists earlier merged Plays of the bug's Team that touched a file the bug's fix touched, within a year before the bug was raised. It ranks them by shared files, then newest first (`service.ts` `crackCandidates`). It never turns a candidate into a crack.
 * **Propose.** The fixer names the card and the Play. The Play must have merged before the bug Work Item was created. The fixer sets severity S1 to S4 and a share, primary or contributing. Discovery is `self` when the proposer is the steward, `concealed` only when the steward merged the bug's fix, and `discovered` otherwise. A reverted card's crack is at least S2. A bug cracks at most three cards, and a card once per bug.
 * **Confirm.** A second person, neither the steward nor the proposer, confirms the crack and may correct its severity and share.
 * **Dispute.** The steward may dispute a confirmed crack within five working days (Monday to Friday, UTC). The crack keeps counting while disputed.
@@ -89,7 +91,7 @@ The rules below are the ones the code applies. A change to any of them needs a n
 
 ### Rarity
 
-[`rarity.ts`](../../src/cards/rarity.ts) scores challenge under formula **2026.1**: `100 × (0.30 reach + 0.25 sensitive + 0.20 novelty + 0.25 size)`, to one decimal.
+`rarity.ts` scored challenge under formula **2026.1**: `100 × (0.30 reach + 0.25 sensitive + 0.20 novelty + 0.25 size)`, to one decimal.
 
 * **Reach.** Modules touched, plus 3 per repository beyond the first, saturating at 12.
 * **Sensitive.** Files on sensitive paths, saturating at 8. The paths come from `cards.rules.repositories.<repo>.rarity`: `sensitivePaths` (default migrations, SQL, schemas, protobuf, OpenAPI, Dockerfile, Helm and CI workflows) plus `attentionPaths`.
@@ -112,7 +114,7 @@ Rarity is cosmetic: no grade, pull or Ploeg decision reads it.
 
 ### Collection
 
-[`packs.ts`](../../src/packs.ts) and [`collection.ts`](../../src/collection.ts) implement [Unfold ADR 0029](0029-binders-packs-and-pulls-collect-run-cards-privately-and-fairly.md).
+`packs.ts` and `collection.ts` implement [Unfold ADR 0029](0029-binders-packs-and-pulls-collect-run-cards-privately-and-fairly.md).
 
 * A person holds a copy of every card whose roster names one of their logins, or whose steward is a login the administrator mapped to them.
 * A binder is read only by its owner.
@@ -122,7 +124,7 @@ Rarity is cosmetic: no grade, pull or Ploeg decision reads it.
 ### Style and comment
 
 * **Style.** `cards.rules.repositories.<repo>.style` names a skin and an optional theme, and replaces Ploeg's `cardStyle`. The default skin is `default`, which the browser draws as Unfold Native ([Unfold ADR 0026](0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md)).
-* **Comment.** When an operator turns on `cards.publishPullRequestComment` and a Team turns on `pullRequestComment`, Unfold keeps one `run-card` comment on the latest merged Play through Ploeg's keyed comment. It holds a static card image and a summary table. Unfold edits it at a merge, a release, a new finish or a mend ([`service.ts`](../../src/cards/service.ts) `publishComment`). That image shows no rarity and no flow figures.
+* **Comment.** When an operator turns on `cards.publishPullRequestComment` and a Team turns on `pullRequestComment`, Unfold keeps one `run-card` comment on the latest merged Play through Ploeg's keyed comment. It holds a static card image and a summary table. Unfold edits it at a merge, a release, a new finish or a mend (`service.ts` `publishComment`). That image shows no rarity and no flow figures.
 
 ### Consequences
 
@@ -133,8 +135,8 @@ Rarity is cosmetic: no grade, pull or Ploeg decision reads it.
 
 ### Confirmation
 
-* [`test/cards-grade.test.ts`](../../test/cards-grade.test.ts), [`test/cards-rarity.test.ts`](../../test/cards-rarity.test.ts), [`test/cards-gate.test.ts`](../../test/cards-gate.test.ts), [`test/cards-cracks.test.ts`](../../test/cards-cracks.test.ts), [`test/cards-assembly.test.ts`](../../test/cards-assembly.test.ts) and [`test/cards-service.test.ts`](../../test/cards-service.test.ts) pin the constants above. Ploeg's Go tests serve as golden fixtures.
-* The replay of Ploeg's assembled cards (`apps/unfold/scripts/card-golden`) must match Unfold's assembly field for field.
+* `test/cards-grade.test.ts`, `test/cards-file-rules.test.ts`, `test/cards-gate.test.ts`, `test/cards-cracks.test.ts`, [`test/cards-assembly.test.ts`](../../test/cards-assembly.test.ts) and `test/cards-service.test.ts` pin the constants above. Ploeg's Go tests serve as golden fixtures.
+* The replay of Ploeg's assembled cards (`apps/unfold/scripts/card-golden`, removed with [ADR 0115](0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md)) must match Unfold's assembly field for field.
 * A pull request that changes a weight, penalty, cap, threshold or rounding rule adds a formula version and amends this ADR.
 
 ## More Information
@@ -159,4 +161,9 @@ The owner decided on 2026-10-17 that Run card rarity is off by default and behin
 * **Configuration decides when it is set; otherwise the flag decides.** A deployment that wrote `true` or `false` keeps the behaviour it chose. A deployment that wrote nothing, such as the homelab, stops showing rarity until someone turns the flag on. The flag is a release flag in [`flag-registry.json`](../../src/flag-registry.json), offered in Labs and to be removed by 2027-01-17. An administrator can roll it out, override it or let people opt in ([ADR 0043](0043-feature-flags-are-flagd-rules-evaluated-in-process-behind-openfeature-s-interface.md)).
 * **Hidden is not deleted.** While rarity is hidden, Unfold still predicts it and freezes the revealed tier at release, as before. Every card a person reads (the card route, the binder, packs and Team pages) has `rarity: null` until the flag is on for them. Turning the flag on shows the tiers frozen while it was off. A tier frozen before this change stays in the store.
 * **Evaluated on the server.** `PloegClient` drops the rarity before a card leaves the server, so a person whose flag is off never receives it. The pull request comment already showed no rarity.
-* **Confirmation.** [`test/cards-service.test.ts`](../../test/cards-service.test.ts) pins the four rows above against the card route and the store. The `rarity` browser flow checks the demo hides rarity by default, shows every tier once the flag is turned on under Labs, and hides it again on Default.
+* **Confirmation.** `test/cards-service.test.ts` pins the four rows above against the card route and the store. The `rarity` browser flow checks the demo hides rarity by default, shows every tier once the flag is turned on under Labs, and hides it again on Default.
+* **Update 2026-12-24.** The flag's removal date moved to 2027-03-01. The rules above did not change: nobody has decided yet whether an unset deployment shows rarity to everyone or to nobody, which is what removing the flag settles.
+
+## Update 2026-12-26: rarity left Unfold
+
+Rarity left with its flag `cards.rarity` and the setting `cards.rules.rarity` ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). The section on rarity and the update of 2026-10-17 describe what was. The path lists under `cards.rules.repositories.<repo>.rarity` stay, because Look first and the counted lines of a play read them ([`file-rules.ts`](../../src/cards/file-rules.ts)). Tiers frozen before stay in the store, unread. The question which update 2026-12-24 left open is answered by the removal.

@@ -7,8 +7,9 @@ export type Schema = { [keyword: string]: unknown };
 export type SchemaProblem = { path: string; message: string };
 
 /**
- * The JSON Schema 2020-12 keywords {@link schemaProblems} applies or knows to ignore. The configuration schema may use
- * no other; a test fails when it does. `$ref` resolves only to `#/$defs/<name>` in the same document.
+ * The JSON Schema 2020-12 keywords {@link schemaProblems} applies or knows to ignore, and `x-expected`, which says in
+ * words what a `pattern` accepts. A schema checked here may use no other; a test fails when one does. `$ref` resolves
+ * only to `#/$defs/<name>` in the same document.
  */
 export const supportedKeywords: readonly string[] = Object.freeze([
   '$schema', '$id', '$defs', '$ref', 'title', 'description', 'default', 'deprecated',
@@ -17,6 +18,7 @@ export const supportedKeywords: readonly string[] = Object.freeze([
   'minimum', 'maximum', 'exclusiveMinimum',
   'items', 'minItems', 'maxItems', 'uniqueItems',
   'properties', 'additionalProperties', 'required', 'propertyNames', 'maxProperties',
+  'x-expected',
 ]);
 
 /** The configuration file's schema, `docs/contracts/config.v1.schema.json`. */
@@ -100,7 +102,7 @@ function check(schema: Schema, value: unknown, path: string, root: Schema, out: 
   if (schema.type !== undefined) {
     const types = Array.isArray(schema.type) ? schema.type as string[] : [schema.type as string];
     if (!types.some(type => hasType(value, type))) {
-      out.push({ path, keyword: 'type', message: `must be ${types.map(type => typeWords[type] ?? type).join(' or ')}` });
+      out.push({ path, keyword: 'type', message: `must be ${types.map(type => typeWords[type] ?? type).join(' or ')}${types.includes('string') && (typeof value === 'number' || typeof value === 'boolean') ? ', so write it in quotes' : ''}` });
       return;
     }
   }
@@ -109,7 +111,7 @@ function check(schema: Schema, value: unknown, path: string, root: Schema, out: 
   if (typeof value === 'string') {
     if (typeof schema.minLength === 'number' && value.length < schema.minLength) out.push({ path, keyword: 'minLength', message: schema.minLength === 1 ? 'must not be empty' : `must be at least ${schema.minLength} characters` });
     if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) out.push({ path, keyword: 'maxLength', message: `must be at most ${schema.maxLength} characters` });
-    if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern, 'u').test(value)) out.push({ path, keyword: 'pattern', message: `must match ${schema.pattern}${description ? ` (${description})` : ''}` });
+    if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern, 'u').test(value)) out.push({ path, keyword: 'pattern', message: typeof schema['x-expected'] === 'string' ? `must be ${schema['x-expected']}` : `must match ${schema.pattern}${description ? ` (${description})` : ''}` });
   }
   if (typeof value === 'number') {
     if (typeof schema.minimum === 'number' && value < schema.minimum) out.push({ path, keyword: 'minimum', message: `must be at least ${schema.minimum}` });
@@ -150,6 +152,27 @@ export function schemaProblems(schema: Schema, value: unknown, root: Schema = sc
   const found: Found[] = [];
   check(schema, value, '', root, found);
   return found.map(({ path, message }) => ({ path, message }));
+}
+
+function collectDeprecated(schema: Schema, value: unknown, path: string, root: Schema, out: SchemaProblem[]): void {
+  const forms = [...(schema.$ref === undefined ? [] : [resolve(root, schema.$ref)]), ...((schema.anyOf ?? []) as Schema[])];
+  for (const form of forms) collectDeprecated(form, value, path, root, out);
+  if (Array.isArray(value) && plainObject(schema.items)) value.forEach((item, index) => collectDeprecated(schema.items as Schema, item, pointer(path, index), root, out));
+  if (!plainObject(value)) return;
+  const properties = (schema.properties ?? {}) as Record<string, Schema>;
+  for (const [key, item] of Object.entries(value)) {
+    const at = pointer(path, key);
+    const property = Object.hasOwn(properties, key) ? properties[key] : plainObject(schema.additionalProperties) ? schema.additionalProperties : {};
+    if (property.deprecated === true && !out.some(found => found.path === at)) out.push({ path: at, message: String(property.description ?? 'This setting is deprecated.') });
+    collectDeprecated(property, item, at, root, out);
+  }
+}
+
+/** Every deprecated setting `value` still uses, in document order, with what the schema says about it. */
+export function deprecatedSettings(schema: Schema, value: unknown): SchemaProblem[] {
+  const found: SchemaProblem[] = [];
+  collectDeprecated(schema, value, '', schema, found);
+  return found;
 }
 
 let cached: Schema | undefined;

@@ -5,8 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { Auth } from '../src/auth.ts';
 import type { FactsPullRequest, FactsRun, WorkItemFacts } from '../src/cards/facts.ts';
 import { minimumMergedSample } from '../src/delivery-economics.ts';
-import type { CardService } from '../src/cards/service.ts';
-import { PloegClient, PloegError, type RunCard, type PloegCrack, type PloegCrackCandidates } from '../src/ploeg.ts';
+import { PloegClient } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import type { Membership } from '../src/tenancy.ts';
 import { tenancySettings } from '../src/tenant-scope.ts';
@@ -44,13 +43,13 @@ function facts(key: Key, now: number, count = 1): WorkItemFacts[] {
     const pr: FactsPullRequest = {
       id, forge: 'forgejo', owner, repo, number: Number(id), url: `https://forge.example/${owner}/${repo}/pulls/${id}`, shiftId: '1', branch: `ploeg/${id}`, baseBranch: 'main',
       state: 'merged', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: null, openedAt: iso(now - 5_000_000), firstSeenAt: iso(now - 5_000_000), mergedAt: iso(now - 3_600_000), mergedBy: 'reviewer', closedAt: iso(now - 3_600_000), updatedAt: iso(now - 3_600_000),
-      additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-      ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+      additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+      ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
     };
     return {
       workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title: `Work of ${key}`, state: 'done', team: 'delivery', createdAt: iso(now - 86_400_000), updatedAt: iso(now - 3_600_000), trackerCreatedAt: null, estimateSeconds: null, target: { forge: 'forgejo', owner, repo, baseBranch: 'main' }, epics: [], withdrawals: [] },
-      activityAt: iso(now - 3_600_000), shifts: [], runs: [run], liveUsage: [], pullRequests: [pr], statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-      truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+      activityAt: iso(now - 3_600_000), shifts: [], runs: [run], liveUsage: [], pullRequests: [pr], statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+      truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
     };
   });
 }
@@ -78,6 +77,8 @@ async function ploegUpstream(t: TestContext, perOwner: Partial<Record<Key, numbe
     const url = new URL(req.url!, 'http://fixture.invalid');
     const send = (data: object) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
     if (url.pathname.endsWith('/teams')) return send({ teams: ploegDemo.teams });
+    const one = /\/work-items\/(\d+)\/facts$/.exec(url.pathname);
+    if (one) { const found = all.find(entry => entry.workItem.id === one[1]); return found ? send({ facts: found }) : void res.writeHead(404).end(); }
     if (url.pathname.endsWith('/facts')) {
       const start = Number(url.searchParams.get('before') ?? '0');
       const limit = Number(url.searchParams.get('limit') ?? '25');
@@ -99,7 +100,7 @@ function configure(config: AppConfig, ploeg: { url: string; tokenEnv: string }, 
   config.ploeg = ploeg;
   config.repositories = keys.map((key): Repository => {
     const { path, ...owner } = owners[key];
-    return { id: `repo-${key}`, name: `Repository ${key}`, description: '', url: `https://forge.example/${path.join('/')}.git`, baseBranch: 'main', verify: [], ...(withOwners ? owner : {}) };
+    return { id: `repo-${key}`, name: `Repository ${key}`, description: '', url: `https://forge.example/${path.join('/')}.git`, baseBranch: 'main', ...(withOwners ? owner : {}) };
   });
   if (tenancy !== undefined) config.tenancy = tenancySettings(tenancy);
 }
@@ -189,72 +190,19 @@ test('with tenancy.enforce off, the delivery figures are byte-identical to a con
   assert.deepEqual(await answers(true), expected);
 });
 
-const targetOf = (id: string) => { const [owner, repo] = owners[ownerOf[id]!].path; return { forge: 'forgejo', owner, repo }; };
-const crackItem = (id: string) => ({ workItemId: id, title: `Work ${id}`, externalRef: `VIK-${id}` });
-const bugs: Record<string, string[]> = { 101: ['113', '102'], 105: ['112', '106'] };
-
-function cardService(): CardService {
-  const template = ploegDemo.cards['101']!;
-  const card = (id: string): RunCard => ({ ...structuredClone(template), workItemId: id, title: `Work ${id}`, team: 'delivery', target: targetOf(id), roster: [{ name: 'pat', roles: ['builder'] }], steward: null, demo: false });
-  const cards = keys.map(key => card(workItemOf[key]));
-  const crack = (bug: string, other: string, index: number): PloegCrack => ({ ...structuredClone(ploegDemo.cracks[0]!), id: String(8000 + index), team: 'delivery', bug: crackItem(bug), card: crackItem(other) });
-  const candidates = (bug: string): PloegCrackCandidates => {
-    const base = structuredClone(Object.values(ploegDemo.crackCandidates)[0]!);
-    return { ...base, bug: crackItem(bug), candidates: bugs[bug]!.map(other => ({ ...structuredClone(base.candidates[0]!), card: crackItem(other) })) };
-  };
-  return {
-    available: async () => true,
-    card: async (id: string) => { const found = cards.find(entry => entry.workItemId === id); if (!found) throw new PloegError(404, 'ploeg_not_found', 'Ploeg work item not found.'); return found; },
-    memberCards: async () => ({ cards, scanned: cards.length, truncated: false }),
-    teamCards: async () => ({ cards, scanned: cards.length, truncated: false }),
-    crackViews: async (id: string) => (bugs[id] ?? []).map((other, index) => crack(id, other, index)),
-    crackCandidates: async (id: string) => candidates(id),
-  } as unknown as CardService;
-}
-
-function client(ploeg: { url: string; tokenEnv: string }, withOwners: boolean, tenancy?: unknown) {
+async function cardsOf(ploeg: { url: string; tokenEnv: string }, who: string, withOwners: boolean, tenancy?: unknown) {
   const config = configuration('/unused', 'live');
   configure(config, ploeg, withOwners, tenancy);
-  const result = new PloegClient(config);
-  result.useCards(cardService());
-  return result;
+  const client = new PloegClient(config);
+  const user = { id: who, name: who, role: 'admin' as const, memberships: people[who] ?? [] };
+  const read = (id: string) => client.card(user, id).then(view => view.card.workItemId, (error: { status?: number; code?: string }) => `${error.status} ${error.code}`);
+  return Object.fromEntries(await Promise.all([...keys.map(key => [key, workItemOf[key]]), ['unknown', '999']].map(async ([name, id]) => [name, await read(id)])));
 }
 
-const member = (id: string) => ({ id, name: id, role: 'admin' as const, memberships: people[id] ?? [] });
-
-async function cardsOf(ploeg: PloegClient, who: string) {
-  const user = member(who);
-  const one = async (id: string) => ploeg.card(user, id).then(view => view.card.workItemId, (error: { status?: number; code?: string }) => `${error.status} ${error.code}`);
-  const attributions = async (bug: string) => ploeg.cracks(user, bug).then(view => view.cracks.map(entry => entry.card.workItemId), (error: { status?: number }) => `${error.status}`);
-  const candidates = async (bug: string) => ploeg.crackCandidates(user, bug).then(view => view.crackCandidates.candidates.map(entry => entry.card.workItemId), (error: { status?: number }) => `${error.status}`);
-  return {
-    cards: Object.fromEntries(await Promise.all(keys.map(async key => [key, await one(workItemOf[key])]))),
-    member: (await ploeg.memberCards(user, ['pat'])).cards.map(card => card.workItemId),
-    team: (await ploeg.teamCards(user, 'delivery', undefined)).cards.map(card => card.workItemId),
-    cracks: { 101: await attributions('101'), 105: await attributions('105') },
-    candidates: { 101: await candidates('101'), 105: await candidates('105') },
-  };
-}
-
-test('Run Cards and crack attributions keep a Tenant and a Client to their own Work Items, and a hidden card answers like an unknown one', { timeout: testTimeout(30_000) }, async t => {
+test('the delivery facts of a Work Item stay with its Tenant and Client, and a hidden one answers like an unknown one', { timeout: testTimeout(30_000) }, async t => {
   const upstream = await ploegUpstream(t);
-  const ploeg = client(upstream, true, { enforce: true });
   const hidden = '404 ploeg_not_found';
-  assert.deepEqual(await cardsOf(ploeg, 'alice'), { cards: { a: '101', b: hidden, x: hidden, y: hidden }, member: ['101'], team: ['101'], cracks: { 101: ['113'], 105: '404' }, candidates: { 101: ['113'], 105: '404' } });
-  assert.deepEqual(await cardsOf(ploeg, 'bob'), { cards: { a: hidden, b: '102', x: hidden, y: hidden }, member: ['102'], team: ['102'], cracks: { 101: '404', 105: '404' }, candidates: { 101: '404', 105: '404' } });
-  assert.deepEqual(await cardsOf(ploeg, 'xena'), { cards: { a: hidden, b: hidden, x: '105', y: hidden }, member: ['105'], team: ['105'], cracks: { 101: '404', 105: ['112'] }, candidates: { 101: '404', 105: ['112'] } });
-  assert.deepEqual(await cardsOf(ploeg, 'yuri'), { cards: { a: hidden, b: hidden, x: hidden, y: '106' }, member: ['106'], team: ['106'], cracks: { 101: '404', 105: '404' }, candidates: { 101: '404', 105: '404' } });
-  const wide = await cardsOf(ploeg, 'dana');
-  assert.deepEqual([wide.member, wide.cracks[105], wide.candidates[105]], [['105', '106'], ['112', '106'], ['112', '106']], 'a Tenant membership reaches every Client');
-  const unknown = await ploeg.card(member('alice'), '999').then(() => 'read', (error: { status?: number; code?: string }) => `${error.status} ${error.code}`);
-  assert.equal(unknown, '404 ploeg_not_found', 'an unknown card answers the same 404');
-});
-
-test('with tenancy.enforce off, Run Cards and crack attributions are unchanged', { timeout: testTimeout(30_000) }, async t => {
-  const upstream = await ploegUpstream(t);
-  const expected = await cardsOf(client(upstream, false), 'xena');
-  assert.deepEqual(expected.member, keys.map(key => workItemOf[key]), 'with the flag off, every card reads as today');
-  assert.deepEqual(expected.cracks, { 101: ['113', '102'], 105: ['112', '106'] });
-  assert.deepEqual(JSON.stringify(await cardsOf(client(upstream, true, { enforce: false }), 'xena')), JSON.stringify(expected));
-  assert.deepEqual(JSON.stringify(await cardsOf(client(upstream, true), 'xena')), JSON.stringify(expected));
+  const sees = (seen: Key[]) => ({ ...Object.fromEntries(keys.map(key => [key, seen.includes(key) ? workItemOf[key] : hidden])), unknown: hidden });
+  for (const [who, seen] of [['alice', ['a']], ['bob', ['b']], ['xena', ['x']], ['yuri', ['y']], ['dana', ['x', 'y']], ['nobody', []]] as [string, Key[]][]) assert.deepEqual(await cardsOf(upstream, who, true, { enforce: true }), sees(seen), who);
+  for (const tenancy of [undefined, { enforce: false }]) assert.deepEqual(await cardsOf(upstream, 'xena', true, tenancy), sees(keys), 'without tenancy.enforce, everybody reads every Work Item');
 });

@@ -50,6 +50,12 @@ h6 {
   text-wrap: balance;
 }
 
+h1,
+h2,
+h3 {
+  font-stretch: var(--font-stretch-title);
+}
+
 h1 {
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
@@ -255,9 +261,10 @@ select[size]:not([size="1"]) {
   border-color: color-mix(in oklch, var(--border-control-strong), var(--text) 35%);
 }
 
-:is(input, select, textarea):focus-visible {
-  outline-offset: 0;
-  border-color: var(--accent-graphic);
+:is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):focus-visible {
+  outline-color: var(--focus-ring-field);
+  outline-offset: -1px;
+  border-color: var(--focus-ring-field);
 }
 
 :is(input, select, textarea):disabled {
@@ -272,6 +279,7 @@ select[size]:not([size="1"]) {
 
 :is(input, select, textarea)[aria-invalid="true"]:focus-visible {
   outline-color: var(--danger-solid);
+  border-color: var(--danger-solid);
 }
 
 input[type="search"]::-webkit-search-decoration {
@@ -657,7 +665,6 @@ meter:-moz-meter-sub-sub-optimum::-moz-meter-bar {
   .page-actions,
   .toolbar,
   .button,
-  .icon-button,
   dialog:not([open]),
   [data-print="hide"] {
     display: none !important;

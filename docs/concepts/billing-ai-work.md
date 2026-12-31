@@ -134,7 +134,7 @@ Who sees what, and when (**proposed**, except where marked built):
 
 ## 6. Slices, smallest first
 
-Each slice ships alone, behind the existing `billing.export` flag or a new one, and leaves the demo without spend.
+Each slice ships alone, switched on by configuration, and leaves the demo without spend.
 
 **B1. Month-close check and unattributed cost.** One Billing panel for a month and Tenant: unsettled and unreported Runs, unowned Work Items, truncation, sessions active but never read, and the total and count of Linked Session cost linked to no Work Item. Read-only.
 

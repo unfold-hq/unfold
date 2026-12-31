@@ -1,0 +1,132 @@
+.message-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.message[data-own] {
+  justify-items: end;
+}
+
+.message-from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.message-from > span {
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.message-body {
+  max-width: var(--prose-max);
+  min-width: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-prose);
+  overflow-wrap: anywhere;
+}
+
+.message-body:not(.prose) {
+  white-space: pre-wrap;
+}
+
+.message[data-own] > .message-body {
+  max-width: min(36rem, 88%);
+  padding: var(--space-2-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--neutral-bg);
+}
+
+.message-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.message-extra > .button {
+  justify-self: start;
+}
+
+.composer {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.composer[data-sticky] {
+  position: sticky;
+  bottom: calc(var(--bottombar-height) + var(--space-3));
+  z-index: var(--z-raised);
+  box-shadow: 0 var(--space-6) 0 var(--space-3) var(--bg-canvas), 0 calc(-1 * var(--space-3)) var(--space-3) var(--bg-canvas);
+}
+
+.composer:focus-within {
+  border-color: var(--border-control-strong);
+  outline: var(--focus-ring-width) solid var(--focus-ring-field);
+  outline-offset: var(--focus-ring-inset);
+}
+
+.composer > textarea {
+  width: 100%;
+  min-height: 3.5rem;
+  max-height: 40vh;
+  padding: var(--space-1);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  field-sizing: content;
+  resize: none;
+}
+
+.composer > textarea:focus {
+  outline: 0;
+}
+
+.composer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.composer-lead {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.composer-note {
+  flex: 1 1 14rem;
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

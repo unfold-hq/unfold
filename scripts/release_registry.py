@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -23,6 +24,11 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 READ_ATTEMPTS = 3
 COMMAND_TIMEOUT = 600
+SHOWN_ATTEMPTS = 10
+SHOWN_INTERVAL = 15
+READ_NOT_SHOWN = r'^GET \S+ returned HTTP 404'
+PUSHED_MANIFEST_NOT_SHOWN = r'failed to perform "Tag" on destination: sha256:[0-9a-f]{64}: not found'
+SIGNATURE_NOT_SHOWN = r'no signatures found'
 TRANSIENT_STATUS = {429, 500, 502, 503, 504}
 TRANSIENT_ERRORS = (http.client.IncompleteRead, http.client.RemoteDisconnected, ConnectionError, TimeoutError, urllib.error.URLError)
 GITHUB_SOURCE = 'https://github.com/unfold-hq/unfold'
@@ -81,6 +87,27 @@ def require_same(actual, expected, label):
         raise RuntimeError(f'{label}: expected {expected}, got {actual}; existing versions are immutable')
 
 
+def await_shown(attempt, refusal, label):
+    for remaining in reversed(range(SHOWN_ATTEMPTS)):
+        try:
+            return attempt()
+        except RuntimeError as error:
+            if not re.search(refusal, str(error)):
+                raise
+            if not remaining:
+                raise RuntimeError(f'The registry accepted {label} but still does not show it after {SHOWN_ATTEMPTS} attempts, {SHOWN_INTERVAL} seconds apart: {error}') from error
+        print(f'The registry accepted {label} but does not show it yet; trying again in {SHOWN_INTERVAL} seconds', file=sys.stderr)
+        time.sleep(SHOWN_INTERVAL)
+
+
+def published_manifest(registry, repository, reference):
+    return await_shown(lambda: registry.manifest(repository, reference), READ_NOT_SHOWN, f'{registry.host}/{repository}:{reference}')
+
+
+def published_blob(registry, repository, reference):
+    return await_shown(lambda: registry.blob(repository, reference), READ_NOT_SHOWN, f'{reference} of {registry.host}/{repository}')
+
+
 class Registry:
     def __init__(self, host, user='', password=''):
         self.host = host
@@ -121,13 +148,17 @@ class Registry:
             require_same(headers.get('Docker-Content-Digest', digest(data)), digest(data), 'registry content digest')
         return data
 
+    def tag(self, repository, reference, manifest):
+        headers = {**self.headers(repository, 'pull,push'), 'Content-Type': json.loads(manifest)['mediaType']}
+        request(f'https://{self.host}/v2/{repository}/manifests/{reference}', method='PUT', data=manifest, headers=headers)
+
     def blob(self, repository, reference):
         data, _ = request(f'https://{self.host}/v2/{repository}/blobs/{reference}', headers=self.headers(repository))
         require_same(digest(data), reference, 'blob digest')
         return data
 
 
-def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE):
+def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE, built=None):
     raw = registry.manifest(repository, version)
     index = json.loads(raw)
     require_same(index.get('annotations', {}).get('org.opencontainers.image.source'), source, 'index source')
@@ -140,10 +171,14 @@ def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE):
         manifest = json.loads(registry.manifest(repository, descriptor['digest']))
         config = json.loads(registry.blob(repository, manifest['config']['digest']))
         labels = config['config'].get('Labels', {})
-        for key, expected in [('version', version), ('revision', revision), ('source', source)]:
+        for key, expected in [('version', built or version), ('revision', revision), ('source', source)]:
             require_same(labels.get('org.opencontainers.image.' + key), expected, f'{platform} {key}')
     require_same(platforms, {'amd64', 'arm64'}, 'image platforms')
     return digest(raw)
+
+
+def verify_signed_at_tag(reference, tag):
+    command('cosign', 'verify', '--certificate-identity', f'{GITHUB_SOURCE}/.github/workflows/on_release_published.yml@refs/tags/{tag}', '--certificate-oidc-issuer', GITHUB_ISSUER, reference)
 
 
 def verify_keyless(reference):
@@ -157,7 +192,7 @@ def sign_keyless_once(reference):
     except RuntimeError:
         pass
     command('cosign', 'sign', '--yes', reference)
-    verify_keyless(reference)
+    await_shown(lambda: verify_keyless(reference), SIGNATURE_NOT_SHOWN, f'the signature of {reference}')
     return True
 
 

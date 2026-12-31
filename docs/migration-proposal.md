@@ -13,11 +13,11 @@ Status: proposal. Unfold and Ploeg can share a repository while retaining indepe
 | Product language and cross-application workflows | System documentation | One source for concepts used by both applications |
 | Service configuration, operations and API schemas | Producing application | A service change should update its contract and guide together |
 
-Ploeg-free operation does not promise offline inference, repository-free chat, or a single binary. Existing standalone Unfold is the starting point. The [architecture](../apps/unfold/docs/architecture.md), [Ploeg execution contract](../apps/unfold/docs/contracts/ploeg-execution.md) and [workspace placement decision](../apps/unfold/docs/adrs/0009-workspace-placement-is-a-session-choice.md) describe its current boundaries.
+Ploeg-free operation does not promise offline inference, repository-free chat, or a single binary. Existing standalone Unfold is the starting point. The [architecture](../apps/unfold/docs/architecture.md), [Ploeg execution contract](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md) and [workspace placement decision](../apps/unfold/docs/adrs/0009-workspace-placement-is-a-session-choice.md) describe its current boundaries.
 
 ## Prove the runner boundary first
 
-Compare the [Unfold engine](../apps/unfold/src/engine.ts) and [runtime adapters](../apps/unfold/src/runtime) with [Ploeg's worker](https://github.com/ploeg-hq/ploeg/blob/development/pkg/worker/worker.go) and [harness contract](https://github.com/ploeg-hq/ploeg/blob/development/pkg/harness/contract.go). Use a small fixture with no paid model calls initially.
+Compare the [Unfold engine](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts) and [runtime adapters](https://github.com/unfold-hq/unfold/tree/3670ecc3d/apps/unfold/src/runtime) with [Ploeg's worker](https://github.com/ploeg-hq/ploeg/blob/development/pkg/worker/worker.go) and [harness contract](https://github.com/ploeg-hq/ploeg/blob/development/pkg/harness/contract.go). Use a small fixture with no paid model calls initially.
 
 Run the same task in two ways: standalone Unfold with no Ploeg configuration or service, and an explicitly Ploeg-admitted execution. Compare start identity, workspace preparation, harness input, interruption and returned evidence. Unfold's sequential role runs and Ploeg's operator Run are different objects; preserve that mapping.
 

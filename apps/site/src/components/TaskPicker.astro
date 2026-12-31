@@ -1,0 +1,140 @@
+---
+import { DEMO_REPLAY_PATH } from '../config/site.ts';
+import { TASK_EXAMPLES } from '../data/task-examples.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).examples;
+---
+
+<div class="picker split">
+  <fieldset>
+    <legend class="type-heading">{t.pick}</legend>
+    <div class="choices choices--stack">
+      {TASK_EXAMPLES.map(({ id }, index) => <label class="choice">
+        <input type="radio" name="example" value={id} checked={index === 0} />
+        <span>{t.tasks[id].name}</span>
+      </label>)}
+    </div>
+  </fieldset>
+  <div class="courses" aria-live="polite">
+    {TASK_EXAMPLES.map(({ id, workItem, actors }) => <div class="course" data-example={id}>
+      <h2>{t.tasks[id].result}</h2>
+      <ol class="panel">
+        {t.tasks[id].steps.map((step, index) => <li class:list={{ yours: actors[index] === 'you' }}>
+          <strong>{t.actors[actors[index] ?? 'agent']}</strong>
+          <span>{step}</span>
+        </li>)}
+      </ol>
+      <p class="caption">
+        {t.example} <a href={`${DEMO_REPLAY_PATH}#work/${workItem}`}>{t.demo}</a>
+      </p>
+    </div>)}
+  </div>
+</div>
+
+<style is:global>
+  .picker:has([value='window']:checked) [data-example='window'],
+  .picker:has([value='rounding']:checked) [data-example='rounding'],
+  .picker:has([value='sources']:checked) [data-example='sources'],
+  .picker:has([value='cart']:checked) [data-example='cart'] {
+    display: block;
+  }
+</style>
+
+<style>
+  .picker {
+    align-items: start;
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: var(--space-4);
+    padding: 0;
+  }
+
+  .course {
+    display: none;
+  }
+
+  h2 {
+    margin-bottom: var(--space-5);
+    font-size: var(--text-2xl);
+  }
+
+  ol {
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr);
+    gap: var(--space-3);
+    max-width: none;
+    padding: 0.75rem var(--space-4);
+    line-height: 1.4;
+    animation: turn 320ms calc(var(--turn) * 90ms) var(--ease-out) both;
+  }
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  li:nth-child(1) {
+    --turn: 0;
+  }
+
+  li:nth-child(2) {
+    --turn: 1;
+  }
+
+  li:nth-child(3) {
+    --turn: 2;
+  }
+
+  li:nth-child(4) {
+    --turn: 3;
+  }
+
+  li:nth-child(5) {
+    --turn: 4;
+  }
+
+  li:nth-child(6) {
+    --turn: 5;
+  }
+
+  li:nth-child(7) {
+    --turn: 6;
+  }
+
+  strong {
+    font-weight: var(--weight-semibold);
+  }
+
+  @keyframes turn {
+    from {
+      opacity: 0;
+      transform: translateX(-0.75rem);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    li {
+      grid-template-columns: 6.75rem minmax(0, 1fr);
+      padding-inline: var(--space-3);
+    }
+  }
+</style>

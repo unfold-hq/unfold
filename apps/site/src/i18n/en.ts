@@ -1,113 +1,8 @@
 export const en = {
-  redesign: {
-    heroLine: 'Agents work.',
-    heroAccent: 'You decide.',
-    heroIntro:
-      'Turn a Work Item into a pull request with AI agents, explicit budgets and evidence you can inspect. You decide what gets merged.',
-    explore: 'Explore a Shift',
-    source: 'Read the source',
-    category: 'Self-hosted agent orchestration',
-    assemblyCaption: 'One Work Item. Unfolded into evidence.',
-    unfoldAgain: 'Unfold again',
-    architecture: 'Architecture',
-    menu: 'Menu',
-    recorded: 'Recorded demo',
-    handoff: 'The handoff is yours.',
-    handoffNote: 'Code, checks and a review. Nothing merged.',
-    implementation: 'Implementer',
-    independent: 'Reviewer',
-    testsPass: '3 checks pass',
-    localResult: 'Local demo result',
-    oneChange: '1 file changed',
-    demoBadge: 'Deterministic demo · no model calls · no spend',
-    proof: [
-      'Apache-2.0 licensed',
-      'Self-hosted on Kubernetes',
-      'Your models via LiteLLM',
-      'Experimental · 0.x',
-    ],
-    howKicker: '01 / THE WORK, MADE VISIBLE',
-    howTitle: 'One Shift. Every step in view.',
-    howIntro:
-      'A rounding bug. An implementer. An independent reviewer. Explore the recorded evidence from the deterministic demo that ships with Unfold.',
-    stageLabel: 'Explore the recorded Shift',
-    play: 'Play the Shift',
-    pause: 'Pause',
-    replay: 'Replay the Shift',
-    complete: 'Shift complete. The result is ready for human review.',
-    stages: [
-      {
-        label: 'The Work Item',
-        title: 'Start with a clear piece of work.',
-        text: 'The order service rounds 1.005 to 1.00 instead of 1.01. The Work Item asks for a minimal fix and independent verification.',
-      },
-      {
-        label: 'The implementer',
-        title: 'Reproduce. Change. Check.',
-        text: 'The implementer reproduces the failing tests, changes one line, then runs the checks again. The outputs stay with the Shift.',
-      },
-      {
-        label: 'The reviewer',
-        title: 'A second Run checks the work.',
-        text: 'The reviewer independently runs the checks and approves the change. That approval is evidence for a person to assess.',
-      },
-      {
-        label: 'Your decision',
-        title: 'The agents stop. You decide.',
-        text: 'When you run the local demo, the change stays on your machine. Ploeg’s unattended worker workflow can open a pull request on your forge. Human review, merging and release stay with you.',
-      },
-    ],
-    baseline: 'Before the fix',
-    after: 'After the fix',
-    reviewChecks: 'Independent review',
-    passed: 'passed',
-    failed: 'failed',
-    command: 'Recorded command',
-    diff: 'Recorded change · src/order.js',
-    objective: 'Work Item objective',
-    budget: 'Authorized demo budget',
-    spent: 'Demo spend',
-    reviewVerdict: 'Reviewer verdict',
-    approved: 'Approved',
-    merged: 'Merged',
-    no: 'No',
-    recording: 'Inspect the complete recording',
-    recordingNote: 'Every event, its recorded timing and the original Unfold interface.',
-    controlLine: 'The last word',
-    controlAccent: 'is yours.',
-    controlNote: 'Agents propose changes. People accept, merge and release.',
-    guardKicker: '02 / BOUNDED BY DESIGN',
-    guardTitle: 'Give agents work. Keep control.',
-    guardIntro:
-      'Inspect the change, trace the checks and decide whether the result is ready. When a Shift cannot finish, it stops for human attention.',
-    archKicker: '03 / UNDER THE SURFACE',
-    archTitle: 'One product. Clear responsibilities.',
-    archIntro:
-      'Ploeg authorizes and budgets managed execution. Unfold is where you start, steer and inspect the work. Both ship from one repository, under one Unfold version.',
-    cluster: 'MANAGED EXECUTION',
-    front: 'Browser / VS Code',
-    engine: 'Authorization · budgets · orchestration',
-    store: 'Shift record',
-    gateway: 'Model gateway',
-    providers: 'Your model providers',
-    forge: 'Your forge',
-    pullRequest: 'Pull request + evidence',
-    architectureNote:
-      'Conceptual view. Pull request publication is available in Ploeg’s unattended worker workflow; Unfold’s managed candidate path does not publish yet.',
-    workerPath: 'Unattended worker workflow',
-    openKicker: '04 / BUILD WITH YOUR EYES OPEN',
-    openTitle: 'Open source. On your terms.',
-    openIntro:
-      'Run Unfold on your infrastructure, inspect its source and connect your own providers through LiteLLM. It is experimental software, used on its owner’s backlog.',
-    statusTitle: 'What exists. What comes next.',
-    pricingTitle: 'A clear model for hosted work.',
-    signupKicker: 'FOLLOW THE WORK',
-    signupTitle: 'Be part of what unfolds next.',
-  },
   meta: {
-    homeTitle: 'Unfold: from Work Item to a pull request you review',
+    homeTitle: 'Unfold: give the routine work away, keep the thinking',
     homeDescription:
-      'Unfold runs AI agents on your Work Items within a budget set before work starts, and stops at a pull request for a person to review. Self-hosted, open source, experimental.',
+      'Unfold gives bugs, tests and updates to AI agents on a model you choose, so the limit of your own subscription is left for architecture and design. Open source, on your own servers.',
     privacyTitle: 'Privacy statement',
     privacyDescription:
       'What the Unfold sign-up form stores, why, for how long, and how to withdraw.',
@@ -117,25 +12,37 @@ export const en = {
     problemDescription: 'The sign-up form could not save your details.',
     notFoundTitle: 'Page not found',
     notFoundDescription: 'This page does not exist.',
-    ogImageAlt: 'Unfold',
-    featuresTitle: 'Every feature, with its status',
+    shareTitle: 'Give the routine work away',
+    shareText: 'Agents do it on a model you choose. You keep your limit for the thinking.',
+    ogImageAlt: 'Unfold: give the routine work away',
+    featuresTitle: 'What Unfold does for you',
     featuresDescription:
-      'The full list of what Unfold and Ploeg do today and what is planned, tagged Available, In Labs, Experimental or Planned, and filterable by audience and category.',
-    integrationsTitle: 'Integrations, and how to add your own',
-    integrationsDescription:
-      'What Unfold connects to today, the open standards it speaks, the adapters planned next, and how a new tracker, forge or billing tool plugs in as an adapter.',
-    agenciesTitle: 'Unfold for agencies',
-    agenciesDescription:
-      'Hand client work to AI agents within a budget set first, see the cost per client, and send one billing line per accepted Work Item. Self-hosted today; hosted for agencies is planned.',
-    teamsTitle: 'Unfold for engineering leads',
-    teamsDescription:
-      'Budgets approved before any model call, a plain reason for every Work Item that waits on a person, a tamper-evident audit trail and every AI-written change marked.',
-    developersTitle: 'Unfold for developers',
-    developersDescription:
-      'Hand a tracker task to AI agents from your tracker, VS Code, Claude Code or an MCP app, follow every Run, and take over the branch and hand it back.',
-    platformTitle: 'Unfold for platform engineers',
-    platformDescription:
-      'One Helm chart on your own Kubernetes. Per-Run model keys capped to a budget, a push proxy to the Run’s own branch, default-deny network policies and signed Ploeg releases.',
+      'Twelve moments from a working day with AI agents, and what Unfold does about each of them.',
+    tryTitle: 'See Unfold work, and try it yourself',
+    tryDescription:
+      'Watch how an idea becomes a change that you approve. Then try Unfold in your browser or on your own computer, with made-up work and at no cost.',
+    desktopPrivacyTitle: 'Privacy of Unfold Desktop Remote',
+    desktopPrivacyDescription:
+      'What the phone app of Unfold Desktop does with your data. It has no account, keeps no usage statistics and talks to no server of ours.',
+    desktopTitle: 'Unfold Desktop, the cockpit of Unfold',
+    desktopDescription:
+      'Your own AI agents and the work you gave away, in one window on your own computer.',
+    articlesTitle: 'What our agents taught us',
+    articlesDescription:
+      'The blog of Unfold: what we counted while building with AI agents, what went wrong and what we think comes next.',
+    changesTitle: 'What is new in Unfold',
+    changesDescription: 'Everything added to Unfold lately, taken from its release notes.',
+  },
+  nav: {
+    features: 'What it does',
+    desktop: 'Desktop',
+    try: 'See it work',
+    changes: 'What is new',
+    blog: 'Blog',
+    docs: 'Documentation',
+    source: 'GitHub',
+    cta: 'Give a task away',
+    menu: 'Menu',
   },
   a11y: {
     skipLink: 'Skip to content',
@@ -144,278 +51,1249 @@ export const en = {
     themeToggle: 'Dark theme',
     switchLocale: 'Lees deze pagina in het Nederlands',
   },
-  nav: {
-    how: 'How it works',
-    pricing: 'Pricing',
-    status: 'Status',
-    signup: 'Join the list',
-    source: 'Source',
-    audiences: 'Who it’s for',
-    features: 'Features',
-    integrations: 'Integrations',
+  home: {
+    title: ['Give the routine work away.', 'Keep the thinking.'],
+    lede: 'Bugs, tests and updates eat up the limit of your AI subscription. Unfold has agents do that work, on a model you choose.',
+    question: 'What could you have given away this week?',
+    hint: 'Tap it away.',
+    routine: {
+      bugs: 'Fixing bugs',
+      tests: 'Writing tests',
+      updates: 'Doing updates',
+      screens: 'Building screens',
+      docs: 'Updating docs',
+    },
+    thinking: {
+      architecture: 'Planning architecture',
+      design: 'Making a design',
+      puzzle: 'Cracking a hard problem',
+    },
+    line: {
+      full: 'Your limit is gone.',
+      one: 'One gone. That makes room.',
+      some: '{given} gone. That makes room.',
+      all: 'All gone. Now there is room.',
+      keep: 'That is thinking. Keep it.',
+    },
+    story: {
+      title: 'This is how it comes back.',
+      task: 'One made-up task from our demo: show the delivery window with the order.',
+      steps: [
+        'You give the task away.',
+        'Builds it and runs the tests.',
+        'Finds a mistake. The time zone is wrong.',
+        'Fixes it.',
+        'Approves it.',
+        'You read what changed and merge.',
+      ],
+      demo: 'See this task in the demo',
+      page: 'Read how to give tasks away',
+    },
+    cockpit: {
+      title: 'And this is where you sit.',
+      lede: 'Unfold Desktop is the cockpit. On one side your own agents, at the work you keep. On the other the work you gave away.',
+      page: 'Look inside the cockpit',
+    },
+    recognise: 'Which line do you know?',
+    all: 'Everything Unfold does for you',
   },
-  hero: {
-    eyebrow: 'Open source · self-hosted · experimental',
-    title: 'Turn Work Items into pull requests that are ready for review.',
-    lede: 'You give Unfold a unit of work. It runs AI agents on it within a budget set before work starts, and stops when a pull request is ready for a person to read. Merging stays with you.',
-    primary: 'Join the list',
-    secondary: 'See how it works',
-    source: 'Or read the source',
-    demoNote:
-      'The animations and the recording on this page come from the deterministic demo. It runs a fixed fixture, makes no model calls and spends nothing.',
-    visual: {
-      label:
-        'Animation: a Work Item takes off as a paper plane, passes a writer Run, the checks and a reviewer Run, and lands as a pull request that waits for a person.',
-      workItem: 'Work Item',
-      writer: 'Writer Run',
-      checks: 'Checks pass',
-      reviewer: 'Reviewer approves',
-      pullRequest: 'Pull request',
-      waiting: 'Waiting for your review',
-      merge: 'Merging is your call',
+  examples: {
+    pick: 'Follow a task',
+    actors: { you: 'You', agent: 'Agent', second: 'Second agent', unfold: 'Unfold' },
+    tasks: {
+      window: {
+        name: 'Show the delivery window with the order',
+        result: 'The mistake was fixed before you saw it.',
+        steps: [
+          'Give the task away. The budget is already set.',
+          'Builds it and runs the tests.',
+          'Finds a mistake: it ignores the time zone.',
+          'Fixes it.',
+          'Approves it.',
+          'Read what changed, and merge.',
+        ],
+      },
+      rounding: {
+        name: 'Round half cents the same way everywhere',
+        result: 'You only look where it counts.',
+        steps: [
+          'Give the task away. The budget is already set.',
+          'Makes one rule for rounding, with a test.',
+          'Reviews it and leaves the decision to you.',
+          'Shows you the risky part first: a test is gone.',
+          'Look there, and decide.',
+        ],
+      },
+      sources: {
+        name: 'Write the part about the size of the market',
+        result: 'One question, one line from you, and it goes on.',
+        steps: [
+          'Give the task away. The budget is already set.',
+          'Lists the sources.',
+          'Stops and asks: the figures end in 2023. Is that all right?',
+          'Answer in one line.',
+          'Goes on where it stopped.',
+          'Read it, and merge.',
+        ],
+      },
+      cart: {
+        name: 'Refuse negative amounts in the cart',
+        result: 'It stops by itself, instead of trying all day.',
+        steps: [
+          'Give the task away. The budget is already set.',
+          'Builds it and runs the tests.',
+          'Asks for changes.',
+          'Makes them.',
+          'Is still not happy.',
+          'Stops the work and says where it got stuck.',
+          'Decide what happens next.',
+        ],
+      },
+    },
+    example: 'A made-up task from our demo.',
+    demo: 'Open it there',
+  },
+  features: {
+    title: 'Do you know this day?',
+    lede: 'Twelve moments from a working day with AI agents. Pick one, and see what Unfold does about it.',
+    limit: 'Your limit',
+    film: 'Rather see it first? The film takes {seconds} seconds.',
+    ask: 'Want a different day?',
+    proof: 'This is Unfold, with made-up work.',
+    openDemo: 'Open it in the demo',
+    guide: 'Read how it works',
+    toKnow: 'Good to know',
+    also: 'Also familiar?',
+    pages: {
+      'save-your-limit': {
+        name: 'Save your limit for thinking',
+        reader: 'For anyone who works with an AI subscription all day',
+        title: 'It is two o’clock. Your limit is gone.',
+        description:
+          'Give bugs, tests and updates to agents on a model you choose, and keep the limit of your own AI subscription for architecture and design.',
+        answer:
+          'It went to a bug, an update and an export. Give that work to agents, on a model you choose for it. Then your own limit is left for the design.',
+        points: [
+          {
+            title: 'Another model for the routine work',
+            text: 'You choose the model for each step. It can be an open model, or a model you run yourself.',
+          },
+          {
+            title: 'Your best model for yourself',
+            text: 'Architecture, design and hard problems stay in your own subscription.',
+          },
+          {
+            title: 'You see whether it is good enough',
+            text: 'Unfold counts how often the work was right the first time. Disappointed? Put another agent there.',
+          },
+        ],
+        limit:
+          'The agents do not run on your subscription: you need access to a model, or you run one yourself. How much it saves you depends on your work.',
+        ask: 'Want your limit back?',
+        still:
+          'Choosing an agent and a model for building and for reviewing, with example numbers.',
+      },
+      'hand-off': {
+        name: 'Give tasks away',
+        reader: 'For anyone with more tasks than hours',
+        title: 'That task has been there since summer.',
+        description:
+          'Give a task from your tracker to a team of AI agents and get back a pull request that is ready to read.',
+        answer:
+          'Give it to a team of agents. One builds it and runs the tests. A second one reviews it and sends back what is wrong. You get a pull request that is ready to read.',
+        points: [
+          {
+            title: 'From the tracker you have',
+            text: 'Assign the task in ClickUp or Vikunja, as you would to a colleague. Or start the work in Unfold itself.',
+          },
+          {
+            title: 'A vague task gets a question first',
+            text: 'Unfold checks whether the task is clear before an agent starts on it.',
+          },
+          {
+            title: 'You merge. Always.',
+            text: 'Unfold opens the pull request and never merges it.',
+          },
+        ],
+        limit: 'Not every task works out. Then the work stops and you read why.',
+        ask: 'Want to give that task away?',
+        still: 'A task in Unfold: four turns by agents, then your review, then merged.',
+      },
+      'what-needs-you': {
+        name: 'See what waits on you',
+        reader: 'For anyone who runs several agents at once',
+        title: 'Five agents running. Which one waits on you?',
+        description:
+          'One list of everything that waits on you, and why: a question, a pull request or an agent that got stuck.',
+        answer:
+          'One list says what waits on you, and why. A question, a pull request, an agent that got stuck. Everything else goes on without you.',
+        points: [
+          {
+            title: 'Answer in one line',
+            text: 'The agent says what it cannot decide. You answer, and the work goes on where it stopped.',
+          },
+          {
+            title: 'A nudge when it matters',
+            text: 'In your browser or in VS Code, only when something waits on you.',
+          },
+          {
+            title: 'Back after a day?',
+            text: 'Unfold lists what is ready and what got stuck since your last visit.',
+          },
+        ],
+        limit: 'Messages in Slack and on your phone exist too, but we have not tried them widely.',
+        ask: 'Want one list of what waits on you?',
+        still: 'The list in Unfold: each piece of work that waits, with the reason beside it.',
+      },
+      steer: {
+        name: 'Steer and take over',
+        reader: 'For developers who see it go wrong halfway',
+        title: 'It is running that test for the sixth time.',
+        description:
+          'Unfold warns you when an AI agent goes round in circles. Correct it with one sentence, or take the work over in your own editor.',
+        answer:
+          'Unfold warns you when an agent goes round in circles or starts on something else. You say in one sentence what it should do. A fresh agent goes on with your words and the work that is already there.',
+        points: [
+          {
+            title: 'Or finish it yourself',
+            text: 'Take the task over in your own editor. The agent stops at a safe point, and you go on from its branch.',
+          },
+          {
+            title: 'Hand it back',
+            text: 'Leave a note, and the agents finish the rest.',
+          },
+          {
+            title: 'Read along',
+            text: 'See live what an agent thinks, runs and changes.',
+          },
+        ],
+        limit: 'Unfold only warns. You stop an agent, or the budget you set does.',
+        ask: 'Want a warning before the sixth time?',
+        still: 'The warning in Unfold: the agent runs the same command again and again.',
+      },
+      review: {
+        name: 'Know where to look',
+        reader: 'For anyone who has to approve the work of agents',
+        title: 'All tests pass. Would you merge this?',
+        description:
+          'Unfold starts a review with what the task never asked for: a test that disappeared, a price that changed, code about money.',
+        answer:
+          'Unfold starts with what the task never asked for: a test that disappeared, a price that changed, code about money. After that you read the rest.',
+        points: [
+          {
+            title: 'A second agent looked first',
+            text: 'What it found and what was fixed is there for you to read.',
+          },
+          {
+            title: 'Words and amounts apart',
+            text: 'What your customers read or pay is in a list of its own, with the old and the new.',
+          },
+          {
+            title: 'Send it back in your own words',
+            text: 'Say what is missing, and the agents go on in the same pull request.',
+          },
+        ],
+        limit: 'These are fixed rules, not a guarantee. The judgement stays yours.',
+        ask: 'Want to know where to look?',
+        still:
+          'A review in Unfold: a removed test, changed agent instructions and code about money first, then the words and amounts that change.',
+      },
+      'in-your-editor': {
+        name: 'Work from your own editor',
+        reader: 'For anyone who has enough tabs open',
+        title: 'Not another tab.',
+        description:
+          'Follow tasks, answer questions and review work from VS Code, Claude Code, Claude or ChatGPT.',
+        answer:
+          'Follow your tasks, answer questions and review the work in VS Code or Claude Code. Or ask Claude or ChatGPT how it is going.',
+        points: [
+          {
+            title: 'VS Code',
+            text: 'See what waits on you, and open an agent’s branch to look for yourself.',
+          },
+          {
+            title: 'Claude Code',
+            text: 'Give your half-finished change to a team, or take over what an agent was doing.',
+          },
+          {
+            title: 'Claude and ChatGPT',
+            text: 'Connect Unfold over MCP. Anything that costs money asks for your yes first.',
+          },
+        ],
+        limit:
+          'JetBrains, Zed and Neovim can connect too, but nobody has tried that in a real installation yet.',
+        ask: 'Want to stay in your editor?',
+        still: 'Unfold in VS Code: the list of what waits on the left, a task on the right.',
+      },
+      budget: {
+        name: 'Set the budget first',
+        reader: 'For whoever pays the bill',
+        title: 'The agent ran all night.',
+        description:
+          'With Unfold the budget is fixed before an AI agent starts. When it is used up, the work stops and you hear why.',
+        answer:
+          'And so did the bill. With Unfold the budget is fixed before an agent starts. When it is used up, the work stops and you hear why.',
+        points: [
+          {
+            title: 'Per attempt and per team',
+            text: 'A budget for one attempt, and one for the whole team per day, week or month.',
+          },
+          {
+            title: 'No silent second round',
+            text: 'Trying again costs money, so Unfold says so and waits for your yes.',
+          },
+          {
+            title: 'A warning in time',
+            text: 'VS Code tells you when half, 80 percent and all of the budget is used.',
+          },
+        ],
+        limit:
+          'The budget covers what the models cost, not your servers. A request that is under way is still finished, so it can end a little higher.',
+        ask: 'Want to sleep while they work?',
+        still:
+          'Unfold offers to start a task and says what it can cost: at most $5.00 for one attempt.',
+      },
+      results: {
+        name: 'Compare your agents',
+        reader: 'For whoever chooses the agents for a team',
+        title: 'Everybody has a favourite. Nobody has numbers.',
+        description:
+          'Unfold counts how often each AI agent gets your work right the first time, how long it takes and what it costs.',
+        answer:
+          'Unfold counts how often each agent gets the work right the first time, how long a task takes and what it costs. You choose by what your own tasks show.',
+        points: [
+          {
+            title: 'Cost per task and per client',
+            text: 'Every attempt counts, also the ones you turned down. You can take it along as a file for your books.',
+          },
+          {
+            title: 'No number before there is one',
+            text: 'Under five tasks Unfold shows no result for an agent.',
+          },
+          {
+            title: 'Put the best one to work',
+            text: 'Choose the better agent for a step, right from the results.',
+          },
+        ],
+        limit:
+          'The numbers are about your tasks. They say nothing about how a model does elsewhere.',
+        ask: 'Want numbers of your own?',
+        still:
+          'Results per agent in Unfold, with example numbers: right first time, time and cost.',
+      },
+      'switch-models': {
+        name: 'Switch models when you like',
+        reader: 'For anyone who does not want to be tied to one supplier',
+        title: 'Next month another model will be better.',
+        description:
+          'Put another AI model on one step and compare. Your tasks and results stay in Unfold, not in the subscription of one supplier.',
+        answer:
+          'Put it on one step and see how it does. Your tasks, agreements and results are in Unfold, not in the subscription of one supplier. The rest of your work stays as it is.',
+        points: [
+          {
+            title: 'Five tasks on trial',
+            text: 'Let a new agent do the next five tasks beside the one you have, and compare.',
+          },
+          {
+            title: 'A model for each step',
+            text: 'One agent builds, another one reviews, each with a model that suits it.',
+          },
+          {
+            title: 'Choose for one task',
+            text: 'Something difficult? Take a stronger agent for that task only.',
+          },
+        ],
+        limit: 'Each model needs its own access, and has its own costs. Unfold sells no models.',
+        ask: 'Want to be free to switch?',
+        still:
+          'The step that builds in Unfold: its agent and model, how often the work was right the first time, and a button to try another agent beside it.',
+      },
+      refine: {
+        name: 'From idea to tasks',
+        reader: 'For whoever talks to clients',
+        title: '“Could you have a quick look at this?”',
+        description:
+          'Drop a prototype, mails and notes. Unfold writes the stories, shows where each one comes from and asks what is still open.',
+        answer:
+          'Drop the prototype, the mails and your notes into Unfold. It writes the stories, shows where each one comes from and asks what is still open. You approve them one by one.',
+        points: [
+          {
+            title: 'What nobody asked for',
+            text: 'Unfold sets apart what is in the prototype but in none of the conversations.',
+          },
+          {
+            title: 'An estimate from your own work',
+            text: 'Approved stories add up to an amount, based on work you finished before.',
+          },
+          {
+            title: 'Straight on to building',
+            text: 'Start a team of agents on an approved story with one click.',
+          },
+        ],
+        limit: 'This part is new and has been used on few real projects.',
+        ask: 'Want that mail turned into tasks?',
+        still:
+          'A story in Unfold: what has to work, and the sentences from the client that it comes from.',
+      },
+      'your-own-servers': {
+        name: 'Keep it on your own servers',
+        reader: 'For whoever answers for security',
+        title: '“Where does our code go?”',
+        description:
+          'Unfold and its AI agents run on your own servers. You choose which model reads your code, including one you run yourself.',
+        answer:
+          'Nowhere you did not choose. Unfold and the agents run on your own servers. You decide which model reads along, and that can be one you run yourself.',
+        points: [
+          {
+            title: 'Every agent in a closed room',
+            text: 'It only gets the keys for that one task, and they stop working when the task is done.',
+          },
+          {
+            title: 'See who read along',
+            text: 'Unfold shows which models worked on your code and where every part runs.',
+          },
+          {
+            title: 'Open source',
+            text: 'All code that runs on your servers is public under Apache-2.0. We keep none of it back.',
+          },
+        ],
+        limit:
+          'You need a Kubernetes cluster. Your repositories stay where they are now, on GitHub, GitLab or Forgejo. A version that we run for you does not exist yet.',
+        ask: 'Want to keep your code in house?',
+        still:
+          'The choice of a model in Unfold. Each one says where it runs: at its supplier or on your own server.',
+      },
+      record: {
+        name: 'Look back who did what',
+        reader: 'For whoever has to explain it later',
+        title: 'Who approved this?',
+        description:
+          'Unfold records who gave a task away, which AI agent wrote the code, what the review found and who merged it.',
+        answer:
+          'Unfold records who gave the task away, which agent wrote the code, what the second agent found and who merged it. Each action of a person names the app they used and whether they confirmed it.',
+        points: [
+          {
+            title: 'You recognise AI work',
+            text: 'Pull requests, comments and commits say that an agent wrote them.',
+          },
+          {
+            title: 'Changing it afterwards shows',
+            text: 'What people do in Unfold forms a chain. Whoever alters one record breaks it.',
+          },
+          {
+            title: 'Take it along',
+            text: 'Download who did what as CSV or JSON.',
+          },
+        ],
+        limit:
+          'A record does not prove that the code is good. And keep a copy elsewhere: only that gives away somebody who rewrites the whole chain.',
+        ask: 'Want to have the answer ready?',
+        still:
+          'A finished task in Unfold: the pull request, the checks, who approved it and who merged it, with the times.',
+      },
     },
   },
-  loop: {
-    title: 'From Work Item to pull request',
+  audiences: {
+    title: 'Who it is for',
+    pages: {
+      'agency-owners': {
+        name: 'Unfold for agencies',
+        short: 'Agency owners',
+        reader: 'For owners of a digital agency',
+        title: 'Done sooner. Billed less.',
+        description:
+          'If you bill by the hour, AI makes your own invoice smaller. Let agents do the routine work and bill each approved task, with the cost per client beside it.',
+        answer:
+          'Bill the task and what you gain stays yours. Agents do the routine work, your people approve it. Unfold keeps track of what every task cost, per client.',
+        points: [
+          {
+            title: 'Know beforehand what it may cost',
+            text: 'You set a budget per attempt and per team. When it is gone, the work stops.',
+          },
+          {
+            title: 'The cost per client',
+            text: 'Every attempt counts, also the ones you turned down. So you know what a task really cost you.',
+          },
+          {
+            title: 'One line per approved task',
+            text: 'Unfold can put it in Simplicate or in a file, at the price you enter. This is new and not tested widely yet.',
+          },
+        ],
+        limit:
+          'How much sooner it is done depends on your work. For now you install Unfold yourself, on your own Kubernetes cluster. A version that we run for you does not exist yet.',
+        ask: 'Which task do you start with?',
+      },
+      'software-developers': {
+        name: 'Unfold for developers',
+        short: 'Developers',
+        reader: 'For developers',
+        title: 'One fun ticket. Four nobody wants.',
+        description:
+          'Keep the ticket you feel like doing and give the rest to AI agents. They come back as pull requests that you read and merge.',
+        answer:
+          'Keep the ticket you feel like doing. The rest goes to agents: one builds it and runs the tests, a second one reviews it. You read the pull request, as you would a colleague’s.',
+        points: [
+          {
+            title: 'Your own limit stays free',
+            text: 'The agents run on a model you choose, apart from your own AI subscription.',
+          },
+          {
+            title: 'You stay in your editor',
+            text: 'See what waits on you in VS Code or Claude Code, and open an agent’s branch from there.',
+          },
+          {
+            title: 'You can always take over',
+            text: 'When it goes wrong, one sentence puts it right. Or you finish it yourself on its branch.',
+          },
+        ],
+        limit:
+          'Not every task works out. Then the work stops and you read why. Merging is always up to you.',
+        ask: 'Which ticket do you give away?',
+      },
+      'product-owners': {
+        name: 'Unfold for product owners',
+        short: 'Product owners',
+        reader: 'For product owners',
+        title: 'Exactly what you wrote. Not what you meant.',
+        description:
+          'Unfold asks the question your ticket leaves open before an AI agent starts. You approve every story.',
+        answer:
+          'An agent builds what it says. So Unfold first asks what is missing. You answer in one line, and that answer goes along to the agents.',
+        points: [
+          {
+            title: 'From an email to a story',
+            text: 'Drag emails, notes and a prototype into Unfold. It writes the stories and shows where each one comes from.',
+          },
+          {
+            title: 'You approve every story',
+            text: 'Without your yes, a story does not go to the agents.',
+          },
+          {
+            title: 'A question halfway, too',
+            text: 'When an agent cannot decide something, it stops and asks you.',
+          },
+        ],
+        limit:
+          'Unfold does not find every question that is missing. And writing stories is new, and used on few real projects so far.',
+        ask: 'Which question is missing in your ticket?',
+      },
+      'decision-makers': {
+        name: 'Unfold for decision makers',
+        short: 'Decision makers',
+        reader: 'For whoever decides about AI',
+        title: 'The AI bill is in. What did you get for it?',
+        description:
+          'Unfold puts the cost of AI agents beside the task: what it cost, whether it got done and who approved it.',
+        answer:
+          'Unfold puts the cost beside the task. You see what it cost, whether it got done and who approved it. Then you decide on numbers from your own work.',
+        points: [
+          {
+            title: 'A maximum beforehand',
+            text: 'Per attempt, and per team for a day, week or month. When it is gone, the work stops.',
+          },
+          {
+            title: 'A name with every yes',
+            text: 'Unfold records who gave a task away, which agent wrote the code and who merged it.',
+          },
+          {
+            title: 'Nothing ties you down',
+            text: 'Unfold is open source and runs on your own servers, with the models you choose.',
+          },
+        ],
+        limit:
+          'Unfold only counts the work that goes through Unfold. The separate AI subscriptions of your people are not in it. Whether it pays for itself, your own work has to show.',
+        ask: 'Want to know what it brings in?',
+      },
+      sales: {
+        name: 'Unfold for sales',
+        short: 'Sales',
+        reader: 'For sales and account managers',
+        title: '“You use AI, don’t you? Then it can be cheaper.”',
+        description:
+          'An answer for clients who ask for a discount because you use AI: a price per task, and a person who approves every task.',
+        answer:
+          'Just say yes. Agents do the routine work, a person approves every task, and you can show who that was. Then you talk about the work and not about hours.',
+        points: [
+          {
+            title: 'Show who said yes',
+            text: 'Every task says who gave it away, which agent built it and who approved it.',
+          },
+          {
+            title: 'An update without code',
+            text: 'Unfold lists for your client what is done and what waits, without prices or code. You read it and send it yourself.',
+          },
+          {
+            title: '“Where does our code go?”',
+            text: 'That question comes too. The answer: to your own servers, and to the model you choose.',
+          },
+        ],
+        limit:
+          'Unfold writes no quotes and sends nothing to your client. What you ask for a task is up to you.',
+        ask: 'Want to see it for yourself first?',
+      },
+    },
+  },
+  desktop: {
+    name: 'Unfold Desktop',
+    reader: 'The cockpit of Unfold, on your own computer',
+    title: 'Six windows open. Where was I?',
+    answer:
+      'Unfold Desktop makes it one window. On one side your own agents, at the work you keep. On the other the work you gave away, and what it needs from you.',
+    points: [
+      {
+        title: 'Your own agents, side by side',
+        text: 'Start Claude Code or Codex on your own subscription. Each task gets its own copy of the code, so they stay out of each other’s way.',
+      },
+      {
+        title: 'Give it away while you think of it',
+        text: 'Type what has to change. Unfold makes a task of it and says what it may cost at most. Nothing runs before you press Start.',
+      },
+      {
+        title: 'Go on where an agent stopped',
+        text: 'Open its branch in the app and finish it yourself, or let your own agent do it.',
+      },
+    ],
+    limit:
+      'The app sends no usage data. Once a day it asks unfoldhq.dev for a newer version. It is free for your own work, but its source is not public, as that of Unfold is. Without an Unfold of your own you can use it for your own agents, and not to give work away.',
+    still:
+      'Unfold Desktop: three tasks for your own agents on the left, a conversation with one of them in the middle, and on the right a task that is ready to give away for at most $5.00.',
+    proof: 'This is Unfold Desktop, with made-up work.',
+    phone: {
+      title: 'You are on the couch. Your agent has a question.',
+      text: 'Unfold Desktop Remote is the app for your phone. You read what the agent asks and answer it, and it goes on working on your computer.',
+      how: 'The app talks to your own computer, over your own network. There is no account and no server in between. An alert reaches you only while the app is connected.',
+      state: 'It is coming. As soon as you can get it, it says so here.',
+      privacy: 'What the app does with your data',
+      still:
+        'Unfold Desktop Remote on a phone: the agent wants to know whether the delivery fee goes back too, and the answer is typed below it: “No, the delivery fee stays with us.”',
+      proof: 'This is Unfold Desktop Remote, with made-up work.',
+    },
+    soon: {
+      state: 'You cannot download it yet.',
+      action: 'Tell me when I can',
+      ask: 'Want it on your computer?',
+      lead: 'You cannot download it yet. Leave your email address, and you hear from us as soon as you can.',
+    },
+    now: {
+      action: 'Download the app',
+      ask: 'Got the app? Give a task away.',
+      title: 'Download Unfold Desktop',
+      version: 'Version {version}, {date}. Free for your own work.',
+      button: 'Download for {system}',
+      size: '{size} MB',
+      start: 'The first start',
+      channels: 'Or get it here',
+      check: 'Check your download',
+      checkText: 'The SHA-256 of each file:',
+      need: 'You also need Git, and Claude Code or Codex with a subscription of your own.',
+      systems: {
+        mac: {
+          name: 'Mac',
+          needs: 'With an Apple chip, M1 or newer',
+          steps: [
+            'Open the file and drag the app to Applications.',
+            'Open the app. Your Mac says it cannot check it, because we have not registered it with Apple yet. Choose Done.',
+            'Within an hour, go to System Settings, Privacy & Security. Choose Open Anyway at the bottom.',
+          ],
+        },
+        windows: {
+          name: 'Windows',
+          needs: 'Windows 10 and 11',
+          steps: [
+            'Open the file. If your browser holds it back, choose Keep.',
+            'Windows says it protected your PC, because we have not registered the app with Microsoft yet. Choose More info, and then Run anyway.',
+            'No Run anyway? Then your computer or your employer allows no apps without a signature.',
+          ],
+        },
+        linux: {
+          name: 'Linux',
+          needs: 'x86-64, as an AppImage',
+          steps: [
+            'Make the file executable in its properties, or with chmod +x.',
+            'Open it. There is nothing to install.',
+          ],
+        },
+      },
+    },
+  },
+  scenes: {
+    windows: {
+      legend: 'How do you want to see your work?',
+      six: 'Six windows',
+      one: 'One window',
+      before: 'Three of them wait for you. Which ones?',
+      after: 'These three. The rest goes on without you.',
+      you: 'You keep',
+      agents: 'You gave away',
+      list: {
+        refund: {
+          where: 'Terminal',
+          what: 'Refund for half an order',
+          now: 'Asks: the delivery fee too?',
+        },
+        checkout: {
+          where: 'Another terminal',
+          what: 'Sketch the new checkout',
+          now: 'Is thinking',
+        },
+        invoices: {
+          where: 'Another one',
+          what: 'Where do the invoices live?',
+          now: 'Is reading the code',
+        },
+        rounding: {
+          where: 'GitHub',
+          what: 'Round half cents',
+          now: 'Pull request ready',
+        },
+        delivery: {
+          where: 'ClickUp',
+          what: 'Show the delivery window',
+          now: 'Is being built',
+        },
+        export: {
+          where: 'Email',
+          what: 'Export button for orders',
+          now: 'Asks: which format?',
+        },
+      },
+    },
+    limit: {
+      legend: 'Which work may an agent do?',
+      you: 'You',
+      agents: 'Agents',
+      jobs: ['Bug', 'Update', 'Export', 'Bug, again'],
+      hint: 'Tap a block. An agent does it.',
+      message: 'You have reached your limit. Try again at 17:00.',
+      design: 'The design',
+      none: 'The design has to wait.',
+      some: 'There is room for the design.',
+      all: 'At two o’clock you start on the design.',
+    },
+    months: {
+      next: 'Next month',
+      model: 'Who builds',
+      best: 'The best model right now',
+      tasks: 'Your tasks',
+      task: 'Export the orders in the new format',
+      agreements: 'Your agreements',
+      agreement: 'Every change comes with a test',
+      results: 'Your results',
+      earlier: 'Of every model you had before',
+      now: 'Press “Next month” and see what changes.',
+      changed: 'Another model builds. The rest stayed where it was.',
+    },
+    sprints: {
+      label: 'One task that moved on every month since July, until agents got it.',
+      first: 'July',
+      moved: [
+        { month: 'August', why: 'After the holidays.' },
+        { month: 'September', why: 'After the release.' },
+        { month: 'October', why: 'Something came up.' },
+        { month: 'November', why: 'Next sprint. Really.' },
+      ],
+      last: 'December',
+      given: 'Given to the agents.',
+    },
+    terminals: {
+      legend: 'Five agents are running. Find the one that waits on you.',
+      names: ['Broken test', 'Update', 'Invoices', 'Export', 'Docs'],
+      question: 'Drop the old column?',
+      keys: '(y/n)',
+      busy: 'goes on',
+      ask: 'Tap the one that waits on you.',
+      right: 'Found it.',
+      wrong: 'No, that one is busy.',
+      first: 'In one list, it comes first.',
+      again: 'Put them back',
+    },
+    loop: {
+      busy: 'running',
+      warning: 'Unfold: the same command again and again.',
+      question: 'What do you do?',
+      correct: {
+        choice: 'Say what is wrong',
+        you: 'you: Use the clock of the test.',
+        fresh: 'fresh agent, same branch',
+      },
+      takeOver: {
+        choice: 'Take it over',
+        stops: 'agent stops at a safe point',
+        branch: 'agent/window',
+        yours: 'your turn',
+      },
+      leave: {
+        choice: 'Let it run',
+        stops: 'budget used up, the work stops',
+      },
+    },
+    tabs: {
+      note: 'and one more for the agents',
+      legend: 'Where do you work?',
+      apps: { editor: 'VS Code', terminal: 'Claude Code', chat: 'Claude or ChatGPT' },
+      ask: 'What waits on me in Unfold?',
+      question: 'Which time zone applies here?',
+      answer: 'The shop’s.',
+    },
+    night: {
+      budget: 'Your budget for this task',
+      stops: 'At {at} the work stops.',
+      nothing: 'No budget, so nothing starts.',
+      whole: 'Enough for the whole night.',
+      bill: 'The bill: {bill} instead of {whole}.',
+      agreed: 'The bill: {whole}. You knew that before it started.',
+    },
+    opinions: {
+      question: 'Who is right?',
+      count: '{right} of {tasks} right the first time',
+      before: 'Three colleagues, three agents. Choose one.',
+      agents: {
+        expensive: {
+          says: 'The expensive one is just better.',
+          verdict: 'For your work, yes.',
+          why: '{right} of its {tasks} tasks were right the first time.',
+        },
+        cheap: {
+          says: 'That new one costs next to nothing.',
+          verdict: 'Too soon to say.',
+          why: 'It has done {tasks} tasks. Unfold gives a result from {fewest} tasks.',
+        },
+        mine: {
+          says: 'Mine gets it right straight away.',
+          verdict: 'Not always.',
+          why: '{back} of its {tasks} tasks came back. Doing them again takes time and money too.',
+        },
+      },
+    },
+    mail: {
+      subject: 'Re: Re: Re: quick question',
+      tap: 'Tap what your client sends and see what it becomes.',
+      before: 'Every morning somebody finds out too late that nobody goes to a client.',
+      after: 'We type them over now.',
+      parts: {
+        story: {
+          quote: 'I want to see that at eight.',
+          kind: 'A story, ready for your yes',
+          title: 'Visits: list of today',
+          text: 'A visit without a technician stands at the top.',
+        },
+        question: {
+          quote: 'The hours go to our bookkeeping every night.',
+          kind: 'A question for your client',
+          title: 'Which bookkeeping package do the hours go to?',
+          text: 'The link depends on it.',
+        },
+        aside: {
+          quote: 'prototype-final-2.zip',
+          kind: 'Set apart',
+          title: 'Weather',
+          text: 'It is on the screen, but nobody asked for it.',
+        },
+      },
+    },
+    servers: {
+      form: 'Security questions, page 4 of 11',
+      question: '23. Where does AI process our source code?',
+      map: 'Unfold, the agents and their keys and records are on our own servers. The model stands inside or outside, as you choose.',
+      ours: 'Our own servers',
+      outside: 'Outside',
+      parts: ['Unfold', 'The agents', 'Keys and records'],
+      model: 'The model',
+      pick: 'Where does the model run?',
+      supplier: 'At a supplier',
+      own: 'On our own servers',
+      answers: {
+        supplier:
+          'On our own servers. Only what an agent reads for a task goes to a model at a supplier we chose.',
+        own: 'On our own servers, the model included. No AI supplier sees our code.',
+      },
+      copy: 'Copy this answer',
+      copied: 'Copied',
+    },
+    record: {
+      wrote: 'Written by an agent. This is what people did.',
+      you: 'You',
+      nobody: 'Nobody',
+      did: {
+        gave: 'gave the task away',
+        answered: 'answered the agent’s question',
+        approved: 'approved it',
+        next: 'gave the next task away',
+      },
+      takeOff: 'Take my name off',
+      whole: 'Each record is tied to the one before.',
+      broken: 'That shows.',
+      which: 'The record no longer matches its own seal, and Unfold tells which one it is.',
+    },
+    invoices: {
+      question: 'How long does this task take now?',
+      hours: '{hours} hours',
+      hourly: 'Invoice by the hour',
+      fixed: 'Invoice by the task',
+      task: 'Client can cancel an order',
+      hour: '1 hour',
+      one: '1 task',
+      approved: 'Approved by Sanne',
+      total: 'Total',
+      less: '{amount} less, for the same work.',
+    },
+    tickets: {
+      column: 'Assigned to you',
+      question: 'Which one do you keep?',
+      before: 'Tap one. The rest goes away.',
+      after: 'One for you. The rest comes back.',
+      yours: 'Yours',
+      since: {
+        design: 'since yesterday',
+        bug: 'since July',
+        update: 'since March',
+        tests: 'since the last release',
+        export: 'since summer',
+      },
+      list: {
+        design: 'Link with the warehouse',
+        bug: 'Error when the cart is empty',
+        update: 'Update the date library',
+        tests: 'Tests for the discount rules',
+        export: 'Export button for orders',
+      },
+      ready: 'Pull request ready',
+      asks: 'Asks: which format?',
+    },
+    question: {
+      wrote: 'What it said',
+      story: 'Customers can cancel an order.',
+      missing: 'A line is missing here.',
+      asks: 'And if the parcel has already left?',
+      gets: 'What your customer gets',
+      order: 'Order 2041',
+      state: 'On its way',
+      before: { button: 'Cancel', result: 'Cancelled. Your parcel arrives tomorrow.' },
+      choices: {
+        back: {
+          choice: 'Get it back',
+          rule: 'When the parcel is on its way, it comes back to us.',
+          button: 'Cancel',
+          result: 'Cancelled. The courier brings it back.',
+        },
+        late: {
+          choice: 'Too late',
+          rule: 'When the parcel is on its way, cancelling is no longer possible.',
+          button: 'Track your parcel',
+          result: 'You can cancel until your parcel leaves us.',
+        },
+        return: {
+          choice: 'A return',
+          rule: 'When the parcel is on its way, it becomes a return.',
+          button: 'Start a return',
+          result: 'Started. The label is in your email.',
+        },
+      },
+    },
+    statement: {
+      title: 'AI in November',
+      total: 'Total',
+      question: 'How do you want to see it?',
+      suppliers: {
+        choice: 'Who got it?',
+        lines: { first: 'Supplier A', second: 'Supplier B', third: 'Supplier C' },
+        got: 'Usage',
+        verdict: 'And what did it bring in?',
+      },
+      results: {
+        choice: 'What did I get?',
+        lines: { shop: 'Web shop', portal: 'Client portal', nothing: 'Stopped or turned down' },
+        got: {
+          shop: '{tasks} tasks merged',
+          portal: '{tasks} tasks merged',
+          nothing: '{tasks} tasks',
+        },
+        verdict: '{tasks} tasks done. {nothing} came to nothing.',
+      },
+    },
+    reply: {
+      client: 'Your client',
+      you: 'You',
+      question: 'What do you answer?',
+      before: 'Pick an answer and see what your client says.',
+      choices: {
+        deny: {
+          says: 'No, we do everything ourselves.',
+          back: 'Really? Your developer said otherwise yesterday.',
+          verdict: 'Now it is about trust.',
+        },
+        discount: {
+          says: 'All right, ten percent off.',
+          back: 'Good. And next year again?',
+          verdict: 'Now it is about a discount every year.',
+        },
+        show: {
+          says: 'We do. That is why you pay per task, and a person approves every one.',
+          back: 'Can I see who?',
+          verdict: 'Now it is about the work.',
+        },
+      },
+      proof: {
+        label: 'What you show',
+        task: 'Cancel an order',
+        built: 'Built and reviewed by agents',
+        approved: 'Approved by Sanne, 14:05',
+      },
+    },
+  },
+  merge: {
+    task: 'Give returning customers 10% off',
+    by: 'By an AI agent',
+    green: 'All tests pass',
+    yes: 'Yes, merge it',
+    no: 'No, let me check',
+    example: 'A made-up example.',
+    removed: 'Removed',
+    added: 'Added',
+    merged: 'Merged, with a surprise.',
+    checked: 'Good call.',
+    verdict: 'Shipping is now only free from {after}.',
+    why: 'It was {before}. Nobody asked for this, and every test stayed green. Unfold would have shown you.',
+    seen: 'The bottom row is what Unfold picks out of it.',
+    shipping: 'Free shipping from',
+    discount: 'Discount for returning customers',
+    inTask: 'In the task',
+    notInTask: 'Not in the task',
+    again: 'Ask me again',
+  },
+  film: {
+    title: 'See it work',
+    lede: 'An idea becomes tasks, agents do the work, and you decide.',
+    play: 'Play the film',
+    length: '{seconds} seconds, without sound',
+    label: 'Film of Unfold at work, without sound',
+    note: 'Recorded on {date} in Unfold {version}, with example data. No model was called for it.',
+    chaptersLabel: 'Parts of the film',
+    open: 'Open this in the demo',
+    chapters: {
+      stories: {
+        title: 'Turn an idea into stories',
+        text: 'Drop a prototype and the notes of your conversations. Unfold writes the stories and shows where each one comes from. You approve them one by one.',
+      },
+      agents: {
+        title: 'Choose who does what',
+        text: 'Put a tool such as Claude Code or OpenHands together with the model you want. One agent builds, another one reviews.',
+      },
+      run: {
+        title: 'Let them work',
+        text: 'An agent makes the change and runs the tests. A second agent checks it. You set the budget before they start.',
+      },
+      correct: {
+        title: 'Correct it on the way',
+        text: 'Unfold warns you when an agent keeps repeating itself. Say what it should do instead, and a fresh agent goes on with your words.',
+      },
+      answer: {
+        title: 'Answer its question',
+        text: 'An agent that cannot decide stops and asks. You answer in a line, and the work goes on.',
+      },
+      review: {
+        title: 'Read what matters first',
+        text: 'You start with the checks, and with what you asked beside what you got. Then the risky parts: a test that disappeared, a price that changed, code about money.',
+      },
+      results: {
+        title: 'See who does it best',
+        text: 'Compare your agents per step: how often they are right the first time, how long they take and what they cost.',
+      },
+    },
+  },
+  try: {
+    title: 'Now you',
+    ask: 'No cluster of your own?',
+    lead: 'Leave your email address. As soon as it works without one, you hear from us.',
+    browser: {
+      title: 'In your browser',
+      text: 'Give a made-up task away, answer one question and decide on the result. It takes about a minute.',
+      action: 'Start in your browser',
+      more: 'Or look around in the whole demo',
+    },
+    docker: {
+      title: 'On your computer',
+      text: 'One command starts Unfold with example projects. No agent runs, so it costs nothing. Then open',
+      copy: 'Copy the command',
+      copied: 'Copied',
+    },
+    cluster: {
+      title: 'On your own code',
+      text: 'Install Unfold on your own Kubernetes cluster, with Ploeg, the part that runs the agents. You need access to a model and an account on GitHub, GitLab or Forgejo.',
+      action: 'Read the guide',
+    },
+  },
+  worksWith: {
+    title: 'Works with what you have',
+    note: 'Marked “new” means it works, but we have not tried it widely.',
+    experimental: 'new',
+    rows: {
+      trackers: 'Tasks from',
+      forges: 'Pull requests on',
+      agents: 'Agents',
+      gateway: 'Any model, through',
+      editors: 'Also from',
+    },
+    labels: {
+      anyProgram: 'Your own agent',
+      agentPlugin: 'Copilot, Cursor and Kiro',
+      mcpApps: 'Claude and ChatGPT',
+      acpEditors: 'JetBrains, Zed and Neovim',
+    },
+  },
+  changes: {
+    title: 'What is new',
+    intro: '{count} additions since {date}, straight from the release notes of Unfold.',
+    rest: 'And {count} more',
+    older: 'Older releases are on GitHub',
+    ask: 'Want to follow along?',
+  },
+  articles: {
+    title: 'What our agents taught us',
     intro:
-      'A Shift is the whole attempt at one Work Item. It ends at a pull request, and a person takes it from there.',
-    steps: [
-      {
-        term: 'Work Item',
-        text: 'Something you have decided to do, or a problem described well enough that a solution can be conceived. It comes from your tracker or from Unfold.',
-      },
-      {
-        term: 'Shift',
-        text: 'Ploeg opens a Shift and puts a Team on the Work Item. Each Run is one Role at work, a writer or a reviewer, with its own budget and, by default, its own model key.',
-      },
-      {
-        term: 'Pull request',
-        text: 'In Ploeg’s unattended worker workflow, the Shift ends with a pull request on your forge. The actual change and the output of the checks that ran come with it as evidence.',
-      },
-      {
-        term: 'Human review',
-        text: 'A person reads the pull request and decides. Unfold never merges, and it never deploys to production.',
-      },
-    ],
-    planned:
-      'Planned, not built yet: a preview environment for every pull request, and size limits that keep each pull request small enough to understand in one sitting.',
-  },
-  how: {
-    title: 'Watch one Shift',
-    intro:
-      'The same small job, shown two ways. An order service rounds 1.005 to 1.00 instead of 1.01. Both come from the deterministic demo that ships with Unfold, so you can run it yourself and get the same result.',
-    walkthrough: {
-      title: 'Step by step',
-      badge: 'Simulation of the deterministic demo — no model calls, no spend',
-      lead: 'Each line is an event the demo recorded when it ran, with its original timing alongside.',
-      play: 'Play',
-      replay: 'Play again',
-      clock: 'Elapsed',
-      seconds: 's',
-      workItem: 'Work Item',
-      repository: 'Repository',
-      budget: 'Budget',
-      spent: 'Spent',
-      budgetNote: 'Set before the Shift starts. The demo calls no model, so nothing is spent.',
-      events: {
-        workItem: 'Work Item created',
-        shiftStarted: 'Shift started',
-        runStarted: 'Run started',
-        runFinished: 'Run finished',
-        approved: 'Reviewer approves the change',
-        baseline: 'Checks run before the fix, and fail as expected:',
-        verification: 'Checks run after the fix:',
-        review: 'The reviewer runs the checks again on its own:',
-        passed: 'pass',
-        failed: 'fail',
-        edit: 'Edits',
-        changeReady: 'Change ready for review',
-        shiftFinished: 'Shift finished. Nothing is merged.',
-      },
-      result: 'Ready for your review',
-      resultNote:
-        'Running the local demo leaves the change on your machine. Ploeg’s unattended worker workflow can publish a pull request on your forge.',
-      diff: 'The change the demo made',
-    },
-    video: {
-      title: 'In the workbench',
-      lead: 'The same demo in Unfold, recorded by a script that clicks through it. Nothing was set up by hand.',
-      caption:
-        'Recording of the deterministic demo in Unfold: no model calls, no spend. Recorded with Unfold',
-      fallback: 'Your browser cannot play this video. Download it:',
-    },
-    replay: {
-      title: 'Every event',
-      text: 'A full replay of the demo, which lets you step through a whole Shift at your own pace.',
-      link: 'Open the full replay',
-      soon: 'Coming soon.',
-    },
-    runIt: 'Run the demo yourself',
-  },
-  guards: {
-    title: 'What Unfold guards',
-    items: [
-      {
-        title: 'Budgets',
-        text: 'Ploeg sets a budget before a Run starts. By default the Run’s model key carries that budget, and the gateway refuses further calls once it is spent. Raising a budget is an administrator’s decision.',
-      },
-      {
-        title: 'Credentials',
-        text: 'By default each managed Run gets its own model key with a budget and an expiry, reviewers get a read-only forge token, and management keys stay in Ploeg. Writers share one push token unless you give Ploeg a Forgejo bot password; then each writing Run gets a token for its own repository, revoked when the Run ends. Keeping keys and tokens out of the agent’s reach is a setting you turn on.',
-      },
-      {
-        title: 'Evidence',
-        text: 'A claim about a Result comes with something you can inspect: the change itself and the real output of the checks that ran.',
-      },
-      {
-        title: 'A person decides',
-        text: 'A reviewer Role’s approval counts as evidence, and acceptance is a human call. Merging and releasing stay with the people who own the repository.',
-      },
-    ],
-    matrix: 'Which settings each claim needs',
-  },
-  pricing: {
-    title: 'How hosted Unfold will be priced',
-    badge: 'Planned · not on sale yet',
-    intro:
-      'Hosted Unfold does not exist yet. This is the price model we have decided on. We will publish prices after the pilot’s first validation milestone.',
-    items: [
-      {
-        title: 'Pay for accepted work',
-        text: 'The planned delivery fee follows accepted work and ticket size. Acceptance can be explicit or deemed after 10 working days; the full terms will accompany the price list.',
-      },
-      {
-        title: 'Model usage is charged per attempt',
-        text: 'Model tokens are charged at cost plus a published fixed markup, including for rejected work. Attempts that fail because of Unfold’s infrastructure or bugs are exempt.',
-      },
-      {
-        title: 'The Budget comes first',
-        text: 'Each Work Item gets a Budget before work starts, and it is never raised silently. A Shift that reaches it stops and offers to split the work.',
-      },
-      {
-        title: 'You set your own prices',
-        text: 'An agency decides what it charges its own clients. Unfold does not set those prices.',
-      },
-      {
-        title: 'No Unfold licence fee',
-        text: 'Run Unfold on your own cluster and Unfold charges you nothing. You pay your own model provider and your own infrastructure.',
-      },
-    ],
-    ticket: 'A ticket is a Work Item with a size and a price that your client approved.',
-    cta: 'Want to hear when prices go live, or help shape them as a design partner?',
-    button: 'Join the list',
-  },
-  parts: {
-    title: 'Two applications, one version',
-    items: [
-      {
-        name: 'Ploeg',
-        role: 'The engine',
-        text: 'Ploeg authorizes and budgets managed agent Runs. With its executor enabled, it runs the Work Items it takes from trackers such as Vikunja and ClickUp. It decides who may write each branch and keeps the record of every Shift in PostgreSQL. Ploeg is Dutch for crew.',
-      },
-      {
-        name: 'Unfold',
-        role: 'The workbench',
-        text: 'Unfold is the front end, in the browser or in VS Code. You start work there, steer agents while they run and review what they produced. With shared execution turned on, Ploeg authorizes and budgets the Runs you start there, and Unfold still executes them itself; without it, Unfold runs sessions on its own. Planned: Ploeg executes every Run, and Unfold on its own runs only the deterministic demo. Unfold is Dutch for floor, as in shop floor.',
-      },
-    ],
-    version:
-      'Both live in one repository and are released together under one Unfold version number.',
-  },
-  open: {
-    title: 'Self-hosted and open source',
-    text: 'Unfold runs on your own Kubernetes cluster. It does not host models; it reaches your providers through your LiteLLM gateway. The code is Apache-2.0 licensed.',
-    license: 'Read the licence',
-    docs: 'Read the documentation',
-    source: 'View the source',
-  },
-  status: {
-    title: 'Where it stands',
-    items: [
-      {
-        label: 'Experimental',
-        text: 'Versions are 0.x release candidates. Each qualification covers a specific tested path, not every provider or deployment.',
-      },
-      {
-        label: 'In use',
-        text: 'Unfold runs self-hosted for its owner, on the owner’s own backlog.',
-      },
-      {
-        label: 'Planned',
-        text: 'A hosted Unfold for agencies, with the cost of each Work Item agreed before work starts. None of it exists yet.',
-      },
-    ],
+      'We build Unfold with AI agents and count what happens. This is what we measured, what went wrong, and what we think comes next.',
+    blocks: 'Each block is one thing we counted.',
+    opinion: 'An opinion. We have not counted this yet.',
+    updated: 'updated on',
+    contents: 'In this post',
+    about: 'What Unfold does about it',
+    next: 'Read next',
+    wrote: 'We wrote about this',
+    feed: 'Or follow the blog with RSS',
+    writtenBy:
+      'An AI agent wrote this post from our own notes and measurements. It first appeared on',
+    original: 'the Unfold blog',
+    ask: 'Want to read the next one?',
+    lead: 'Leave your email address, and you hear from us when there is something new.',
+    submit: 'Keep me posted',
   },
   signup: {
-    title: 'Hear about it first',
-    lead: 'Leave your email address and tell us what interests you. We write when there is something for you to try, and we do not use your address for anything else.',
-    email: 'Email address',
-    interest: 'What interests you?',
-    interests: {
-      hosted: 'Hosted Unfold',
-      agency: 'As an agency, for your clients',
-      both: 'Both',
-      selfHost: 'Self-host with support',
-    },
-    consentBefore:
-      'I agree that Unfold stores my email address and my choice to tell me about Unfold, as the',
-    consentLink: 'privacy statement',
-    consentAfter: 'describes. I can withdraw at any time.',
+    title: ['One task.', 'One minute.', 'Gone.'],
+    lead: 'Start with a practice task, in your browser. You answer one question from the agent and decide on the result.',
+    email: 'Your email address',
+    from: 'We send along that you came from the page “{page}”.',
+    picked: 'We send this along with your address:',
+    interest: 'One question: what would you give an agent first?',
+    interests: ['Fix bugs', 'Write tests', 'Do updates', 'Build features', 'Something else'],
     honeypot: 'Leave this field empty',
-    submit: 'Sign up',
+    submit: 'Give a task away',
     sending: 'Sending…',
-    note: 'No cookies and no trackers. Your address is stored in the EU.',
-    success: 'Thanks, you are on the list.',
+    consent: 'We only write when there is something new. You can stop whenever you want.',
+    consentLink: 'Privacy statement',
+    interestSaved: 'Thanks, that helps us.',
+    success: 'You are on the list.',
+    practice: {
+      label: 'Your first task',
+      task: 'Give returning customers 10% off',
+      action: 'Give it away',
+      note: 'The task is made up. No agent runs, so it costs nothing.',
+    },
     successText: 'To be removed later, send an email to',
     errors: {
-      invalid_email: 'Check the email address; it looks incomplete.',
-      invalid_interest: 'Choose what interests you.',
-      consent_required: 'Tick the box to agree. Without it we cannot store your address.',
+      missing_email: 'Fill in your email address first.',
+      invalid_email: 'That address is not complete. It should look like name@example.com.',
       unavailable: 'Saving failed on our side. Try again later, or send an email to',
       network: 'The server could not be reached. Check your connection and try again.',
     },
   },
   thanks: {
     title: 'You are on the list',
-    text: 'Thanks for signing up. We will write when there is something for you to try.',
     withdraw: 'Changed your mind? Send an email to',
-    home: 'Back to the home page',
   },
   problem: {
     title: 'Your sign-up was not saved',
-    text: 'Check that the email address is complete, that you chose what interests you and that you ticked the consent box. Then try again.',
+    text: 'Check that the email address is complete. Then try again.',
     retry: 'Back to the form',
     contact: 'If it keeps failing, send an email to',
   },
+  desktopPrivacy: {
+    title: 'Privacy: Unfold Desktop Remote',
+    version: 'Version of 30 December 2026',
+    intro:
+      'Unfold Desktop Remote is the phone app that goes with Unfold Desktop. We do not receive your data: the app has no account, no usage statistics and no server of ours to talk to.',
+    sections: [
+      {
+        title: 'What stays between your phone and your computer',
+        text: [
+          'Everything you see and type in the app comes from your own computer or goes to it: project names, conversations with agents, terminal output, code, photos you attach and text you dictate. It travels over your own network, encrypted from your phone to your computer.',
+          'Your phone keeps the pairing with each computer and your settings. Remove a computer in the app, or remove the app, and they are gone from your phone. On your computer you can remove a paired phone under Settings, Mobile.',
+        ],
+      },
+      {
+        title: 'What the app asks permission for',
+        items: [
+          'Camera: to scan the pairing code. The pictures are not kept.',
+          'Microphone: to dictate a message, only while you hold a dictation open. The speech becomes text on your phone or on your own computer.',
+          'Photos: to attach a picture that you choose, or to save one.',
+          'Notifications: to tell you that an agent is done or needs you.',
+        ],
+      },
+      {
+        title: 'Crash reports',
+        text: [
+          'When the app stops by accident, it writes a report on your phone. Nobody gets it unless you press Share and choose who.',
+        ],
+      },
+      {
+        title: 'Other companies',
+        text: [
+          'Google’s software inside the app reads the pairing code and can turn speech into text on the phone. We left out the part that sends usage statistics to Google. If you use dictation, Android can download a language model from Google. The agents on your computer have their own suppliers, and their terms apply there.',
+          'If you install the app from a store, that store handles your download under its own privacy terms.',
+        ],
+      },
+      {
+        title: 'Contact',
+        text: [
+          'WebGrip, Ryan Grippeling, Enschede, the Netherlands, KvK 75281120, privacy@unfoldhq.dev. If you have a complaint, you can also go to the Dutch data protection authority, the Autoriteit Persoonsgegevens.',
+        ],
+      },
+    ],
+  },
   privacy: {
     title: 'Privacy statement',
-    version: 'Version of 16 November 2026',
+    version: 'Version of 31 December 2026',
     intro:
-      'This statement covers the sign-up form on this site. The site sets no cookies and has no analytics or trackers.',
+      'We keep your email address and what you told us about your work, use them only to write to you about Unfold, and delete them when you say so. We count how often a page is opened, not by whom. This site sets no cookies and does not follow you.',
     sections: [
       {
         title: 'Who is responsible',
         text: 'WebGrip, the business of Ryan Grippeling in Enschede, the Netherlands, is the controller. Chamber of Commerce (KvK) number 75281120. Contact: privacy@unfoldhq.dev.',
       },
       {
-        title: 'What we store',
-        text: 'Your email address, the interest you chose, the language of the page you used, the version of this statement you agreed to, and when you signed up. We do not store your IP address or anything about your browser or device.',
+        title: 'What we store when you sign up',
+        items: [
+          'Your email address',
+          'What you told us about your work: what you tapped on the home page, the page you came from when it is about your kind of work or about the app, or your answer to the question after you signed up',
+          'The language of the page you used',
+          'The version of this statement you agreed to',
+          'When you signed up',
+        ],
+        text: 'We do not store your IP address, or anything about your browser or device.',
       },
       {
         title: 'Why',
-        text: 'To tell you about Unfold: when hosted Unfold or support for self-hosting becomes available, and to ask whether you want to become a design partner. We use your address for nothing else, and we do not sell or share it.',
+        text: 'To write to you about Unfold: what is new, when there is something for you to try, and whether you want to help shape it. We use your address for nothing else, and we do not sell or share it.',
+      },
+      {
+        title: 'What we count',
+        items: [
+          'How often a page is opened',
+          'The well-known site somebody came from, such as LinkedIn or Google. We call every other one “another site”',
+          'How often somebody on a page used the drawing, gave work away, started the film, opened the demo or downloaded the app',
+        ],
+        text: 'These are separate totals per day, to see whether the site does its job. We store nothing we could recognise you by and do not connect the pages you open. If your browser asks not to be tracked, with Global Privacy Control or Do Not Track, we do not count you.',
       },
       {
         title: 'Legal basis',
-        text: 'Your consent, which you give by ticking the box (Article 6(1)(a) of the GDPR). You can withdraw it at any time. Withdrawing does not make earlier use unlawful.',
+        text: 'Your consent, which you give by sending the form (Article 6(1)(a) of the GDPR). You can withdraw it at any time. Withdrawing does not make earlier use unlawful. For counting it is our legitimate interest in knowing whether the site works (Article 6(1)(f) of the GDPR).',
       },
       {
         title: 'How long we keep it',
-        text: 'Until you withdraw, and at most 24 months after you last signed up. A job runs every day and deletes older sign-ups.',
+        text: 'Until you withdraw, and at most 24 months after you last signed up. We keep the totals per day for at most 24 months too. A job runs every day and deletes what is older.',
       },
       {
         title: 'Who processes it for us',
-        text: 'This site and its form run on Cloudflare, which acts as our processor. Your sign-up is stored in a Cloudflare D1 database restricted to the EU jurisdiction. The code that receives the form can run in any Cloudflare data centre, and like any website Cloudflare sees your IP address to deliver the page; the form does not save it, and request logging is switched off for the form.',
+        text: 'This site and its form run on Cloudflare, which acts as our processor. Your sign-up and the totals are stored in a Cloudflare D1 database restricted to the EU jurisdiction. The code that receives them can run in any Cloudflare data centre, and like any website Cloudflare sees your IP address to deliver the page. We do not save it, and request logging is switched off for that code.',
       },
       {
         title: 'Your rights',
@@ -427,1056 +1305,25 @@ export const en = {
       },
       {
         title: 'On your device',
-        text: 'If you switch between the light and dark theme, your browser remembers that choice in its local storage. It stays on your device and is never sent to us.',
+        text: 'If you switch between the light and dark theme, your browser remembers that choice in its local storage. The demo remembers your settings there too. This stays on your device and is never sent to us.',
       },
     ],
   },
   footer: {
-    summary: 'Unfold turns Work Items into pull requests that are ready for human review.',
-    source: 'Source',
-    docs: 'Documentation',
+    site: 'Unfold',
+    code: 'The code',
+    small: 'Small print',
     license: 'Apache-2.0 licence',
-    fontLicense: 'Archivo font licence',
+    fontLicense: 'Licence of the Archivo typeface',
     privacy: 'Privacy',
     origin: 'Made in the Netherlands.',
+    current: 'This site shows Unfold {version}, released on {date}.',
   },
   notFound: {
-    title: 'This page does not exist',
-    text: 'The link may be old, or the address may contain a typo.',
-    home: 'Go to the home page',
-  },
-  catalogue: {
-    status: {
-      available: 'Available',
-      labs: 'In Labs',
-      experimental: 'Experimental',
-      planned: 'Planned',
-    },
-    statusHelp: {
-      available: 'Built, and on by default or once you configure it.',
-      labs: 'Built, behind a feature flag that is off until a person or an administrator turns it on.',
-      experimental:
-        'Built, but not yet proven against the real tool, or outside the supported profile.',
-      planned: 'Decided or proposed, and not built. No dates.',
-    },
-    categories: {
-      integrations: 'Integrations',
-      control: 'Control',
-      security: 'Security and isolation',
-      cost: 'Cost',
-      visibility: 'Visibility and evidence',
-      where: 'Where you work',
-      open: 'Open and self-hosted',
-      new: 'What’s new here',
-      next: 'Coming next',
-    },
-    audiences: {
-      agencies: 'Agencies',
-      teams: 'Engineering leads',
-      developers: 'Developers',
-      platform: 'Platform engineers',
-    },
-    from: {
-      unfold: 'Unfold',
-      ploeg: 'Ploeg',
-    },
-    fromLabel: 'Built into',
-    statusLabel: 'Status',
-    items: {
-      intHandoff: {
-        title: 'Hand off from ClickUp and Vikunja',
-        text: 'Assign a task to an agent Team in the tracker you already use, and it comes back as a pull request.',
-      },
-      intGithubIssues: {
-        title: 'GitHub Issues as a work queue',
-        text: 'A ploeg:<team> label or an assignee hands an issue to a Team, and comments and closing are written back. Qualified live against github.com.',
-      },
-      intTrackerReads: {
-        title: 'Read tasks from Forgejo, GitHub, GitLab and Jira Cloud',
-        text: 'Find and read a task before you hand it off. Jira, GitLab and Forgejo issues have no hand-off yet.',
-      },
-      intForges: {
-        title: 'Pull requests on Forgejo, GitHub and GitLab',
-        text: 'Each forge has its own publisher. On GitLab the result is a merge request.',
-      },
-      intModels: {
-        title: 'Any model provider behind LiteLLM',
-        text: 'Every model call goes through your own LiteLLM gateway, so any provider it supports can sit behind it.',
-      },
-      intAgentPlugins: {
-        title: 'Plugins for Claude Code, OpenCode and ACP agents',
-        text: 'A Claude Code plugin that also installs as an Agent Plugin in Codex, Copilot, VS Code, Cursor and Kiro, an OpenCode 1.x plugin, and a pass-through proxy for any Agent Client Protocol agent.',
-      },
-      intCodex: {
-        title: 'Codex CLI reporting',
-        text: 'Codex sessions report to Unfold. Tested with recorded payloads only.',
-      },
-      intHarness: {
-        title: 'OpenHands, or a program of your own',
-        text: 'Ploeg runs OpenHands through ACP, or any binary that reads the published Task Spec and writes an Outcome Report. Both are in the supported profile.',
-      },
-      intHarnessOthers: {
-        title: 'OpenCode, Qwen Code, Goose, Claude Code, Codex and Gemini CLI',
-        text: 'Their adapters are in Ploeg’s source and run in the scheduled attack drill, but Ploeg refuses their Runs until each is qualified with its credentials kept out of its reach.',
-      },
-      intChat: {
-        title: 'Slack, Microsoft Teams, ntfy and Web Push',
-        text: 'Notices with quiet hours, and Slack can answer an agent’s permission request. Browser and VS Code notifications are available without the flag.',
-      },
-      intFocus: {
-        title: 'Model cost as FinOps FOCUS files',
-        text: 'FOCUS 1.4 cost and usage rows as CSV, JSON Lines or Parquet, readable by any FinOps tool.',
-      },
-      intBilling: {
-        title: 'Billing lines into Simplicate, or as files',
-        text: 'One line per accepted Work Item into Simplicate, or as CSV and UBL 2.1 files for any other billing tool.',
-      },
-      intIdentity: {
-        title: 'Single sign-on with any OIDC provider',
-        text: 'People sign in through your identity provider, and local sign-in can be turned off.',
-      },
-      intScim: {
-        title: 'Provisioning with SCIM 2.0 and Shared Signals',
-        text: 'Your identity provider adds and removes people, and ends their sessions when it has to.',
-      },
-      intIntake: {
-        title: 'Requests from feedback tools and email',
-        text: 'Marker.io, BugHerd, Userback, Freshdesk, Zendesk, a web form or an email become requests in Unfold.',
-      },
-      intObservability: {
-        title: 'Grafana, Prometheus, VictoriaLogs and Sentry',
-        text: 'Logs and telemetry go to your own stack, and errors to any tracker that speaks the Sentry protocol, such as GlitchTip or Bugsink.',
-      },
-      ctlBudget: {
-        title: 'Budgets set before any spend',
-        text: 'Ploeg authorizes each Run’s budget before its first model call. The hand-off shows the Team’s limit per day, week or month and what is left.',
-      },
-      ctlTeamCaps: {
-        title: 'Spend caps and concurrency limits per Team',
-        text: 'A Team stops claiming new work once its daily, weekly or monthly cap would be passed, and a limit caps how many Runs it has going at once.',
-      },
-      ctlNoRespend: {
-        title: 'No silent re-spend',
-        text: 'Resuming or running work again first checks that Ploeg will pay for it. Money held by unfinished Runs is shown apart from money spent.',
-      },
-      ctlConfirm: {
-        title: 'Confirm before anything changes',
-        text: 'Actions from AI apps and editors show their effect and cost, and wait for your yes.',
-      },
-      ctlStop: {
-        title: 'Stop work with one confirmation',
-        text: 'Stopping lists what it will do (stop Runs, revoke keys, comment on the task) and what was spent so far.',
-      },
-      ctlTakeOver: {
-        title: 'Take over and hand back',
-        text: 'Pause a running Run at its next safe point, finish the job on its branch yourself, then hand it back with a note.',
-      },
-      ctlSteer: {
-        title: 'Steer running work',
-        text: 'Leave a note the next Run reads, or answer an agent’s question and choose to resume or start over, each with its cost shown.',
-      },
-      ctlPermissions: {
-        title: 'Answer permission requests',
-        text: 'Allow once, allow matching requests or deny an agent’s tool request. If you opt in, approve your own Claude Code session’s prompts remotely.',
-      },
-      ctlProposed: {
-        title: 'Approve work agents propose',
-        text: 'Work Items an agent suggests wait for a person to approve or reject them.',
-      },
-      ctlBriefCheck: {
-        title: 'Check the brief first',
-        text: 'A cheap model checks that a task can be acted on, and asks its questions before the first Run.',
-      },
-      ctlRouting: {
-        title: 'Routing you define',
-        text: 'Rules map each board and label to an allowed repository and Team. A ticket no rule covers is refused, with a comment that says how to fix it.',
-      },
-      ctlMerge: {
-        title: 'Merging stays with people',
-        text: 'Unfold opens the pull request. Your forge and your reviewers decide the merge.',
-      },
-      ctlRoles: {
-        title: 'Who sees what',
-        text: 'Viewer, operator and administrator access from your identity provider, and a per-person limit on which Teams someone sees.',
-      },
-      ctlSignOff: {
-        title: 'Client Sign-off on the exact commit',
-        text: 'Record a client’s “looks good” or “needs changes” against the commit under review. API only for now.',
-      },
-      secSandbox: {
-        title: 'Agents work in sandboxes',
-        text: 'Each workspace runs in a limited Docker container, a Kubernetes pod with egress rules, or a pre-warmed Kata sandbox, which is a lightweight virtual machine.',
-      },
-      secScopedKey: {
-        title: 'No master keys inside a workspace',
-        text: 'A workspace gets a scoped model key from Ploeg that is blocked when the work ends, and never your Kubernetes or another person’s credentials.',
-      },
-      secProxies: {
-        title: 'The agent never sees the credentials',
-        text: 'Loopback proxies hold the model key and the push token, so the agent’s container holds only placeholders. Qualified live against a hostile agent for one agent tool and one Role.',
-      },
-      secOwnBranch: {
-        title: 'Pushes only to its own branch',
-        text: 'The push proxy refuses pushes to any other branch, and refuses branch deletions.',
-      },
-      secCanary: {
-        title: 'A canary credential in every Run',
-        text: 'If the canary or a real credential shows up in pushed commits, the Run stops and its pull requests are closed.',
-      },
-      secWorkerPods: {
-        title: 'Worker pods without a way out',
-        text: 'A worker pod holds no Kubernetes token and reaches no metadata endpoint, API server or unapproved service. Qualified live on one cluster with Cilium.',
-      },
-      secNetworkPolicy: {
-        title: 'Default-deny network policies',
-        text: 'The chart renders a policy for every pod it creates. Your CNI has to enforce them.',
-      },
-      secKata: {
-        title: 'A virtual machine per Run',
-        text: 'The sandbox executor runs each Run in its own Kata Containers VM. Supported with guest seccomp on, though no probe has passed in that configuration yet.',
-      },
-      secVerifyOutside: {
-        title: 'Changes checked outside the agent',
-        text: 'Before publishing, the change is rebuilt outside the agent’s workspace and its checks run in network-less containers from a pinned image.',
-      },
-      secSigned: {
-        title: 'Signed changes',
-        text: 'Each captured change carries an in-toto attestation you can verify offline. Changes that touch secret files are refused.',
-      },
-      secSecretScan: {
-        title: 'Secrets stopped at hand-off',
-        text: 'Handing your own uncommitted change to a Team is refused on any secret-scanner hit.',
-      },
-      secPersonProof: {
-        title: 'The person is proven to Ploeg',
-        text: 'Once configured, each change made for you carries a token exchanged from your own sign-in.',
-      },
-      secTenants: {
-        title: 'Separate organisations and clients',
-        text: 'With the Tenant boundary on, people reach only the repositories, tasks and Work Items of their own organisation and client.',
-      },
-      secUntrusted: {
-        title: 'Tracker text treated as data',
-        text: 'Text from trackers and agents reaches AI apps marked as untrusted, so it is not followed as instructions.',
-      },
-      secRepository: {
-        title: 'The repository cannot steer the agent',
-        text: 'Ticket and forge text is framed as untrusted data, the repository’s own hooks, plugins and MCP servers are switched off, and a reviewer reads the base branch’s instructions.',
-      },
-      secReleases: {
-        title: 'Releases you can verify',
-        text: 'Ploeg’s images and chart are signed keyless with cosign and carry an SBOM, build provenance, an OpenVEX document and a CVE budget verdict anyone can check.',
-      },
-      secThreatModel: {
-        title: 'A published threat model',
-        text: 'STRIDE per element, attack trees and open findings, plus a CNCF-style security self-assessment.',
-      },
-      secHardened: {
-        title: 'Hardened by default',
-        text: 'A strict content security policy, cross-site request checks, rate limits, secret redaction in every answer and encrypted internal state.',
-      },
-      secLeavers: {
-        title: 'Leavers lose access at once',
-        text: 'Deprovisioning a person in your identity provider ends every session and credential they hold.',
-      },
-      costRun: {
-        title: 'Spend per Run',
-        text: 'Each Run shows its spend, model and tokens, live against its budget.',
-      },
-      costSettled: {
-        title: 'Authorized, held, then settled',
-        text: 'A Run’s budget is held when it starts and its real cost settles later from the gateway’s own logs. Every figure says whether it is observed, provisional, settled or unknown.',
-      },
-      costMerged: {
-        title: 'Cost per merged Work Item',
-        text: 'Insights leads with merge rate and cost per merged Work Item, and says so when there is too little data.',
-      },
-      costLedger: {
-        title: 'Delivery ledger',
-        text: 'Each Work Item agents tried, whether it was accepted and what every attempt cost, as CSV or JSON.',
-      },
-      costClient: {
-        title: 'Cost per client',
-        text: 'A FOCUS export per Run, or per Work Item and day, with your organisation as billing account and the client as sub-account.',
-      },
-      costAlerts: {
-        title: 'Spend alerts in the editor',
-        text: 'The VS Code Agents window tells you at 50, 80 and 100 % of a budget.',
-      },
-      costAskFree: {
-        title: 'Questions answered free when possible',
-        text: 'Asking about a Work Item answers from the record at no cost, and states the cost before any model call.',
-      },
-      costOwnAgents: {
-        title: 'Your own agents’ cost too',
-        text: 'Your Claude Code sessions show an estimate at API prices beside the Runs Ploeg pays for.',
-      },
-      costBill: {
-        title: 'Bill accepted work',
-        text: 'Send one line per accepted Work Item to your billing tool, at your own price per client.',
-      },
-      visNeedsYou: {
-        title: 'Know what waits on you, and why',
-        text: 'Stopped work is grouped by a plain reason, each with the one action that fixes it.',
-      },
-      visTranscript: {
-        title: 'Full Run transcript',
-        text: 'The agent’s messages, tool calls, edits as diffs and its plan, followed live.',
-      },
-      visEvidence: {
-        title: 'Evidence before merge',
-        text: 'The reviewer’s verdict, CI, the settled spend and the agent’s own account of what it changed and why.',
-      },
-      visFindings: {
-        title: 'Reviewer findings with answers',
-        text: 'Every finding with the writing agent’s reply, unanswered ones first.',
-      },
-      visProduction: {
-        title: 'From pull request to production',
-        text: 'Pull request, CI, approval, merge and first deploy per environment, each with its time.',
-      },
-      visAudit: {
-        title: 'A tamper-evident record of who did what',
-        text: 'Every action is recorded with the person, the app they used and their confirmation, in a hash-chained OCSF audit trail you can export as CSV or JSON.',
-      },
-      visAiMarked: {
-        title: 'Every AI-written change is marked',
-        text: 'Pull requests, comments and commits say an agent wrote them, and Agent Trace records which lines an agent wrote in each commit.',
-      },
-      visHealth: {
-        title: 'Run health',
-        text: 'Running Runs are marked On track, Watch or Off track from their own behaviour.',
-      },
-      visJudge: {
-        title: 'Second opinions on running work',
-        text: 'A free model judges a Run’s health, and a tripwire flags risky tool calls. Both only advise; neither acts.',
-      },
-      visStatus: {
-        title: 'Can new work start?',
-        text: 'A status page answers in plain words and names what to fix.',
-      },
-      visOwnSessions: {
-        title: 'Your own sessions in the picture',
-        text: 'Claude Code, OpenCode and Codex sessions report their state and commits next to Ploeg’s Runs, never their prompt text.',
-      },
-      visBrief: {
-        title: 'A delivery brief you can hand on',
-        text: 'The Claude Code plugin turns the commands that proved a change into one page per audience, each claim marked verified or not.',
-      },
-      visCards: {
-        title: 'Run Cards',
-        text: 'Each delivered change becomes a card with its cost, flow figures and life in production. A card describes a change, never a person.',
-      },
-      visMetrics: {
-        title: 'Metrics and alerts with runbooks',
-        text: 'Prometheus metrics, a ServiceMonitor and alert rules for Ploeg, each linked to a runbook.',
-      },
-      visSiem: {
-        title: 'Audit to your SIEM',
-        text: 'Audit records leave as OTLP logs or NDJSON.',
-      },
-      visEvents: {
-        title: 'Events to your systems',
-        text: 'Work Item, pull request and Run events as signed CloudEvents webhooks.',
-      },
-      whereBrowser: {
-        title: 'Browser',
-        text: 'One app for desktop and phone, with keyboard shortcuts and a command palette.',
-      },
-      whereVsCode: {
-        title: 'VS Code',
-        text: 'Now, Tasks and Work views, hand-off, review and branch checkout, plus Work Items in the Agents window.',
-      },
-      whereClaudeCode: {
-        title: 'Claude Code',
-        text: 'Commands to claim a Run on your own seat, hand off your uncommitted change, take over and hand back.',
-      },
-      whereMcp: {
-        title: 'AI apps over MCP',
-        text: 'Find, follow, hand off and approve work from Claude Code, claude.ai, ChatGPT or Copilot, with Work Item cards where the app shows them.',
-      },
-      whereChat: {
-        title: 'Chat with Unfold in VS Code',
-        text: 'Ask the Unfold agent in the Agents window. It acts only after you confirm.',
-      },
-      whereMessages: {
-        title: 'Messages to your own session',
-        text: 'Send a note to a running Claude Code session, and it picks it up on its next prompt.',
-      },
-      whereAcp: {
-        title: 'JetBrains IDEs, Zed and Neovim',
-        text: 'Use “unfold” as an ACP agent in PhpStorm or another ACP editor. It follows one Work Item, streams its Run and asks before spending. Not yet tried in a real install of those editors.',
-      },
-      whereMcpTask: {
-        title: 'Follow a hand-off as an MCP task',
-        text: 'Claude Code’s terminal follows a hand-off until its pull request is ready.',
-      },
-      whereMcpEvents: {
-        title: 'Tell your AI app when work needs you',
-        text: 'Apps such as ChatGPT subscribe to “needs you”, “pull request ready” and “Run finished”.',
-      },
-      openSource: {
-        title: 'Open source',
-        text: 'Apache-2.0, with no feature held back from the open code.',
-      },
-      openHelm: {
-        title: 'Runs on your own cluster',
-        text: 'One Helm chart carries the Ploeg it was tested with, and Docker Compose covers local use. A guide covers self-hosting the whole stack in the EU.',
-      },
-      openModels: {
-        title: 'Choose your models',
-        text: 'Any provider behind your LiteLLM gateway, an allow-list of providers and regions for work started in Unfold, and a “Where your data goes” view.',
-      },
-      openDemo: {
-        title: 'Try it without spending',
-        text: 'A deterministic demo with illustrative records. It makes no model calls and spends nothing.',
-      },
-      openSupport: {
-        title: 'On the Kubernetes and PostgreSQL you run',
-        text: 'Kubernetes 1.30 and 1.37 are tested in CI and 1.31 to 1.36 are supported; PostgreSQL 17 and 18 are tested. No CRDs: all state lives in PostgreSQL.',
-      },
-      openQuickstart: {
-        title: 'A first Run on your laptop, for free',
-        text: 'The quickstart installs the signed chart on a local kind cluster and completes one Run against a mock model that calls no provider and spends nothing.',
-      },
-      openScaleToZero: {
-        title: 'Workers scale to zero',
-        text: 'KEDA starts workers from the queue depth, and idle queue checks make no model calls. A CronJob executor works without KEDA.',
-      },
-      openDrills: {
-        title: 'Restore and upgrade drills in CI',
-        text: 'Restoring the database from a backup and upgrading it from earlier releases run as CI drills.',
-      },
-      openContracts: {
-        title: 'Published, versioned contracts',
-        text: 'The operator API, the Run API, the executor contract and the agent’s Task Spec are published as schemas, and CI refuses a breaking change that names no decision record.',
-      },
-      openUpgrade: {
-        title: 'Chart upgrade and rollback between releases',
-        text: 'Promised by Ploeg’s compatibility policy, not yet exercised by any job.',
-      },
-      openExport: {
-        title: 'Take your data with you',
-        text: 'Export everything Unfold holds for an organisation as JSON Lines, with a schema per file.',
-      },
-      newBudget: {
-        title: 'A budget before the spend',
-        text: 'A stuck agent cannot run up a bill nobody approved: the money is held before the first call and settled from the gateway afterwards.',
-      },
-      newRunKey: {
-        title: 'One capped model key per Run',
-        text: 'A leaked key is worth one Run’s budget and dies with the Run, because each Run gets its own key at a proxy the agent cannot bypass.',
-      },
-      newVerified: {
-        title: 'Changes verified outside the agent, and signed',
-        text: 'The agent does not mark its own homework. Checks run again outside its workspace, and the change carries a signed attestation.',
-      },
-      newForgejo: {
-        title: 'Forgejo as a first-class forge',
-        text: 'For teams that host their own code, Forgejo gets the same treatment as GitHub and GitLab.',
-      },
-      newInHouse: {
-        title: 'Control plane and agents both in your cluster',
-        text: 'When code and transcripts must stay in-house, nothing of Unfold or Ploeg has to run anywhere else.',
-      },
-      newTakeOver: {
-        title: 'Take a running agent’s work and give it back',
-        text: 'When an agent is close but stuck, you finish the hard part on its branch and the next Run continues from your commit.',
-      },
-      newOwnSessions: {
-        title: 'Your sessions beside the agents’ Runs',
-        text: 'People and agents work the same backlog, so collisions on one branch are flagged.',
-      },
-      newClientApproves: {
-        title: 'A client approves the exact commit',
-        text: 'For agencies whose clients sign off on work, the approval is tied to the commit a developer reviewed. The Client Portal that would collect it is planned.',
-      },
-      newBillPerItem: {
-        title: 'Billing per accepted Work Item',
-        text: 'An agency charges for delivered work, so the billing line follows acceptance, not seats, credits or tokens.',
-      },
-      newMcpTask: {
-        title: 'A hand-off your AI app follows',
-        text: 'The hand-off is an MCP task, so your AI app keeps track of it until the pull request is ready.',
-      },
-      nextJira: {
-        title: 'Hand off from Jira',
-        text: 'Next in the tracker order, as an Atlassian Forge app. Today Unfold reads Jira Cloud tasks but cannot hand them off.',
-      },
-      nextIssues: {
-        title: 'Hand off GitHub Issues and GitLab issues from Unfold',
-        text: 'Today GitHub Issues hand off through Ploeg by label or assignee, and GitLab issues can only be read.',
-      },
-      nextLinear: {
-        title: 'Linear, as a Linear agent',
-        text: 'An Unfold Team that shows up in Linear as an agent, on Linear’s agent sessions.',
-      },
-      nextTrackers: {
-        title: 'Other trackers on demand',
-        text: 'Each one an adapter in the tracker registry, so adding one touches no shared code.',
-      },
-      nextPsa: {
-        title: 'Billing lines into Teamleader, Moneybird and Exact',
-        text: 'After Simplicate, in that order. Your own tool sends the e-invoice over Peppol; Unfold never sends one.',
-      },
-      nextGateway: {
-        title: 'A second model gateway',
-        text: 'Envoy AI Gateway beside LiteLLM, through one gateway contract in Ploeg for minting a capped key and reading its spend.',
-      },
-      nextPreview: {
-        title: 'A preview environment per pull request',
-        text: 'Every pull request gets a running preview to look at, in your own pipeline.',
-      },
-      nextPortal: {
-        title: 'Client Portal',
-        text: 'Clients send requests, approve Work Items and sign off ready work in one place, with an approver per client.',
-      },
-      nextHosted: {
-        title: 'Hosted Unfold for agencies',
-        text: 'A hosted service on a rented EU cluster, one Tenant per agency, running the same open code.',
-      },
-      nextQuotes: {
-        title: 'Quotes per Work Item',
-        text: 'A size and a price agreed before work starts, with the fee charged only on acceptance. No prices are published.',
-      },
-      nextKnowledge: {
-        title: 'Knowledge per organisation',
-        text: 'Agents briefed from a knowledge base kept per organisation.',
-      },
-      nextHarnessPick: {
-        title: 'Choose the agent tool per Work Item',
-        text: 'Work started in Unfold runs inside Ploeg, with the agent tool picked per Work Item.',
-      },
-      nextSharedAccounts: {
-        title: 'Shared accounts within an organisation',
-        text: 'Projects share tracker accounts and repositories inside one organisation, and each Work Item keeps one origin.',
-      },
-      nextTrackerSuite: {
-        title: 'One test suite for every tracker adapter',
-        text: 'A conformance suite in Unfold that every tracker adapter has to pass, like the one Ploeg already runs.',
-      },
-      nextTls: {
-        title: 'TLS served by Ploeg itself',
-        text: 'Today Ploeg speaks plain HTTP inside the cluster and its supported profile requires CNI or mesh encryption.',
-      },
-      nextIsolationFloor: {
-        title: 'An isolation floor per Run',
-        text: 'A Run declares the strictest isolation it needs, and runs only where that can be honoured.',
-      },
-    },
-  },
-  audienceNav: {
-    agencies: 'For agencies',
-    teams: 'For engineering leads',
-    developers: 'For developers',
-    platform: 'For platform engineers',
-  },
-  chooser: {
-    kicker: 'Who it’s for',
-    title: 'Who are you?',
-    intro:
-      'The same Work Item looks different from each chair. Pick yours and see the proof that matters to you.',
-    doors: {
-      agencies: {
-        role: 'I run an agency',
-        job: 'Hand client work to agents and know what each client costs.',
-      },
-      teams: {
-        role: 'I lead an engineering team',
-        job: 'Let agents spend and push without losing control.',
-      },
-      developers: {
-        role: 'I write the code',
-        job: 'Hand off from the tracker, and take the branch back when the agent is stuck.',
-      },
-      platform: {
-        role: 'I run the platform',
-        job: 'Run it on your own cluster, with no real keys inside the agent.',
-      },
-    },
-    features: 'Every feature, with its status',
-    integrations: 'What it connects to, and how to add your own',
-  },
-  tenLines: {
-    kicker: 'In ten lines',
-    title: 'What it does today.',
-    intro:
-      'All ten are available today. The full list has everything else, each line with its status.',
-    items: [
-      {
-        title: 'Hand off from the tracker you already use.',
-        text: 'Assign a ClickUp or Vikunja task to an agent Team and it comes back as a pull request.',
-      },
-      {
-        title: 'Spending is authorized before it happens.',
-        text: 'Every Run gets a budget before its first model call, and the hand-off shows the Team’s limit and what is left.',
-      },
-      {
-        title: 'Agents propose, people merge.',
-        text: 'Work arrives as a pull request on your forge, and Unfold never merges it.',
-      },
-      {
-        title: 'Know what waits on you, and why.',
-        text: 'Stopped work is grouped by a plain reason, each with the one action that fixes it.',
-      },
-      {
-        title: 'Take over a running agent and hand it back.',
-        text: 'Pause a Run at its next safe point, finish the job in your own editor, then return it on the same branch.',
-      },
-      {
-        title: 'Every AI-written change is marked.',
-        text: 'Pull requests, comments and commits say an agent wrote them, and AI-written lines are recorded per commit.',
-      },
-      {
-        title: 'See the cost of every Run, Work Item and client.',
-        text: 'Spend, tokens and models per Run, cost per merged Work Item, and a FinOps FOCUS export.',
-      },
-      {
-        title: 'A tamper-evident record of who did what.',
-        text: 'Every action is recorded with the person, the app they used and their confirmation, in a hash-chained OCSF audit trail.',
-      },
-      {
-        title: 'Work from VS Code, Claude Code or your AI app.',
-        text: 'Follow, answer and steer the same Work Item from the tool you have open.',
-      },
-      {
-        title: 'Self-hosted and open source.',
-        text: 'Apache-2.0, installed with one Helm chart that carries the Ploeg it was tested with.',
-      },
-    ],
-    features: 'See all features',
-    integrations: 'See the integrations',
-  },
-  audience: {
-    decisionKicker: 'Your first question',
-    proofKicker: 'The proof',
-    featuresKicker: 'Your feature list',
-    featuresTitle: 'The features that matter most to you.',
-    featuresIntro:
-      'Everything here is available unless it is marked In Labs or Experimental. The full list has the rest.',
-    allFeatures: 'See every feature',
-    nextKicker: 'Coming next',
-    nextTitle: 'Planned for you, not built yet.',
-    nextIntro: 'Decided or proposed, in the order we mean to build them. No dates.',
-    others: 'Also see',
-    today: 'Today Unfold is self-hosted, open source and experimental (0.x).',
-    sources: 'Where these claims come from',
-  },
-  agencies: {
-    eyebrow: 'For agencies of 5 to 80 people',
-    hookLine: 'One accepted Work Item.',
-    hookAccent: 'One line to bill.',
-    category:
-      'Unfold is self-hosted agent orchestration for agencies. AI agents turn your clients’ Work Items into pull requests within a budget set before work starts. You see what each client costs, and your developers decide what is accepted.',
-    decision: 'Can I hand client work to agents without losing money, or my client’s trust?',
-    decisionText:
-      'Money first: nothing is spent before a budget is approved, and every Run’s cost lands on the client it was for. Then trust: a developer reviews every pull request, and the client can approve the exact commit that was reviewed.',
-    object: {
-      label: 'A Work Item becoming one billing line',
-      caption:
-        'Illustration, not a real invoice. The Work Item title comes from the deterministic demo. Billing lines are In Labs, and no price is shown because you set it.',
-      client: 'Client',
-      clientValue: 'Your client',
-      workItem: 'Work Item',
-      accepted: 'Accepted',
-      acceptedValue: 'Merged by your developer',
-      cost: 'Model cost',
-      costValue: 'Settled from the gateway, booked to this client',
-      price: 'Price',
-      priceValue: 'Yours to set',
-      destination: 'Goes to',
-      destinationValue: 'Simplicate, or a CSV or UBL file',
-      stamp: 'Accepted',
-    },
-    ctaTitle: 'Hosted Unfold for agencies is planned.',
-    ctaText:
-      'Leave your address and we write when there is something to try, or when we look for design partners. Today you can run Unfold on your own cluster.',
-    flow: {
-      kicker: 'Cost per client',
-      title: 'Where one Run’s money goes.',
-      intro:
-        'From the budget held before the first call to the line your client sees, every step is a record you can export.',
-      steps: [
-        {
-          title: 'Held before the Run',
-          text: 'Ploeg holds the Run’s budget before its first model call.',
-        },
-        {
-          title: 'Settled from the gateway',
-          text: 'The real cost settles later from the gateway’s own spend logs.',
-        },
-        {
-          title: 'Booked to the client',
-          text: 'A FOCUS export puts your organisation as billing account and the client as sub-account.',
-        },
-        {
-          title: 'One line when accepted',
-          text: 'An accepted Work Item becomes one line in your billing tool, at your price.',
-        },
-      ],
-    },
-  },
-  teams: {
-    eyebrow: 'For engineering leads',
-    hookLine: 'Every spend approved.',
-    hookAccent: 'Every stop explained.',
-    category:
-      'Unfold lets engineering leads hand work to AI agents with a budget approved before the first model call, a plain reason for every Work Item that waits on a person, and every change marked as AI-written for someone to review.',
-    decision: 'Can I let agents spend money and push to our repositories without losing control?',
-    decisionText:
-      'Control here means things you can check. Ploeg approves the money before work starts. A stopped Work Item tells you why and what fixes it. Every change records who asked for it, from which app, and which lines an agent wrote.',
-    object: {
-      label: 'The Needs you board',
-      caption:
-        'Reasons as Unfold’s Now view names them, with the action each one asks for. Illustration, with no live data and no counts.',
-      title: 'Needs you',
-      fixLabel: 'What fixes it',
-      reasons: [
-        {
-          chip: 'Question for you',
-          fix: 'Answer it here. The Work Item restarts with your answer, so its next Runs read it.',
-        },
-        {
-          chip: 'Budget ran out',
-          fix: 'Finish the work by hand, or raise the Team’s budget in its configuration.',
-        },
-        {
-          chip: 'Reviewer still wants changes',
-          fix: 'Read the findings. Finish the branch by hand, or sharpen the ticket.',
-        },
-        {
-          chip: 'Checks did not pass',
-          fix: 'Run the Team’s checks on the branch to see which one fails, then fix the branch or the flaky check.',
-        },
-        {
-          chip: 'Approved: merge it',
-          fix: 'Read the pull request and merge it on the forge. Merging finishes the Work Item.',
-        },
-      ],
-    },
-    ctaTitle: 'Try it on your own backlog.',
-    ctaText:
-      'Unfold is self-hosted and open source. Start with the deterministic demo, then follow the guide to run the whole stack on your own cluster.',
-    cta: 'Read the self-hosting guide',
-    record: {
-      kicker: 'Evidence on every change',
-      title: 'Who did what, and which lines a machine wrote.',
-      intro: 'Two records answer the questions an auditor or a reviewer asks first.',
-      auditTitle: 'In the audit trail',
-      audit: [
-        'The person who acted, from your identity provider',
-        'The app they used: browser, editor or an AI app',
-        'Whether they confirmed, and what the confirmation said',
-        'Hash-chained OCSF records, exportable as CSV or JSON',
-      ],
-      changeTitle: 'On the change itself',
-      change: [
-        'The pull request says an agent wrote it',
-        'Comments and commits carry the same mark',
-        'Agent Trace records which lines an agent wrote, per commit',
-        'Reviewer findings sit next to the writer’s answers',
-      ],
-    },
-  },
-  developers: {
-    eyebrow: 'For developers',
-    hookLine: 'Hand it off.',
-    hookAccent: 'Take it back.',
-    category:
-      'Unfold hands a tracker task to a Team of AI agents from your tracker, VS Code, Claude Code or any MCP app. You follow every Run as it happens, take over the branch at a safe point, and hand it back.',
-    decision: 'Does this fit how I already work, and can I step in when the agent gets stuck?',
-    decisionText:
-      'You hand off from where the task already lives. When a Run is close but stuck, it pauses at its next safe point. You finish the hard part on its branch, and the next Run continues from your commit.',
-    object: {
-      label: 'One branch, handed back and forth',
-      caption:
-        'Illustration of the take-over flow. The branch and commits are not from a real run.',
-      agent: 'Agents',
-      you: 'You',
-      paused: 'Run paused at a safe point',
-      steps: [
-        { lane: 'agent', text: 'Assigned to the Team in ClickUp' },
-        { lane: 'agent', text: 'Writer Run commits on the branch' },
-        { lane: 'you', text: 'You take over: the Run pauses at its next safe point' },
-        { lane: 'you', text: 'Your commits, on the same branch' },
-        { lane: 'you', text: 'Hand back with a note' },
-        { lane: 'agent', text: 'The next Run continues from your commit' },
-        { lane: 'agent', text: 'Pull request, marked as AI-written' },
-      ],
-    },
-    ctaTitle: 'See a Shift on your own machine.',
-    ctaText:
-      'The deterministic demo applies a recorded fix to a sample repository and runs real checks. It calls no model and spends nothing.',
-    cta: 'Run the demo yourself',
-    surfaces: {
-      kicker: 'Where you work',
-      title: 'The same Work Item in every tool you have open.',
-      intro:
-        'Follow it, answer it and steer it from wherever you are. Each one asks before it spends.',
-    },
-  },
-  platform: {
-    eyebrow: 'For platform engineers',
-    hookLine: 'The agent never',
-    hookAccent: 'holds the key.',
-    category:
-      'Unfold and Ploeg install on your own Kubernetes with one Helm chart. Each Run gets a model key capped to its budget, a push proxy that reaches only its own branch, and a pod behind a default-deny network policy.',
-    decision: 'Can I run this on our cluster without handing agents our credentials?',
-    decisionText:
-      'The agent’s container holds placeholders. The real keys sit in loopback proxies beside it, are minted for one Run and are revoked when it ends. Ploeg is 0.x and experimental, and its support matrix names exactly which paths are supported and tested.',
-    object: {
-      label: 'What one Run is allowed to touch',
-      caption:
-        'Diagram of one Run in Ploeg’s supported profile. Credential isolation was qualified live for one agent tool and one Role; network lockdown on one cluster with Cilium.',
-      namespace: 'Namespace',
-      namespaceNote: 'Default-deny network policy for every pod',
-      pod: 'Worker pod',
-      podNote: 'No Kubernetes token, no metadata endpoint',
-      vm: 'Optional: its own Kata VM',
-      agent: 'Agent container',
-      agentNote: 'Placeholders only',
-      modelProxy: 'Model-key proxy',
-      modelProxyNote: 'Key capped to this Run’s budget, revoked at the end',
-      pushProxy: 'Push proxy',
-      pushProxyNote: 'This Run’s branch only, no deletions',
-      canary: 'Canary credential',
-      canaryNote: 'If it shows up in a commit, the Run stops',
-      gateway: 'Your LiteLLM gateway',
-      forge: 'Your forge',
-    },
-    ctaTitle: 'Install it where your code already lives.',
-    ctaText:
-      'The guide takes you through the whole stack on your own cluster, in the EU if you want. Ploeg’s quickstart runs a first Run on a local kind cluster against a mock model, for free.',
-    cta: 'Read the self-hosting guide',
-    matrix: 'Ploeg’s support matrix',
-    quickstart: 'Ploeg’s quickstart',
-    verify: 'Verify a Ploeg release',
-    scope: {
-      kicker: 'Support scope',
-      title: 'What is supported, and what is not yet.',
-      intro:
-        'Taken from Ploeg’s support matrix and feature list. Ploeg is 0.x and has no stable release yet.',
-      supported: {
-        title: 'Supported and tested',
-        items: [
-          'Kubernetes 1.30 and 1.37 tested in CI; 1.31 to 1.36 supported',
-          'PostgreSQL 17 and 18 tested',
-          'OpenHands, or any program that reads the Task Spec',
-          'GitHub through a GitHub App, and Forgejo 15 or later',
-          'Credential isolation, qualified live for one agent tool and one Role',
-        ],
-      },
-      experimental: {
-        title: 'Experimental',
-        items: [
-          'GitLab as a forge: no per-Run token broker yet',
-          'OpenCode, Qwen Code, Goose, Claude Code, Codex and Gemini CLI',
-          'Chart upgrade and rollback between releases',
-          'Confirmed actions through ploeg-mcp',
-        ],
-      },
-      planned: {
-        title: 'Planned',
-        items: [
-          'TLS served by Ploeg itself',
-          'Connections stored in OpenBao or Vault',
-          'An isolation floor per Run',
-          'The first stable release',
-        ],
-      },
-    },
-  },
-  featuresPage: {
-    kicker: 'Features',
-    hookLine: 'Everything it does today.',
-    hookAccent: 'And what comes next.',
-    category:
-      'The full list for Unfold and Ploeg, the open-source engine it runs on. Every line carries its status, so you can tell what is built from what is planned.',
-    legend: 'What the status tags mean',
-    legendAvailable: 'Every feature is available unless it carries a tag.',
-    filters: 'Filter the list',
-    audience: 'Who for',
-    everyone: 'Everyone',
-    categoryFilter: 'Category',
-    allCategories: 'All',
-    shown: 'Showing {shown} of {total} features.',
-    noscript: 'Filtering needs JavaScript. Every feature is listed below, grouped by category.',
-    jump: 'Categories',
-    empty: 'No feature matches both filters.',
-    reset: 'Show everything',
-    sources: 'Each line is checked against the lists in the source code:',
-    sourceUnfold: 'Unfold at a glance',
-    sourcePloeg: 'Ploeg at a glance',
-    sourceEngineering: 'Unfold features by bounded context',
-  },
-  integrationsPage: {
-    kicker: 'Integrations',
-    hookLine: 'Plug in what you run.',
-    hookAccent: 'Or write the plug.',
-    category:
-      'Unfold reaches your tracker, forge, models, editors, chat and billing tools through ports: small interfaces written in Unfold’s or Ploeg’s own words. Each tool is an adapter registered by name behind its port. Use the ones that ship, follow the ones planned next, or add your own.',
-    boardKicker: 'Works with today',
-    boardTitle: 'The port board.',
-    boardIntro:
-      'Each row is a port and each tab an adapter plugged into it. Tabs are available unless tagged; dashed tabs are planned, and the open socket is where your own adapter goes.',
-    registry: 'Adapter registry',
-    standard: 'Open standards',
-    contract: 'Contract planned',
-    yours: 'Your adapter',
-    ports: {
-      trackers: { name: 'Trackers', job: 'Where work comes from, and where it is handed off.' },
-      forges: { name: 'Forges', job: 'Where the pull request lands.' },
-      agents: { name: 'Agent tools', job: 'The agent a Run drives, inside Ploeg.' },
-      gateway: { name: 'Model gateway', job: 'Where every model call and every key goes.' },
-      editors: { name: 'Editors and AI apps', job: 'Where people follow and steer the work.' },
-      notify: { name: 'Notifications', job: 'How a person hears that work needs them.' },
-      billing: { name: 'Billing tools', job: 'Where accepted work becomes a billing line.' },
-      intake: { name: 'Request intake', job: 'How a client’s request becomes a Work Item.' },
-      identity: { name: 'Identity', job: 'Who someone is, and when they leave.' },
-      telemetry: { name: 'Telemetry and audit', job: 'What leaves for your own monitoring.' },
-    },
-    notes: {
-      handoff: 'hand-off',
-      read: 'read only',
-      viaPloeg: 'through Ploeg',
-      mergeRequest: 'merge request',
-      anyProgram: 'Any program that reads the Task Spec',
-      files: 'CSV and UBL 2.1 files',
-      form: 'Web form',
-      email: 'Email',
-      browser: 'Browser',
-      agentPlugin: 'Codex, Copilot, Cursor and Kiro, as an Agent Plugin',
-      acpEditors: 'JetBrains, Zed and Neovim over ACP',
-      mcpApps: 'claude.ai, ChatGPT and Copilot over MCP',
-      focus: 'FinOps FOCUS 1.4 export',
-      ocsf: 'OCSF audit trail',
-      events: 'CloudEvents webhooks',
-      reporting: 'reporting',
-      notQualified: 'refused until qualified',
-    },
-    standardsKicker: 'On the wire',
-    standardsTitle: 'Open standards, so one implementation reaches every tool.',
-    standardsIntro:
-      'Where a standard exists, Unfold speaks it instead of inventing its own format. These are built today.',
-    standards: {
-      mcp: 'AI apps call Unfold’s tools, with confirmation before any change. Revision 2026-07-28, with the Apps extension.',
-      acp: 'Editors such as Zed, Neovim and JetBrains IDEs talk to Unfold as an agent.',
-      openapi: 'Unfold’s own HTTP API is described in OpenAPI 3.1 and served by every install.',
-      oidc: 'Sign-in with any OIDC provider, and RFC 8693 token exchange to prove the person to Ploeg.',
-      cloudevents:
-        'Work Item, pull request and Run events as CloudEvents 1.0, signed as Standard Webhooks.',
-      ocsf: 'Audit records in OCSF 1.9.0, hash-chained so tampering shows.',
-      focus: 'Model cost and usage as FinOps FOCUS 1.4, per Run or per Work Item and day.',
-      openfeature: 'Feature flags behind OpenFeature, evaluated over OFREP.',
-      scim: 'Your identity provider adds and removes people through SCIM 2.0.',
-      otlp: 'Telemetry and audit export as OpenTelemetry (OTLP).',
-      intoto:
-        'Each captured change carries an in-toto attestation, and Agent Trace records AI-written lines.',
-    },
-    extendKicker: 'Built to be extended',
-    extendTitle: 'Add your own adapter.',
-    extendIntro:
-      'A new tool is a new adapter behind an existing port, registered by name. Shared code never names a vendor, and a guard test in Unfold fails when it does. Some ports have a shared test suite every adapter must pass; for others it is proposed. Here is which is which.',
-    extendSteps: [
-      {
-        title: 'Pick the port.',
-        text: 'Trackers, forges, notification channels, billing tools and request intake each have a registry in Unfold. Agent tools and Ploeg’s own tracker intake are ports in Ploeg.',
-      },
-      {
-        title: 'Write the adapter and register it.',
-        text: 'Implement the port’s interface and register the adapter by name. Optional capabilities, such as hand-off for a tracker, are declared, and shared code asks before it uses one.',
-      },
-      {
-        title: 'Run the shared tests, where they exist.',
-        text: 'Where a conformance suite exists, your adapter must pass it. The table says where that is true today.',
-      },
-    ],
-    table: {
-      caption: 'How a new adapter arrives, port by port',
-      port: 'Port',
-      how: 'How a new one arrives',
-      tests: 'Shared tests today',
-    },
-    rows: {
-      trackersUnfold: {
-        port: 'Trackers, in Unfold',
-        how: 'An adapter in the tracker registry, declaring the capabilities it has.',
-        tests:
-          'A guard test keeps tracker names out of shared code. A conformance suite is proposed in Unfold ADR 0063.',
-      },
-      trackersPloeg: {
-        port: 'Trackers, in Ploeg',
-        how: 'An adapter on Ploeg’s tracker port, for intake and write-back.',
-        tests: 'A conformance suite in Ploeg. ClickUp passes it.',
-      },
-      forges: {
-        port: 'Forges',
-        how: 'A publisher in Unfold’s registry, and a forge adapter in Ploeg.',
-        tests: 'A forge conformance suite is proposed in Ploeg.',
-      },
-      agents: {
-        port: 'Agent tools',
-        how: 'An ACP adapter in Ploeg, or any program that reads the Task Spec and writes an Outcome Report.',
-        tests: 'A shared conformance kernel, plus a scheduled drill against a hostile repository.',
-      },
-      others: {
-        port: 'Notifications, billing tools, request intake',
-        how: 'An adapter registered by name in that port’s registry.',
-        tests: 'No shared suite yet.',
-      },
-      gateway: {
-        port: 'Model gateway',
-        how: 'A gateway contract in Ploeg, with LiteLLM and Envoy AI Gateway behind it.',
-        tests: 'Not built yet.',
-      },
-    },
-    rulesKicker: 'Rules we hold ourselves to',
-    rulesTitle: 'No lock-in, by decision.',
-    rulesIntro:
-      'An accepted architecture decision (ADR-0050) sets these rules for every integration. They are rules for new work, not a claim that every one is finished.',
-    rules: [
-      {
-        title: 'A new tool is a new adapter.',
-        text: 'Every integration sits behind an interface. Adding a vendor never means editing a hard-coded list.',
-      },
-      {
-        title: 'Standards on the wire.',
-        text: 'Unfold writes its own interface only where no standard exists, such as pull request operations or tracker APIs.',
-      },
-      {
-        title: 'What leaves, leaves in a standard format.',
-        text: 'Events as CloudEvents, telemetry as OTLP, audit as OCSF, cost as FOCUS.',
-      },
-      {
-        title: 'Your model key, your gateway.',
-        text: 'Every feature works with your own model credential through your own gateway. None needs credits bought from Unfold.',
-      },
-      {
-        title: 'The hosted service will run the same code.',
-        text: 'Nothing is held back from the self-hosted build. Hosting is operation, not a fork.',
-      },
-    ],
-    leaveTitle: 'Your data can leave.',
-    leaveText:
-      'An administrator exports everything Unfold holds for an organisation as JSON Lines: one file per kind of record, each with a JSON Schema, plus a pointer to what Ploeg holds. It takes no support ticket.',
-    nextKicker: 'Coming next',
-    nextTitle: 'The integrations we build next, in order.',
-    nextIntro: 'Each one is planned, which means decided but not built, and none has a date.',
-    nextGroups: {
-      trackers: 'Trackers',
-      billing: 'Billing tools',
-      gateway: 'Model gateway',
-      delivery: 'Delivery and clients',
-      tests: 'Shared tests',
-    },
-    editorsNote:
-      'PhpStorm and the other JetBrains IDEs already connect over ACP. That path is Experimental until it is tried in a real install.',
-    ctaTitle: 'Need an adapter that is not here?',
-    ctaText:
-      'Tell us which tool. A tracker or billing tool is one adapter in a registry, and the source is open if you would rather write it yourself.',
-    ctaSource: 'Read the source',
-    adr: 'Read the decision (ADR-0050)',
-    portsAdr: 'Read the ports decision (ADR 0063)',
+    title: 'There is no page here',
+    text: 'This site has {count} pages, and this address is none of them. The link may be old, or there is a typo in it.',
+    figure: 'A field of blocks, one for each page, and an empty place where this one would be.',
+    links: 'What were you looking for?',
   },
 };
 

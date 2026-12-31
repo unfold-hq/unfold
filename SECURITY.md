@@ -1,6 +1,13 @@
 # Security
 
-Unfold is pre-1.0. The latest release candidate on `development` is the only supported version.
+Unfold is pre-1.0 and has no stable release yet. Until the first one, the latest release candidate on `development` is the only supported version. From then on ([ADR-0066](docs/adr/adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md)):
+
+| Version | What it gets |
+| --- | --- |
+| The newest stable minor, such as `0.5.x` | Bug and security fixes |
+| The minor before it | Security fixes, until the newer minor is four weeks old |
+| The latest release candidate | Fixes, in the next candidate |
+| Anything older | Nothing |
 
 ## Report a vulnerability
 
@@ -12,11 +19,11 @@ A vulnerability in Ploeg, which Unfold pins at [apps/ploeg](apps/ploeg/), goes t
 
 ## What happens next
 
-The maintainer aims to acknowledge a report within seven days, agree on severity with you, fix it, and credit you in the release notes and the advisory once a fixed release is out. These are targets, not guarantees: Unfold has one maintainer.
+A [maintainer](MAINTAINERS.md) aims to acknowledge a report within seven days, agree on severity with you, fix it, and credit you in the release notes and the advisory once a fixed release is out. These are targets, not guarantees: Unfold has one maintainer, and [nobody else can read a private report yet](GOVERNANCE.md#continuity).
 
 ## Verify what you run
 
-From the first release GitHub Actions publishes ([ADR-0055](docs/adr/adr-0055-github-unfold-hq-is-the-project-home.md)), the images `ghcr.io/unfold-hq/unfold` and `ghcr.io/unfold-hq/unfold-agent` and the chart `oci://ghcr.io/unfold-hq/charts/unfold` are signed keyless by this repository's release workflow:
+From the first release GitHub Actions publishes ([ADR-0055](docs/adr/adr-0055-github-unfold-hq-is-the-project-home.md)), the image `ghcr.io/unfold-hq/unfold` and the chart `oci://ghcr.io/unfold-hq/charts/unfold` are signed keyless by this repository's release workflow:
 
 ```sh
 cosign verify \

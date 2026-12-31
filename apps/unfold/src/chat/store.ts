@@ -24,9 +24,9 @@ export class ChatStore {
     return row ? JSON.parse(row.body) as ChatRecord : undefined;
   }
 
-  /** One person's chats, most recently changed first. */
+  /** One person's chats in their editor, most recently changed first; their conversations in projects are not among them. */
   owned(ownerId: string, limit = 200): ChatRecord[] {
-    return (this.db.prepare('SELECT body FROM chats WHERE owner_id=? ORDER BY updated_at DESC, id LIMIT ?').all(ownerId, limit) as { body: string }[]).map(row => JSON.parse(row.body) as ChatRecord);
+    return (this.db.prepare('SELECT body FROM chats WHERE owner_id=? AND json_extract(body,\'$.project\') IS NULL ORDER BY updated_at DESC, id LIMIT ?').all(ownerId, limit) as { body: string }[]).map(row => JSON.parse(row.body) as ChatRecord);
   }
 
   saveTurn(turn: ChatTurn): void {
@@ -46,6 +46,11 @@ export class ChatStore {
   nextSeq(chatId: string): number {
     const row = this.db.prepare('SELECT MAX(seq) AS seq FROM chat_turns WHERE chat_id=?').get(chatId) as { seq: number | null } | undefined;
     return Number(row?.seq ?? 0) + 1;
+  }
+
+  /** Forgets everybody's conversation in a Client Project. */
+  forgetProject(projectId: string): void {
+    for (const { id } of this.db.prepare("SELECT id FROM chats WHERE json_extract(body,'$.project')=?").all(projectId) as { id: string }[]) this.delete(id);
   }
 
   delete(id: string): void {

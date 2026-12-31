@@ -1,0 +1,169 @@
+---
+import { DEMO_REPLAY_PATH } from '../config/site.ts';
+import { TASK_EXAMPLES } from '../data/task-examples.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { featureKey, routePath } from '../i18n/routes.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { home, examples } = dictionary(locale);
+const t = home.story;
+const { workItem, actors } = TASK_EXAMPLES[0];
+---
+
+<section class="section back on-dark" aria-labelledby="back-title">
+  <div class="container">
+    <div class="split head">
+      <h2 id="back-title">{t.title}</h2>
+      <p class="lede">{t.task}</p>
+    </div>
+  </div>
+  <div class="container">
+    <ol>
+      {t.steps.map((step, index) => <li data-actor={actors[index]}>
+        <strong class="type-small">{examples.actors[actors[index] ?? 'agent']}</strong>
+        <span class="type-heading">{step}</span>
+      </li>)}
+    </ol>
+  </div>
+  <div class="container split end">
+    <p class="type-statement">{examples.tasks.window.result}</p>
+    <ul>
+      <li><a href={`${DEMO_REPLAY_PATH}#work/${workItem}`}>{t.demo}</a></li>
+      <li><a href={routePath(featureKey('hand-off'), locale)}>{t.page}</a></li>
+    </ul>
+  </div>
+</section>
+
+<style>
+  @property --crease {
+    syntax: '<angle>';
+    inherits: true;
+    initial-value: 3deg;
+  }
+
+  .back {
+    overflow: clip;
+  }
+
+  .split {
+    row-gap: var(--space-5);
+    align-items: last baseline;
+  }
+
+  .head {
+    row-gap: 0;
+  }
+
+  .lede {
+    max-width: 34ch;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin-block: clamp(2.5rem, 4vw, 3.5rem);
+    padding: 0;
+    list-style: none;
+    transform-origin: left center;
+  }
+
+  ol li {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-6);
+    max-width: none;
+    min-height: 15rem;
+    margin-inline-end: -1px;
+    padding: var(--space-5) var(--space-4);
+    background: var(--fg);
+    color: var(--bg);
+    transform: skewY(var(--crease));
+  }
+
+  ol li:nth-child(even) {
+    background: color-mix(in oklab, var(--fg) 88%, var(--bg));
+    transform: skewY(calc(-1 * var(--crease)));
+  }
+
+  ol li[data-actor='you'] {
+    background: var(--you);
+    color: var(--on-you);
+  }
+
+  ol li:nth-child(even)[data-actor='you'] {
+    background: color-mix(in oklab, var(--you) 90%, var(--bg));
+  }
+
+  ol strong {
+    font-weight: var(--weight-semibold);
+  }
+
+  .type-statement {
+    max-width: 22ch;
+  }
+
+  .end ul {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  @media (max-width: 56rem) {
+    ol {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    ol li {
+      min-height: 0;
+      margin: 0 0 -1px;
+      gap: var(--space-1);
+      padding-block: var(--space-4);
+      transform: skewX(var(--crease));
+    }
+
+    ol li:nth-child(even) {
+      transform: skewX(calc(-1 * var(--crease)));
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      ol {
+        animation-name: unfold;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 10% cover 45%;
+      }
+
+      @media (max-width: 56rem) {
+        ol {
+          transform-origin: center top;
+          animation-name: unfold-down;
+          animation-range: entry 0% entry 90%;
+        }
+      }
+    }
+  }
+
+  @keyframes unfold {
+    from {
+      --crease: 24deg;
+      scale: 0.5 1;
+    }
+  }
+
+  @keyframes unfold-down {
+    from {
+      --crease: 14deg;
+      scale: 1 0.5;
+    }
+  }
+</style>

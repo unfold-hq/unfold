@@ -8,11 +8,11 @@ import { readerRoute } from '../src/cost-export-readers.ts';
 import { isSignIn, personLimits } from '../src/rate-limits.ts';
 import { openApiDocument } from '../src/http.ts';
 import { defaultRateLimits, rateLimitSettings } from '../src/rate-limits.ts';
-import { application, createSession, request } from './api-support.ts';
+import { application, request } from './api-support.ts';
 import { exampleProblems, parseDescription, responseProblems } from './openapi-responses.ts';
 import { testTimeout } from './timeframes.ts';
 
-type Operation = { operationId?: string; tags?: string[]; security?: Record<string, string[]>[]; parameters?: Parameter[]; responses?: Record<string, unknown>; 'x-unfold-role'?: string; 'x-unfold-requires'?: string[]; 'x-internal'?: boolean };
+type Operation = { operationId?: string; tags?: string[]; security?: Record<string, string[]>[]; parameters?: Parameter[]; responses?: Record<string, unknown>; 'x-unfold-role'?: string; 'x-unfold-requires'?: string[] };
 type Parameter = { $ref?: string; name: string; in: string; example?: unknown; schema?: { enum?: unknown[]; pattern?: string } };
 type PathItem = { parameters?: Parameter[] } & Partial<Record<Method, Operation>>;
 type Method = (typeof methods)[number];
@@ -22,7 +22,7 @@ const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.
 const text = readFileSync(openApiDocument, 'utf8');
 const spec = parse(text) as { paths: Record<string, PathItem>; security: Record<string, string[]>[]; components: { parameters: Record<string, Parameter>; securitySchemes: Record<string, unknown> } };
 
-const routeModules = ['src/http.ts', 'src/jobs/route.ts', 'src/take-over.ts', 'src/linked-handoff.ts', 'src/linked-permissions.ts', 'src/linked-conversation.ts', 'src/intake/routes.ts', 'src/billing.ts', 'src/tenant-export-jobs.ts', 'src/clickup-onboarding-http.ts', 'src/identity/scim-admin.ts'];
+const routeModules = ['src/http.ts', 'src/ploeg-connections.ts', 'src/jobs/route.ts', 'src/backup/route.ts', 'src/take-over.ts', 'src/own-work.ts', 'src/cockpits.ts', 'src/own-computer.ts', 'src/linked-handoff.ts', 'src/start-work.ts', 'src/refinement/board.ts', 'src/refinement/knowledge.ts', 'src/agents.ts', 'src/agent-placements.ts', 'src/agent-results.ts', 'src/client-projects.ts', 'src/project-setup.ts', 'src/start-permissions.ts', 'src/conversation/desk.ts', 'src/coordination/desk.ts', 'src/task-order/desk.ts', 'src/prepared-starts.ts', 'src/linked-permissions.ts', 'src/linked-conversation.ts', 'src/refinement/routes.ts', 'src/estimate/routes.ts', 'src/billing.ts', 'src/tenant-export-jobs.ts', 'src/clickup-onboarding-http.ts', 'src/identity/scim-admin.ts', 'src/identity/people.ts', 'src/report-routes.ts'];
 const param = '\u0000';
 const wildcard = '\u0001';
 
@@ -91,19 +91,6 @@ function codeRoutes(): CodeRoute[] {
     for (const [, literal] of code.matchAll(/path\s*[!=]==\s*'(\/api\/[^']*)'/g)) routes.push({ origin: `${module} '${literal}'`, matches: path => path === literal, templates: [literal] });
   }
   const http = source('src/http.ts');
-  const sessionPattern = /^\/api\/sessions\/([a-zA-Z0-9_-]+)(?:\/(.*))?$/;
-  assert(http.includes(String(sessionPattern)), 'http.ts no longer dispatches session actions with the pattern this test knows; update codeRoutes');
-  const actions = [...new Set([...http.matchAll(/action === '([^']+)'/g)].map(match => match[1]))];
-  assert(actions.length > 20, `expected the session actions in http.ts, found ${actions.length}`);
-  for (const action of actions) routes.push({ origin: `src/http.ts session action '${action}'`, matches: path => sessionPattern.exec(path)?.[2] === action, templates: [`/api/sessions/${param}/${action}`] });
-  assert(http.includes("action.startsWith('permissions/')"), 'http.ts no longer answers session permissions under permissions/; update codeRoutes');
-  routes.push({ origin: "src/http.ts session action 'permissions/'", matches: path => /^permissions\/./.test(sessionPattern.exec(path)?.[2] ?? ''), templates: [`/api/sessions/${param}/permissions/${param}`] });
-  const relay = source('src/runtime/relay.ts');
-  assert(relay.includes("basePath = '/api/relay/'") && relay.includes('`${this.basePath}pool/claim`'), 'the workspace relay moved; update codeRoutes');
-  routes.push({ origin: 'src/runtime/relay.ts pool/claim', matches: path => path === '/api/relay/pool/claim', templates: ['/api/relay/pool/claim'] });
-  const [relayPattern] = regexLiterals(relay.slice(relay.indexOf('this.basePath.length).match(')), '/^');
-  const relayCompiled = new RegExp(relayPattern);
-  routes.push({ origin: `src/runtime/relay.ts /${relayPattern}/`, matches: path => path.startsWith('/api/relay/') && relayCompiled.test(path.slice('/api/relay/'.length)), templates: expand(relayPattern).map(path => `/api/relay/${path}`) });
   const outbound = source('src/outbound/service.ts');
   const [webhookPattern] = regexLiterals(outbound, '/^\\/api\\/admin\\/webhooks');
   assert(webhookPattern && http.includes("path.startsWith('/api/admin/webhooks/')"), 'the webhook routes moved; update codeRoutes');
@@ -117,17 +104,13 @@ function codeRoutes(): CodeRoute[] {
   };
   const notify = source('src/notify/service.ts');
   const channels = source('src/notify/channels.ts');
-  assert(notify.includes("path.slice('/api/me/notifications'.length)") && notify.includes("rest[0] === 'test'") && notify.includes("rest[0] === 'channels'"), 'src/notify/service.ts no longer routes /api/me/notifications by the path parts this test knows; update codeRoutes');
+  assert(notify.includes("path.slice('/api/me/notifications'.length)") && notify.includes("rest[0] === 'test'") && notify.includes("rest[0] === 'away'") && notify.includes("rest[0] === 'channels'"), 'src/notify/service.ts no longer routes /api/me/notifications by the path parts this test knows; update codeRoutes');
   assert(channels.includes("readonly id = 'ntfy'") && channels.includes("rest.join('/') !== 'topic'") && channels.includes("readonly id = 'web-push'") && channels.includes("rest[0] !== 'subscriptions' || rest.length > 2"), 'the notification channels changed their routes; update codeRoutes');
-  byTemplate('src/notify', ['/api/me/notifications/test', '/api/me/notifications/channels/ntfy/topic', '/api/me/notifications/channels/web-push/subscriptions', `/api/me/notifications/channels/web-push/subscriptions/${param}`]);
+  byTemplate('src/notify', ['/api/me/notifications/test', '/api/me/notifications/away', '/api/me/notifications/channels/ntfy/topic', '/api/me/notifications/channels/web-push/subscriptions', `/api/me/notifications/channels/web-push/subscriptions/${param}`]);
   const slack = source('src/notify/slack.ts');
-  const teams = source('src/notify/teams.ts');
-  assert(slack.includes("readonly id = 'slack'") && slack.includes("rest.join('/') !== 'link'") && slack.includes("request.rest.join('/') !== 'interactions'") && teams.includes("readonly id = 'teams'") && teams.includes("rest[0] !== 'webhooks' || rest.length > 2"), 'the Slack or Teams channel changed its routes; update codeRoutes');
+  assert(slack.includes("readonly id = 'slack'") && slack.includes("rest.join('/') !== 'link'") && slack.includes("request.rest.join('/') !== 'interactions'"), 'the Slack channel changed its routes; update codeRoutes');
   assert(http.includes('notifications.handlesPublic(path)') && notify.includes("const publicPrefix = '/api/notifications/channels/'"), 'the public channel routes moved; update codeRoutes');
-  byTemplate('src/notify', ['/api/me/notifications/channels/slack/link', '/api/me/notifications/channels/teams/webhooks', `/api/me/notifications/channels/teams/webhooks/${param}`, '/api/notifications/channels/slack/interactions']);
-  const intake = source('src/intake/routes.ts');
-  assert(http.includes("path.startsWith('/api/intake/') && await intakeRoute(") && intake.includes("['templates', 'sources', 'requests'].includes(parts[0]") && intake.includes("parts[2] === 'secret'"), 'src/intake/routes.ts no longer routes by the path parts this test knows; update codeRoutes');
-  byTemplate('src/intake/routes.ts', [`/api/intake/${param}`, '/api/intake/templates', '/api/intake/sources', `/api/intake/sources/${param}`, `/api/intake/sources/${param}/secret`, '/api/intake/requests', `/api/intake/requests/${param}`]);
+  byTemplate('src/notify', ['/api/me/notifications/channels/slack/link', '/api/notifications/channels/slack/interactions']);
   return routes;
 }
 
@@ -167,7 +150,6 @@ const operations = () => Object.entries(spec.paths).flatMap(([path, item]) => me
 test('the OpenAPI description is a valid OpenAPI 3.1 document whose references resolve', async () => {
   const validator = new Validator();
   const external = [...new Set([...text.matchAll(/\$ref: '([^#'][^'#]*)/g)].map(match => match[1]))];
-  assert(external.includes('card-theme.v1.schema.json'), 'the card theme body reuses the published card theme schema');
   for (const file of external) await validator.addSpecRef(JSON.parse(readFileSync(new URL(file, openApiDocument), 'utf8')), file);
   const result = await validator.validate(structuredClone(spec));
   assert.equal(result.valid, true, JSON.stringify(result.errors, null, 2));
@@ -194,14 +176,24 @@ test('the OpenAPI description is a valid OpenAPI 3.1 document whose references r
   assert.deepEqual(unresolved, []);
 });
 
-test('every operation the rate limiter counts lists 429, and no other does apart from the live-update stream cap', () => {
-  const connectionCapped = new Set(['GET /api/sessions/{sessionId}/events']);
+test('every field in the OpenAPI description has a schema', () => {
+  const written: string[] = [];
+  const visit = (value: unknown, at: string, fields: boolean) => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (fields && typeof item !== 'boolean' && (!item || typeof item !== 'object' || Array.isArray(item))) written.push(`${at}/${key}`);
+      visit(item, `${at}/${key}`, !fields && key === 'properties');
+    }
+  };
+  visit(spec, '', false);
+  assert.deepEqual(written, []);
+});
+
+test('every operation the rate limiter counts lists 429, and no other does', () => {
   const problems: string[] = [];
   for (const { path, method, operation } of operations()) {
-    if (path.startsWith('/api/relay/')) continue;
     const verb = method.toUpperCase();
     const limited = samples(path).some(sample => personLimits(verb, sample).length > 0 || isSignIn(verb, sample) || sample.startsWith('/api/notifications/channels/'));
-    if (connectionCapped.has(`${verb} ${path}`)) continue;
     if (limited !== Boolean(operation.responses?.['429'])) problems.push(`${verb} ${path}: ${limited ? 'is rate-limited but does not list 429' : 'lists 429 but no rate limit counts it'}`);
   }
   assert.deepEqual(problems, []);
@@ -238,19 +230,17 @@ test('http.ts hands requests only to the route modules this test reads', () => {
 test('each operation names its role, its credentials and the mutation header the code requires', () => {
   const ids = new Set<string>();
   const problems: string[] = [];
-  const exempt = new Set(['/api/auth/editor', '/api/auth/editor/exchange', '/api/auth/editor/{code}', '/api/ofrep/v1/evaluate/flags', '/api/ofrep/v1/evaluate/flags/{ofrepKey}', '/api/intake/{intakeSourceId}', '/api/notifications/channels/slack/interactions']);
+  const exempt = new Set(['/api/auth/editor', '/api/auth/editor/exchange', '/api/auth/editor/{code}', '/api/notifications/channels/slack/interactions']);
   for (const { path, method, operation } of operations()) {
     const name = `${method.toUpperCase()} ${path}`;
     if (!operation.operationId || ids.has(operation.operationId)) problems.push(`${name}: operationId missing or repeated`);
     ids.add(operation.operationId ?? '');
     const security = operation.security ?? spec.security;
     const isPublic = security.length === 0 || security.every(entry => Object.keys(entry).every(scheme => scheme === 'unfoldRequest'));
-    const internal = path.startsWith('/api/relay/');
-    if (!isPublic && !internal && !['viewer', 'operator', 'admin'].includes(operation['x-unfold-role'] ?? '')) problems.push(`${name}: x-unfold-role is missing`);
-    if (internal !== Boolean(operation['x-internal'])) problems.push(`${name}: only the workspace relay is x-internal`);
+    if (!isPublic && !['viewer', 'operator', 'admin'].includes(operation['x-unfold-role'] ?? '')) problems.push(`${name}: x-unfold-role is missing`);
     const mutation = method !== 'get';
     const header = security.length > 0 && security.every(entry => 'unfoldRequest' in entry);
-    if (mutation && !internal && header === exempt.has(path)) problems.push(`${name}: ${header ? 'is exempt from' : 'needs'} X-Unfold-Request`);
+    if (mutation && header === exempt.has(path)) problems.push(`${name}: ${header ? 'is exempt from' : 'needs'} X-Unfold-Request`);
     if (!mutation && security.some(entry => 'unfoldRequest' in entry)) problems.push(`${name}: a read needs no X-Unfold-Request`);
     const delegated = security.some(entry => 'mcpDelegated' in entry);
     const reached = samples(path).every(sample => delegatedRoutes.some(([allowed, pattern]) => allowed === method.toUpperCase() && pattern.test(sample)));
@@ -268,19 +258,17 @@ test('the server answers exactly the methods the OpenAPI description declares, d
   const server = await application('demo', config => {
     config.auth.oidc = { issuer: 'http://127.0.0.1:9/openapi-probe', clientId: 'unfold', scopes: ['openid'], displayName: 'Probe', roleClaim: 'role', groupsClaim: 'groups', roles: { admin: [], operator: [], viewer: [] } };
     config.taskSources = [{ id: 'probe-tasks', name: 'Probe tasks', provider: 'demo', baseUrl: 'https://demo.invalid', project: 'order-service', repositoryId: 'order-service', executionOwner: 'interactive' }];
-    config.flags = { document: { flags: { 'intake.requests': { defaultVariant: 'on' }, 'notifications.push': { defaultVariant: 'on' }, 'notifications.slack': { defaultVariant: 'on' }, 'notifications.teams': { defaultVariant: 'on' }, 'events.webhooks': { defaultVariant: 'on' } } }, unknown: [] };
-    config.notifications = { budgetThresholds: [1], teams: { allowedHosts: ['logic.azure.com'] }, slack: { tokenEnv: 'UNFOLD_PROBE_SLACK_TOKEN', signingSecretEnv: 'UNFOLD_PROBE_SLACK_SECRET', apiUrl: 'http://127.0.0.1:9/slack', permissionAnswers: false } };
+    config.notifications = { budgetThresholds: [1], slack: { tokenEnv: 'UNFOLD_PROBE_SLACK_TOKEN', signingSecretEnv: 'UNFOLD_PROBE_SLACK_SECRET', apiUrl: 'http://127.0.0.1:9/slack', permissionAnswers: false } };
     config.outboundEvents = { allowedPrivateTargets: ['127.0.0.1'] };
     config.rateLimits = rateLimitSettings(Object.fromEntries(Object.keys(defaultRateLimits).map(name => [name, { perMinute: 100_000, burst: 100_000 }])));
   });
   t.after(() => { delete process.env.UNFOLD_PROBE_SLACK_TOKEN; delete process.env.UNFOLD_PROBE_SLACK_SECRET; return server.close(); });
-  const session = await createSession(server.url);
   const subscribe = async () => {
     const created = await request(server.url, '/api/admin/webhooks', { method: 'POST', body: { url: 'http://127.0.0.1:9/openapi-probe', types: ['dev.unfold.webhook.test'] } });
     assert.equal(created.status, 201, created.text);
     return String(created.body.subscription.id);
   };
-  const unrouted = new Set(['The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.', 'Ploeg operator view not found.', 'A session takes no such action. The API reference at /api/openapi.yaml lists the actions it takes.', 'Unknown OFREP path.', 'Relay route not found.', 'Unknown notifications route.']);
+  const unrouted = new Set(['The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.', 'Ploeg operator view not found.', 'Unknown OFREP path.', 'Unknown notifications route.']);
   async function probe(path: string, method: string, declared: boolean, header = true): Promise<{ status: number; code?: string; routed: boolean }> {
     const body = method === 'GET' ? undefined : declared ? 'probe' : '{}';
     const controller = new AbortController();
@@ -293,7 +281,7 @@ test('the server answers exactly the methods the OpenAPI description declares, d
       let parsed: unknown = answer;
       try { parsed = JSON.parse(answer); error = (parsed as { error?: typeof error }).error ?? {}; } catch { error = {}; }
       if (declared) undocumented.push(...responseProblems(method, path, response.status, response.headers.get('content-type'), parsed).map(problem => `${problem} (probe ${path}${header ? '' : ' without X-Unfold-Request'})`));
-      return { status: response.status, code: error.code, routed: response.status !== 405 && !(response.status === 404 && unrouted.has(error.message ?? '')) };
+      return { status: response.status, code: error.code, routed: response.status !== 405 && error.code !== 'sessions_removed' && !(response.status === 404 && unrouted.has(error.message ?? '')) };
     } catch (failure) {
       if (controller.signal.aborted) return { status: 0, routed: true };
       throw failure;
@@ -305,9 +293,9 @@ test('the server answers exactly the methods the OpenAPI description declares, d
   for (const [path, item] of Object.entries(spec.paths)) {
     const declaredMethods = methods.filter(method => item[method]);
     const anyOperation = item[declaredMethods[0]]!;
-    if (anyOperation['x-unfold-requires']?.includes('connected-ploeg') || path.startsWith('/api/relay/{')) continue;
+    if (anyOperation['x-unfold-requires']?.includes('connected-ploeg')) continue;
     const subscription: Record<string, string> = path.includes('{subscriptionId}') ? { subscriptionId: await subscribe() } : {};
-    for (const sample of samples(path, { sessionId: session.id, sourceId: 'probe-tasks', ...subscription })) {
+    for (const sample of samples(path, { sourceId: 'probe-tasks', ...subscription })) {
       for (const method of methods) {
         const declared = declaredMethods.includes(method);
         const answer = await probe(sample, method.toUpperCase(), declared);

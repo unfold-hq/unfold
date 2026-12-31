@@ -46,7 +46,7 @@ The case for running two: with the chart default lease TTL of 60 s, a worker can
 The Unfold application is one Node process that holds everything:
 
 - One SQLite file and its AES key file on a ReadWriteOnce volume ([`src/main.ts`](../../apps/unfold/src/main.ts), [`src/store.ts`](../../apps/unfold/src/store.ts)). The chart pins `replicas: 1` and `Recreate` ([`templates/workbench.yaml`](../../apps/unfold/ops/helm/unfold/templates/workbench.yaml)).
-- `engine.recover()` marks every running session `interrupted` at boot ([`src/engine.ts`](../../apps/unfold/src/engine.ts)). A second replica, or a rolling update, would interrupt the first replica's sessions.
+- `engine.recover()` marks every running session `interrupted` at boot ([`src/engine.ts`](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts)). A second replica, or a rolling update, would interrupt the first replica's sessions.
 - Timers with no coordination: card sweeps every 5 minutes, bug-report filing every minute and follow-up every 10 minutes, product-insight rollups hourly, engine maintenance every 15 s, delivery reconciliation at boot. Two replicas would file each bug report twice.
 - Sign-in state in memory: OIDC PKCE state, editor device tickets, account-link OAuth state and the login rate limiter.
 - The agent-host WebSocket keeps its clients, prompts and fan-out in memory, and its sequence number is reserved in blocks and overwritten without an atomic update.

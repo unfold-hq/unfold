@@ -30,7 +30,7 @@ Every external tool fails at least one hard constraint, and the layer that matte
 The constraints that decide the tool choice, all read from the repository:
 
 - **CSP** on every Unfold response ([http.ts:139](../../apps/unfold/src/http.ts)): `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`. No `worker-src`, so blob workers are blocked.
-- **VS Code webviews** ([panel.ts:196](../../apps/unfold/extensions/vscode/src/panel.ts)) set `connect-src 'none'` and a per-load script nonce. Any webview event has to travel through `postMessage` to the extension host. The webview iframe has no `display-capture`, so `getDisplayMedia` screenshots cannot work there. The extension README promises "no analytics or background repository uploads".
+- **VS Code webviews** ([panel.ts:196](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/extensions/vscode/src/panel.ts)) set `connect-src 'none'` and a per-load script nonce. Any webview event has to travel through `postMessage` to the extension host. The webview iframe has no `display-capture`, so `getDisplayMedia` screenshots cannot work there. The extension README promises "no analytics or background repository uploads".
 - **Open source, no feature held back** ([ADR-0005](../adr/adr-0005-unfold-is-offered-to-agencies.md)): whatever measures happiness must run in a self-hosted install with no paid service behind it.
 - **Tenancy** ([ADR-0009](../adr/adr-0009-one-tenant-per-agency.md)): "An agency can opt in to let Unfold keep anonymised traces to improve agents; without that, only anonymous counts such as delivery rate and spend per size remain." The same rule has to hold for UX data.
 - **Homelab**: Alloy's `faro.receiver` is deployed and public, guarded only by a CORS list that names webgrip.nl and twente.dev, not Unfold ([evidence: seam map](evidence/2026-10-05-product-insight/seam-map.md) §7). Grafana already holds DevEx survey dashboards (`devex-scorecard`, `devex-telemetry-correlation`).
@@ -98,7 +98,7 @@ Filing needs two calls per tracker, both documented: Forgejo `POST /repos/{owner
 
 ## 4. What the law says, condensed ([evidence](evidence/2026-10-05-product-insight/eu-privacy-law.md))
 
-Not legal advice; a summary of what regulators and courts have said, to be read with the [works council and DPIA pack](../reference/run-cards-works-council-pack.md) that already exists for Run Cards.
+Not legal advice; a summary of what regulators and courts have said, to be read with the [works council and DPIA pack](../reference/works-council-pack.md) that already exists for Run Cards.
 
 1. **The Dutch analytics exemption is in the statute.** Telecommunicatiewet art. 11.7a lid 3(b), in force since 15-08-2026, exempts access "mits dit geen of geringe gevolgen heeft voor de persoonlijke levenssfeer" to learn about the quality or effectiveness of the service. The AP names Matomo, Plausible, OpenPanel and Superset as acceptable when configured well. A GDPR basis and a privacy notice are still needed.
 2. **Cookieless is not an exemption.** EDPB Guidelines 2/2023 §33 put JavaScript that sends information back "clearly" in scope, with or without cookies. Only the exemption, or consent, covers it.

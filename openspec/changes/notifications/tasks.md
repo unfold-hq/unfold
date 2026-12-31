@@ -5,7 +5,7 @@
 - [x] 1.1 VAPID (RFC 8292) and aes128gcm message encryption (RFC 8291) with the RFC test vectors
 - [x] 1.2 Channel registry with the ntfy and Web Push adapters
 - [x] 1.3 Preferences, quiet hours and the outbox store
-- [x] 1.4 Sources: Ploeg events, Linked Session permission requests, Client Sign-offs, budget shares
+- [x] 1.4 Sources: Ploeg events, Linked Session permission requests, budget shares
 - [x] 1.5 Dispatch with retries, dedupe and 404/410 cleanup
 - [x] 1.6 `notifications.push` flag and the `/api/me/notifications` route block
 

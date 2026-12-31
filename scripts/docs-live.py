@@ -33,6 +33,16 @@ def read_once(url):
         return response.read()
 
 
+def verify_process_map(base, staging, read):
+    groups = json.loads((staging / 'processes/process-map.json').read_text())['groups']
+    processes = [process for group in groups for process in group['processes']]
+    overview = read(urljoin(base, 'processes/map/')).decode()
+    for process in processes:
+        assert f'href="processes/{process}.html"' in overview, f'The published process map does not link to {process}'
+        assert read(urljoin(base, f'processes/map/processes/{process}')), f'Empty process page: {process}'
+    return len(processes)
+
+
 def verify(base, staging, read=read_url, site_url=None):
     expected = json.loads((staging / 'docs-sources.json').read_text())
     manifest = json.loads(read(urljoin(base, 'docs-sources.json')))
@@ -71,7 +81,8 @@ def verify(base, staging, read=read_url, site_url=None):
     pagefind = json.loads(read(urljoin(base, 'pagefind/pagefind-entry.json')))
     count = sum(language['page_count'] for language in pagefind['languages'].values())
     assert count == sum(not output.historical(page) for page in pages), 'Pagefind page count disagrees with the maintained reading scope'
-    return {'revision': expected['revision'], 'human_pages': len(pages), 'markdown_pages': len(pages), 'source_hashes': len(manifest['sources']), 'machine_index_links': len(links), 'schemas': len(schemas), 'pagefind_pages': count}
+    processes = verify_process_map(base, staging, read)
+    return {'revision': expected['revision'], 'human_pages': len(pages), 'markdown_pages': len(pages), 'source_hashes': len(manifest['sources']), 'machine_index_links': len(links), 'schemas': len(schemas), 'pagefind_pages': count, 'processes': processes}
 
 
 def verify_settled(base, staging, read=read_url, site_url=None, settle_seconds=300, pause=15.0, clock=time.monotonic, sleep=time.sleep):

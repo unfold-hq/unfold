@@ -1,0 +1,57 @@
+---
+import { DESKTOP_RELEASE } from '../data/desktop-release.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import DesktopDownloads from './DesktopDownloads.astro';
+import DesktopPhone from './DesktopPhone.astro';
+import DesktopPicture from './DesktopPicture.astro';
+import WindowsScene from './scenes/WindowsScene.astro';
+import StoryPage from './StoryPage.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { articles, desktop: t, meta } = dictionary(locale);
+const { soon, now } = t;
+const form = DESKTOP_RELEASE
+  ? { ask: now.ask }
+  : { ask: soon.ask, lead: soon.lead, submit: articles.submit };
+const words = { ...t, ...form, name: meta.desktopTitle, description: meta.desktopDescription };
+---
+
+<StoryPage
+  locale={locale}
+  routeKey="desktop"
+  words={words}
+  also={['in-your-editor', 'save-your-limit', 'steer']}
+  from={t.name}
+>
+  <p slot="action" class="action">
+    {DESKTOP_RELEASE ? (
+      <a class="button button--primary" href="#download">{now.action}</a>
+    ) : (
+      <>
+        <a class="button button--primary" href="#signup">{soon.action}</a>
+        <span>{soon.state}</span>
+      </>
+    )}
+  </p>
+  <WindowsScene slot="scene" locale={locale} />
+  <DesktopPicture slot="proof" locale={locale} />
+  {DESKTOP_RELEASE && <DesktopDownloads slot="more" locale={locale} release={DESKTOP_RELEASE} />}
+  <DesktopPhone slot="more" locale={locale} />
+</StoryPage>
+
+<style>
+  .action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    max-width: none;
+    margin-top: var(--space-6);
+    color: var(--fg-muted);
+  }
+</style>

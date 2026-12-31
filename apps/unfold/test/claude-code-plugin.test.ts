@@ -30,7 +30,7 @@ test('the plugin manifest, hooks and marketplace entry are what Claude Code load
     else assert.ok(command.timeout > 0 && command.timeout <= 20, 'a hook never holds a session up for long');
   }
   const marketplace = JSON.parse(await readFile(new URL('../../../.claude-plugin/marketplace.json', import.meta.url), 'utf8'));
-  assert.deepEqual(marketplace.plugins.map((entry: { name: string; source: string; defaultEnabled?: boolean }) => [entry.name, entry.source, entry.defaultEnabled]), [['unfold', './apps/unfold/extensions/claude-code', undefined], ['unfold-channel', './apps/unfold/extensions/claude-code-channel', false]]);
+  assert.deepEqual(marketplace.plugins.map((entry: { name: string; source: string | { path: string }; defaultEnabled?: boolean }) => [entry.name, typeof entry.source === 'string' ? entry.source.replace('./', '') : entry.source.path, entry.defaultEnabled]), [['unfold', 'apps/unfold/extensions/claude-code', undefined], ['unfold-channel', 'apps/unfold/extensions/claude-code-channel', false]]);
 });
 
 test('lines the agent wrote are matched by fingerprint in the commit, short lines follow their neighbours, and lines it did not write stay out', () => {
@@ -181,6 +181,25 @@ test('the hook reports a session, names it after its Work Item, and sends an Age
   assert.ok(subTrace, 'a commit in a worktree the session edited gets its Agent Trace record');
   assert.deepEqual(subTrace!.files.map(file => [file.path, file.conversations.map(conversation => conversation.url)]), [['src/review.ts', ['http://unfold.test/#linked-session/plugin-session-1?agent=code-reviewer']]]);
   assert.equal(JSON.parse(execFileSync('git', ['-C', worktree, 'notes', '--ref=agent-trace', 'show', worktreeHead], { encoding: 'utf8' })).id, subTrace!.id);
+});
+
+test('the hook names the cockpit it runs in, and keeps the title T3 Code takes from the first prompt on the machine', async t => {
+  const unfold = await fakeUnfold();
+  const dir = await mkdtemp(join(tmpdir(), 'unfold-plugin-cockpit-'));
+  t.after(async () => { await unfold.close(); await rm(dir, { recursive: true, force: true }); });
+  await mkdir(join(dir, '.t3', 'userdata'), { recursive: true });
+  await writeFile(join(dir, '.t3', 'userdata', 'environment-id'), 'env-1');
+  const env = { ...patience, HOME: dir, UNFOLD_URL: unfold.url, UNFOLD_TOKEN: 'vle_test', CLAUDE_PLUGIN_DATA: join(dir, 'data') };
+  const start = (id: string, extra: Record<string, string>) => runHook({ session_id: id, cwd: dir, transcript_path: join(dir, 'missing.jsonl'), hook_event_name: 'SessionStart', source: 'startup', session_title: 'SECRET-PROMPT line' }, { ...env, ...extra });
+  await start('cockpit-t3-1', { CLAUDE_CODE_ENTRYPOINT: 't3-code', T3CODE_THREAD_ID: 'mcp:thread-1' });
+  assert.deepEqual(unfold.received.at(-1)!.body.cockpit, { app: 't3-code', url: 'https://app.t3.codes/threads/env-1/mcp%3Athread-1' });
+  assert.ok(!JSON.stringify(unfold.received.at(-1)!.body).includes('SECRET-PROMPT'));
+  await start('cockpit-t3-2', { CLAUDE_CODE_ENTRYPOINT: 't3-code', UNFOLD_SHARE_TRANSCRIPT: '1' });
+  assert.equal(unfold.received.at(-1)!.body.title, 'SECRET-PROMPT line', 'a person who shares transcripts shares the title too');
+  await start('cockpit-orca-1', { ORCA_WORKTREE_ID: 'wt-1' });
+  assert.deepEqual([unfold.received.at(-1)!.body.cockpit, unfold.received.at(-1)!.body.title], [{ app: 'orca' }, 'SECRET-PROMPT line']);
+  await start('cockpit-none-1', {});
+  assert.equal('cockpit' in unfold.received.at(-1)!.body, false);
 });
 
 test('a commit git cannot show in time is left for the next hook, which reports it with its record, and after three failed attempts it is skipped', async t => {

@@ -317,18 +317,16 @@ export function popMark(ink, fold) {
 
 /**
  * Plays the sting on repeat, resting `LOOP_REST` seconds between flights, until the mark leaves the document.
- * `land()` lets the flight in progress finish on the drawn mark and then ends the loop; `stop()` ends it at once.
- * Both return a promise that settles when the loop has ended. With reduced motion the mark stays still.
+ * `stop()` ends it at once and returns a promise that settles when it has. With reduced motion the mark stays still.
  * @param {SVGPathElement} ink
  * @param {SVGPathElement} fold
- * @returns {{ land: () => Promise<void>, stop: () => Promise<void> }}
+ * @returns {{ stop: () => Promise<void> }}
  */
 export function loopMark(ink, fold) {
-  if (prefersStill()) return { land: () => Promise.resolve(), stop: () => Promise.resolve() };
+  if (prefersStill()) return { stop: () => Promise.resolve() };
   const r = rig(ink, fold);
   let stopped = false;
-  let landing = false;
-  const going = () => !stopped && !landing && r.plane.isConnected;
+  const going = () => !stopped && r.plane.isConnected;
   r.busy = true;
   const done = (async () => {
     while (going()) {
@@ -340,10 +338,6 @@ export function loopMark(ink, fold) {
     r.busy = false;
   })();
   return {
-    land: () => {
-      landing = true;
-      return done;
-    },
     stop: () => {
       stopped = true;
       return done;

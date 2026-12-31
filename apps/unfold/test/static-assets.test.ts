@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
 import type { IncomingHttpHeaders } from 'node:http';
 import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
-import { acceptsGzip, matchesEtag } from '../src/static.ts';
+import { acceptsCoding, matchesEtag } from '../src/static.ts';
 
 function get(base: string, path: string): Promise<{ status: number; type: string | undefined; body: string }> {
   const { hostname, port } = new URL(base);
@@ -39,7 +39,7 @@ function fetchRaw(base: string, path: string, headers: Record<string, string> = 
 
 const securityHeaders = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'strict-transport-security': undefined };
 
-test('nested browser modules are served from core, views and styles with their media type, and nothing else is', { timeout: testTimeout(15_000) }, async t => {
+test('nested browser modules are served from core, views, components and styles with their media type, and nothing else is', { timeout: testTimeout(15_000) }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'unfold-static-'));
   const publicDir = join(root, 'public');
   const files: Record<string, string> = {
@@ -47,6 +47,8 @@ test('nested browser modules are served from core, views and styles with their m
     'core/state-probe.js': 'export const probe = 1;',
     'views/probe-2.js': 'export default {};',
     'styles/probe.css': ':root { --probe: 1; }',
+    'components/probe-list.js': 'export {};',
+    'components/probe-list.css': '.probe-list { display: flex; }',
     'styles/probe.js': 'export {};',
     'core/x.JS': 'export {};',
     'core/.x.js': 'export {};',
@@ -63,7 +65,7 @@ test('nested browser modules are served from core, views and styles with their m
   const server = await application('demo', config => { config.publicDir = publicDir; });
   t.after(async () => { await server.close(); await rm(root, { recursive: true, force: true }); });
 
-  for (const [path, type] of [['/core/state-probe.js', 'text/javascript; charset=utf-8'], ['/views/probe-2.js', 'text/javascript; charset=utf-8'], ['/styles/probe.css', 'text/css; charset=utf-8'], ['/styles/probe.js', 'text/javascript; charset=utf-8']]) {
+  for (const [path, type] of [['/core/state-probe.js', 'text/javascript; charset=utf-8'], ['/views/probe-2.js', 'text/javascript; charset=utf-8'], ['/styles/probe.css', 'text/css; charset=utf-8'], ['/components/probe-list.js', 'text/javascript; charset=utf-8'], ['/components/probe-list.css', 'text/css; charset=utf-8'], ['/styles/probe.js', 'text/javascript; charset=utf-8']]) {
     const response = await get(server.url, path);
     assert.equal(response.status, 200, `${path}: ${response.body}`);
     assert.equal(response.type, type, path);
@@ -79,7 +81,7 @@ test('nested browser modules are served from core, views and styles with their m
 test('the workbench entry, shell and its core and view modules are served from the application public directory', { timeout: testTimeout(15_000) }, async t => {
   const server = await application('demo');
   t.after(() => server.close());
-  for (const path of ['/app.js', '/shell.js', '/core/state.js', '/core/registry.js', '/views/index.js', '/views/session.js']) {
+  for (const path of ['/app.js', '/shell.js', '/core/state.js', '/core/registry.js', '/views/index.js', '/views/work.js']) {
     const response = await get(server.url, path);
     assert.equal(response.status, 200, `${path}: ${response.body}`);
     assert.equal(response.type, 'text/javascript; charset=utf-8', path);
@@ -91,41 +93,11 @@ test('every top-level public module is served, so an import of a new one cannot 
   const server = await application('demo');
   t.after(() => server.close());
   const modules = (await readdir(server.config.publicDir)).filter(name => name.endsWith('.js'));
-  assert(modules.includes('run-log-view.js'));
+  assert(modules.includes('shell.js'));
   for (const name of modules) {
     const response = await get(server.url, `/${name}`);
     assert.equal(response.status, 200, `/${name}: ${response.body}`);
     assert.equal(response.type, 'text/javascript; charset=utf-8', name);
-  }
-});
-
-test('the card runtime and its skin packs are served by a strict path pattern', { timeout: testTimeout(15_000) }, async t => {
-  const server = await application('demo');
-  t.after(() => server.close());
-  for (const [path, type] of [['/cards/unfold-card.js', 'text/javascript; charset=utf-8'], ['/cards/card-model.js', 'text/javascript; charset=utf-8'], ['/cards/registry.js', 'text/javascript; charset=utf-8'], ['/cards/unfold-card.css', 'text/css; charset=utf-8'], ['/cards/skins/unfold-native/manifest.json', 'application/json; charset=utf-8'], ['/cards/skins/unfold-native/skin.css', 'text/css; charset=utf-8'], ['/cards/skins/unfold-native/skin.js', 'text/javascript; charset=utf-8'], ['/cards/effects/director.js', 'text/javascript; charset=utf-8'], ['/cards/effects/unfold.js', 'text/javascript; charset=utf-8'], ['/styles/effects.css', 'text/css; charset=utf-8']]) {
-    const response = await get(server.url, path);
-    assert.equal(response.status, 200, `${path}: ${response.body}`);
-    assert.equal(response.type, type, path);
-    assert.equal(response.body, await readFile(join(server.config.publicDir, path.slice(1)), 'utf8'), path);
-  }
-  for (const path of ['/cards/../package.json', '/cards/skins/../../package.json', '/cards/%2e%2e/package.json', '/cards/skins/a/b/skin.js', '/cards/skins/unfold-native/skin.html', '/cards/skins/Unfold/skin.css', '/cards/missing.js', '/cards/skins/unfold-native/', '/cards/x.json/', '/cards/effects/../../package.json', '/cards/effects/a/b.js', '/cards/effect/director.js', '/cards/effects/missing.js']) {
-    const response = await get(server.url, path);
-    assert.equal(response.status, 404, `${path}: ${response.status}`);
-  }
-});
-
-test('the forge skin and the vendored three.js are served as modules; nothing else under /vendor is', { timeout: testTimeout(15_000) }, async t => {
-  const server = await application('demo');
-  t.after(() => server.close());
-  for (const path of ['/cards/skins/forge/manifest.json', '/cards/skins/forge/skin.css', '/cards/skins/forge/skin.js', '/cards/skins/forge/engine.js', '/cards/skins/forge/face.js', '/cards/skins/forge/forge-model.js', '/cards/skins/forge/shader-art.js', '/cards/skins/forge/shader-foils.js', '/cards/skins/forge/shader-prelude.js', '/vendor/three/three-module.js', '/vendor/three/three-core.js', '/vendor/three/effect-composer.js', '/vendor/three/unreal-bloom-pass.js', '/vendor/three/room-environment.js']) {
-    const response = await get(server.url, path);
-    assert.equal(response.status, 200, `${path}: ${response.body.slice(0, 200)}`);
-    assert.equal(response.type, path.endsWith('.json') ? 'application/json; charset=utf-8' : path.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', path);
-    assert.equal(response.body, await readFile(join(server.config.publicDir, path.slice(1)), 'utf8'), path);
-  }
-  for (const path of ['/vendor/three/LICENSE', '/vendor/three/VERSION', '/vendor/three/../../package.json', '/vendor/three/%2e%2e/x.js', '/vendor/three/Three.js', '/vendor/three/x.mjs', '/vendor/other/x.js', '/vendor/three/a/b.js', '/vendor/three/missing.js', '/cards/skins/forge/x.glsl']) {
-    const response = await get(server.url, path);
-    assert.equal(response.status, 404, `${path}: ${response.status}`);
   }
 });
 
@@ -203,14 +175,14 @@ test('text assets are gzipped when the browser accepts it, with their own ETag a
 });
 
 test('Accept-Encoding and If-None-Match parsing is strict', () => {
-  assert.equal(acceptsGzip('gzip'), true);
-  assert.equal(acceptsGzip('deflate, GZIP ; q=0.5'), true);
-  assert.equal(acceptsGzip(['br', 'x-gzip']), true);
-  assert.equal(acceptsGzip('gzip;q=0'), false);
-  assert.equal(acceptsGzip('gzip;q=0.000'), false);
-  assert.equal(acceptsGzip('*'), false, 'only an explicit gzip is trusted');
-  assert.equal(acceptsGzip('gzipped, br'), false);
-  assert.equal(acceptsGzip(undefined), false);
+  assert.equal(acceptsCoding('gzip', 'gzip'), true);
+  assert.equal(acceptsCoding('deflate, GZIP ; q=0.5', 'gzip'), true);
+  assert.equal(acceptsCoding(['br', 'x-gzip'], 'gzip'), true);
+  assert.equal(acceptsCoding('gzip;q=0', 'gzip'), false);
+  assert.equal(acceptsCoding('gzip;q=0.000', 'gzip'), false);
+  assert.equal(acceptsCoding('*', 'gzip'), false, 'only an explicit gzip is trusted');
+  assert.equal(acceptsCoding('gzipped, br', 'gzip'), false);
+  assert.equal(acceptsCoding(undefined, 'gzip'), false);
   assert.equal(matchesEtag('"a", W/"b"', '"b"'), true);
   assert.equal(matchesEtag('"a-gzip"', '"a"'), false);
   assert.equal(matchesEtag(undefined, '"a"'), false);
@@ -228,4 +200,14 @@ test('a tiny text file is served uncompressed even when gzip is accepted', { tim
   assert.equal(tiny.headers.vary, 'Accept-Encoding', 'the response still varies by encoding');
   assert.equal(tiny.body.toString('utf8'), 'a{}');
   assert.equal((await fetchRaw(server.url, '/styles/tiny.css', { 'accept-encoding': 'gzip', 'if-none-match': tiny.headers.etag! })).status, 304);
+});
+
+test('a picture shared before the service worker runs opens the page without it, and changes nothing', { timeout: testTimeout(15_000) }, async t => {
+  const app = await application('demo');
+  t.after(() => app.close());
+  const share = (path: string) => fetch(`${app.url}${path}`, { method: 'POST', body: (() => { const form = new FormData(); form.append('picture', new File(['x'], 'shot.png', { type: 'image/png' })); return form; })(), redirect: 'manual' });
+  const answer = await share('/share');
+  assert.deepEqual([answer.status, answer.headers.get('location'), await answer.text()], [303, '/#shared', '']);
+  assert.equal((await share('/share/more')).status, 403, 'every other change still needs the header of the page');
+  assert.equal((await fetch(`${app.url}/share`)).status, 404);
 });

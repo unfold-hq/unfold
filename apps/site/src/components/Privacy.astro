@@ -1,38 +1,55 @@
 ---
-import type { Locale } from '../i18n/config.ts';
-import { dictionary } from '../i18n/index.ts';
+import { CONTROLLER } from '../config/site.ts';
 
 interface Props {
-  locale: Locale;
+  words: {
+    title: string;
+    version: string;
+    intro: string;
+    sections: readonly {
+      title: string;
+      items?: readonly string[];
+      text?: string | readonly string[];
+    }[];
+  };
 }
 
-const t = dictionary(Astro.props.locale).privacy;
+const { words: t } = Astro.props;
+const around = (text: string) => text.split(CONTROLLER.email);
 ---
 
-<article class="container section prose">
-  <h1>{t.title}</h1>
-  <p class="version">{t.version}</p>
-  <p class="lede">{t.intro}</p>
-  {t.sections.map((section) => <section>
-    <h2>{section.title}</h2>
-    <p>{section.text}</p>
-  </section>)}
+<article class="section page-top">
+  <div class="container">
+    <h1>{t.title}</h1>
+    <p class="lede">{t.intro}</p>
+    <p class="caption">{t.version}</p>
+    <div class="sections">
+      {t.sections.map(({ title, text, items }) => <section class="rail rail--ruled">
+        <h2 class="type-heading">{title}</h2>
+        <div class="prose">
+          {items && <ul>
+            {items.map((item) => <li>{item}</li>)}
+          </ul>}
+          {[text ?? []].flat().map((paragraph) => <p>
+            {around(paragraph).map((part, index) => <Fragment
+              >{index > 0 && <a href={`mailto:${CONTROLLER.email}`}>{CONTROLLER.email}</a>}{
+                part
+              }</Fragment
+            >)}
+          </p>)}
+        </div>
+      </section>)}
+    </div>
+  </div>
 </article>
 
 <style>
-  .prose {
-    display: grid;
-    gap: var(--space-5);
-    max-width: 48rem;
+  .sections {
+    margin-top: var(--space-7);
   }
 
-  .prose h2 {
-    font-size: var(--text-xl);
-    margin-bottom: var(--space-2);
-  }
-
-  .version {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+  h2 {
+    font-size: var(--text-base);
+    line-height: var(--leading-body);
   }
 </style>

@@ -11,8 +11,10 @@ import type { AppConfig, User } from '../src/types.ts';
 import { Store } from '../src/store.ts';
 import { InsightService } from '../src/insight.ts';
 import { PloegClient, PloegError, type PloegConnections, type PloegTeam } from '../src/ploeg.ts';
-import { Onboarding, compareReleases, pinnedRelease, ploegSteps, secondForgeOpen, type ChecklistLine, type StepId, type StoredEntries } from '../src/onboarding.ts';
+import { compareReleases } from '../src/ploeg-features.ts';
+import { Onboarding, pinnedRelease, ploegSteps, secondForgeOpen, type ChecklistLine, type StepId, type StoredEntries } from '../src/onboarding.ts';
 import { application, configuration, request } from './api-support.ts';
+import { testTimeout } from './timeframes.ts';
 
 const admin: User = { id: 'admin-1', name: 'Admin', role: 'admin' };
 const developer: User = { id: 'dev-1', name: 'Dev', role: 'operator' };
@@ -38,10 +40,10 @@ function fakePloeg(options: { teams?: PloegTeam[]; connections?: PloegConnection
   };
 }
 
-function setup(t: TestContext, store: Store, ploeg: ReturnType<typeof fakePloeg>, config: Partial<AppConfig> = {}, stored?: StoredEntries, steps?: typeof ploegSteps, pinned?: string) {
+function setup(t: TestContext, store: Store, ploeg: ReturnType<typeof fakePloeg>, config: Partial<AppConfig> = {}, stored?: StoredEntries, steps?: typeof ploegSteps, release?: string) {
   const insight = new InsightService(store, { mode: 'live' } as AppConfig, '9.9.9', clock, { schedule: false });
   t.after(() => insight.stop());
-  return new Onboarding({ store, ploeg, insight, now: clock, config: { repositories: [], taskSources: [], ...config }, ...(stored ? { stored } : {}), ...(steps ? { steps } : {}), ...(pinned ? { pinned } : {}) });
+  return new Onboarding({ store, ploeg, insight, now: clock, config: { repositories: [], taskSources: [], ...config }, ...(stored ? { stored } : {}), ...(steps ? { steps } : {}), ...(release ? { release: () => release } : {}) });
 }
 
 const events = (store: Store) => store.db.prepare('SELECT * FROM product_event ORDER BY id').all() as Record<string, string>[];
@@ -65,9 +67,17 @@ test('a configured installation opens Now and records no onboarding.started', as
   assert.equal(events(store).length, 0, 'no onboarding event is recorded for a configured installation');
 });
 
-test('a stored repository or a saved source counts as the Tenant having one, even while the flag keeps it out of use', async t => {
+test('the checklist asks Ploeg what it serves without waiting for its repositories first', { timeout: testTimeout(5000) }, async t => {
+  let answer!: (read: PloegConnections) => void;
+  const answered = new Promise<PloegConnections>(resolve => { answer = resolve; });
+  const ploeg = fakePloeg();
+  const onboarding = setup(t, await withStore(t), { ...ploeg, connections: () => answered, serves: async (user: User, route: string) => { answer(structuredClone(emptyConnections)); return ploeg.serves(user, route); } });
+  assert((await onboarding.checklist(admin)).connections, 'a slow forge holds the page up once');
+});
+
+test('a stored repository or a saved source counts as the Tenant having one', async t => {
   const store = await withStore(t);
-  const off = setup(t, store, fakePloeg(), {}, { repositories: () => [{ id: 'r-site', name: 'acme/site', url: 'https://github.com/acme/site.git', state: 'off' }], sources: () => 0 });
+  const off = setup(t, store, fakePloeg(), {}, { repositories: () => [{ id: 'r-site', name: 'acme/site', url: 'https://github.com/acme/site.git', state: 'active' }], sources: () => 0 });
   assert.deepEqual(off.landing(admin), { land: false });
   const source = setup(t, await withStore(t), fakePloeg(), {}, { repositories: () => [], sources: () => 1 });
   assert.deepEqual(source.landing(admin), { land: false });
@@ -76,14 +86,13 @@ test('a stored repository or a saved source counts as the Tenant having one, eve
 
 test('stored repositories show on the register line with their state', async t => {
   const connections = { ...emptyConnections, repositories: [{ key: 'acme', label: 'acme', forge: 'forgejo', owner: 'acme', repo: 'site', baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] }] } as PloegConnections;
-  const stored: StoredEntries = { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }, { id: 'r-b', name: 'acme/old', url: 'https://forge.example/acme/old.git', state: 'off' }], sources: () => 0 };
+  const stored: StoredEntries = { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }, { id: 'r-b', name: 'acme/old', url: 'https://forge.example/acme/old.git', state: 'shadowed' }], sources: () => 0 };
   const checklist = await setup(t, await withStore(t), fakePloeg({ connections }), {}, stored).checklist(admin);
   const register = line(checklist.stages, 'register-repositories');
-  assert.equal(register.status, 'warning');
+  assert.equal(register.status, 'ok');
   assert.match(register.text, /1 repository added in Unfold: acme\/app\./);
   assert.match(register.text, /acme\/old/);
-  assert.match(register.fix!, /repositories\.stored/);
-  assert.deepEqual(checklist.storedRepositories.map(entry => entry.state), ['active', 'off']);
+  assert.deepEqual(checklist.storedRepositories.map(entry => entry.state), ['active', 'shadowed']);
   const without = await setup(t, await withStore(t), fakePloeg(), {}, { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }], sources: () => 0 }).checklist(admin);
   assert.equal(line(without.stages, 'register-repositories').status, 'unavailable', 'a repository only Unfold holds is not registered in Ploeg');
   assert.match(line(without.stages, 'register-repositories').text, /added in Unfold: acme\/app\. Ploeg does not know it/);
@@ -149,6 +158,10 @@ test('Teams, spend caps and webhooks come from Ploeg’s Teams and connections r
   const uncapped = await setup(t, await withStore(t), fakePloeg({ teams: [team('bronze', null)] })).checklist(admin);
   assert.equal(line(uncapped.stages, 'install-spend-cap').status, 'problem');
   assert.match(line(uncapped.stages, 'install-spend-cap').fix!, /spend cap/);
+
+  const mixed = await setup(t, await withStore(t), fakePloeg({ teams: [team('bronze', dayCap), team('silver', null)] })).checklist(admin);
+  assert.equal(line(mixed.stages, 'install-spend-cap').status, 'warning', 'one Team without a cap does not hold back the Teams that have one');
+  assert.match(line(mixed.stages, 'install-spend-cap').text, /^silver has no spend cap/);
 });
 
 test('a dry run the installation has not opted in to turns its installation line red with the install value', async t => {
@@ -157,8 +170,8 @@ test('a dry run the installation has not opted in to turns its installation line
   onboarding.landing(admin);
   onboarding.notOptedIn(admin, 'bind-lists', 'bindings_not_accepted');
   onboarding.notOptedIn(admin, 'register-repositories', 'registration_not_accepted');
-  onboarding.notOptedIn(admin, 'register-repositories', 'permission_required');
-  onboarding.notOptedIn(admin, 'register-repositories', 'person_claim_required');
+  onboarding.notOptedIn(admin, 'connect-clickup', 'permission_required');
+  onboarding.notOptedIn(admin, 'connect-github', 'person_claim_required');
   const checklist = await onboarding.checklist(admin);
   for (const [id, code, value] of [['install-bindings', 'bindings_not_accepted', /trackerBindings\.connections/], ['install-registration', 'registration_not_accepted', /targetRegistration\.enabled/], ['install-consumer', 'permission_required', /bindScopes: true/], ['install-claims', 'person_claim_required', /requireClaims/]] as const) {
     const entry = line(checklist.stages, id);
@@ -170,6 +183,32 @@ test('a dry run the installation has not opted in to turns its installation line
   assert.equal(line(checklist.stages, 'installation').status, 'problem');
   const refused = events(store).filter(row => row.name === 'onboarding.step_refused').map(row => JSON.parse(row.props));
   assert.deepEqual(refused.filter(props => props.reason !== 'not_served').map(props => props.reason).sort(), ['bindings_not_accepted', 'permission_required', 'person_claim_required', 'registration_not_accepted']);
+});
+
+test('an installation line turned red by a refused step clears once Ploeg accepts the step or refuses it for another reason', async t => {
+  const store = await withStore(t);
+  const onboarding = setup(t, store, fakePloeg({ teams: [team('bronze', dayCap)] }));
+  onboarding.notOptedIn(admin, 'register-repositories', 'registration_not_accepted');
+  onboarding.notOptedIn(admin, 'register-repositories', 'person_claim_required');
+  const refusedAgain = await onboarding.checklist(admin);
+  assert.equal(line(refusedAgain.stages, 'install-registration').status, 'unknown', 'Ploeg got past the opt-in it refused first');
+  assert.equal(line(refusedAgain.stages, 'install-claims').status, 'problem');
+  onboarding.optedIn('register-repositories');
+  assert.equal(line((await onboarding.checklist(admin)).stages, 'install-claims').status, 'unknown');
+});
+
+test('an installation that cannot prove who a person is says so before the first connection is tried', async t => {
+  const checklistOf = async (options: { provesPeople?: boolean; connections?: PloegConnections }) => {
+    const ploeg = fakePloeg({ teams: [team('bronze', dayCap)], ...(options.connections ? { connections: options.connections } : {}) });
+    return new Onboarding({ store: await withStore(t), ploeg, now: clock, config: { repositories: [], taskSources: [] }, ...(options.provesPeople ? { provesPeople: true } : {}) }).checklist(admin);
+  };
+  const proof = line((await checklistOf({})).stages, 'install-proof');
+  assert.equal(proof.status, 'problem');
+  assert.match(proof.text, /no single sign-on with a token exchange for Ploeg/);
+  assert.match(proof.install!, /person tokens/);
+  assert.equal(line((await checklistOf({ provesPeople: true })).stages, 'install-proof').status, 'unknown', 'Unfold cannot tell whether Ploeg accepts the proof before a change');
+  const routed: PloegConnections = { ...emptyConnections, repositories: [{ key: 'acme', label: '', forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] }], boards: [{ tracker: 'clickup', name: 'Sprint', projectId: '9', team: null, repository: 'acme', default: null, allow: [], webhook: 'present', teams: [], sources: [] }] };
+  assert.equal(line((await checklistOf({ connections: routed })).stages, 'install-proof').status, 'unknown', 'an installation that configures its board and repository needs no proof to work');
 });
 
 test('step events are recorded once per line and carry no screen text', async t => {
@@ -219,14 +258,6 @@ test('product events stay off when the installation turns them off', async t => 
   assert.equal(events(store).length, 0);
 });
 
-test('releases compare by version, a release after its candidates', () => {
-  assert(compareReleases('0.2.0-rc.108', '0.2.0-rc.109') < 0);
-  assert(compareReleases('0.2.0-rc.108', '0.2.0-rc.20') > 0);
-  assert(compareReleases('0.2.0', '0.2.0-rc.200') > 0);
-  assert(compareReleases('0.3.0-rc.1', '0.2.9') > 0);
-  assert.equal(compareReleases('0.2.0-rc.108', '0.2.0-rc.108'), 0);
-});
-
 test('the pinned Ploeg bundle comes from ploeg-release.json, and the step record names the ADR-0192 release for the second-forge gate', () => {
   const pinned = JSON.parse(readFileSync(new URL('../ploeg-release.json', import.meta.url), 'utf8')).contract as string;
   assert.equal(pinnedRelease(), /:([^@]+)@/.exec(pinned)![1]);
@@ -244,6 +275,7 @@ const firstReleases: Record<StepId, string> = {
   'connect-github': '0.2.0-rc.112',
   'connect-gitlab': '0.2.0-rc.131',
   'connect-gitlab-service-account': '0.2.0-rc.131',
+  'connect-gitlab-project': '0.2.0-rc.249',
   'register-repositories': '0.2.0-rc.115',
   'connect-clickup': '0.2.0-rc.112',
   'read-scopes': '0.2.0-rc.111',
@@ -279,6 +311,7 @@ async function ploegServer(t: TestContext, answers: Record<string, number>, bodi
     seen.push({ method: req.method!, path });
     const status = answers[path] ?? 404;
     if (status === 200) res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...(bodies[path] as object ?? { bindings: [] }) }));
+    else if (bodies[path]) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...(bodies[path] as object) }));
     else res.writeHead(status).end();
   });
   server.listen(0, '127.0.0.1');
@@ -293,7 +326,7 @@ test('a step whose read route answers 404 is refused with ploeg_step_unavailable
   const store = await withStore(t);
   const upstream = await ploegServer(t, {});
   const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: upstream.config });
-  const onboarding = new Onboarding({ store, ploeg, now: clock, pinned: '0.2.0-rc.112', config: { repositories: [], taskSources: [] } });
+  const onboarding = new Onboarding({ store, ploeg, now: clock, release: () => '0.2.0-rc.112', config: { repositories: [], taskSources: [] } });
   await assert.rejects(onboarding.admit(admin, 'bind-lists'), (error: unknown) => error instanceof PloegError && error.status === 503 && error.code === 'ploeg_step_unavailable' && /Ploeg 0\.2\.0-rc\.114 adds it\./.test(error.message));
   await assert.rejects(onboarding.admit(admin, 'prepare-repository'), (error: unknown) => error instanceof PloegError && error.code === 'ploeg_step_unavailable', 'a step without a read route is gated on the pinned bundle');
   await assert.rejects(onboarding.admit(developer, 'bind-lists'), (error: unknown) => error instanceof PloegError && error.status === 403);
@@ -313,6 +346,45 @@ test('a Ploeg that serves the read route later makes the step available without 
   await onboarding.admit(admin, 'bind-lists', 'bronze');
   answers['/api/v1/operator/tracker-bindings'] = 500;
   assert.equal((await onboarding.available(admin, 'bind-lists', true)).served, null, 'a Ploeg that cannot be asked is unknown, not unavailable');
+  assert(upstream.seen.every(entry => entry.method === 'GET'));
+});
+
+test('a read Ploeg refuses for a missing permission is a served step the installation has not opted in to, not an outage', async t => {
+  const store = await withStore(t);
+  const refused = (code: string) => ({ error: { code, message: 'Refused.' } });
+  const reads = ['forge-connections', 'tracker-connections'].map(route => `/api/v1/operator/${route}`);
+  const answers: Record<string, number> = { '/api/v1/operator/teams': 200, '/api/v1/operator/connections': 200, ...Object.fromEntries(reads.map(path => [path, 403])) };
+  const bodies: Record<string, unknown> = { '/api/v1/operator/teams': { teams: [] }, '/api/v1/operator/connections': { checkedAt: null, eventWindowDays: 30, repositories: [], boards: [] }, ...Object.fromEntries(reads.map(path => [path, refused('permission_required')])) };
+  const upstream = await ploegServer(t, answers, bodies);
+  const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: upstream.config });
+  const insight = new InsightService(store, { mode: 'live' } as AppConfig, '9.9.9', clock, { schedule: false });
+  t.after(() => insight.stop());
+  const onboarding = new Onboarding({ store, ploeg, insight, now: clock, config: { repositories: [], taskSources: [] } });
+  onboarding.landing(admin);
+  const { served, refused: code } = await onboarding.available(admin, 'connect-clickup', true);
+  assert.deepEqual({ served, code }, { served: true, code: 'permission_required' });
+  await onboarding.admit(admin, 'connect-clickup');
+
+  const checklist = await onboarding.checklist(admin, true);
+  const consumer = line(checklist.stages, 'install-consumer');
+  assert.equal(consumer.status, 'problem');
+  assert.match(consumer.install!, /manageConnections: true/);
+  for (const id of ['connect-github', 'connect-clickup']) {
+    const entry = line(checklist.stages, id);
+    assert.equal(entry.status, 'pending', id);
+    assert.match(entry.text, /“Unfold may connect, register and bind” is not set yet \(permission_required\)/);
+    assert.doesNotMatch(`${entry.text} ${entry.fix}`, /could not be asked|in a minute/);
+  }
+  assert.deepEqual(events(store).filter(row => row.name === 'onboarding.step_refused').map(row => JSON.parse(row.props)).filter(props => props.reason === 'permission_required').map(props => props.step), ['connect-github', 'connect-gitlab', 'connect-clickup']);
+
+  onboarding.notOptedIn(admin, 'connect-clickup', 'permission_required');
+  for (const path of reads) { answers[path] = 200; bodies[path] = { connections: [] }; }
+  assert.equal(line((await onboarding.checklist(admin, true)).stages, 'install-consumer').status, 'unknown', 'the line clears once Ploeg answers the read');
+
+  for (const path of reads) { answers[path] = 422; bodies[path] = refused('connections_not_accepted'); }
+  assert.equal(line((await onboarding.checklist(admin, true)).stages, 'install-connections').status, 'problem');
+  answers[reads[1]] = 403; bodies[reads[1]] = refused('team_not_allowed');
+  assert.equal((await onboarding.available(admin, 'connect-clickup', true)).served, null, 'any other refusal does not say whether the step works');
   assert(upstream.seen.every(entry => entry.method === 'GET'));
 });
 
@@ -410,4 +482,15 @@ test('the demo Budget line says it is a demo and offers nothing to confirm', asy
   assert.match(line(checklist.stages, 'budget').text, /^Demo · no Run starts and no money is spent/);
   assert.equal(line(checklist.stages, 'budget').action, undefined);
   await assert.rejects(onboarding.confirmCap(admin, { team: 'delivery', usd: 20, period: 'day' }), (error: unknown) => error instanceof PloegError && error.code === 'ploeg_demo');
+});
+
+test('only someone who manages the Tenant reads the onboarding clocks, and an installation that never started reads nothing from Ploeg', async t => {
+  const store = await withStore(t);
+  const ploeg = fakePloeg();
+  const onboarding = setup(t, store, ploeg);
+  await assert.rejects(onboarding.measure(developer), (error: PloegError) => error.status === 403);
+  assert.deepEqual(await onboarding.measure(admin), { targetSeconds: 900, started: 0, waitingSince: null, agent: null, task: { ready: null, afterReadiness: null } });
+  assert.deepEqual(ploeg.asked, []);
+  onboarding.landing(admin);
+  assert.equal((await onboarding.measure(admin)).waitingSince, clock().toISOString());
 });

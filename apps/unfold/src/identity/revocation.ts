@@ -1,6 +1,6 @@
 import type { Auth } from '../auth.ts';
 import type { Store } from '../store.ts';
-import type { PersonProof } from '../person-proof.ts';
+import type { PersonProofs } from '../person-proof.ts';
 
 /** How many credentials of each kind one revocation ended. */
 export type RevocationCounts = { browserSessions: number; editorCredentials: number; agentsWindowTokens: number; delegatedCredentials: number; personGrants: number };
@@ -15,17 +15,17 @@ function add(total: RevocationCounts, part: RevocationCounts): RevocationCounts 
 }
 
 /**
- * Ends credentials, the one way every caller does it: sign-out ends one sign-in, and SCIM deprovisioning and Shared
- * Signals end everything one person holds. A sign-in's browser session or editor credential goes, with the
+ * Ends credentials, the one way every caller does it: sign-out ends one sign-in, and SCIM deprovisioning, Shared
+ * Signals and an administrator end everything one person holds. A sign-in's browser session or editor credential goes, with the
  * Agents-window tokens it issued and the sign-in tokens kept for it, so nothing it left behind can mint a new token.
  */
 export class Revocation {
   private readonly store: Store;
-  private readonly auth: Auth;
+  private readonly auth: Pick<Auth, 'forgetPerson'>;
   private readonly agentHost: AgentsWindowTokens | undefined;
-  private readonly proof: PersonProof | undefined;
+  private readonly proof: Pick<PersonProofs, 'forget'> | undefined;
 
-  constructor(store: Store, auth: Auth, agentHost?: AgentsWindowTokens, proof?: PersonProof) {
+  constructor(store: Store, auth: Pick<Auth, 'forgetPerson'>, agentHost?: AgentsWindowTokens, proof?: Pick<PersonProofs, 'forget'>) {
     this.store = store;
     this.auth = auth;
     this.agentHost = agentHost;

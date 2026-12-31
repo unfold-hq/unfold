@@ -63,7 +63,7 @@ Text needs 4.5:1; large text and graphics need 3:1.
 | Zwerk | Baken Nacht | 4.52:1 | text on a filled button, dark |
 | Vouw | Zwerk | 1.04:1 | never |
 
-Baken Diep and Baken Nacht clear the text threshold by a few hundredths on their own ground and on nothing darker or lighter. A surface that tints the ground towards the accent's lightness takes them below 4.5:1. The site keeps its raised dark surfaces at Zwerk for that reason.
+Baken Diep and Baken Nacht clear the text threshold by a few hundredths on their own ground and on nothing darker or lighter. A surface that tints the ground towards the accent's lightness takes them below 4.5:1. The site therefore sets small text on a raised or sunken surface in the text colour ([design system](../../apps/site/docs/design-system.md)).
 
 [`tokens.css`](tokens.css) defines the eight colours as `--unfold-*` variables and swaps `--unfold-accent` and `--unfold-mark` for the dark ground, under both `prefers-color-scheme` and `data-theme`.
 
@@ -75,13 +75,21 @@ Archivo by Héctor Gatti and Omnibus-Type, [SIL OFL 1.1](https://openfontlicense
 | --- | --- |
 | Wordmark | Archivo 800, wdth 110, tracking −1.4 %, outlined |
 | Display | Archivo 800, wdth 110 |
-| Heading | Archivo 700 |
-| Label | Archivo 600 |
-| Body | Archivo 400 |
+| Heading | Archivo 700, wdth 106 on the site; Archivo 600 or 650, wdth 108 in the application |
+| Label | Archivo 600, wdth 104 on the site |
+| Body | Archivo 400, wdth 100 |
 
 Fallback stack: `"Archivo", "Helvetica Neue", Arial, sans-serif`.
 
-The wordmark ships as outlines in `wordmark.svg` and the lockups. Never re-set it in a live font. The outlines are cut from the font the site already ships, `apps/site/public/fonts/archivo-latin-wght-wdth110.woff2`: instanced at `wght 800` and `wdth 110` with `fontTools.varLib.instancer`, shaped with HarfBuzz using Archivo's own kerning (`f` + `o` closes by 7 units), tracked by −14 units per letter, and written with fontTools' `SVGPathPen` at two decimals. The generator carries the result as a constant, the way the application's brand generator does, so building the brand needs neither Python nor the font. To redo it, run that pipeline through `mise exec -- uvx --from 'fonttools[woff]' --with uharfbuzz python` and replace `wordmark.d` and `wordmark.bbox`. Unlike the application's wordmark, the `l` keeps its full ascender: no glyph is altered.
+The application ships Archivo with its full weight and width axes. The site ships the same two files cut down to weight 380 to 800 and width 100 to 110, which is all it uses and saves every visitor 27 kB. To cut them again, from the repository root, once for `latin` and once for `latin-ext`:
+
+```sh
+mise exec -- uvx --from 'fonttools[woff]' fonttools varLib.instancer \
+  apps/unfold/public/fonts/archivo-latin-wght-wdth110.woff2 \
+  wght=380:400:800 wdth=100:110 -o apps/site/public/fonts/archivo-latin.woff2
+```
+
+The wordmark ships as outlines in `wordmark.svg` and the lockups. Never re-set it in a live font. The outlines are cut from the font the application ships, `apps/unfold/public/fonts/archivo-latin-wght-wdth110.woff2`: instanced at `wght 800` and `wdth 110` with `fontTools.varLib.instancer`, shaped with HarfBuzz using Archivo's own kerning (`f` + `o` closes by 7 units), tracked by −14 units per letter, and written with fontTools' `SVGPathPen` at two decimals. The generator carries the result as a constant, the way the application's brand generator does, so building the brand needs neither Python nor the font. To redo it, run that pipeline through `mise exec -- uvx --from 'fonttools[woff]' --with uharfbuzz python` and replace `wordmark.d` and `wordmark.bbox`. Unlike the application's wordmark, the `l` keeps its full ascender: no glyph is altered.
 
 ## Lockups
 
@@ -113,9 +121,9 @@ The mark moves in two ways, both drawn from the same outlines: only position, ro
 | --- | --- | --- |
 | What happens | The plane winds up, the fold snaps open, it flies a figure eight tilted onto the 52° flight axis with a trail of approach lights, lands on the mark with a squash and a burst of eight lights | A squash, the fold snaps open with an overshoot, the plane jiggles and twelve lights burst out; it does not move from the mark |
 | Length | 1.46 s, then 1.1 s at rest before the next flight | 0.94 s |
-| Where | The application's loading screen, on repeat while it loads; the screen stays up until the flight in progress lands, at most 2.5 s | Hovering over, tapping or focusing the mark or lockup in the application and on the site |
+| Where | The application's loading screen, on repeat once loading takes longer than 0.4 s; the page never waits for the flight | Hovering over, tapping or focusing the mark or lockup in the application and on the site |
 
-Both are spring-driven squash and stretch, so they overshoot and settle rather than ease to a stop. The trail and the burst take the fold's colour. With reduced motion requested, the mark stays still and the loading screen is never held.
+Both are spring-driven squash and stretch, so they overshoot and settle rather than ease to a stop. The trail and the burst take the fold's colour. With reduced motion requested, the mark stays still.
 
 Two Playwright checks cover it at desktop, tablet and three phone sizes (390, 360 and 320 px wide): `UNFOLD_BROWSER_FLOWS=brand npm run test:browser` in `apps/unfold` (the loading flight, the sidebar and phone-drawer pop, the sign-in pop, no sideways scroll, reduced motion) and `pnpm run validate:motion` in `apps/site` after a build (every mark on both home pages, no sideways scroll, reduced motion). The first runs in CI every night and on command ([CI and release workflows](../operations/ci.md)). The second is not in `mise run verify` or CI yet.
 
@@ -150,7 +158,9 @@ TRADEMARK.md                terms for the name and mark (hand-written)
 
 The generator writes one file outside this directory: `apps/site/src/brand/geometry.json`, the master and favicon paths, the outlined wordmark and the horizontal lockup's placement. The site's `Mark.astro`, `Wordmark.astro`, `Lockup.astro` and favicon route draw from it, so the site and this directory cannot drift. The site's colours stay in `apps/site/src/styles/brand.css`, which the check compares with the palette above.
 
-Not generated yet: PNG exports and a 1200 × 630 Open Graph image.
+The images that shared links to the site show are drawn when the site is built ([architecture](../../apps/site/docs/architecture.md#link-previews)).
+
+Not generated yet: PNG exports.
 
 ## Name and mark
 

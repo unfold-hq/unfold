@@ -1,3 +1,4 @@
+{{- if include "unfold.installs" . }}
 {{- $tests := default (dict) .Values.tests -}}
 {{- if get $tests "enabled" }}
 {{- $networkPolicy := default (dict) (get $tests "networkPolicy") }}
@@ -116,4 +117,5 @@ spec:
             if (!methods.length) return { fail: 'sign-in offers neither name and password nor single sign-on, so nobody can sign in' };
             return { pass: `sign-in offers ${methods.join(' and ')}` };
           });
+{{- end }}
 {{- end }}

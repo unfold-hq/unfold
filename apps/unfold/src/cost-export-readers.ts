@@ -1,6 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import type { KubernetesClient } from './runtime/kubernetes.ts';
-import { poolTokenAudience } from './runtime/sandbox.ts';
+import type { KubernetesClient } from './kubernetes-client.ts';
 import { validTenancyId, type Ownership } from './tenancy.ts';
 import type { AppConfig, User } from './types.ts';
 
@@ -41,7 +40,6 @@ const readerKeys = ['id', 'serviceAccount', 'audience', 'tenant', 'teams'];
 export function costExportReaderSettings(raw: unknown, config: Pick<AppConfig, 'mode' | 'ploeg'>): CostExportReader[] {
   if (!Array.isArray(raw) || raw.length > maxReaders) throw new Error(`costExportReaders must list at most ${maxReaders} readers`);
   if (raw.length && config.mode !== 'live') throw new Error('costExportReaders needs mode live: the demo has no cost to read');
-  if (raw.length && (!config.ploeg || config.ploeg.demo)) throw new Error('costExportReaders needs a real Ploeg connection: the export reads cost from Ploeg');
   const readers = raw.map((entry, index): CostExportReader => {
     const label = `costExportReaders[${index}]`;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).some(key => !readerKeys.includes(key))) throw new Error(`${label} takes only ${readerKeys.join(', ')}`);
@@ -49,7 +47,6 @@ export function costExportReaderSettings(raw: unknown, config: Pick<AppConfig, '
     if (typeof item.id !== 'string' || !readerId.test(item.id)) throw new Error(`${label}.id must be lower-case letters, digits and inner hyphens, at most 63 characters`);
     if (typeof item.serviceAccount !== 'string' || !serviceAccount.test(item.serviceAccount)) throw new Error(`${label}.serviceAccount must be <namespace>/<name> of a Kubernetes service account`);
     if (typeof item.audience !== 'string' || !audience.test(item.audience)) throw new Error(`${label}.audience must be the audience of the reader's projected token, without spaces`);
-    if (item.audience === poolTokenAudience) throw new Error(`${label}.audience must not be ${poolTokenAudience}, the audience of warm pool tokens`);
     if (!validTenancyId(item.tenant)) throw new Error(`${label}.tenant must be a Tenant id`);
     const teams = item.teams;
     if (!Array.isArray(teams) || !teams.length || teams.length > 50 || teams.some(team => typeof team !== 'string' || !team.trim() || team.length > 100 || /[\u0000-\u001f\u007f]/.test(team))) throw new Error(`${label}.teams must list one to 50 Ploeg team names`);
@@ -75,11 +72,10 @@ export function readerPrincipal(reader: Pick<CostExportReader, 'id' | 'tenant'>)
   return { id: `reader:${reader.id}`, name: `reader:${reader.id}`, role: 'viewer', memberships: [{ kind: 'tenant', tenant: reader.tenant, role: 'viewer' }] };
 }
 
-/** `config` with each reader's Teams granted to its principal in Ploeg, so every Ploeg read is limited to them. */
-export function withReaderTeams(config: AppConfig): AppConfig {
-  if (!config.ploeg || !config.costExportReaders?.length) return config;
-  const readerTeams = Object.fromEntries(config.costExportReaders.map(reader => [readerPrincipal(reader).id, [...reader.teams]]));
-  return { ...config, ploeg: { ...config.ploeg, userTeams: { ...config.ploeg.userTeams, ...readerTeams } } };
+/** Grants each reader's Teams to its principal in a Ploeg's settings, so every Ploeg read is limited to them. */
+export function readerTeams(config: Pick<AppConfig, 'costExportReaders'>): (ploeg: NonNullable<AppConfig['ploeg']>) => NonNullable<AppConfig['ploeg']> {
+  const granted = Object.fromEntries((config.costExportReaders ?? []).map(reader => [readerPrincipal(reader).id, [...reader.teams]]));
+  return ploeg => ({ ...ploeg, userTeams: { ...ploeg.userTeams, ...granted } });
 }
 
 /** Reviews tokens with the API server's TokenReview, as the workbench's own service account. */

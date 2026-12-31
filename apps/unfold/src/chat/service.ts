@@ -57,7 +57,7 @@ export type TurnOutcome = { state: 'complete' | 'cancelled'; allowance?: ChatAll
 /** One earlier exchange the model reads again. */
 export type ChatHistoryEntry = { role: 'user' | 'assistant'; content: string };
 
-export type ChatOptions = { demo: boolean; gatewayUrl?: string; secrets: readonly string[]; fetch?: typeof fetch; maxRounds?: number; maxOutputTokens?: number; timeoutMs?: number };
+export type ChatOptions = { demo: boolean; gatewayUrl?: string; secrets: readonly string[]; fetch?: typeof fetch; maxRounds?: number; maxOutputTokens?: number; timeoutMs?: number; /** What the model is told before the conversation; left out, that it chats in an editor. */ instructions?: string };
 
 /** The tools the chat never offers its model: `unfold_ask` would spend a second allowance for an answer the chat model can give itself. */
 export const chatExcludedTools: readonly string[] = ['unfold_ask'];
@@ -176,7 +176,7 @@ export class ChatService {
     if (!model) throw new TurnFailure('no_model', failureMessages.no_model!);
     const tools = (await this.toolbox!.list()).filter(tool => !chatExcludedTools.includes(tool.name));
     const definitions = tools.map(tool => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }));
-    const messages: Json[] = [{ role: 'system', content: instructions }, ...history.map(entry => ({ role: entry.role, content: entry.content })), { role: 'user', content: text }];
+    const messages: Json[] = [{ role: 'system', content: this.options.instructions ?? instructions }, ...history.map(entry => ({ role: entry.role, content: entry.content })), { role: 'user', content: text }];
     const rounds = this.options.maxRounds ?? chatMaxRounds;
     for (let round = 0; round <= rounds; round++) {
       const reply = await this.complete(grant.key, model, messages, round < rounds ? definitions : undefined, signal);

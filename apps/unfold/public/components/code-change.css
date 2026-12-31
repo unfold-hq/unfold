@@ -1,0 +1,143 @@
+.change-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: var(--leading-mono);
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.change-count-add {
+  color: var(--success-fg);
+}
+
+.change-count-del {
+  color: var(--danger-fg);
+}
+
+.code-change {
+  min-width: 0;
+  overflow: hidden;
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.code-change > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-surface-subtle);
+  list-style: none;
+  cursor: pointer;
+}
+
+.code-change > summary::-webkit-details-marker {
+  display: none;
+}
+
+.code-change > summary:focus-visible,
+.code-change-scroll:focus-visible {
+  outline-offset: var(--focus-ring-inset);
+}
+
+.code-change[open] > summary {
+  border-block-end: var(--border-width) solid var(--border-subtle);
+}
+
+.code-change > summary > svg.icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-subtle);
+  transition: rotate var(--duration-base) var(--ease-standard);
+}
+
+.code-change:not([open]) > summary > svg.icon {
+  rotate: -90deg;
+}
+
+.code-change-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: var(--leading-mono);
+  font-stretch: normal;
+}
+
+.code-change-scroll {
+  min-height: 1.5rem;
+  overflow-x: auto;
+}
+
+.code-change-scroll > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: var(--leading-prose);
+  font-stretch: normal;
+  font-variant-ligatures: none;
+}
+
+.code-change-number {
+  width: 1%;
+  min-width: 2.5rem;
+  padding: 0 var(--space-2);
+  border-inline-end: var(--border-width) solid var(--border-subtle);
+  color: var(--text-subtle);
+  text-align: end;
+  vertical-align: top;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.code-change-number::before {
+  content: attr(data-n);
+}
+
+.code-change-sign {
+  width: 1%;
+  padding: 0 0 0 var(--space-3);
+  color: var(--text-subtle);
+  vertical-align: top;
+  user-select: none;
+}
+
+.code-change-text {
+  padding: 0 var(--space-3) 0 var(--space-2);
+  color: var(--text);
+  white-space: pre;
+}
+
+.code-change[data-wrap] .code-change-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-change tr[data-kind="add"] {
+  background: var(--success-bg);
+}
+
+.code-change tr[data-kind="del"] {
+  background: var(--danger-bg);
+}
+
+.code-change tr[data-kind="add"] > :is(.code-change-number, .code-change-sign) {
+  color: var(--success-fg);
+}
+
+.code-change tr[data-kind="del"] > :is(.code-change-number, .code-change-sign) {
+  color: var(--danger-fg);
+}
+
+.code-change tr[data-kind="hunk"] {
+  background: var(--bg-sunken);
+}
+
+.code-change tr:is([data-kind="hunk"], [data-kind="note"]) > .code-change-text {
+  color: var(--text-muted);
+}

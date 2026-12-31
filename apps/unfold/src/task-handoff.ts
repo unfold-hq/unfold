@@ -1,10 +1,12 @@
 import type { AppConfig, User } from './types.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
+import { handOverGuide, type HeldTasks } from './held-tasks.ts';
 import { PloegError, type PloegClient, type PloegItem, type PloegTeam } from './ploeg.ts';
-import { assigneeHandles, commentOnTask, findTrackerUser, getHandoffTask, handoffNoteFormat, handoffUnsupported, isFixtureSource, lookupProvider, setTrackerAssignee, taskProject, TaskError, trackerName, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
+import type { OwnWork } from './ploeg-own-work.ts';
+import { assigneeHandles, commentOnTask, findTrackerUser, getHandoffTask, handoffNoteFormat, handoffUnsupported, isFixtureSource, lookupProvider, isHeld, setTrackerAssignee, taskProject, TaskError, trackerName, type HeldSource, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
 
 export type TaskPloegTeam = { id: string; assignee: string; queueDepth: number; paused: boolean | null; roles: string[]; spendCap?: TeamSpendCap | null };
-export type TaskPloegWorkItem = { id: string; team: string; state: string; attempts: number; updatedAt: string; prUrl?: string; branch?: string; spentUsd?: number; budgetUsd?: number };
+export type TaskPloegWorkItem = { id: string; team: string; state: string; attempts: number; updatedAt: string; closeReason?: string; prUrl?: string; branch?: string; spentUsd?: number; budgetUsd?: number; /** Who does the task themselves, when somebody does. */ ownWork?: OwnWork };
 export type TaskPloegStatus = { available: boolean; message?: string; demo: boolean; handoff: { allowed: boolean; reason?: string }; teams: TaskPloegTeam[]; assignedTeams: string[]; workItems: TaskPloegWorkItem[]; fetchedAt: string; warnings?: string[] };
 
 const notStarted = ['queued', 'withdrawn', 'done', 'stale'];
@@ -30,7 +32,8 @@ export function routedTeams(routing: Routing, source: TaskSourceConfig, allows: 
 export class TaskHandoff {
   private readonly config: AppConfig;
   private readonly ploeg: PloegClient;
-  constructor(config: AppConfig, ploeg: PloegClient) { this.config = config; this.ploeg = ploeg; }
+  private readonly held: HeldTasks;
+  constructor(config: AppConfig, ploeg: PloegClient, held: HeldTasks) { this.config = config; this.ploeg = ploeg; this.held = held; }
 
   private get demo(): boolean { return this.config.mode === 'demo' && (!this.config.ploeg || this.config.ploeg.demo === true); }
 
@@ -65,7 +68,7 @@ export class TaskHandoff {
     return this.ploeg.allows(user, item.team) ? `Ploeg team ${item.team} already holds this task (${item.state.replace(/_/g, ' ')})` : 'A Ploeg team outside your access already holds this task';
   }
 
-  private async items(user: User, task: TaskSnapshot, fresh: boolean): Promise<{ items: TaskPloegWorkItem[]; supported: boolean; message?: string }> {
+  private async items(user: User, task: Pick<TaskSnapshot, 'provider' | 'id'>, fresh: boolean): Promise<{ items: TaskPloegWorkItem[]; supported: boolean; message?: string }> {
     const found = await this.ploeg.trackerItems(user, task.provider, task.id, fresh);
     const ordered = [...found.items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20);
     const links = new Map<string, string>();
@@ -74,7 +77,7 @@ export class TaskHandoff {
       const link = detail?.checkpoints.filter(checkpoint => checkpoint.prUrl).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.prUrl;
       if (link) links.set(entry.id, link);
     }));
-    const project = (entry: PloegItem): TaskPloegWorkItem => ({ id: entry.id, team: entry.team, state: entry.state, attempts: entry.attempts, updatedAt: entry.updatedAt, ...(links.has(entry.id) ? { prUrl: links.get(entry.id) } : {}), ...(entry.latestShift?.branch ? { branch: entry.latestShift.branch } : {}), ...(entry.latestShift ? { spentUsd: entry.latestShift.spentUsd, budgetUsd: entry.latestShift.budgetUsd } : {}) });
+    const project = (entry: PloegItem): TaskPloegWorkItem => ({ id: entry.id, team: entry.team, state: entry.state, attempts: entry.attempts, updatedAt: entry.updatedAt, ...(links.has(entry.id) ? { prUrl: links.get(entry.id) } : {}), ...(entry.latestShift?.branch ? { branch: entry.latestShift.branch } : {}), ...(entry.latestShift?.closeReason ? { closeReason: entry.latestShift.closeReason } : {}), ...(entry.latestShift ? { spentUsd: entry.latestShift.spentUsd, budgetUsd: entry.latestShift.budgetUsd } : {}), ...(entry.ownWork ? { ownWork: entry.ownWork } : {}) });
     return { items: ordered.map(project), supported: found.supported, ...(found.message ? { message: found.message } : {}) };
   }
 
@@ -88,7 +91,7 @@ export class TaskHandoff {
     const offer = routing.reported ? this.offered(user, source, routing) : { teams: [] };
     const teams = offer.teams;
     const assignedTeams = routing.teams.filter(team => team.assignees.length && onTask(team, task)).map(team => team.id);
-    const reason = user.role === 'viewer' ? 'Viewers cannot hand tasks to Ploeg.' : task.status !== 'open' ? 'Only an open task can be handed to Ploeg.' : !routing.reported ? olderTeams : offer.reason ?? (!teams.length ? 'None of your Ploeg teams has a tracker user to assign.' : undefined);
+    const reason = user.role === 'viewer' ? 'Viewers cannot hand tasks to Ploeg.' : task.status !== 'open' ? 'Only an open task can be handed to Ploeg.' : !routing.reported ? olderTeams : offer.reason ?? (!teams.length ? `None of your Ploeg teams has a tracker user Unfold can assign. Assign the task to Ploeg’s own account in ${trackerName(source)} instead.` : undefined);
     const active = found.items.find(entry => !['withdrawn', 'done', 'stale'].includes(entry.state));
     const message = found.message ?? (active ? `Ploeg team ${active.team} holds this task (${active.state.replace(/_/g, ' ')}).` : assignedTeams.length ? `Handed to Ploeg team ${assignedTeams.join(', ')}; Ploeg has not listed it yet.` : undefined);
     return { available: true, ...(message ? { message } : {}), demo: false, handoff: reason ? { allowed: false, reason } : { allowed: true }, teams: teams.map(team => ({ id: team.id, assignee: team.assignees[0], queueDepth: team.queueDepth, paused: team.paused, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })), assignedTeams, workItems: found.items, fetchedAt: new Date().toISOString() };
@@ -96,10 +99,21 @@ export class TaskHandoff {
 
   /** Reports Ploeg's teams, the task's current hand-off and the Work Items Ploeg holds for it. */
   async status(user: User, source: TaskSourceConfig, taskId: string, fresh = false): Promise<TaskPloegStatus> {
+    if (isHeld(source)) return this.heldStatus(user, source, taskId, fresh);
     const unsupported = handoffUnsupported(source, this.config.ploeg);
     if (unsupported) return this.idle(source, unsupported);
     const { task } = await getHandoffTask(source, taskId);
     return this.report(user, source, task, fresh);
+  }
+
+  /** Where a task of a held source stands. Unfold offers no Team for it: a person assigns the task in the tracker, and `handoff.reason` says to whom. */
+  private async heldStatus(user: User, source: HeldSource, taskId: string, fresh: boolean): Promise<TaskPloegStatus> {
+    const task = await this.held.task(user, source, taskId);
+    let found: Awaited<ReturnType<TaskHandoff['items']>>;
+    try { found = await this.items(user, task, fresh); }
+    catch (error) { if (error instanceof PloegError) return this.idle(source, error.message); throw error; }
+    const reason = task.status === 'open' ? handOverGuide(source).text : 'Only an open task can be handed to Ploeg.';
+    return { available: true, ...(found.message ? { message: found.message } : {}), demo: false, handoff: { allowed: false, reason }, teams: [], assignedTeams: [], workItems: found.items, fetchedAt: new Date().toISOString() };
   }
 
   /** Assigns the team's tracker user to an open, unchanged task and leaves a comment; repeating it changes nothing. */
@@ -142,12 +156,13 @@ export class TaskHandoff {
   }
 
   /** Finds the configured source of a provider that hands off to Ploeg, among `reached` (every source unless given), whose project or home List holds a tracker task. */
-  async lookup(provider: string | null, id: string | null, reached: readonly TaskSourceConfig[] = this.config.taskSources ?? []): Promise<{ sourceId: string }> {
+  async lookup(user: User, provider: string | null, id: string | null, reached: readonly TaskSourceConfig[] = this.config.taskSources ?? []): Promise<{ sourceId: string }> {
     lookupProvider(provider, id);
     const sources = reached.filter(source => source.provider === provider).sort((a, b) => Number(b.executionOwner === 'ploeg') - Number(a.executionOwner === 'ploeg'));
-    for (const baseUrl of [...new Set(sources.map(source => source.baseUrl))]) {
-      const project = await taskProject(sources.find(source => source.baseUrl === baseUrl)!, id);
-      const match = project && sources.find(source => source.baseUrl === baseUrl && source.project === project);
+    const reader = (source: TaskSourceConfig) => isHeld(source) ? `ploeg:${source.held.connection}` : source.baseUrl;
+    for (const read of sources.filter((source, index) => sources.findIndex(other => reader(other) === reader(source)) === index)) {
+      const project = isHeld(read) ? await this.held.scope(user, read, id) : await taskProject(read, id);
+      const match = project && sources.find(source => source.baseUrl === read.baseUrl && source.project === project);
       if (match) return { sourceId: match.id };
     }
     throw new TaskError(404, 'task_source_unknown', 'No configured task connection holds this task.');

@@ -1,3 +1,4 @@
+{{- if include "unfold.installs" . }}
 {{- $ploeg := default (dict) .Values.ploeg -}}
 {{- $np := default (dict) (get $ploeg "networkPolicy") -}}
 {{- $ploegd := default (dict) (get $np "ploegd") -}}
@@ -21,4 +22,5 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+{{- end }}
 {{- end }}

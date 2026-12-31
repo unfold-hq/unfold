@@ -14,12 +14,20 @@
     "pretest": "tsc --noEmit",
     "test": "node --test ${UNFOLD_TEST_CONCURRENCY:+--test-concurrency=$UNFOLD_TEST_CONCURRENCY} --test-timeout=120000 --test-force-exit test/*.test.ts test/*.test.mjs",
     "check": "node scripts/check.mjs",
+    "browser:build": "node scripts/build-browser.mjs",
+    "dutch": "node scripts/dutch.mjs",
     "config:build": "node scripts/config-reference.mjs",
     "config:check": "node scripts/config-reference.mjs --check",
     "proof-matrix": "node scripts/proof-matrix.mjs",
     "user:add": "node scripts/user-add.ts",
+    "user:list": "node scripts/user-access.ts list",
+    "user:off": "node scripts/user-access.ts off",
+    "user:on": "node scripts/user-access.ts on",
+    "user:role": "node scripts/user-access.ts role",
+    "user:password": "node scripts/user-access.ts password",
+    "decider:check": "node scripts/decider-check.ts",
+    "store:forget-secrets": "node scripts/store-key.ts forget",
     "mcp": "node scripts/mcp.ts",
-    "smoke": "node scripts/smoke.mjs",
     "ahp:e2e": "node test/sdk-e2e/ahp-e2e.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "node scripts/browser-check.mjs",
@@ -30,6 +38,7 @@
     "replay:record": "node scripts/record-replay.ts",
     "replay:conformance": "node scripts/replay-conformance.mjs",
     "design:build": "node scripts/build-design.mjs",
+    "look:lower": "node scripts/screen-look.mjs",
     "design:check": "node scripts/build-design.mjs --check",
     "license:check": "node scripts/license-check.mjs",
     "notice": "node scripts/notice.mjs --write",
@@ -38,8 +47,8 @@
     "extension:test": "npm --prefix extensions/vscode test",
     "extension:package": "npm --prefix extensions/vscode run package",
     "extension:verify": "node scripts/extension-verify.mjs",
-    "vendor:three": "node scripts/vendor-three.mjs",
-    "vendor:check": "node scripts/vendor-three.mjs --check && node scripts/vendor-html-to-image.mjs --check",
+    "shared:sync": "node scripts/shared-modules.mjs",
+    "vendor:check": "node scripts/vendor-html-to-image.mjs --check",
     "icons:build": "node scripts/build-icons.mjs --png",
     "icons:check": "node scripts/build-icons.mjs --check",
     "vendor:html-to-image": "node scripts/vendor-html-to-image.mjs"
@@ -57,12 +66,15 @@
     "html-to-image": "1.11.13",
     "hyparquet": "1.32.0",
     "playwright": "1.64.1",
-    "three": "0.186.1",
     "typescript": "7.0.2",
-    "yaml": "2.9.1"
+    "vite": "8.4.6"
   },
   "dependencies": {
+    "dictionary-nl": "2.0.0",
     "hyparquet-writer": "0.18.0",
-    "ws": "8.23.0"
+    "nspell": "2.1.5",
+    "unpdf": "3.1.0",
+    "ws": "8.23.2",
+    "yaml": "2.9.1"
   }
 }

@@ -68,11 +68,13 @@ export const UnfoldPlugin = async ({ directory } = {}) => {
         default: return;
       }
     },
-    'chat.message': async (input) => {
+    'chat.message': async (input, output) => {
       const model = input?.model?.providerID && input?.model?.modelID ? `${input.model.providerID}/${input.model.modelID}` : '';
+      const prompt = (output?.parts ?? []).filter(part => part?.type === 'text' && !part.synthetic).map(part => part.text).join('\n');
       withSession(input?.sessionID, async (entry, main) => {
         if (model) entry.state.model = model;
-        if (entry.state.status !== 'working') await reporter.report(main, entry.cwd, entry.state, 'prompt');
+        const named = reporter.named(entry.state, prompt);
+        if (entry.state.status !== 'working' || named.mentions) await reporter.report(main, entry.cwd, entry.state, 'prompt', named);
       });
     },
     'tool.execute.after': async (input, output) => {

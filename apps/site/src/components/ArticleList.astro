@@ -1,0 +1,118 @@
+---
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { articlesIn, cardOf } from '../lib/articles.ts';
+import { isoDay, longDate } from '../lib/dates.ts';
+import { feedPath } from '../lib/feed.ts';
+import CountedFigure from './CountedFigure.astro';
+import SignupForm from './SignupForm.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { meta, articles: t } = dictionary(locale);
+const [newest, ...older] = (await articlesIn(locale)).map((article) => cardOf(article, locale));
+---
+
+<BaseLayout
+  locale={locale}
+  routeKey="articles"
+  title={meta.articlesTitle}
+  description={meta.articlesDescription}
+>
+  <section class="section page-top" aria-labelledby="articles-title">
+    <div class="container">
+      <h1 id="articles-title">{t.title}</h1>
+      <p class="lede">{t.intro}</p>
+      <p class="key caption">{t.blocks}</p>
+      {newest && <article class="post newest split">
+        <CountedFigure counted={newest.counted} opinion={t.opinion} />
+        <div>
+          <h2><a href={newest.path}>{newest.title}</a></h2>
+          <p>{newest.description}</p>
+          <time class="caption" datetime={isoDay(newest.published)}
+            >{longDate(newest.published, locale)}</time
+          >
+        </div>
+      </article>}
+      {older.map((post) => <article class="post rail rail--ruled">
+        <CountedFigure counted={post.counted} opinion={t.opinion} />
+        <div>
+          <h2 class="type-heading"><a href={post.path}>{post.title}</a></h2>
+          <p>{post.description}</p>
+          <time class="caption" datetime={isoDay(post.published)}
+            >{longDate(post.published, locale)}</time
+          >
+        </div>
+      </article>)}
+      <p class="feed"><a href={feedPath(locale)}>{t.feed}</a></p>
+    </div>
+  </section>
+  <SignupForm locale={locale} title={t.ask} lead={t.lead} submit={t.submit} />
+</BaseLayout>
+
+<style>
+  .key {
+    margin-top: var(--space-7);
+  }
+
+  .post {
+    position: relative;
+  }
+
+  .newest {
+    align-items: start;
+    margin-block: var(--space-3) var(--space-7);
+  }
+
+  .rail h2 {
+    max-width: 24em;
+    font-size: var(--text-2xl);
+    letter-spacing: var(--tracking-statement);
+  }
+
+  h2 a {
+    text-decoration: none;
+  }
+
+  h2 a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .post:hover h2 a {
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+
+  h2 + p {
+    margin-top: var(--space-3);
+  }
+
+  .newest h2 + p {
+    margin-top: var(--space-5);
+    font-size: var(--text-lg);
+    line-height: var(--leading-lede);
+  }
+
+  time {
+    display: block;
+  }
+
+  .feed {
+    margin-top: var(--space-6);
+  }
+
+  @media (max-width: 56rem) {
+    .rail :global(figure) {
+      max-width: 15rem;
+    }
+  }
+</style>

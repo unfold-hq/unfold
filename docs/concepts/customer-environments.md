@@ -37,7 +37,7 @@ A dedicated cluster per customer is not in scope; ADR-0009 keeps it as the pilot
 | 5. Isolate its work in Ploeg | Ploeg | missing: no `tenant_id` in Ploeg's Go code; Ploeg ADR-0178 (tenant on operator records) is proposed |
 | 6. Connect its systems | Unfold, Settings → Connections | partly: tracker connections are the only resource created on a screen and bound to a Tenant; the rest is [Connect a repository](connect-a-repository.md) direction 6 |
 | 7. Preview each pull request | the cluster | missing: ADR-0008 and Ploeg ADR-0181 (preview controller) are not built |
-| 8. Leave | Unfold | partly: the Tenant export exists behind the `tenant.export` flag; deleting a Tenant's data does not |
+| 8. Leave | Unfold | partly: the Tenant export exists; deleting a Tenant's data does not |
 
 ## Sign-in today
 

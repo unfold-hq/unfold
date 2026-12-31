@@ -1,0 +1,23 @@
+.dots {
+  --dots-gap: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--dots-gap));
+  clip-path: inset(-0.5rem -0.5rem -0.5rem calc(var(--dots-gap) - 0.3125rem));
+}
+
+.dots > * {
+  white-space: nowrap;
+}
+
+.dots > *::before {
+  content: "·" / "";
+  display: inline-block;
+  flex: none;
+  width: var(--dots-gap);
+  color: var(--text-disabled);
+  text-align: center;
+  text-decoration: none;
+}

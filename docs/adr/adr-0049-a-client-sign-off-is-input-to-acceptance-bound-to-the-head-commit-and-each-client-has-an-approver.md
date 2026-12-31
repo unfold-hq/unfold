@@ -44,7 +44,7 @@ Chosen option: "**Client Sign-off, input to Acceptance, scoped by options 1, 2 a
 
 Whether the Approver of a Quote is also the bill-to party of its Work Item is an idea for the owner's pricing design, not part of this decision.
 
-Not implemented yet. The first slice records a Sign-off with its head and scope behind a flag that is off by default, and only Agency people record one, on the Client's behalf, until Client memberships ([ADR-0017](adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md)) exist.
+Not implemented. A first slice recorded a Sign-off with its head and scope behind a flag; it was removed on 2026-12-26 because nobody used it ([application ADR 0090](../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md)). A next slice lets only Agency people record one, on the Client's behalf, until Client memberships ([ADR-0017](adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md)) exist.
 
 ### Consequences
 
@@ -92,3 +92,4 @@ Confirmed for parts 1 to 4 when Unfold's tests show that a Sign-off on a head ot
 * The keyed pull request comment the Sign-off is written with: [Ploeg ADR-0079](../../apps/ploeg/docs/adrs/0079-run-cards-belong-to-the-consumer-and-ploeg-supplies-delivery-facts.md).
 * 2026-10-29: proposed.
 * 2026-10-30: the owner decided that an Agency may require a current Sign-off before Acceptance, off by default.
+* 2026-12-26: the first slice was removed from Unfold; the decision stays proposed.

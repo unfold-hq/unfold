@@ -14,6 +14,8 @@ const secretId = 'mcp:task-keys';
 const macBytes = 16;
 const headerBytes = 14;
 const maxTaskIdLength = 128;
+const handOffVersion = 1;
+const startedVersion = 2;
 
 /** One signing key of the task id key ring. */
 export type TaskKey = { id: number; key: string; createdAt: string };
@@ -24,9 +26,11 @@ export type TaskKeyStore = { getSecret<T>(id: string): T | undefined; setSecret(
 
 /** What a hand-off task id carries: the tracker task and Team, the highest Work Item id that existed before, and when it was handed off. */
 export type HandOffRef = { source: string; task: string; team: string; baseline: bigint; handedAt: number };
+/** What the task id of work started without a tracker task carries: the Work Item Ploeg admitted and when it started, in seconds. */
+export type StartedRef = { workItemId: string; startedAt: number };
 
 /**
- * What `unfold-mcp` needs to answer a hand-off with a task. `enabled` evaluates the `mcp.tasks` flag for the caller,
+ * What `unfold-mcp` needs to answer a hand-off, or work started without a tracker task, with a task. `enabled` evaluates the `mcp.tasks` flag for the caller,
  * `keys` reads the key ring, `tenantOf` names the Tenant that owns a task connection the caller reaches (undefined when
  * the caller does not reach it), and `cache` holds recent derivations across the requests of one process.
  */
@@ -60,6 +64,27 @@ function mac(key: TaskKey, body: Buffer, person: string, tenant: string): Buffer
   return createHmac('sha256', Buffer.from(key.key, 'base64url')).update('unfold-mcp hand-off task v1\0').update(body).update('\0').update(person).update('\0').update(tenant).digest().subarray(0, macBytes);
 }
 
+function startedMac(key: TaskKey, body: Buffer, person: string): Buffer {
+  return createHmac('sha256', Buffer.from(key.key, 'base64url')).update('unfold-mcp started work task v1\0').update(body).update('\0').update(person).digest().subarray(0, macBytes);
+}
+
+function header(version: number, key: TaskKey, workItemId: bigint, at: number): Buffer {
+  const bytes = Buffer.alloc(headerBytes);
+  bytes.writeUInt8(version, 0);
+  bytes.writeUInt8(key.id, 1);
+  bytes.writeBigUInt64BE(workItemId, 2);
+  bytes.writeUInt32BE(at, 10);
+  return bytes;
+}
+
+function signedBytes(ring: TaskKeyRing, taskId: unknown, version: number): { key: TaskKey; body: Buffer; signature: Buffer } | undefined {
+  if (typeof taskId !== 'string' || taskId.length > maxTaskIdLength) return undefined;
+  const bytes = strictBase64url(taskId);
+  if (!bytes || bytes.length < headerBytes + macBytes || bytes.readUInt8(0) !== version) return undefined;
+  const key = ring.keys.find(entry => entry.id === bytes.readUInt8(1));
+  return key && { key, body: bytes.subarray(0, bytes.length - macBytes), signature: bytes.subarray(bytes.length - macBytes) };
+}
+
 /**
  * Seals a hand-off into a task id: the reference in the clear, then a MAC over it, the person and the Tenant. The
  * person and Tenant are not in the id; each `tasks/*` request supplies them from its own caller. Undefined when the
@@ -68,30 +93,34 @@ function mac(key: TaskKey, body: Buffer, person: string, tenant: string): Buffer
 export function sealTaskId(ring: TaskKeyRing, ref: HandOffRef, person: string, tenant: string): string | undefined {
   const names = [ref.source, ref.task, ref.team];
   if (names.some(name => !name || name.includes('\0'))) return undefined;
-  const header = Buffer.alloc(headerBytes);
-  header.writeUInt8(1, 0);
-  header.writeUInt8(ring.current.id, 1);
-  header.writeBigUInt64BE(ref.baseline, 2);
-  header.writeUInt32BE(ref.handedAt, 10);
-  const body = Buffer.concat([header, Buffer.from(names.join('\0'), 'utf8')]);
+  const body = Buffer.concat([header(handOffVersion, ring.current, ref.baseline, ref.handedAt), Buffer.from(names.join('\0'), 'utf8')]);
   const id = Buffer.concat([body, mac(ring.current, body, person, tenant)]).toString('base64url');
   return id.length <= maxTaskIdLength ? id : undefined;
 }
 
 /** The hand-off a task id names, when one of the ring's keys signed it for this person and Tenant; otherwise undefined. */
 export function openTaskId(ring: TaskKeyRing, taskId: unknown, person: string, tenantOf: (source: string) => string | undefined): HandOffRef | undefined {
-  if (typeof taskId !== 'string' || taskId.length > maxTaskIdLength) return undefined;
-  const bytes = strictBase64url(taskId);
-  if (!bytes || bytes.length < headerBytes + macBytes + 5 || bytes.readUInt8(0) !== 1) return undefined;
-  const key = ring.keys.find(entry => entry.id === bytes.readUInt8(1));
-  if (!key) return undefined;
-  const body = bytes.subarray(0, bytes.length - macBytes);
+  const signed = signedBytes(ring, taskId, handOffVersion);
+  if (!signed) return undefined;
+  const { key, body, signature } = signed;
   const names = body.subarray(headerBytes).toString('utf8').split('\0');
   if (names.length !== 3 || names.some(name => !name)) return undefined;
   const [source, task, team] = names;
   const tenant = tenantOf(source);
   if (tenant === undefined) return undefined;
-  const expected = mac(key, body, person, tenant);
-  if (!timingSafeEqual(expected, bytes.subarray(bytes.length - macBytes))) return undefined;
+  if (!timingSafeEqual(mac(key, body, person, tenant), signature)) return undefined;
   return { source, task, team, baseline: body.readBigUInt64BE(2), handedAt: body.readUInt32BE(10) };
+}
+
+/** Seals the Work Item a person started into a task id: its id and start in the clear, then a MAC over both and the person. */
+export function sealStartedId(ring: TaskKeyRing, ref: StartedRef, person: string): string {
+  const body = header(startedVersion, ring.current, BigInt(ref.workItemId), ref.startedAt);
+  return Buffer.concat([body, startedMac(ring.current, body, person)]).toString('base64url');
+}
+
+/** The Work Item a task id names, when one of the ring's keys signed it for this person; otherwise undefined. */
+export function openStartedId(ring: TaskKeyRing, taskId: unknown, person: string): StartedRef | undefined {
+  const signed = signedBytes(ring, taskId, startedVersion);
+  if (!signed || signed.body.length !== headerBytes || !timingSafeEqual(startedMac(signed.key, signed.body, person), signed.signature)) return undefined;
+  return { workItemId: String(signed.body.readBigUInt64BE(2)), startedAt: signed.body.readUInt32BE(10) };
 }

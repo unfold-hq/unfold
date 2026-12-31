@@ -10,6 +10,7 @@ CLAUDE.local.md
 /apps/.ploeg-contract-*/
 /apps/unfold/ops/helm/unfold/charts/
 /scripts/release-config/node_modules/
+/scripts/process-map/node_modules/
 
 
 # APM dependencies

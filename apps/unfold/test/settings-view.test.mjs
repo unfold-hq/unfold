@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { failureCallout, failureOf } from '../public/core/failure.js';
+import { staticDemoError } from '../public/replay/routes.js';
 import { settingsNavMarkup } from '../public/shell.js';
-import { auditVerdict, jobKindName, sizeText } from '../public/views/admin.js';
+import { auditVerdict, backupVerdict, jobKindName, restoredText, sizeText } from '../public/views/admin.js';
+import { backupsCheck, ploegVersion } from '../public/views/system.js';
 
 test('a failed read keeps its message and its catalogued code, and its notice offers Try again', () => {
   assert.deepEqual(failureOf(Object.assign(new Error('Notifications are not switched on for you.'), { status: 404, code: 'notifications_off' })), { message: 'Notifications are not switched on for you.', code: 'notifications_off' });
@@ -17,21 +19,68 @@ test('a failed read keeps its message and its catalogued code, and its notice of
   assert.match(plain, /No reason &lt;given&gt;/);
 });
 
-test('Settings groups a person’s own pages apart from the workbench’s and shows administrators’ pages only to them', () => {
-  const viewer = settingsNavMarkup('preferences', { admin: false, intake: false });
-  assert.match(viewer, /<nav class="app-subnav" aria-label="Settings">/);
-  assert.match(viewer, /id="subnav-yours">Yours<\/p><ul aria-labelledby="subnav-yours">/);
-  assert.match(viewer, /id="subnav-workbench">Workbench<\/p>/);
-  assert.match(viewer, /href="#settings\/preferences" aria-current="page"/);
-  for (const page of ['Webhooks', 'Billing', 'Request intake', 'Administration']) assert.doesNotMatch(viewer, new RegExp(`>${page}<`), `${page} shows to someone who is not an administrator`);
-  for (const page of ['Notifications', 'Labs', 'Linked accounts', 'Signed-in editors', 'Agent sessions', 'Card logins', 'Environment', 'Connections', 'Connect a tracker', 'Card designer']) assert.match(viewer, new RegExp(`>${page}<`));
-  const yours = viewer.slice(0, viewer.indexOf('subnav-workbench'));
-  assert.ok(yours.includes('>Linked accounts<') && !yours.includes('>Environment<'), 'a person’s own pages and the workbench’s are mixed');
-  const admin = settingsNavMarkup('admin', { admin: true, intake: false });
-  assert.match(admin, /href="#settings\/admin" aria-current="page">Administration</);
-  assert.match(admin, />Webhooks</);
-  assert.doesNotMatch(admin, />Request intake</, 'Request intake needs its flag');
-  assert.match(settingsNavMarkup('system', { admin: true, intake: true }), />Request intake</);
+test('the hosted recording says quietly that a part is not recorded, and offers no second try', () => {
+  const notice = failureCallout({ title: 'Could not read your notifications', failure: failureOf(staticDemoError), action: 'notify-retry' });
+  assert.match(notice, /data-tone="neutral"[\s\S]*Not in this recording[\s\S]*Run mise run demo to try this\./);
+  assert.doesNotMatch(notice, /Could not read|Error code|Try again/);
+});
+
+test('Settings lists every page under the section it belongs to', () => {
+  const nav = (view, viewer) => {
+    const markup = settingsNavMarkup(view, viewer);
+    const groups = markup.split('<div class="side-nav-group">').slice(1).map(group => [group.match(/<p class="side-nav-heading"[^>]*>([^<]+)</)?.[1] ?? '', [...group.matchAll(/<a href="#([^"]+)"[^>]*>([^<]+)</g)].map(([, , label]) => label)]);
+    return { markup, groups };
+  };
+  const own = nav('preferences', { admin: false });
+  assert.match(own.markup, /<nav class="side-nav" aria-label="Settings">/);
+  assert.deepEqual(own.groups, [['You', ['Preferences', 'Notifications', 'Agent sessions', 'Your usage', 'Labs']], ['', ['Connections']], ['', ['Environment']]], 'a section with one page needs no heading');
+  assert.match(own.markup, /href="#settings\/preferences" aria-current="page">Preferences</);
+  assert.equal(own.markup.match(/aria-current/g).length, 1, 'only the open page is marked');
+  assert.match(own.markup, /aria-expanded="false" aria-controls="settings-nav-pages"><span class="side-nav-where">Settings<\/span><span class="side-nav-here">Preferences</, 'a phone shows one button that names the open page');
+  const workbench = nav('admin', { admin: true });
+  assert.deepEqual(workbench.groups.at(-1), ['Workbench', ['Environment', 'Administration', 'Billing', 'Webhooks', 'People', 'SCIM provisioning']]);
+  assert.match(workbench.markup, /href="#settings\/admin" aria-current="page">Administration</);
+});
+
+test('a page that opens from another page keeps that page marked', () => {
+  const current = view => settingsNavMarkup(view, { admin: true }).match(/aria-current="true">([^<]+)</)?.[1];
+  assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'].map(current), Array(7).fill('Connections'));
+});
+
+test('Environment names the Ploeg that runs, and the tested one only when that is another', () => {
+  const words = ploeg => ploegVersion(ploeg)?.replace(/<[^>]+>/g, '');
+  assert.equal(words({ version: '0.4.1', testedWith: '0.4.1' }), '0.4.1');
+  assert.equal(words({ version: '0.4.0', testedWith: '0.4.1' }), '0.4.0 (this Unfold was tested with 0.4.1)');
+  assert.deepEqual([ploegVersion({ version: null, testedWith: '0.4.1' }), ploegVersion(undefined)], [null, null]);
+});
+
+test('Environment does not say everything is in place while nothing keeps a copy of Unfold', () => {
+  assert.equal(backupsCheck(undefined), null, 'whoever is no administrator is told nothing');
+  const last = new Date(Date.now() - 3 * 3_600_000).toISOString();
+  assert.deepEqual(['off', 'none', 'made', 'failed', 'late'].map(state => backupsCheck({ state, last }).status), ['setup', 'info', 'ok', 'setup', 'failing']);
+  assert.match(backupsCheck({ state: 'off', last: null }).next, /<code>backup\.url<\/code>/);
+  assert.equal(backupsCheck({ state: 'made', last }).detail, 'The newest one was made 3 hours ago.');
+});
+
+test('the backups read in words, from none at all to one that is late', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const report = { configured: true, where: 's3.example.org/acme/unfold', everyHours: 6, keepDays: 30, late: false, last: { at: '2026-12-25T09:00:00Z', bytes: 5_100_000 }, failed: null, deletesRefused: false };
+  const none = backupVerdict({ configured: false });
+  assert.deepEqual([none.tone, none.title], ['attention', 'Unfold makes no backups']);
+  assert.match(none.lines[0], /If its data volume is lost, so is everything people did/);
+  assert.deepEqual(backupVerdict(report, now), { tone: 'success', title: 'Backed up', lines: ['Unfold made the newest one 3 hours ago: 5,1 MB, checked before it left.', 'Unfold makes one every 6 hours, encrypts it with its own key and sends it to s3.example.org/acme/unfold. All of the last two days stay, then one a day for 30 days.'] });
+  const failed = { at: '2026-12-25T11:40:00Z', reason: 'the bucket answered PUT with HTTP 403 AccessDenied' };
+  assert.deepEqual([backupVerdict({ ...report, failed }, now).tone, backupVerdict({ ...report, failed }, now).lines[2]], ['attention', 'The last try, 20 minutes ago, failed: the bucket answered PUT with HTTP 403 AccessDenied. Unfold tries again every half hour.']);
+  assert.deepEqual([backupVerdict({ ...report, failed, late: true }, now).tone, backupVerdict({ ...report, failed, late: true }, now).title], ['danger', 'No recent backup']);
+  assert.equal(backupVerdict({ ...report, last: null }, now).title, 'Not made yet');
+  const inTheBucket = [{ at: '2026-12-25T11:59:00Z', bytes: 6_200_000 }, { at: '2026-12-25T09:00:00Z', bytes: 5_100_000 }];
+  assert.match(backupVerdict({ ...report, points: inTheBucket }, now).lines[0], /^Unfold made the newest one 1 minute ago: 6,2 MB/, 'a database that came back from a backup does not know that one, the bucket does');
+  assert.equal(backupVerdict({ ...report, last: null, points: inTheBucket }, now).title, 'Backed up');
+  assert.match(backupVerdict({ ...report, deletesRefused: true }, now).lines.at(-1), /lifecycle rule/);
+  assert.equal(restoredText({ restored: null, restore: null }), '');
+  const restored = { name: 'a', at: '2026-12-25T06:00:00Z', restoredAt: '2026-12-25T11:00:00Z', because: 'asked' };
+  assert.match(restoredText({ restored, restore: null }), /went back to the backup of .*, because the settings asked for it\.$/);
+  assert.match(restoredText({ restored, restore: 'a' }), /Take backup\.restore out/);
 });
 
 test('the audit trail check reads in words, with the break and the checkpoint problems named', () => {

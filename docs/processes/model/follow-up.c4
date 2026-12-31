@@ -1,0 +1,190 @@
+model {
+  follow-up = process 'Agents find or repair work' {
+    description 'Nobody hands this work over. It starts from something that happened, and only within limits the Team sets.'
+    metadata {
+      begins 'A check fails, a branch conflicts, someone else opens a pull request, or an agent finds more work'
+      ends 'The extra work is done, waits for approval, or is refused'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/concepts/how-work-flows.md', 'unfold:docs/how-to/assign-work-to-an-agent.md']
+    }
+
+    proposed = part 'Approve work an agent proposes' {
+
+      propose = step 'Propose a new Work Item' {
+        description 'An agent that finds work outside its ticket proposes it instead of doing it.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/store.go#WithCreatedWork'
+        }
+      }
+
+      limit = step "Hold it to the Team's limits" {
+        description 'A Team sets how many proposals a Run may make and how deep they may go.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/created_work.go#createWorkItems'
+          test 'ploeg:pkg/httpapi/created_work_test.go#TestOutcome_CreatedWorkBudgetPoolAndShiftCap'
+        }
+      }
+
+      see-proposal = step 'Read the proposal' {
+        description 'The page Proposed shows who proposed it, why, and which Team would do it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/ploeg.ts#proposed'
+          test 'unfold:apps/unfold/test/ploeg.test.ts#"proposed work lists every team’s proposals with the Work Item whose Run proposed them"'
+        }
+      }
+
+      approve = step 'Approve or reject it' {
+        description 'Approved work is queued for its Team. A Team can also let small work start by itself.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/operator_proposed.go#handleProposedDecision'
+          test 'ploeg:pkg/httpapi/created_work_test.go#TestOperator_ApproveAndRejectProposedWorkItems'
+        }
+      }
+    }
+
+    repair = part 'Repair a pull request' {
+
+      red-check = step 'Report a failed check' {
+        description 'It counts only for pull requests a Team made.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#handleForgeWebhook'
+        }
+      }
+
+      queue-repair = step 'Queue a repair' {
+        description '''
+          There is one open repair per pull request, and a limit on how many it may get.
+
+          **Watch out:** Only for Teams with this setting on.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/forge_followup.go#queueRepair'
+          test 'ploeg:pkg/httpapi/forge_followup_test.go#TestFailedCheckKeepsOneOpenFollowUpPerPullRequest'
+        }
+      }
+
+      same-branch = step 'Repair on the same branch' {
+        description 'It goes through the same Rounds, reviews and checks as other work.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/followup.go#CreateRepairFollowUp'
+        }
+      }
+    }
+
+    read-others = part 'Read a pull request someone else opened' {
+
+      notice = step 'Notice the pull request' {
+        description 'This is meant for dependency updates by a bot. An administrator lists the authors and the Team that reads.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/pull_request_reads.go#Reconcile'
+        }
+      }
+
+      queue-reading = step 'Queue one reading' {
+        description 'Each pull request is read once, and again when its title changes.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/pull_request_readings.go#EnsurePullRequestReading'
+          test 'ploeg:pkg/store/pull_request_readings_test.go#TestEnsurePullRequestReading_ExplainsAgainOnlyWhenTheTitleChangedWithinTheCap'
+        }
+      }
+
+      explain = step 'Explain the update' {
+        description "Only reviewing Roles take part, so nothing is written to someone else's branch. The result is a comment."
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/engine.go#planForItem'
+          test 'ploeg:pkg/shiftengine/pull_request_reads_test.go#TestPullRequestReads_AReaderReportsOnTheBotsBranchAndThePullRequestWaitsForAPerson'
+        }
+      }
+
+      judge-update = step 'Merge or close it' {
+        description 'When the reader says that a merge would break the repository, the Work Item asks for a person.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/engine.go#readingPublished'
+          test 'ploeg:pkg/shiftengine/pull_request_reads_test.go#TestPullRequestReads_RequestChangesParksForAPersonAndRunsNoWriter'
+        }
+      }
+    }
+  }
+
+  agent -[does]-> follow-up.proposed.propose
+  follow-up.proposed.propose -[uses]-> product.ploeg
+  product.ploeg -[does]-> follow-up.proposed.limit
+  developer -[does]-> follow-up.proposed.see-proposal
+  follow-up.proposed.see-proposal -[uses]-> product.unfold
+  developer -[does]-> follow-up.proposed.approve
+  follow-up.proposed.approve -[uses]-> product.unfold
+  forge -[does]-> follow-up.repair.red-check
+  follow-up.repair.red-check -[uses]-> product.ploeg
+  product.ploeg -[does]-> follow-up.repair.queue-repair
+  agent -[does]-> follow-up.repair.same-branch
+  follow-up.repair.same-branch -[uses]-> forge
+  product.ploeg -[does]-> follow-up.read-others.notice
+  follow-up.read-others.notice -[uses]-> forge
+  product.ploeg -[does]-> follow-up.read-others.queue-reading
+  agent -[does]-> follow-up.read-others.explain
+  follow-up.read-others.explain -[uses]-> forge
+  developer -[does]-> follow-up.read-others.judge-update
+  follow-up.read-others.judge-update -[uses]-> forge
+}
+
+views {
+  dynamic view follow-up_proposed {
+    title 'Approve work an agent proposes'
+    variant sequence
+    agent -> product.ploeg 'Propose a new Work Item' {
+      notes '[[follow-up.proposed.propose]]'
+    }
+    product.ploeg -> product.ploeg "Hold it to the Team's limits" {
+      notes '[[follow-up.proposed.limit]]'
+    }
+    developer -> product.unfold 'Read the proposal' {
+      notes '[[follow-up.proposed.see-proposal]]'
+    }
+    developer -> product.unfold 'Approve or reject it' {
+      notes '[[follow-up.proposed.approve]]'
+    }
+  }
+
+  dynamic view follow-up_repair {
+    title 'Repair a pull request'
+    variant sequence
+    forge -> product.ploeg 'Report a failed check' {
+      notes '[[follow-up.repair.red-check]]'
+    }
+    product.ploeg -> product.ploeg 'Queue a repair' {
+      notes '[[follow-up.repair.queue-repair]]'
+    }
+    agent -> forge 'Repair on the same branch' {
+      notes '[[follow-up.repair.same-branch]]'
+    }
+  }
+
+  dynamic view follow-up_read-others {
+    title 'Read a pull request someone else opened'
+    variant sequence
+    product.ploeg -> forge 'Notice the pull request' {
+      notes '[[follow-up.read-others.notice]]'
+    }
+    product.ploeg -> product.ploeg 'Queue one reading' {
+      notes '[[follow-up.read-others.queue-reading]]'
+    }
+    agent -> forge 'Explain the update' {
+      notes '[[follow-up.read-others.explain]]'
+    }
+    developer -> forge 'Merge or close it' {
+      notes '[[follow-up.read-others.judge-update]]'
+    }
+  }
+}

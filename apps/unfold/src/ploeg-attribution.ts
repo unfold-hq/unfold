@@ -20,9 +20,6 @@ const messages: Record<UnprovenCause, (reason?: string) => string> = {
 /** What Unfold tells a person whose change Ploeg refused for want of proof. */
 export function unprovenMessage(unproven: Unproven): string { return messages[unproven.cause](unproven.reason); }
 
-/** What a session's blocker says when Ploeg refused its execution change for want of proof. */
-export const unprovenSessionBlocker = 'Ploeg stopped this session because it needs proof it is you, and changed nothing. Sign out and sign in again with single sign-on, then reconcile the session before you resume it.';
-
 const statusSummary = 'Ploeg refused your last change because it needs proof it is you, so nothing changed. Sign out and sign in again with single sign-on. If this stays, an administrator must connect Unfold’s person tokens to Ploeg.';
 
 /** Ploeg's words for a refused person token: one printable line of at most 200 characters, or nothing when it sent none. */

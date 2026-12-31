@@ -569,8 +569,8 @@ Not to be confused with: Community PHP implementations of the UCP merchant side.
 | --- | --- |
 | Steward | agentic-commerce-alliance GitHub org (identity not stated); tcgunel (ucp-laravel) (community) |
 | Status | draft |
-| Latest | [core 0.0.9 (UCP 2026-08-25 schemas; 0.0.9 adds platform policy and discovery bounds) 2026-11-10](https://packagist.org/packages/ucp-php-sdk/core) |
-| Radar | **hold**: Maturity decided it: 0.0.x, unknown maintainer and download counts that may be inflated. |
+| Latest | [core 0.0.10 (0.0.9 carries the UCP 2026-08-25 schemas; 1.0.0-rc1 followed on 2026-12-14) 2026-11-26](https://packagist.org/packages/ucp-php-sdk/core) |
+| Radar | **hold**: Maturity decided it: 0.0.x with a 1.0.0 candidate, unknown maintainer and download counts that may be inflated. |
 | Moves when | UCP publishes an official PHP SDK or a known maintainer takes these over. |
 | Competes with | — |
 | Complements | [Universal Commerce Protocol (UCP)](commerce.md#ucp), [laravel/mcp (Laravel MCP)](commerce.md#laravel-mcp) |
@@ -578,7 +578,7 @@ Not to be confused with: Community PHP implementations of the UCP merchant side.
 | Superseded by | — |
 | Decisions | — |
 | Watchlist | — |
-| Reviewed | 2026-11-11 |
+| Reviewed | 2026-12-24 |
 
 | Use case | Where | How | Effort | Value |
 | --- | --- | --- | --- | --- |
@@ -588,11 +588,11 @@ Not to be confused with: Community PHP implementations of the UCP merchant side.
 | Review downloads before trust | Agency Work Item type | Proposed: a reading Work Item checks maintainer and download data before any adoption. | S | Supply-chain caution. |
 | Revisit with an official SDK | Agency Work Item type | Proposed: switch if UCP publishes an official PHP SDK. | S | Keeps the door open. |
 
-**Shipped adoption:** 21k downloads but 1 GitHub star. The download count may be inflated (https://github.com/agentic-commerce-alliance/ucp-php-sdk-core).; tcgunel/ucp-laravel v0.3.0 (2026-05-21), 0 downloads (https://packagist.org/packages/tcgunel/ucp-laravel).
+**Shipped adoption:** 50k downloads but 1 GitHub star. The download count may be inflated (https://packagist.org/packages/ucp-php-sdk/core).; tcgunel/ucp-laravel v0.3.0 (2026-05-21), 0 downloads (https://packagist.org/packages/tcgunel/ucp-laravel).
 
 **Open problems:** Unknown maintainer. Symfony-first with no Laravel adapter (https://github.com/agentic-commerce-alliance/ucp-php-sdk-core).
 
-**Watched:** github-tags `agentic-commerce-alliance/ucp-php-sdk-core` at 0.0.9
+**Watched:** github-tags `agentic-commerce-alliance/ucp-php-sdk-core` at 0.0.10
 
 ## Universal Commerce Protocol (UCP) { #ucp }
 

@@ -1,36 +1,42 @@
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { announce, escape, safeUrl, renderHtml, notify } from '../core/dom.js';
-import { icon } from '../core/icons.js';
+import { announce, escape, safeUrl, notify } from '../core/dom.js';
 import { date, dateTime, plural, relative } from '../core/format.js';
-import { badge, button, chip, disclosure, dl, emptyState, skeleton, timeAt } from '../core/ui.js';
+import { badge, button, callout, card, chip, cluster, disclosure, dl, emptyState, field, form, note, stack, timeAt } from '../components/index.js';
 import { providerLabels } from '../core/lookup.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { failureOf } from '../core/failure.js';
+import { linkExpired } from '../core/own-connections.js';
+import { underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';
-import { claudeCard, claudeTitleId } from '../core/connect-claude.js';
+import { notReadYet, renderSettings } from './settings-page.js';
+import { claudeCard } from '../core/connect-claude.js';
+import { backToProject, projectBackLink } from '../core/project-draft.js';
+import { approvalFor, approvalMarkup, cancelApproval } from '../core/approval.js';
+import { approveOwnAccount, onOwnApproval, ownApprovalKey } from '../core/own-account.js';
 
 const tokenHelp = {
   gitlab: {
-    where: 'In GitLab: Preferences › Access tokens, with read_api, read_repository and write_repository.', placeholder: 'glpat-…',
-    gives: 'have the sessions you start in Unfold clone private repositories from this host as you, and read GitLab task connections with your own account.',
-    notFor: 'Work you hand to Ploeg does not need it: Ploeg clones with its own access.',
-    kept: 'Used for your requests only. Only the step that clones a repository gets it, never the agent.',
+    where: 'GitLab fills in the name and what the token may do. Create it there and copy it here.', placeholder: 'glpat-…',
+    gives: 'read which words and amounts an agent’s merge request changes, and add the repositories you maintain there to a project. Unfold reads GitLab with it as you.',
+    notFor: 'Agents do not need it: they have their own access.',
+    kept: 'Used for your requests only, never given to an agent.',
   },
   clickup: {
     where: 'In ClickUp: your avatar › Settings › Apps › API Token.', placeholder: 'pk_…',
-    gives: 'pick ClickUp Lists by name under Connect a tracker, and see the tasks of ClickUp connections that read with each person’s own account.',
+    gives: 'pick ClickUp Lists by name under Connect a tracker, see the tasks of ClickUp connections that read with each person’s own account, and put the stories you refined on a List.',
     notFor: 'Handing tasks to Ploeg does not need it: that runs through the workbench’s own ClickUp member.',
     kept: 'Used for your requests only and never given to an agent workspace.',
   },
 };
 
 let loadError = null;
-const freshClaude = () => ({ data: null, error: '', problem: '', team: '', fireUrl: '', busy: false });
+let shownAccount = '';
+let notApproved = {};
+onForget(() => { notApproved = {}; shownAccount = ''; });
+const freshClaude = () => ({ data: null, loading: false, error: '', problem: '', team: '', fireUrl: '', busy: false });
 const claude = freshClaude();
 onForget(() => Object.assign(claude, freshClaude()));
 
-const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
 const nameOf = provider => providerLabels[provider] || provider;
 const soon = 7 * 86400e3;
 
@@ -40,16 +46,21 @@ function expiresAt(link) {
 }
 
 function linkState(link) {
-  const at = expiresAt(link);
-  if (link.linked && at !== null && at <= Date.now()) return badge({ tone: 'danger', glyph: 'x-circle', label: 'Expired' });
+  if (linkExpired(link)) return badge({ tone: 'danger', glyph: 'x-circle', label: 'Expired' });
   if (link.linked) return badge({ tone: 'success', glyph: 'check-circle', label: 'Linked' });
   return badge({ tone: 'neutral', glyph: 'circle-dashed', label: 'Not linked' });
 }
 
-function tokenForm(link) {
+const failed = link => notApproved.provider === link.provider ? notApproved : null;
+const approves = link => link.approval && !link.oauth && failed(link)?.code !== 'approval_unavailable';
+const accountProblem = link => failed(link) ? `<div role="alert">${callout({ tone: 'danger', title: 'Not linked', body: `<p>${escape(failed(link).problem)}</p>` })}</div>` : '';
+
+const linkAction = (link, label) => cluster([button({ label, variant: 'primary', icon: 'link', action: link.oauth ? 'link' : 'link-approve', data: { provider: link.provider } })]);
+
+function tokenForm(link, { first = false } = {}) {
   const help = tokenHelp[link.provider] || { where: '', placeholder: '' };
-  const id = `token-${escape(link.provider)}`;
-  return `<form data-form="paste-token" data-provider="${escape(link.provider)}" class="account-token"><div class="field"><label class="field-label" for="${id}">Personal token</label><input id="${id}" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="${escape(help.placeholder)}" aria-describedby="${id}-hint"><p class="field-hint" id="${id}-hint">${escape(help.where)} Stored encrypted, for your account only.</p></div>${button({ type: 'submit', label: 'Save token', variant: link.oauth ? 'secondary' : 'primary' })}</form>`;
+  const make = link.tokenPage ? button({ label: `Make a token in ${nameOf(link.provider)}`, href: link.tokenPage, external: true }) : '';
+  return form({ name: 'paste-token', data: { provider: link.provider }, fields: field({ id: `token-${link.provider}`, name: 'token', label: 'Personal token', type: 'password', autocomplete: 'off', spellcheck: false, required: true, placeholder: help.placeholder, hint: `${help.where} Stored encrypted, for your account only.` }), actions: [button({ type: 'submit', label: 'Save token', variant: first ? 'primary' : 'secondary' }), make] });
 }
 
 function inWords(ms) {
@@ -66,16 +77,16 @@ function expiry(link) {
   const left = at - Date.now();
   const moment = new Date(at);
   const when = `<time class="num" datetime="${escape(moment.toISOString())}" title="${escape(dateTime(moment))}">${left <= 0 ? `Expired ${escape(relative(moment))}` : left > soon ? `On ${escape(date(moment))}` : escape(inWords(left))}</time>`;
-  return left > 0 && left < soon ? `<span class="account-expiry">${when}${badge({ tone: 'attention', glyph: 'alert', label: 'Expires soon', size: 'sm' })}</span>` : when;
+  return left > 0 && left < soon ? `${when} ${badge({ tone: 'attention', glyph: 'alert', label: 'Expires soon', size: 'sm' })}` : when;
 }
 
 function linkedFacts(link) {
   const web = safeUrl(link.webUrl || '');
   const who = link.login ? (web ? `<a href="${escape(web)}" target="_blank" rel="noopener noreferrer">${escape(link.login)}<span class="sr-only"> (opens in a new tab)</span></a>` : escape(link.login)) : null;
-  const scopes = (link.scopes || []).length ? `<span class="account-scopes">${link.scopes.map(scope => chip({ label: scope })).join('')}</span>` : null;
+  const scopes = (link.scopes || []).length ? cluster(link.scopes.map(scope => chip({ label: scope }))) : null;
   const rows = [
     ['Signed in as', who],
-    ['Method', link.method === 'token' ? 'Personal token' : link.method === 'oauth' ? 'Signed in with OAuth' : null],
+    ['Method', link.method === 'token' ? 'Personal token' : link.method === 'oauth' ? 'Approved in the browser' : null],
     ['Linked', link.linkedAt ? timeAt(link.linkedAt) : null],
     [link.method === 'oauth' ? 'Access' : 'Expires', expiry(link)],
     ['Scopes', scopes],
@@ -83,62 +94,56 @@ function linkedFacts(link) {
   return dl(rows.filter(([, value]) => value !== null), { rows: true });
 }
 
-function linkCard(link) {
+function linkParts(link) {
   const label = nameOf(link.provider);
   const help = tokenHelp[link.provider] || {};
-  const id = `link-${escape(link.provider)}`;
-  const why = help.gives ? `<p class="account-why"><strong>${link.linked ? 'With this link you can' : `Link ${escape(label)} to`}</strong> ${escape(help.gives)} ${escape(help.notFor)}</p>` : `<p class="account-why">Link ${escape(label)} to use it here.</p>`;
-  let body;
-  let note;
-  if (link.linked) {
-    body = `${why}${linkedFacts(link)}`;
-    note = help.kept || 'Used for your requests only.';
-  } else if (link.oauth) {
-    body = `${why}<div class="account-primary">${act('data-action="link"', { label: `Link ${label}`, variant: 'primary', icon: 'link', data: { provider: link.provider } })}</div>${disclosure({ summary: 'Use a personal token instead', body: tokenForm(link), id: `${id}-token` })}`;
-    note = `You sign in at ${label}; the workbench never sees your password.`;
-  } else {
-    body = `${why}${tokenForm(link)}`;
-    note = '';
-  }
-  const unlink = link.linked ? act('data-action="unlink"', { label: `Unlink ${label}`, variant: 'danger-ghost', size: 'sm', data: { provider: link.provider } }) : '';
-  const footer = note ? `<footer class="settings-card-footer"><p class="settings-card-note">${icon('lock')}<span>${escape(note)}</span></p>${unlink}</footer>` : '';
-  return `<section class="card settings-card account-card" aria-labelledby="${id}-title"><header class="card-header account-header"><div class="account-heading"><h2 class="card-title" id="${id}-title">${escape(label)}</h2><p class="card-subtitle">${escape(link.host)}</p></div>${linkState(link)}</header><div class="card-body">${body}</div>${footer}</section>`;
+  const why = help.gives ? `<p><strong>${link.linked ? 'With this link you can' : `Link ${escape(label)} to`}</strong> ${escape(help.gives)} ${escape(help.notFor)}</p>` : `<p>Link ${escape(label)} to use it here.</p>`;
+  const signsIn = `You sign in at ${label}; the workbench never sees your password.`;
+  const other = summary => disclosure({ summary, body: tokenForm(link), id: `link-${link.provider}-token` });
+  const approval = approvalFor(ownApprovalKey(link.provider));
+  if (approval) return { body: [approvalMarkup(approval, { action: 'link-approve-cancel' })], kept: signsIn };
+  if (link.linked) return { body: [why, accountProblem(link), linkedFacts(link), linkExpired(link) && approves(link) ? linkAction(link, `Link ${label} again`) : '', link.method === 'token' ? other('Use another token') : ''], kept: help.kept || 'Used for your requests only.' };
+  if (link.oauth || approves(link)) return { body: [why, accountProblem(link), linkAction(link, `Link ${label}`), other('Use a personal token instead')], kept: signsIn };
+  return { body: [why, accountProblem(link), tokenForm(link, { first: true })], kept: '' };
 }
 
-function claudeMarkup() { return claudeCard(claude.data, state.bootstrap?.user?.role, claude); }
+function linkCard(link) {
+  const label = nameOf(link.provider);
+  const { body, kept } = linkParts(link);
+  const unlink = link.linked ? button({ label: `Unlink ${label}`, variant: 'danger-ghost', size: 'sm', action: 'unlink', data: { provider: link.provider } }) : '';
+  return [card({ id: `link-${link.provider}`, title: label, subtitle: link.host, actions: [linkState(link), unlink], body: stack(body) }), kept ? note({ icon: 'lock', text: kept }) : ''];
+}
 
-function claudeSlot(markup) { return `<div class="account-slot" id="claude-slot">${markup}</div>`; }
+const claudeName = 'claude';
+const titleOf = provider => `Your ${provider === claudeName ? 'Claude' : nameOf(provider)} account`;
+const absent = provider => emptyState({ icon: 'link', title: 'Nothing to link here', body: `<p>${escape(`This Unfold does not work with personal ${provider === claudeName ? 'Claude' : nameOf(provider)} accounts.`)}</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
 
-function renderClaude() {
-  if (state.view !== 'account' || !state.bootstrap) return;
-  const slot = document.getElementById('claude-slot');
-  if (slot) slot.innerHTML = claudeMarkup();
-  else renderAccount();
+function claudeMarkup() {
+  return claudeCard(claude.data, state.bootstrap?.user?.role, claude) || (claude.loading ? notReadYet({}) : absent(claudeName));
+}
+
+function linkMarkup() {
+  if (!state.links) return notReadYet({ error: loadError, title: 'Could not read your accounts', retry: 'accounts-retry' });
+  const link = state.links.find(entry => entry.provider === shownAccount);
+  return link ? linkCard(link) : absent(shownAccount);
 }
 
 function renderAccount() {
-  const links = state.links;
-  const own = claudeMarkup();
-  let content;
-  if (loadError && !links) content = `${failureCallout({ title: 'Could not read your linked accounts', failure: loadError, action: 'accounts-retry' })}<div class="account-grid">${claudeSlot(own)}</div>`;
-  else if (!links) content = `<div class="account-grid" aria-busy="true"><section class="card settings-card account-card account-loading">${skeleton({ rows: 2 })}</section></div>`;
-  else if (!links.length && !own) content = `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'No accounts to link', body: 'This workbench has no GitLab or ClickUp connection that works with personal accounts. When an administrator adds one, you link your account here, once.' })}</section>`;
-  else content = `<div class="account-grid">${links.map(linkCard).join('')}${claudeSlot(own)}</div>`;
-  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Linked accounts', subtitle: 'Personal accounts the workbench uses on your behalf. Only you can use them.' }));
+  const title = titleOf(shownAccount);
+  renderSettings(shownAccount === claudeName ? claudeMarkup() : linkMarkup(), { ...underConnections(title), subtitle: 'Only you can use it.', ...projectBackLink(title) });
 }
 
-/** Explains a `link_error` code returned from a provider's authorization page. */
-export function linkFailure(code) {
-  if (code === 'exchange_401') return 'The provider refused the exchange. For GitLab that means the application is marked Confidential: edit it, untick Confidential, and link again.';
-  if (code === 'link_state') return 'The link attempt expired or was started elsewhere. Start it again from this page.';
-  if (code === 'access_denied') return 'You declined the authorization at GitLab.';
-  return `Linking GitLab failed: ${code}.`;
+function renderClaude() {
+  if (state.view === 'account' && shownAccount === claudeName && state.bootstrap) renderAccount();
 }
 
 async function loadClaude() {
   if (state.ploegStatus === 'unconfigured' || state.bootstrap?.user?.role === 'viewer') return;
+  claude.loading = true;
+  renderClaude();
   try { Object.assign(claude, { data: await api('/api/claude-routines'), error: '' }); }
   catch (error) { if (error.status !== 401) claude.error = error.message || 'Unfold could not read your Claude connection.'; }
+  claude.loading = false;
   renderClaude();
 }
 
@@ -161,7 +166,7 @@ async function connectClaude(data, form) {
   notify(`Your Claude is connected to Team ${team}.`);
   announce(`Your Claude is connected to Team ${team}.`);
   await loadClaude();
-  document.getElementById(claudeTitleId)?.focus();
+  document.getElementById('page-title')?.focus();
 }
 
 function removeClaude(button) {
@@ -171,11 +176,36 @@ function removeClaude(button) {
 
 async function loadAccount() {
   loadError = null;
-  void loadClaude();
   try { state.links = (await api('/api/links')).links; }
   catch (error) { if (error.status !== 401) loadError = failureOf(error); state.links = null; }
   if (state.view === 'account' && state.bootstrap) renderAccount();
 }
+
+async function enterAccount({ provider }) {
+  state.view = 'account';
+  shownAccount = provider;
+  renderAccount();
+  await (provider === claudeName ? loadClaude() : loadAccount());
+}
+
+async function linkByApproval(button) {
+  notApproved = {};
+  await approveOwnAccount(button.dataset.provider);
+}
+
+async function ownApproval({ linked, provider, problem, code }) {
+  notApproved = problem ? { provider, problem, code } : {};
+  if (linked) {
+    notify(`${nameOf(linked)} is linked to your account.`);
+    announce(`${nameOf(linked)} is linked to your account.`);
+    if (state.view === 'account' && backToProject()) return;
+    state.links = null;
+  }
+  if (state.view !== 'account' || !state.bootstrap) return;
+  if (linked) await loadAccount(); else renderAccount();
+}
+
+onOwnApproval(ownApproval);
 
 async function link(button) { button.disabled = true; try { const { url } = await api(`/api/links/${encodeURIComponent(button.dataset.provider)}`, { method: 'POST', body: '{}' }); location.assign(url); } finally { button.disabled = false; } }
 
@@ -189,16 +219,17 @@ function unlink(button) {
 async function pasteToken(data, form) {
   await api(`/api/links/${encodeURIComponent(form.dataset.provider)}`, { method: 'PUT', body: JSON.stringify({ token: data.token }) });
   notify(`${nameOf(form.dataset.provider)} is linked to your account.`);
+  if (backToProject()) return;
   state.links = (await api('/api/links')).links;
   if (state.view === 'account' && state.bootstrap) renderAccount();
 }
 
-/** The Linked accounts page (`#settings/accounts`): per provider its link state, and link, unlink or paste a personal token; and per Team the person's own Claude, through Ploeg (Ploeg ADR-0197 section 7). */
+/** One of a person's own accounts (`#settings/accounts/<provider>`): its state, and link, unlink or paste a personal token; `claude` is the person's own Claude per Team, through Ploeg (Ploeg ADR-0197 section 7). */
 export default {
   id: 'account',
-  match: hash => hash === 'settings/accounts' ? {} : null,
-  load: loadAccount,
+  match: hash => { const found = /^settings\/accounts\/([a-z][a-z0-9-]{0,39})$/.exec(hash); return found ? { provider: found[1] } : null; },
+  enter: enterAccount,
   render: renderAccount,
-  actions: { link, unlink, 'claude-refresh': loadClaude, 'claude-remove': removeClaude, 'accounts-retry': () => { state.links = null; renderAccount(); return loadAccount(); } },
+  actions: { link, unlink, 'link-approve': linkByApproval, 'link-approve-cancel': () => { cancelApproval(); renderAccount(); }, 'claude-refresh': loadClaude, 'claude-remove': removeClaude, 'accounts-retry': () => { state.links = null; renderAccount(); return loadAccount(); } },
   forms: { 'paste-token': pasteToken, 'claude-connect': connectClaude },
 };

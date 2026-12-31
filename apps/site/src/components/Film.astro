@@ -1,0 +1,237 @@
+---
+import { CHAPTERS, FILM } from '../data/film.ts';
+import { LOCALE_TAGS, type Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
+import { dictionary } from '../i18n/index.ts';
+import { longDate } from '../lib/dates.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = dictionary(locale).film;
+const length = fill(t.length, { seconds: String(Math.round(FILM.seconds)) });
+const note = fill(t.note, { date: longDate(FILM.recordedAt, locale), version: FILM.version });
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+---
+
+<section id="film" class="film page-top on-dark" aria-labelledby="film-title" data-film>
+  <div class="container film-layout">
+    <div class="film-words">
+      <h1 id="film-title">{t.title}</h1>
+      <p class="lede">{t.lede}</p>
+    </div>
+    <div class="film-screen">
+      <div class="film-frame">
+        <video
+          controls
+          muted
+          playsinline
+          preload="none"
+          width={FILM.width}
+          height={FILM.height}
+          poster="/media/unfold-film-poster.webp"
+          aria-label={t.label}
+          data-film-video
+        >
+          <source src="/media/unfold-film.webm" type="video/webm" />
+          <source src="/media/unfold-film.mp4" type="video/mp4" />
+          <track
+            kind="captions"
+            srclang={LOCALE_TAGS[locale]}
+            label={dictionary(locale).film.chaptersLabel}
+            src={`/media/unfold-film-${locale}.vtt`}
+          />
+        </video>
+        <button type="button" class="film-play" data-film-play hidden>
+          <svg viewBox="0 0 10 12" aria-hidden="true" focusable="false">
+            <path d="M0 0v12l10-6z"></path>
+          </svg>
+          <span>{t.play}</span>
+          <small>{length}</small>
+        </button>
+      </div>
+      <p class="caption">{note}</p>
+    </div>
+    <ol class="chapters" aria-label={t.chaptersLabel}>
+      {CHAPTERS.map((chapter, index) => <li
+        data-chapter
+        data-start={chapter.start}
+        data-end={chapter.end}
+        data-current={index === 0 ? '' : undefined}
+      >
+        <h2 class="type-heading">
+          <button type="button" data-chapter-play>
+            <span class="chapter-title">{t.chapters[chapter.id].title}</span>
+            <span class="chapter-time" aria-hidden="true">{clock(chapter.start)}</span>
+          </button>
+        </h2>
+        <div class="chapter-body">
+          <p>{t.chapters[chapter.id].text}</p>
+          <a href={chapter.demoPath}>{t.open}</a>
+        </div>
+      </li>)}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .film {
+    padding-bottom: var(--space-section-tight);
+  }
+
+  .film-words {
+    margin-bottom: var(--space-6);
+  }
+
+  .film-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2.15fr) minmax(17rem, 1fr);
+    gap: 0 var(--gap-columns);
+  }
+
+  .film-words {
+    grid-column: 1 / -1;
+  }
+
+  .film-frame {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+  }
+
+  video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  .film-play {
+    position: absolute;
+    inset: auto auto 0 0;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 0 var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    border: 0;
+    border-top-right-radius: var(--radius-md);
+    background: var(--accent-fill);
+    color: var(--accent-fg);
+    font-stretch: var(--stretch-label);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  .film-play:hover {
+    background: var(--accent-fill-hover);
+  }
+
+  .film-play::before {
+    content: '';
+    position: absolute;
+    inset: -100vh -100vw 0 0;
+  }
+
+  .film-play svg {
+    grid-row: 1 / 3;
+    width: 1.35rem;
+    fill: currentColor;
+  }
+
+  .film-play small {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-body);
+  }
+
+  .chapters {
+    padding: 0;
+    list-style: none;
+  }
+
+  .chapters li {
+    position: relative;
+    max-width: none;
+    border-top: var(--border-width) solid var(--border);
+  }
+
+  .chapters li::before {
+    content: '';
+    position: absolute;
+    inset: -1px auto auto 0;
+    width: 100%;
+    height: 2px;
+    background: var(--accent-decor);
+    transform: scaleX(var(--played, 0));
+    transform-origin: left;
+  }
+
+  .chapters h2 {
+    font-size: var(--text-base);
+  }
+
+  .chapters button {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-4);
+    width: 100%;
+    min-height: 44px;
+    padding: 0.6rem 0;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+    font-weight: var(--weight-semibold);
+    text-align: left;
+  }
+
+  .chapters button:hover,
+  .chapters [data-current] button {
+    color: var(--fg);
+  }
+
+  .chapter-time {
+    font: var(--text-sm) var(--font-mono);
+  }
+
+  .chapter-body {
+    padding-bottom: var(--space-4);
+    font-size: var(--text-sm);
+    line-height: var(--leading-small);
+  }
+
+  .chapter-body a {
+    display: inline-block;
+    padding-block: 0.4rem;
+  }
+
+  @media (scripting: enabled) {
+    .chapters li:not([data-current]) .chapter-body {
+      display: none;
+    }
+  }
+
+  @media (max-width: 56rem) {
+    .film-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .film-screen {
+      margin-bottom: var(--space-5);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .film-play {
+      padding: var(--space-3) var(--space-4);
+    }
+  }
+</style>
+
+<script>
+  import { directFilm } from '../lib/film-client.ts';
+
+  for (const film of document.querySelectorAll<HTMLElement>('[data-film]')) directFilm(film);
+</script>

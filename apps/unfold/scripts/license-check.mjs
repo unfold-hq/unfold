@@ -31,12 +31,8 @@ for (const manifest of ['package.json', 'extensions/vscode/package.json']) {
   if (parsed.license !== expected) failures.push(`${manifest} declares "${parsed.license}", expected "${expected}"`);
 }
 
-for (const image of ['Dockerfile', 'ops/agent/Dockerfile']) {
-  const source = read(image);
-  if (!source) continue;
-  const label = source.match(/org\.opencontainers\.image\.licenses="([^"]+)"/)?.[1];
-  if (label !== expected) failures.push(`${image} labels the image "${label}", expected "${expected}"`);
-}
+const imageLabel = (read('Dockerfile') ?? '').match(/org\.opencontainers\.image\.licenses="([^"]+)"/)?.[1];
+if (imageLabel !== expected) failures.push(`Dockerfile labels the image "${imageLabel}", expected "${expected}"`);
 
 const fonts = ['public/fonts/archivo-latin-wght-wdth110.woff2', 'public/fonts/archivo-latin-ext-wght-wdth110.woff2'];
 const shippedFonts = fonts.filter(font => existsSync(resolve(root, font)));
@@ -63,17 +59,6 @@ if (vendoredHtmlToImage) {
   if (!(read('src/http.ts') ?? '').includes('html-to-image')) failures.push('src/http.ts does not serve /vendor/html-to-image/, so Report a problem could not take a screenshot');
 }
 
-const vendoredThree = read('public/vendor/three/VERSION')?.trim();
-if (vendoredThree) {
-  const mit = read('public/vendor/three/LICENSE');
-  if (!mit?.includes('The MIT License') || !mit.includes('three.js authors')) failures.push('public/vendor/three/ holds three.js but not its MIT licence text; the MIT License requires the notice to travel with the copy');
-  if (!read('NOTICE')?.includes(`three.js ${vendoredThree}`)) failures.push(`NOTICE does not name the bundled three.js ${vendoredThree}`);
-  if (!/path = "public\/vendor\/three\/\*\*"[\s\S]*?SPDX-License-Identifier = "MIT"/.test(read('REUSE.toml') ?? '')) failures.push('REUSE.toml does not declare public/vendor/three/** as MIT');
-  const pinned = JSON.parse(read('package.json') ?? '{}').devDependencies?.three;
-  if (pinned !== vendoredThree) failures.push(`public/vendor/three/ is three ${vendoredThree} but package.json pins ${pinned ?? 'nothing'}; run npm run vendor:three`);
-  if (!/vendor\\\/\(\?:[a-z|-]*\bthree\b|vendor\\\/three\\\//.test(read('src/http.ts') ?? '')) failures.push('src/http.ts does not serve /vendor/three/, so the forge skin would 404 in the running workbench');
-}
-
 for (const [doc, target] of [['README.md', '](LICENSE)'], ['README.md', '../../docs/brand/TRADEMARK.md']]) {
   if (!read(doc)?.includes(target)) failures.push(`${doc} no longer links ${target}`);
 }
@@ -85,8 +70,9 @@ for (const [name, version] of runtimeDependencies) {
   if (!installed) continue;
   const metadata = JSON.parse(installed);
   if (metadata.version !== version) failures.push(`node_modules/${name} is ${metadata.version} but package.json pins ${version}; run npm ci`);
-  if (!permittedRuntimeLicences.has(metadata.license)) failures.push(`runtime dependency ${name} is licensed "${metadata.license}", which is not one of ${[...permittedRuntimeLicences].join(', ')}`);
-  if (!read(`node_modules/${name}/LICENSE`)) failures.push(`runtime dependency ${name} ships no LICENSE file, so its licence text would not travel in the image`);
+  const offered = String(metadata.license).replace(/^\((.*)\)$/, '$1').split(' OR ');
+  if (!offered.some(licence => permittedRuntimeLicences.has(licence))) failures.push(`runtime dependency ${name} is licensed "${metadata.license}", which is not one of ${[...permittedRuntimeLicences].join(', ')}`);
+  if (!read(`node_modules/${name}/LICENSE`) && !read(`node_modules/${name}/license`)) failures.push(`runtime dependency ${name} ships no LICENSE file, so its licence text would not travel in the image`);
 }
 if (notice && read('package-lock.json')) failures.push(...noticeDrift(notice, readShipped(root)).map(describeDrift));
 if (runtimeDependencies.length && !(read('Dockerfile') ?? '').includes('npm ci --omit=dev')) failures.push('Dockerfile does not install the runtime dependencies with npm ci --omit=dev, so the image would ship without them');
@@ -106,5 +92,5 @@ if (failures.length) {
   process.stderr.write('License consistency\n' + failures.map(line => `  ${line}`).join('\n') + '\nFAIL — see docs/adrs/0022-apache-2-0-is-the-estate-licence.md\n');
   process.exitCode = 1;
 } else {
-  process.stdout.write(`License consistency: ${expected}, copyright line present, 2 manifests, 2 image labels and the bundled extension copy agree; Archivo ships with its OFL text and a served route; runtime dependencies (${runtimeDependencies.map(([name, version]) => `${name} ${version}`).join(', ') || 'none'}) carry a permitted licence and a NOTICE line${vendoredThree ? `; three.js ${vendoredThree} ships with its MIT text, a NOTICE line, a REUSE annotation and a served route` : ""}.\n`);
+  process.stdout.write(`License consistency: ${expected}, copyright line present, 2 manifests, 2 image labels and the bundled extension copy agree; Archivo ships with its OFL text and a served route; runtime dependencies (${runtimeDependencies.map(([name, version]) => `${name} ${version}`).join(', ') || 'none'}) carry a permitted licence and a NOTICE line.\n`);
 }

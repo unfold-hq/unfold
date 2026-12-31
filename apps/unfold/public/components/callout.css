@@ -1,0 +1,100 @@
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--tone-border);
+  border-radius: var(--radius-md);
+  background: var(--tone-bg);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.callout-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: var(--leading-sm);
+  color: var(--tone-fg);
+}
+
+.callout-content {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.callout-title {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.callout-body {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.callout-body > * {
+  margin-block: 0;
+}
+
+.callout-body > * + * {
+  margin-block-start: var(--space-2);
+}
+
+.callout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.callout:has(> .callout-actions) {
+  flex-wrap: wrap;
+}
+
+.callout:has(> .callout-actions) > .callout-content {
+  flex-basis: min(20rem, 100%);
+}
+
+.callout:has(> .callout-actions) > .callout-icon + .callout-content {
+  flex-basis: min(20rem, calc(100% - var(--icon-md) - var(--space-2-5)));
+}
+
+.callout > .callout-icon ~ .callout-actions {
+  padding-inline-start: calc(var(--icon-md) + var(--space-2-5));
+}
+
+.error-code {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: var(--prose-max);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.note > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note > svg.icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--leading-sm);
+  color: var(--text-subtle);
+}

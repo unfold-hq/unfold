@@ -21,8 +21,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
   return {
     id: '1', forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 1, url: 'https://forge.example/pulls/1', shiftId: '1', branch: 'ploeg/1', baseBranch: 'development',
     state: 'open', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: null, openedAt: iso(friday - 600_000), firstSeenAt: iso(friday - 600_000), mergedAt: null, mergedBy: null, closedAt: null, updatedAt: iso(friday),
-    additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+    additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
     ...extra,
   };
 }
@@ -30,8 +30,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
 function item(id: string, { team = 'bronze', state = 'awaiting_review', runs = [run(`${id}-1`)], pullRequests = [pr()], extra = {} }: { team?: string; state?: string; runs?: FactsRun[]; pullRequests?: FactsPullRequest[]; extra?: Partial<WorkItemFacts> } = {}): WorkItemFacts {
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title: `Work Item ${id}`, state, team, createdAt: iso(since), updatedAt: iso(until), trackerCreatedAt: null, estimateSeconds: null, target: null, epics: [], withdrawals: [] },
-    activityAt: iso(until), shifts: [], runs, liveUsage: [], pullRequests, statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    activityAt: iso(until), shifts: [], runs, liveUsage: [], pullRequests, statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
     ...extra,
   };
 }
@@ -101,6 +101,33 @@ test('the Token Charge base adds settled spend of every Shift, failed Runs inclu
   assert.equal(result.unknownRuns, 1);
 });
 
+test('a revert keeps the Acceptance and its cost, and says when the change was taken out again', () => {
+  const revert = { forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 9, mergeCommitSha: 'fff', mergedAt: '2026-10-06T09:00:00Z', mergedBy: 'ryan', matchedBy: 'title', detectedAt: '2026-10-06T09:01:00Z' };
+  const undone = row(item('41', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z', reverts: [revert] })] }));
+  assert.deepEqual([undone.acceptance.kind, undone.acceptance.at, undone.undoneAt], ['merged', '2026-10-05T09:00:00.000Z', '2026-10-06T09:00:00.000Z']);
+  assert.match(deliveriesCsv([undone]), /,2026-10-06T09:00:00\.000Z,agents\r\n$/);
+});
+
+test('work a person did themselves is told apart, is never accepted by silence, and what was spent on it still counts', () => {
+  const own = (facts: WorkItemFacts, handedOverAt: string | null = null) => { facts.workItem.ownWork = { startedAt: '2026-10-01T08:00:00Z', handedOverAt }; return facts; };
+  const byHand = own(item('50', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z' })] }));
+  assert.deepEqual([row(byHand).doneBy, row(byHand).acceptance.kind], ['person', 'merged']);
+  assert.match(deliveriesCsv([row(byHand)]), /,person\r\n$/);
+  const open = own(item('51'));
+  assert.deepEqual([row(open).doneBy, row(open).acceptance.kind, row(open).silentDueAt], ['person', 'open', null], 'nobody handed it over, so silence says nothing');
+  const byAgents = own(item('52', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z' })] }), '2026-10-02T08:00:00Z');
+  assert.equal(row(byAgents).doneBy, 'agents', 'agents took it over before the merge');
+  const { totals } = deliveryLedger([byHand, open, byAgents], { window: '30d', since, until });
+  assert.deepEqual([totals.ownWork, totals.kinds.merged, totals.kinds.open, totals.tokenChargeBaseUsd], [2, 1, 0, 3]);
+});
+
+test('a Run cancelled before it started does not read as a cost that is missing', () => {
+  const withdrawn = row(item('15', { state: 'withdrawn', pullRequests: [], runs: [run('a', { usage: { costUsd: 0.4 } }), run('b', { startedAt: null, usage: null })] }));
+  assert.deepEqual([withdrawn.tokenChargeBaseUsd, withdrawn.unknownRuns, withdrawn.unsettled.runs], [0.4, 0, 0]);
+  const started = row(item('16', { state: 'withdrawn', pullRequests: [], runs: [run('a', { usage: null })] }));
+  assert.equal(started.unknownRuns, 1, 'a Run that worked and reported no cost still counts as missing');
+});
+
 test('the ledger lists attempted Work Items newest Acceptance first, open ones last, with totals per kind', () => {
   const ledger = deliveryLedger([
     item('20'),
@@ -108,7 +135,7 @@ test('the ledger lists attempted Work Items newest Acceptance first, open ones l
     item('22', { state: 'leased', pullRequests: [] }),
     item('23', { state: 'leased', runs: [], pullRequests: [] }),
     item('21'),
-    item('24', { state: 'leased', pullRequests: [], extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false, gateTransitions: false } } }),
+    item('24', { state: 'leased', pullRequests: [], extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false } } }),
   ], { window: '30d', since, until });
   assert.deepEqual(ledger.rows.map(entry => [entry.workItemId, entry.acceptance.kind]), [['20', 'silent'], ['21', 'merged'], ['24', 'open'], ['22', 'open']], 'Work Item 23 was never attempted');
   assert.deepEqual(ledger.totals.kinds, { merged: 1, approved: 0, silent: 1, closed_without_acceptance: 0, open: 2 });
@@ -140,7 +167,7 @@ test('the CSV export quotes text, defuses formulas and keeps amounts as plain nu
   const csv = deliveriesCsv([row(hostile)]);
   const [header, line, end] = csv.split('\r\n');
   assert.equal(header, deliveryCsvColumns.join(','));
-  assert.equal(line, '40,VIK-40,bronze,"\'=HYPERLINK(""x""), then more",done,merged,2026-10-05T09:00:00.000Z,https://forge.example/pulls/1,2026-10-02T10:00:00.000Z,,0.123457,0,0,0,false');
+  assert.equal(line, '40,VIK-40,bronze,"\'=HYPERLINK(""x""), then more",done,merged,2026-10-05T09:00:00.000Z,https://forge.example/pulls/1,2026-10-02T10:00:00.000Z,,0.123457,0,0,0,false,,agents');
   assert.equal(end, '');
   assert.equal(deliveriesCsv([]), `${deliveryCsvColumns.join(',')}\r\n`);
 });

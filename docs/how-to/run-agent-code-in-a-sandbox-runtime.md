@@ -2,13 +2,13 @@
 type: how-to
 audience: [owner, operator]
 owner: unfold
-last_verified: 2026-10-29
-verified_by: "Kit in apps/unfold/ops/cluster/sandbox-runtimes run on kind 0.33.0 (Kubernetes 1.37.0, containerd 2.3.4) with gVisor release-20261005.0: gVisor smoke Job, admission dry runs and the bench. Talos patches validated with talosctl 1.13.4; Image Factory extension list for Talos 1.13.4 and 1.14.0 read on 2026-10-24; Kata handler and configuration read from a staging Talos 1.13.10 worker with talosctl. Chart values read from apps/unfold/ops/helm/unfold/values.yaml and templates/config.yaml, and from Ploeg's chart 0.2.0-rc.94 (values.yaml, templates/_sandbox.tpl, templates/_helpers.tpl) on 2026-10-29. Not run here: Kata outside the staging cluster, gVisor on Talos, k3s, GKE and AKS."
+last_verified: 2026-12-30
+verified_by: "On 2026-12-30 the settings of the workspaces Unfold made left this page (Unfold ADR 0118); nothing was run again. Before that: Kit in apps/unfold/ops/cluster/sandbox-runtimes run on kind 0.33.0 (Kubernetes 1.37.0, containerd 2.3.4) with gVisor release-20261005.0: gVisor smoke Job, admission dry runs and the bench. Talos patches validated with talosctl 1.13.4; Image Factory extension list for Talos 1.13.4 and 1.14.0 read on 2026-10-24; Kata handler and configuration read from a staging Talos 1.13.10 worker with talosctl. Chart values read from apps/unfold/ops/helm/unfold/values.yaml and templates/config.yaml, and from Ploeg's chart 0.2.0-rc.94 (values.yaml, templates/_sandbox.tpl, templates/_helpers.tpl) on 2026-10-29. Not run here: Kata outside the staging cluster, gVisor on Talos, k3s, GKE and AKS."
 ---
 
 # Run agent code in a sandbox runtime
 
-To keep code an agent wrote or fetched off your nodes' kernel, run every agent pod under Kata Containers or gVisor. You install the runtime on the nodes, add a RuntimeClass, point Unfold's and Ploeg's charts at it, and turn on an admission policy that refuses an agent pod without one. [How agent code is contained](../concepts/how-agent-code-is-contained.md) explains the two runtimes; [Sandbox runtimes](../reference/sandbox-runtimes.md) compares them, and Firecracker, in detail.
+To keep code an agent wrote or fetched off your nodes' kernel, run every agent pod under Kata Containers or gVisor. You install the runtime on the nodes, add a RuntimeClass, point Ploeg's workers at it, and turn on an admission policy that refuses an agent pod without one. [How agent code is contained](../concepts/how-agent-code-is-contained.md) explains the two runtimes; [Sandbox runtimes](../reference/sandbox-runtimes.md) compares them, and Firecracker, in detail.
 
 Every file this page names is in [`apps/unfold/ops/cluster/sandbox-runtimes`](../../apps/unfold/ops/cluster/sandbox-runtimes/README.md).
 
@@ -22,7 +22,7 @@ Every file this page names is in [`apps/unfold/ops/cluster/sandbox-runtimes`](..
 
 | Your nodes | Install | Run under it |
 | --- | --- | --- |
-| Bare metal | Both | Kata for workspaces and Ploeg writers; gVisor where you want lighter pods, such as the delivery verifier's checks |
+| Bare metal | Both | Kata for the Roles that write; gVisor where you want lighter pods, such as a reviewer's |
 | Cloud VMs without nested virtualization, such as Hetzner Cloud | gVisor | Everything |
 | Cloud VMs with nested virtualization, such as AWS M8i, C8i or R8i (since February 2026) | Both | As on bare metal, with Kata paying for two layers of virtualization |
 | GKE | GKE Sandbox on the agent node pool: gVisor, or microVMs (Kata with Cloud Hypervisor) on Standard pools with nested virtualization | Everything |
@@ -113,25 +113,17 @@ kubectl logs job/sandbox-bench-gvisor
 
 The bench clones a repository, installs its dependencies (`npm ci` when it has a lockfile), runs its tests, and writes 20,000 small files, under runc, Kata and gVisor in turn, and prints one JSON line per phase. Run the Jobs one at a time on the same node; together they compete for its CPU. Set `BENCH_REPO` and `BENCH_REF` to one of your own repositories to see what your agents will feel. It reaches GitHub and the npm registry, so it needs egress the agent namespaces usually refuse; run it in a namespace of its own.
 
-## 5. Point Unfold and Ploeg at the runtimes
+## 5. Point Ploeg's workers at the runtime
 
 In the Unfold chart's values:
 
 ```yaml
-workspacePodRuntimeClassName: kata          # agent and export pods, pod provisioner
-delivery:
-  verifier:
-    runtimeClassName: gvisor                # each check pod; default kata
 ploeg:
   executor:
     runtimeClassName: kata                  # every Ploeg worker pod, unless its team or Role sets its own
 ```
 
-* `workspacePodRuntimeClassName` takes one RuntimeClass for every workspace. Choosing it per session is not implemented yet.
-* In live mode the Unfold chart refuses to render while the provisioner's RuntimeClass is empty: `workspacePodRuntimeClassName` for the pod provisioner, `workspaceRuntimeClassName` (default `kata`) for the sandbox provisioner. It never picks one for you, because a RuntimeClass your nodes lack leaves every workspace unable to start. To run workspaces without a sandbox anyway, on your own assessment, set `workspaceAllowUnsandboxed: true`; the install notes then print a warning.
 * `ploeg.executor.runtimeClassName` sets the RuntimeClass of every Ploeg worker pod, under every executor: the default KEDA executor, the cron executor and the sandbox executor. A team's or a Role's own `runtimeClassName` overrides it. Under the sandbox executor, the older `executor.sandbox.runtimeClassName` and a team's or Role's `sandbox.runtimeClassName` are read first at each level. The sandbox executor needs the [agent-sandbox controller](../../apps/ploeg/docs/contracts/executor.md).
-* Unfold's pod provisioner refuses `workspacePodRuntimeClassName` together with `workspaceUserNamespaces`, because the sandbox already maps the workload's users.
-* Port-forwarding into a Kata or gVisor pod does not work. Unfold's default `workspaceTransport: pull`, where workspaces dial out to Unfold, works under both.
 
 ## 6. Refuse agent pods without a sandbox
 
@@ -141,12 +133,12 @@ Once every agent pod runs under a RuntimeClass:
 kubectl apply -f admission/require-sandbox-runtime.yaml
 ```
 
-A pod labelled `app.kubernetes.io/name` `unfold-agent`, `unfold-verifier` or `ploeg-worker` must then set `runtimeClassName` to `kata` or `gvisor`. Edit the list in the file if your RuntimeClasses have other names, and take `ploeg-worker` out while any Ploeg worker pod still resolves no RuntimeClass. The policy matches by label, so it catches a values file that lost its runtime, not someone who may create pods in the namespace and leaves the label off; keep pod creation there to Unfold's and Ploeg's own service accounts.
+A pod labelled `app.kubernetes.io/name: ploeg-worker` must then set `runtimeClassName` to `kata` or `gvisor`. Edit the list in the file if your RuntimeClasses have other names, and wait with the policy while any worker pod still resolves no RuntimeClass. The policy matches by label, so it catches a values file that lost its runtime, not someone who may create pods in the namespace and leaves the label off; keep pod creation there to Ploeg's own service accounts.
 
 Check that the policy holds:
 
 ```sh
-kubectl run probe --image=busybox --labels=app.kubernetes.io/name=unfold-agent --dry-run=server -- true
+kubectl run probe --image=busybox --labels=app.kubernetes.io/name=ploeg-worker --dry-run=server -- true
 ```
 
 The API server answers `Forbidden ... must set runtimeClassName to kata or gvisor`.
@@ -159,4 +151,3 @@ The API server answers `Forbidden ... must set runtimeClassName to kata or gviso
 | A gVisor pod fails at start on Talos | `user.max_user_namespaces` is still 0 | Apply `talos/worker-runtimes.yaml` |
 | Kata pods stay `Pending` with `Insufficient memory` | The RuntimeClass overhead counts against the node | Expected; size the node pool for it |
 | Runtime alerts from Tetragon or Falco go quiet for agent pods | Host eBPF tools cannot see inside a Kata VM, and see only gVisor's own process for a gVisor pod | Expected; see [How agent code is contained](../concepts/how-agent-code-is-contained.md#what-you-can-still-see) |
-| A workspace cannot be port-forwarded | Both runtimes break `kubectl port-forward` | Keep `workspaceTransport: pull` |

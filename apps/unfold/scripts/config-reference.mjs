@@ -4,7 +4,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const schemaPath = `${root}docs/contracts/config.v1.schema.json`;
 const environmentPath = `${root}docs/contracts/config.v1.environment.json`;
+const installationSchemaPath = `${root}docs/contracts/installation.v1.schema.json`;
+const installationExamplePath = `${root}examples/installation.yaml`;
 const referencePath = `${root}docs/operations/configuration.md`;
+const installationReferencePath = `${root}docs/operations/installation-file.md`;
 const chartSchemaPath = `${root}ops/helm/unfold/values.schema.json`;
 const check = process.argv.includes('--check');
 
@@ -13,14 +16,13 @@ export const chartOwned = {
   mode: 'the chart value mode',
   dataDir: 'the chart, as /data/workbench',
   publicDir: 'the chart, as /app/public',
-  runtime: 'the chart, as the kubernetes backend',
-  kubernetes: 'the chart\'s workspace* values',
 };
 /** Keys inside a configuration block the chart sets from its own values. */
 export const chartOwnedNested = { auth: { localLogin: 'the chart value auth.localLogin' } };
 
 const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
 const environment = JSON.parse(readFileSync(environmentPath, 'utf8'));
+const installationSchema = JSON.parse(readFileSync(installationSchemaPath, 'utf8'));
 
 const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -132,7 +134,7 @@ function rows(node, path, out) {
   for (const [key, child] of Object.entries(flat.properties ?? {})) {
     const at = path ? `${path}.${key}` : key;
     const entry = resolved(child);
-    if (!out.some(row => row.path === at)) out.push({ path: at, type: typeText(child), default: entry.default, description: `${entry.deprecated ? 'Deprecated. ' : ''}${entry.description ?? ''}` });
+    if (!out.some(row => row.path === at)) out.push({ path: at, required: flat.required?.includes(key) ?? false, type: typeText(child), default: entry.default, description: `${entry.deprecated ? 'Deprecated. ' : ''}${entry.description ?? ''}` });
     rows(child, at, out);
   }
   const items = resolved(flat.items ?? {});
@@ -168,25 +170,23 @@ function reference() {
     '',
     '```text',
     'config/live.local.json: 2 problems:',
-    '  /kubernetes/cpu: must match ^[0-9]+(\\.[0-9]+)?(m|[KMGT]i?)?$ (CPU limit of a workspace pod, such as 2.)',
+    '  /port: must be a whole number',
     '  /auths: unknown key (did you mean auth?)',
     '```',
     '',
-    'An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg` and `execution`, and stops at the first that fails. Add `"$schema": "' + schema.$id + '"` to a configuration file to have an editor check it while you type.',
+    'An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg.url` and `ploeg.tokenEnv`, and stops at the first that fails. A deprecated key does not stop Unfold; it logs `config.deprecated` at startup with what to set instead, and [compatibility](../../../../docs/operations/compatibility.md) says how long it stays. Add `"$schema": "' + schema.$id + '"` to a configuration file to have an editor check it while you type.',
     '',
     'A key ending in `Env` names an environment variable that holds a secret, so no secret sits in the file. Those variables are the deployment\'s choice and are not listed under [Environment variables](#environment-variables).',
     '',
     '## In the Helm chart',
     '',
-    `The chart renders \`config:\` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so \`helm lint\` and \`helm template\` stop on a misspelt key or a wrong value; a missing required key is reported by Unfold at startup. It writes ${Object.keys(chartOwned).map(key => code(key)).join(', ')} and ${Object.entries(chartOwnedNested).flatMap(([block, keys]) => Object.keys(keys).map(key => code(`${block}.${key}`))).join(', ')} itself and refuses them under \`config:\`. It also sets \`baseUrl\` when the chart value \`baseUrl\` is set, and \`delivery\` and \`decider\` from their own chart values when those are enabled.`,
+    `The chart renders \`config:\` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so \`helm lint\` and \`helm template\` stop on a misspelt key or a wrong value; the same goes for every other value of the chart. A missing required key is reported by Unfold at startup. It writes ${Object.keys(chartOwned).map(key => code(key)).join(', ')} and ${Object.entries(chartOwnedNested).flatMap(([block, keys]) => Object.keys(keys).map(key => code(`${block}.${key}`))).join(', ')} itself and refuses them under \`config:\`. It also sets \`baseUrl\` when the chart value \`baseUrl\` is set, and \`delivery\` and \`decider\` from their own chart values when those are enabled.`,
     '',
     '## Environment variables',
     '',
     '| Name | Type | Default | Overrides | Meaning |',
     '| --- | --- | --- | --- | --- |',
-    ...environment.variables.map(variable => `| ${code(variable.name)} | ${cell(variable.type)} | ${variable.default === undefined ? '' : code(variable.default)} | ${variable.overrides ? code(variable.overrides) : ''} | ${cell(variable.description)} |`),
-    '',
-    `${environment.workspaceVariables.description} They are ${environment.workspaceVariables.names.map(name => code(name)).join(', ')}.`,
+    ...environment.variables.map(variable => `| ${code(variable.name)} | ${cell(variable.type)} | ${variable.default === undefined ? '' : code(variable.default)} | ${variable.overrides ? code(variable.overrides) : ''} | ${variable.deprecated ? 'Deprecated. ' : ''}${cell(variable.description)} |`),
     '',
     '## Configuration file',
     '',
@@ -203,12 +203,54 @@ function reference() {
   return `${lines.join('\n')}\n`;
 }
 
+function installationTable(list) {
+  const standard = row => row.type === 'refused' ? '' : row.required ? 'required' : row.default === undefined || compact(row.default) === '{}' ? '' : code(row.default);
+  return ['| Setting | Type | Default | Meaning |', '| --- | --- | --- | --- |', ...list.map(row => `| ${code(row.path)} | ${cell(row.type)} | ${standard(row)} | ${cell(row.description)} |`)].join('\n');
+}
+
+function installationReference() {
+  const settings = Object.entries(installationSchema.properties);
+  const nested = child => Boolean(child.properties || child.anyOf || child.items?.properties);
+  const required = key => installationSchema.required.includes(key);
+  const lines = [
+    '---',
+    'type: reference',
+    'audience: [operator, contributor, agent]',
+    'owner: unfold',
+    'generated_by: "npm run config:build"',
+    '---',
+    '',
+    '# Installation file reference',
+    '',
+    '*Generated by [scripts/config-reference.mjs](../../scripts/config-reference.mjs) from [installation.v1.schema.json](../contracts/installation.v1.schema.json) and [examples/installation.yaml](../../examples/installation.yaml). Do not edit by hand: change those files and run `npm run config:build`.*',
+    '',
+    'The settings of one fresh self-hosted installation of Unfold with its Ploeg. [Install from one settings file](../../../../docs/how-to/install-from-one-settings-file.md) shows how the file becomes Helm values. It names Secrets and never holds one.',
+    '',
+    '## Example',
+    '',
+    '```yaml',
+    readFileSync(installationExamplePath, 'utf8').trimEnd(),
+    '```',
+    '',
+    'The first line lets an editor check the file while you type.',
+    '',
+    '## Settings',
+    '',
+    installationTable(settings.filter(([, child]) => !nested(child)).map(([key, child]) => ({ path: key, required: required(key), type: typeText(child), default: child.default, description: child.description }))),
+  ];
+  for (const [key, child] of settings.filter(([, entry]) => nested(entry))) {
+    const standard = child.default === undefined || compact(child.default) === '{}' ? '' : ` Default: ${code(child.default)}.`;
+    lines.push('', `### \`${key}\``, '', `${child.description}${required(key) ? ' Required.' : ''}${standard}`, '', installationTable(rows(child, key, [])));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const outputs = [[referencePath, reference()], [chartSchemaPath, chartSchemaText()]];
+  const outputs = [[referencePath, reference()], [installationReferencePath, installationReference()], [chartSchemaPath, chartSchemaText()]];
   const drifted = outputs.filter(([path, text]) => !existsSync(path) || readFileSync(path, 'utf8') !== text).map(([path]) => path.slice(root.length));
   if (check) {
     if (drifted.length) {
-      process.stderr.write(`${drifted.join(', ')} drifted from docs/contracts/config.v1.schema.json and config.v1.environment.json; run npm run config:build\n`);
+      process.stderr.write(`${drifted.join(', ')} drifted from docs/contracts/config.v1.schema.json, config.v1.environment.json or installation.v1.schema.json; run npm run config:build\n`);
       process.exitCode = 1;
     }
   } else for (const [path, text] of outputs) writeFileSync(path, text);

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0087
 date: 2026-10-18
 decision-makers: Ryan Grippeling
 review-by: 2027-01-18
@@ -46,6 +46,8 @@ In the domain language ([domain model](../../../../docs/domain/model.yaml)): peo
 `test/live-work.test.mjs` checks that every started Run is asked for its body, the working Run opens, each Run of a machine-ended burst opens on its own, and a session's parts render with no link to a separate session page. On 2026-10-18 the page was checked in headless Chromium against `npm run demo` with the flag on: a running Work Item opens its working Run with "What the agent did" and "Pod logs", and a session whose binding was stubbed to a demo Work Item redirected to that Work Item and showed its evidence, budget and hand-off with no script error. Not checked: a real Ploeg-bound session (the unified demo needs PostgreSQL, not installed here).
 
 ## More Information
+
+**Update, 2026-12-26.** The page behind `work.unified` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). What it decided stands on the Work Item page ([ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)): a session link opens its Work Item, and a Run opens where it stands.
 
 ### Choices to re-check
 

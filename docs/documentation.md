@@ -51,7 +51,7 @@ verified_by: "the command, test or source read that confirmed it"
 | Wire format | The publishing service's schema and types | Consumer guide and examples |
 | Product language and open choices | [Product model](domain/model.yaml) | Generated glossary and rules |
 | Ploeg's execution language | [Ploeg model](../apps/ploeg/docs/domain/model.yaml) | Its generated pages and the combined glossary |
-| Architectural decision | The ADR ledger of its scope: [system](adr/index.md), [Ploeg](../apps/ploeg/docs/adrs/README.md) or [the Unfold application](../apps/unfold/docs/adrs/README.md) | The generated [decision register](reference/decisions.md) |
+| Architectural decision | The ADR ledger of its scope: [system](adr/index.md), [Ploeg](../apps/ploeg/docs/adrs/README.md) or [the Unfold application](../apps/unfold/docs/adrs/README.md) | The index of that ledger, listed in [Decisions](reference/decisions.md) |
 | Research and qualification | A dated record with method, sources and limitations | A short finding linked from a current page |
 | Priority | The tracker | None in the repository |
 
@@ -95,10 +95,8 @@ Research, evidence, superseded explanations, design baselines, planning exports 
 | Command | Effect |
 | --- | --- |
 | `mise run domain` | Regenerates the product model's domain pages and the combined glossary of both models. Ploeg regenerates its own domain pages and [configuration reference](../apps/ploeg/docs/reference/configuration.md) in its repository |
-| `mise exec -- node apps/unfold/scripts/build-landscape.mjs` | Rebuilds the historical landscape explorer |
 | `mise run docs-check` | Checks generated pages, links, anchors, orphans, front matter, the system and application ADR ledgers, then builds the site with Zensical in strict mode and indexes it with Pagefind |
 | `mise run docs-stale` | Lists pages verified more than 180 days ago and pages marked `unverified`; never fails |
-| `mise run docs-tutorial-smoke` | Starts and stops the [local demo](workflows/local-demo.md), then runs its smoke check; skips without PostgreSQL |
 | `mise run docs-links-external` | Checks external links with a pinned lychee; the weekly `on_schedule.yml` run only reports |
 | `mise run docs-vale` | Lints prose against a vocabulary generated from both domain models; warnings only |
 

@@ -11,8 +11,6 @@ import { buildTenantExport, type ExportSources } from './tenant-export.ts';
 
 /** How long a finished export can be downloaded before its bundle is deleted. */
 export const tenantExportTtlMs = 24 * 60 * 60 * 1000;
-/** The feature flag that turns Tenant export on. Off by default. */
-export const tenantExportFlag = 'tenant.export';
 
 /** One Tenant export as the API answers it. */
 export type TenantExportJob = {
@@ -27,9 +25,6 @@ export type TenantExportOptions = {
   store: Store;
   secrets: readonly string[];
   application: { name: string; version: string };
-  /** Whether the `tenant.export` flag is on for this person. */
-  enabled: (user: User) => Promise<boolean>;
-  flagDocument?: () => unknown;
   deliveryLedger?: (user: User) => Promise<{ rows: DeliveryRow[]; window: string } | { unavailable: string }>;
   workItemsInTenant?: (user: User, tenant: string, ids: string[]) => Promise<Set<string>>;
   now?: () => Date;
@@ -63,10 +58,9 @@ export class TenantExports {
   private now(): Date { return this.options.now?.() ?? new Date(); }
   private bundle(id: string): string { return join(this.directory, `${id}.tar.gz`); }
 
-  /** Whether `user` may export: an administrator, with the flag on, and while Tenant checks are enforced an admin membership of `tenant`. */
+  /** Whether `user` may export: an administrator, and while Tenant checks are enforced an admin membership of `tenant`. */
   async authorize(user: User, tenant?: string): Promise<void> {
     if (user.role !== 'admin') refuse(403, 'forbidden', 'Only administrators export a Tenant.');
-    if (!(await this.options.enabled(user))) refuse(403, 'tenant_export_off', `Tenant export is off. An administrator turns it on with the ${tenantExportFlag} flag.`);
     if (tenant === undefined) return;
     if (!validTenancyId(tenant)) refuse(400, 'tenant', 'A Tenant id is lower-case letters, digits and inner hyphens.');
     if (this.options.config.tenancy?.enforce !== true) {
@@ -101,7 +95,6 @@ export class TenantExports {
       const sources: ExportSources = {
         db, config: this.options.config, secrets: this.options.secrets, application: this.options.application,
         requestedBy: { id: user.id, name: user.name },
-        ...(this.options.flagDocument ? { flagDocument: this.options.flagDocument } : {}),
         ...(this.options.deliveryLedger ? { deliveryLedger: () => this.options.deliveryLedger!(user) } : {}),
         ...(this.options.workItemsInTenant ? { workItemsInTenant: (ids: string[]) => this.options.workItemsInTenant!(user, job.tenant, ids) } : {}),
         ...(this.options.now ? { now: this.options.now } : {}),

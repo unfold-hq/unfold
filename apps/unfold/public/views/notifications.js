@@ -1,33 +1,39 @@
-import { state, onForget } from '../core/state.js';
+import { state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify } from '../core/dom.js';
-import { badge, button, callout, emptyState, skeleton, table, timeAt } from '../core/ui.js';
-import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { escape, notify } from '../core/dom.js';
+import { badge, button, callout, card, cluster, columns, copyLine, field, fieldset, form, note, openRow, row, rows, stack, timeAt, toggle } from '../components/index.js';
+import { failureOf } from '../core/failure.js';
+import { proposedTriggers } from '../core/push-offer.js';
+import { noticesPath as path, ownNotices as view, pushSupported, subscribeBrowser } from '../core/own-notices.js';
 import { confirmAction } from './dialogs.js';
+import { administers, notReadYet, renderSettings } from './settings-page.js';
+import { administrator } from '../core/administrators.js';
+import { ownSilenceMarkup, silenceFrom } from '../core/silent-notices.js';
+import { whyNotSent } from '../core/notice-trouble.js';
+import { awayCard, dayInWords } from '../core/away.js';
+import { plural } from '../core/format.js';
 
-const view = { data: null, error: null, busy: '' };
-onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
-
-const path = '/api/me/notifications';
-const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Dropped', 'neutral'] };
+const testSettlesMs = 6000;
+const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Not sent', 'neutral'] };
+const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours', away: 'You were away' };
+const triggerHints = { report: 'at once when it stops them, otherwise at most one notice a day. Only administrators are told, never about their own report' };
 const channelHelp = {
-  ntfy: 'Install the ntfy app, add the server below and subscribe to your topic. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
+  ntfy: 'Install the ntfy app on your phone and open this page there. On Android, Open in the ntfy app subscribes you. On iPhone, add the server and the topic in the app. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
   'web-push': 'Notices arrive in this browser even when Unfold is closed. On iPhone and iPad, add Unfold to the Home Screen first.',
   slack: 'Notices arrive as direct messages from the Unfold app. Give the email address of your Slack account; Slack then asks you there to confirm the link.',
-  teams: 'In Teams, open Workflows, create one from the template "Send webhook alerts to a chat" or "… to a channel", copy its webhook URL and paste it here. Everyone who can read that chat or channel sees your notices.',
 };
 
-/** Whether this browser can subscribe to Web Push. */
-export function pushSupported(scope = globalThis) {
-  return Boolean(scope.navigator?.serviceWorker && scope.PushManager && scope.Notification);
+/** The preferences once this browser is subscribed: Web Push on, with the proposed moments for a person who chose nothing yet. */
+export function subscribedPreferences({ preferences, triggers }) {
+  return { ...preferences, handedOff: preferences.handedOff !== false, channels: [...new Set([...preferences.channels, 'web-push'])], triggers: proposedTriggers(preferences, triggers) };
 }
 
-/** The application server key of `PushManager.subscribe` from a base64url VAPID public key. */
-export function applicationServerKey(publicKey) {
-  const base64 = String(publicKey).replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
-  return Uint8Array.from(binary, char => char.charCodeAt(0));
+/** The link that opens the ntfy Android app on a topic and subscribes it there, or null for an address that is no http(s) topic. */
+export function ntfyAppLink(subscribeUrl) {
+  let topic;
+  try { topic = new URL(subscribeUrl); } catch { return null; }
+  if (!['http:', 'https:'].includes(topic.protocol)) return null;
+  return `ntfy://${topic.host}${topic.pathname}?display=Unfold${topic.protocol === 'http:' ? '&secure=false' : ''}`;
 }
 
 /** The preferences body a submitted Notifications form stands for. */
@@ -37,77 +43,120 @@ export function preferencesFrom(data, channelIds, triggerIds) {
     channels: channelIds.filter(id => data[`channel.${id}`] === 'on'),
     triggers: triggerIds.filter(id => data[`trigger.${id}`] === 'on'),
     handedOff: data.handedOff === 'on',
+    reports: data.reports === 'on',
     quietHours: quiet ? { start: data.quietStart, end: data.quietEnd, timeZone: data.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
   };
 }
 
-const check = (name, label, checked, hint = '', disabled = false) => `<label class="flag-check"><input type="checkbox" name="${escape(name)}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${escape(label)}${hint ? ` <span class="meta">${escape(hint)}</span>` : ''}</span></label>`;
+const check = (name, label, checked, hint = '', disabled = false) => toggle({ id: `notify-${name.replaceAll('.', '-')}`, name, label, hint, checked, disabled, kind: 'checkbox' });
+const paragraph = text => `<p>${escape(text)}</p>`;
 
-function channelBlock(channel) {
-  if (!channel.available) return `<p class="meta">${escape(channel.label)}: not configured on this server.</p>`;
-  if (channel.id === 'ntfy') {
-    const rows = channel.topic ? `<p class="meta">Server <span class="mono">${escape(channel.server)}</span> · topic <span class="mono">${escape(channel.topic)}</span></p>${button({ label: 'Get a new topic', size: 'sm', variant: 'ghost', action: 'notify-ntfy-topic' })}` : '<p class="meta">Turn ntfy on and save to get your topic.</p>';
-    return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">ntfy</p><p class="settings-row-hint">${escape(channelHelp.ntfy)}</p>${rows}</div></div>`;
-  }
-  if (channel.id === 'web-push') {
-    const subscriptions = channel.subscriptions ?? [];
-    const list = subscriptions.length ? `<ul class="sessions-list">${subscriptions.map(entry => `<li><span class="mono">${escape(entry.host)}</span> · since ${timeAt(entry.createdAt)} ${button({ label: 'Remove', size: 'sm', variant: 'danger-ghost', action: 'notify-push-remove', data: { id: entry.id }, ariaLabel: `Remove the subscription on ${entry.host}` })}</li>`).join('')}</ul>` : '<p class="meta">No browser subscribed yet.</p>';
-    const add = pushSupported() ? button({ label: 'Subscribe this browser', size: 'sm', icon: 'bell', action: 'notify-push-subscribe', busy: view.busy === 'subscribe' }) : '<p class="meta">This browser cannot receive Web Push.</p>';
-    return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Web Push</p><p class="settings-row-hint">${escape(channelHelp['web-push'])}</p>${list}${add}</div></div>`;
-  }
-  if (channel.id === 'slack') {
-    const linked = channel.linked ? `<p class="meta">Linked to Slack member <span class="mono">${escape(channel.linked.slackUserId)}</span> since ${timeAt(channel.linked.linkedAt)}</p>${button({ label: 'Unlink', size: 'sm', variant: 'danger-ghost', action: 'notify-slack-unlink' })}` : '';
-    const pending = channel.pending ? `<p class="meta">Confirm the link in Slack before ${timeAt(channel.pending.expiresAt)}.</p>` : '';
-    const ask = channel.linked ? '' : `<form data-form="notify-slack-link" class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-slack-email">Slack email address</label><input id="notify-slack-email" name="email" type="email" autocomplete="email" required></div>${button({ type: 'submit', label: 'Link Slack', size: 'sm' })}</form>`;
-    const answers = channel.permissionAnswers ? '<p class="meta">You can review and answer tool prompts of your own sessions from Slack.</p>' : '';
-    return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Slack</p><p class="settings-row-hint">${escape(channelHelp.slack)}</p>${linked}${pending}${answers}${ask}</div></div>`;
-  }
-  if (channel.id === 'teams') {
-    const hooks = channel.webhooks ?? [];
-    const list = hooks.length ? `<ul class="sessions-list">${hooks.map(entry => `<li><span class="mono">${escape(entry.host)}</span>${entry.label ? ` · ${escape(entry.label)}` : ''} · since ${timeAt(entry.createdAt)} ${button({ label: 'Remove', size: 'sm', variant: 'danger-ghost', action: 'notify-teams-remove', data: { id: entry.id, label: entry.label || entry.host }, ariaLabel: `Remove the workflow ${entry.label || entry.host}` })}</li>`).join('')}</ul>` : '<p class="meta">No workflow added yet.</p>';
-    const add = `<form data-form="notify-teams-add" class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-teams-url">Workflow webhook URL</label><input id="notify-teams-url" name="url" type="url" autocomplete="off" required></div><div class="field"><label class="field-label" for="notify-teams-label">Name</label><input id="notify-teams-label" name="label" type="text" maxlength="60" autocomplete="off"></div>${button({ type: 'submit', label: 'Add workflow', size: 'sm' })}</form>`;
-    return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Microsoft Teams</p><p class="settings-row-hint">${escape(channelHelp.teams)}</p>${list}${add}</div></div>`;
-  }
-  return `<p class="meta">${escape(channel.label)}</p>`;
+function ntfySetup(channel) {
+  if (!channel.topic) return paragraph('Turn ntfy on above and save to get your topic.');
+  const app = ntfyAppLink(channel.subscribeUrl);
+  return stack([
+    columns([copyLine({ label: 'Server', text: channel.server }), copyLine({ label: 'Topic', text: channel.topic })], { min: 'sm' }),
+    cluster([
+      app ? button({ label: 'Open in the ntfy app', size: 'sm', href: app, opensApp: true }) : '',
+      button({ label: 'Open in the browser', size: 'sm', href: channel.subscribeUrl, external: true }),
+      button({ label: 'Get a new topic', size: 'sm', variant: 'ghost', action: 'notify-ntfy-topic' }),
+    ]),
+  ]);
 }
 
-function form(data) {
+function pushSetup({ subscriptions = [] }) {
+  const browsers = rows(subscriptions.map(entry => row({ title: entry.host, meta: `since ${timeAt(entry.createdAt)}`, controls: button({ label: 'Remove', size: 'sm', variant: 'danger-ghost', action: 'notify-push-remove', data: { id: entry.id }, ariaLabel: `Remove the subscription on ${entry.host}` }) })), { empty: 'No browser subscribed yet.', label: 'Subscribed browsers' });
+  const add = pushSupported() ? button({ label: 'Subscribe this browser', size: 'sm', icon: 'bell', action: 'notify-push-subscribe', busy: view.busy === 'subscribe' }) : paragraph('This browser cannot receive Web Push.');
+  return stack([browsers, cluster([add])]);
+}
+
+function slackSetup(channel) {
+  const answers = channel.permissionAnswers ? paragraph('You can review and answer tool prompts of your own sessions from Slack.') : '';
+  if (channel.linked) return stack([`<p>Linked to Slack member <span class="mono">${escape(channel.linked.slackUserId)}</span> since ${timeAt(channel.linked.linkedAt)}.</p>`, answers, cluster([button({ label: 'Unlink', size: 'sm', variant: 'danger-ghost', action: 'notify-slack-unlink' })])]);
+  const pending = channel.pending ? callout({ tone: 'attention', title: 'Confirm the link in Slack', body: `<p>Before ${timeAt(channel.pending.expiresAt)}.</p>` }) : '';
+  const ask = form({ name: 'notify-slack-link', fields: field({ id: 'notify-slack-email', name: 'email', label: 'Slack email address', type: 'email', autocomplete: 'email', required: true, width: 'md' }), actions: button({ type: 'submit', label: 'Link Slack', size: 'sm' }) });
+  return stack([pending, answers, ask]);
+}
+
+const channelSetup = { ntfy: ntfySetup, 'web-push': pushSetup, slack: slackSetup };
+
+function channelStanding(channel) {
+  if (channel.id === 'ntfy') return channel.topic ? 'Your topic is ready' : 'No topic yet';
+  if (channel.id === 'web-push') return channel.subscriptions?.length ? plural(channel.subscriptions.length, 'browser') : 'No browser subscribed yet';
+  if (channel.id === 'slack') return channel.linked ? 'Linked' : channel.pending ? 'Waits for you in Slack' : 'Not linked';
+  return '';
+}
+
+function channelRow(channel) {
+  if (!channel.available) return row({ title: channel.label, text: `Not configured on this server.${channel.missing ? ` ${channel.missing}` : ''}` });
+  const setup = channelSetup[channel.id];
+  if (!setup) return row({ title: channel.label });
+  return openRow({ id: `notify-channel-${channel.id}`, title: channel.label, text: channelStanding(channel), body: stack([paragraph(channelHelp[channel.id]), setup(channel)]) });
+}
+
+const privacy = 'A notice names the Work Item’s number, title and Team, the title of a report, the name of a prototype, or the Team or connection that stopped, and links to it. It never carries a price, spend, note, answer or question text.';
+
+function choicesForm(data) {
   const chosen = data.preferences;
-  const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
-  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, chosen.triggers.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready, from whichever app you handed it off');
+  const moments = proposedTriggers(chosen, data.triggers);
   const quiet = chosen.quietHours;
-  return `<form data-form="notify-preferences" class="settings-rows">
-<fieldset><legend class="settings-row-label">Send to</legend>${channels}</fieldset>
-<fieldset><legend class="settings-row-label">Tell me when</legend>${triggers}</fieldset>
-<fieldset><legend class="settings-row-label">Quiet hours</legend>${check('quiet', 'Hold notices during quiet hours and send them when they end', Boolean(quiet))}
-<div class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-quiet-start">From</label><input id="notify-quiet-start" name="quietStart" type="time" value="${escape(quiet?.start ?? '22:00')}"></div><div class="field"><label class="field-label" for="notify-quiet-end">Until</label><input id="notify-quiet-end" name="quietEnd" type="time" value="${escape(quiet?.end ?? '07:00')}"></div><div class="field"><label class="field-label" for="notify-zone">Time zone</label><input id="notify-zone" name="timeZone" type="text" autocomplete="off" value="${escape(zone)}"></div></div></fieldset>
-<p class="meta">A notice names the Work Item's number and title and links to it. It never carries a price, spend, note or question text.</p>
-<div class="flag-actions">${button({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm' })}${button({ label: 'Send a test notice', size: 'sm', action: 'notify-test' })}${button({ label: 'Turn everything off', size: 'sm', variant: 'danger-ghost', action: 'notify-forget' })}</div>
-</form>`;
+  const zone = quiet?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return form({ name: 'notify-preferences', fields: [
+    fieldset({ id: 'notify-to', legend: 'Send to', body: data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'Not configured', !channel.available)) }),
+    fieldset({ id: 'notify-when', legend: 'Tell me about the work of my Teams', hint: 'Everyone in a Team who ticks a moment is told.', body: data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id), triggerHints[trigger.id])) }),
+    fieldset({ id: 'notify-own', legend: 'Tell me about my own', body: [
+      check('handedOff', 'Work I started or handed off', chosen.handedOff !== false, 'When it starts needing you, its pull request is ready, agents can start in your project, or a model has read a prototype for you or written its stories. This covers work from Unfold, your editor and Claude or ChatGPT, not a task you assign in the tracker itself.'),
+      check('reports', 'What I reported', chosen.reports !== false, 'When somebody answers or closes it, and when the work on it is over so you can check whether it is there.'),
+    ] }),
+    fieldset({ id: 'notify-quiet-hours', legend: 'Quiet hours', body: [
+      check('quiet', 'Hold notices during quiet hours, then send what still waits', Boolean(quiet)),
+      columns([
+        field({ id: 'notify-quiet-start', name: 'quietStart', label: 'From', type: 'time', value: quiet?.start ?? '22:00' }),
+        field({ id: 'notify-quiet-end', name: 'quietEnd', label: 'Until', type: 'time', value: quiet?.end ?? '07:00' }),
+        field({ id: 'notify-zone', name: 'timeZone', label: 'Time zone', autocomplete: 'off', value: zone }),
+      ], { min: 'sm' }),
+    ] }),
+  ],
+  actions: [button({ type: 'submit', label: 'Save', variant: 'primary' }), button({ label: 'Send a test notice', action: 'notify-test' }), button({ label: 'Turn everything off', variant: 'danger-ghost', action: 'notify-forget' })] });
 }
 
-function recent(data) {
-  if (!data.recent.length) return emptyState({ icon: 'bell', title: 'Nothing sent yet', body: 'Notices you were sent show here, with whether they arrived.', compact: true });
-  return table({ caption: 'Recent notices', compact: true, columns: ['When', 'Notice', 'Channel', 'State'], rows: data.recent.map(entry => {
-    const [label, tone] = stateWords[entry.state] ?? [entry.state, 'neutral'];
-    return [timeAt(entry.createdAt), escape(entry.title), escape(entry.channel), `${badge({ label, tone, size: 'sm' })}${entry.lastError ? ` <span class="meta mono">${escape(entry.lastError)}</span>` : ''}`];
-  }) });
+const sentence = words => `${words[0].toUpperCase()}${words.slice(1)}`;
+const reason = code => reasonWords[code] ? escape(reasonWords[code]) : `${escape(sentence(whyNotSent(code)))} <span class="mono">${escape(code)}</span>`;
+
+function noticeRow(entry) {
+  const [label, tone] = stateWords[entry.state] ?? [entry.state, 'neutral'];
+  const due = entry.state === 'pending' && entry.nextAt ? `until ${timeAt(entry.nextAt)}` : '';
+  return row({ title: entry.body || entry.title, href: entry.route ? `#${entry.route}` : undefined, text: entry.body ? entry.title : '', badge: badge({ label, tone, size: 'sm' }), meta: [escape(entry.channel), timeAt(entry.createdAt), entry.lastError && reason(entry.lastError), due].filter(Boolean) });
+}
+
+/** The person's last notices: which Work Item each was about, and whether it arrived, still waits or was not sent. */
+export function recentNotices(notices) {
+  return rows(notices.map(noticeRow), { label: 'Recent notices', empty: 'Nothing sent yet. Notices you were sent show here, with whether they arrived.' });
+}
+
+const silenceMarkup = data => ownSilenceMarkup(data.silence, { partly: true, actions: false, repairs: administers() });
+
+function standing(data) {
+  if (data.demo) return callout({ title: 'The demo saves your choices but sends nothing' });
+  if (data.readsNoTeam) return callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: `<p>Notices about work go to the people in its Team. Ask ${escape(administrator())} to add you to one. What you choose here is kept and starts working then.</p>` });
+  return '';
+}
+
+function pageParts(data) {
+  return [
+    standing(data),
+    `<div id="notify-silence">${silenceMarkup(data)}</div>`,
+    card({ id: 'notify', title: 'What tells you', subtitle: 'Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.', body: choicesForm(data) }),
+    card({ id: 'notify-channels', title: 'Channels', subtitle: 'How each one reaches you.', flush: true, body: rows(data.channels.map(channelRow)) }),
+    data.preferences.channels.length ? awayCard({ away: data.preferences.away, cover: data.cover }) : '',
+    card({ id: 'notify-recent', title: 'Recent', flush: true, body: `<div id="notify-recent-list">${recentNotices(data.recent)}</div>` }),
+    note({ icon: 'lock', text: privacy }),
+  ];
 }
 
 function render() {
-  const data = view.data;
-  let content;
-  if (view.error && !data) content = failureCallout({ title: 'Could not read your notifications', failure: view.error, action: 'notify-retry' });
-  else if (!data) content = `<section class="card settings-card" aria-busy="true">${skeleton({ rows: 3 })}</section>`;
-  else if (!data.enabled) content = `<section class="card settings-card">${emptyState({ icon: 'bell', title: 'Notifications are off for you', body: 'An administrator turned them off with the notifications.push flag. Ask them to turn it on for you.', compact: true })}</section>`;
-  else {
-    const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
-    content = `${demo}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Work you handed off tells you unless you turn it off; choose the other moments yourself.</p></div></header><div class="card-body">${form(data)}</div></section>
-<section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
-<section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recent(data)}</div></section>`;
-  }
-  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Notifications', subtitle: 'Be told when something waits for you, without Unfold open.' }));
+  const parts = view.data ? pageParts(view.data) : notReadYet({ error: view.error, title: 'Could not read your notifications', retry: 'notify-retry' });
+  renderSettings(parts, { title: 'Notifications', subtitle: 'Be told when something waits for you, without Unfold open.' });
 }
 
 async function load() {
@@ -116,19 +165,18 @@ async function load() {
   if (state.view === 'notifications' && state.bootstrap) render();
 }
 
-const show = data => { view.data = data; if (state.view === 'notifications' && state.bootstrap) render(); };
-
-/**
- * Asks the browser for permission, which it shows only after the tap that called this, subscribes it through the
- * service worker and registers the subscription. Returns the Notifications view, or null when the browser refused.
- */
-export async function subscribeBrowser(publicKey) {
-  if (await Notification.requestPermission() !== 'granted') return null;
-  const registration = await navigator.serviceWorker.register('/sw.js');
-  await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) });
-  return api(`${path}/channels/web-push/subscriptions`, { method: 'POST', body: JSON.stringify(subscription.toJSON()) });
+/** Shows how the test notice fared, without touching the choices a person may be changing meanwhile. */
+async function showArrival() {
+  if (state.view !== 'notifications' || !view.data) return;
+  const { silence, recent } = await api(path);
+  const [callout, list] = ['notify-silence', 'notify-recent-list'].map(id => document.getElementById(id));
+  if (state.view !== 'notifications' || !callout || !list) return;
+  view.data = { ...view.data, silence, recent };
+  callout.innerHTML = silenceMarkup(view.data);
+  list.innerHTML = recentNotices(recent);
 }
+
+const show = data => { view.data = data; state.silence = { ...state.silence ?? silenceFrom(null), away: data.preferences?.away?.until ?? null }; if (state.view === 'notifications' && state.bootstrap) render(); };
 
 async function subscribe() {
   const push = view.data?.channels.find(channel => channel.id === 'web-push');
@@ -137,8 +185,8 @@ async function subscribe() {
   try {
     const data = await subscribeBrowser(push.publicKey);
     if (!data) { notify('The browser did not allow notifications.', true); return; }
-    show(data);
-    notify('This browser is subscribed.');
+    show(data.preferences.channels.includes('web-push') ? data : await api(path, { method: 'PUT', body: JSON.stringify(subscribedPreferences(data)) }));
+    notify('This browser is subscribed. Send a test notice to see one.');
   } finally { view.busy = ''; render(); }
 }
 
@@ -162,15 +210,19 @@ export default {
     'notify-push-subscribe': subscribe,
     'notify-push-remove': removeSubscription,
     'notify-ntfy-topic': async () => { show(await api(`${path}/channels/ntfy/topic`, { method: 'POST', body: '{}' })); notify('Subscribe to the new topic in the ntfy app.'); },
-    'notify-test': async () => { const answer = await api(`${path}/test`, { method: 'POST', body: '{}' }); notify(answer.demo ? 'The demo sends no notifications.' : answer.queued ? 'A test notice is on its way.' : 'No channel to send to: choose one and save first.'); await load(); },
+    'notify-test': async () => { const answer = await api(`${path}/test`, { method: 'POST', body: '{}' }); notify(answer.demo ? 'The demo sends no notifications.' : answer.queued ? 'A test notice is on its way.' : 'No channel to send to: choose one and save first.'); await load(); if (answer.queued) setTimeout(() => { showArrival().catch(() => undefined); }, testSettlesMs); },
     'notify-slack-unlink': async () => { show(await api(`${path}/channels/slack/link`, { method: 'DELETE' })); notify('Slack is unlinked.'); },
+    'notify-away-end': async () => { show(await api(`${path}/away`, { method: 'DELETE' })); notify('Welcome back. You get your notices again.'); },
     'notify-retry': () => { view.error = null; render(); return load(); },
-    'notify-teams-remove': button => confirmAction(`Remove the workflow ${button.dataset.label}?`, 'Unfold stops posting to it and forgets its webhook URL. To add it back you copy the URL from Teams again.', 'Remove', async () => { show(await api(`${path}/channels/teams/webhooks/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' })); notify('The workflow is removed.'); }, { tone: 'danger', dismiss: 'Keep it' }),
-    'notify-forget': () => confirmAction('Turn every notification off?', 'Unfold deletes your choices, your ntfy topic, the browsers you subscribed, your Slack link and your Teams workflows. Nothing is sent until you set them up again.', 'Turn everything off', async () => { show(await api(path, { method: 'DELETE' })); notify('Notifications are off and your choices are forgotten.'); }, { tone: 'danger', dismiss: 'Keep my notifications' }),
+    'notify-forget': () => confirmAction('Turn every notification off?', 'Unfold deletes your choices, your ntfy topic, the browsers you subscribed and your Slack link. Nothing is sent until you set them up again.', 'Turn everything off', async () => { show(await api(path, { method: 'DELETE' })); notify('Notifications are off and your choices are forgotten.'); }, { tone: 'danger', dismiss: 'Keep my notifications' }),
   },
   forms: {
     'notify-slack-link': async data => { show(await api(`${path}/channels/slack/link`, { method: 'POST', body: JSON.stringify({ email: data.email }) })); notify('Slack sent you a message: confirm the link there.'); },
-    'notify-teams-add': async data => { show(await api(`${path}/channels/teams/webhooks`, { method: 'POST', body: JSON.stringify({ url: data.url, label: data.label }) })); notify('The workflow is added. Send a test notice to try it.'); },
+    'notify-away': async data => {
+      const saved = await api(`${path}/away`, { method: 'PUT', body: JSON.stringify({ until: data.until, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+      show(saved);
+      notify(`Your notices wait until ${dayInWords(saved.preferences.away.until)}.`);
+    },
     'notify-preferences': async data => {
       const body = preferencesFrom(data, view.data.channels.map(channel => channel.id), view.data.triggers.map(trigger => trigger.id));
       show(await api(path, { method: 'PUT', body: JSON.stringify(body) }));

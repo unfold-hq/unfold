@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0118
 date: 2026-10-13
 decision-makers: Ryan Grippeling
 review-by: 2027-01-13
@@ -9,7 +9,7 @@ review-by: 2027-01-13
 
 ## Context and Problem Statement
 
-A managed session still runs in Unfold: the engine takes a key from Ploeg and drives OpenCode in a Workspace Unfold builds from the `unfold-agent` image, and Ploeg only admits and budgets it ([execution contract](../contracts/ploeg-execution.md)). The New-session dialog offers one Runtime, "OpenCode", because Unfold registers one runtime from `config.runtime.kind`. [System ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md) puts all execution in Ploeg, and [ADR 0023](0023-unfold-submits-work-to-ploeg-and-never-executes-it.md) plans the path: ordinary Work Items, no pause in v1, steering only into the next Round, no interactive permission answers, and Ploeg's ACP adapter as the only OpenCode driver.
+A managed session still runs in Unfold: the engine takes a key from Ploeg and drives OpenCode in a Workspace Unfold builds from the `unfold-agent` image, and Ploeg only admits and budgets it ([execution contract](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md)). The New-session dialog offers one Runtime, "OpenCode", because Unfold registers one runtime from `config.runtime.kind`. [System ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md) puts all execution in Ploeg, and [ADR 0023](0023-unfold-submits-work-to-ploeg-and-never-executes-it.md) plans the path: ordinary Work Items, no pause in v1, steering only into the next Round, no interactive permission answers, and Ploeg's ACP adapter as the only OpenCode driver.
 
 On 2026-10-13 the owner decided where sessions run, who picks the Harness, and that interaction must survive the move. Two of those choices contradict ADR 0023. Where do sessions execute, how is the Harness chosen, and how do people keep steering a Run that runs in `ploeg-worker`? The [OpenSpec change](../../../../openspec/changes/sessions-run-in-ploeg/design.md) holds the design and increments.
 

@@ -65,7 +65,7 @@ test('a branch names its tracker tasks by prefix, and unknown prefixes are ignor
   assert.deepEqual(branchReferences('development'), []);
 });
 
-test('the first report claims the session, its branch links the Work Item the person may read, and the session is told its link and trailer', async () => {
+test('the first report claims the session, its branch links the Work Item the person may read, and the session is told its link', async () => {
   const ploeg = fakePloeg();
   const linked = service(ploeg);
   const first = await linked.report(owner, event({ branch: 'feat/vik-2051-login', model: 'claude-opus-5-5' }), base);
@@ -73,7 +73,7 @@ test('the first report claims the session, its branch links the Work Item the pe
   assert.equal(first.session.state, 'idle');
   assert.equal(first.session.link, `${base}/#linked-session/0f6c1c9e-1111-4222-8333-944445555666`);
   assert.equal(first.session.resume, 'claude --resume 0f6c1c9e-1111-4222-8333-944445555666');
-  assert.match(first.context, /Unfold-Session: https:\/\/unfold\.example\.org\/#linked-session\//);
+  assert.match(first.context, /as https:\/\/unfold\.example\.org\/#linked-session\/0f6c1c9e-1111-4222-8333-944445555666 /);
   assert.match(first.context, /Work Item 184 \(Fix login\)/);
   assert.equal(first.suggestedTitle, 'VIK-2051 Fix login');
   await linked.report(owner, event({ event: 'prompt', branch: 'feat/vik-2051-login' }), base);
@@ -86,6 +86,16 @@ test('an ACP session reported through the proxy is a Linked Session with no resu
   const { session } = await linked.report(owner, event({ harness: 'acp', sessionId: 'acp-sess_abc123', title: 'Gemini CLI · unfold' }), base);
   assert.deepEqual([session.harness, session.title, session.resume], ['acp', 'Gemini CLI · unfold', '']);
   await assert.rejects(linked.report(owner, event({ harness: 'claude-code', sessionId: 'acp-sess_abc123', event: 'prompt' }), base), { code: 'linked_harness' });
+});
+
+test('a session shows the cockpit of its last report, to a teammate without the address, and forgets it when it starts again outside one', async () => {
+  const linked = service();
+  const url = 'https://app.t3.codes/threads/env-1/thread-1';
+  const { session } = await linked.report(owner, event({ branch: 'feat/vik-2051-login', cockpit: { app: 't3-code', url } }), base);
+  assert.deepEqual(session.cockpit, { app: 't3-code', name: 'T3 Code', url });
+  assert.deepEqual((await linked.view(teammate, session.id, base)).cockpit, { app: 't3-code', name: 'T3 Code', url: '' });
+  assert.deepEqual((await linked.report(owner, event({ event: 'prompt' }), base)).session.cockpit, { app: 't3-code', name: 'T3 Code', url }, 'a report that names none changes nothing');
+  assert.equal((await linked.report(owner, event({}), base)).session.cockpit, undefined);
 });
 
 test('a VS Code Copilot session reported by the plugin is a Linked Session with no resume command, and its start says it is a VS Code Copilot session', async () => {

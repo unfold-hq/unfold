@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomBytes } from 'node:crypto';
-import { PloegClient, PloegError, contextInput, demoContextRefusal, nowStateCap, parseCard, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
+import { createHash, randomBytes } from 'node:crypto';
+import { PloegClient, PloegError, contextInput, cursorAt, demoContextRefusal, nowStateCap, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { hashPassword } from '../src/auth.ts';
 import { application, configuration, login, request } from './api-support.ts';
+import { deliveryFacts } from './facts-support.ts';
 
 const admin = { id: 'admin', name: 'admin', role: 'admin' as const };
 
@@ -15,7 +16,6 @@ async function upstream(t: TestContext) {
   process.env[env] = bearer;
   const seen: { path: string; authorized: boolean; method: string }[] = [];
   const details = structuredClone(ploegDemo.details);
-  const cards: Record<string, unknown> = {};
   let intercept: ((req: IncomingMessage, res: ServerResponse) => boolean) | undefined;
   const server = createServer((req, res) => {
     seen.push({ path: req.url!, authorized: req.headers.authorization === `Bearer ${bearer}`, method: req.method! });
@@ -24,6 +24,7 @@ async function upstream(t: TestContext) {
     const url = new URL(req.url!, 'http://fixture.invalid');
     const send = (data: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data as object }));
     if (url.pathname.endsWith('/teams')) { send({ teams: ploegDemo.teams }); return; }
+    if (url.pathname.endsWith('/runs') && url.searchParams.get('state') === 'pending') { send({ runs: [], nextBefore: null }); return; }
     if (url.pathname.endsWith('/work-items')) {
       const descending = url.searchParams.get('order') === 'desc';
       const wanted = url.searchParams.get('state')?.split(',');
@@ -31,8 +32,6 @@ async function upstream(t: TestContext) {
       const limit = Number(url.searchParams.get('limit') || 25);
       send({ items: items.slice(0, limit), nextCursor: items.length > limit ? items[limit - 1].id : null }); return;
     }
-    const cardPath = /\/work-items\/([0-9]+)\/card$/.exec(url.pathname);
-    if (cardPath) { if (cards[cardPath[1]]) res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: 1, card: cards[cardPath[1]] })); else res.writeHead(404).end(); return; }
     const id = url.pathname.split('/').at(-1)!;
     if (details[id]) { send(details[id]); return; }
     res.writeHead(404).end();
@@ -41,7 +40,7 @@ async function upstream(t: TestContext) {
   t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); delete process.env[env]; });
   const address = server.address(); assert(address && typeof address !== 'string');
   const config = { url: `http://127.0.0.1:${address.port}`, tokenEnv: env };
-  return { config, seen, details, cards, get token() { return bearer; }, rotate() { bearer = randomBytes(24).toString('hex'); process.env[env] = bearer; }, intercept(handler: typeof intercept) { intercept = handler; } };
+  return { config, seen, details, get token() { return bearer; }, rotate() { bearer = randomBytes(24).toString('hex'); process.env[env] = bearer; }, intercept(handler: typeof intercept) { intercept = handler; } };
 }
 
 function client(config: NonNullable<ReturnType<typeof validatePloeg>>) { return new PloegClient({ ...configuration('/unused', 'live'), ploeg: config }); }
@@ -71,14 +70,14 @@ test('live operator projection reads all lanes, complete evidence and honest unk
   assert.deepEqual(overview.lanes?.awaiting_review.items.map(item => item.id), ['105']);
   assert(upstreamApi.seen.some(call => call.path.includes('state=awaiting_review')));
   assert(upstreamApi.seen.some(call => /[?&]state=stale(&|$)/.test(call.path)), 'Stopped retrying is a lane of its own');
-  assert.equal(upstreamApi.seen.length, 8);
+  assert.equal(upstreamApi.seen.length, 9, 'the Teams, seven lanes and the waiting Runs that put the queue in order');
   await ploeg.overview(admin);
-  assert.equal(upstreamApi.seen.length, 8);
+  assert.equal(upstreamApi.seen.length, 9);
   await ploeg.overview(admin, undefined, true);
-  assert.equal(upstreamApi.seen.length, 16);
+  assert.equal(upstreamApi.seen.length, 17);
   upstreamApi.rotate();
   await ploeg.overview(admin);
-  assert.equal(upstreamApi.seen.length, 24, 'rotating the consumer credential invalidates cached scope');
+  assert.equal(upstreamApi.seen.length, 26, 'rotating the consumer credential invalidates cached scope');
   const detail = await ploeg.detail(admin, '101');
   assert.equal(detail.demo, false);
   assert.equal(detail.runs[0].costStatus, 'unknown');
@@ -115,7 +114,6 @@ test('HTTP projection authenticates and intersects local user mapping with deplo
   assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&cursor=1e4', reader)).status, 400);
   assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&state=unknown', reader)).status, 400);
   assert.equal((await request(server.url, '/api/bootstrap', administrator)).text.includes(upstreamApi.token), false);
-  assert.equal(server.app.store.listSessions().length, 0, 'reading external work must not create execution records');
 });
 
 test('a state filter of active asks Ploeg for leased, and a Work Item Ploeg sends as active comes back as leased', async t => {
@@ -235,6 +233,56 @@ test('projection strips unknown fields, credential-bearing links and audit data,
   assert.deepEqual(result.events[0].detail, { reason: 'Echo [redacted]', role: 'reviewer' });
 });
 
+test('a reverted Work Item names the pull request that did it, and stands without it when the facts are out of reach', async t => {
+  const upstreamApi = await upstream(t);
+  const facts = deliveryFacts();
+  const detail = upstreamApi.details['105'];
+  facts.workItem.id = '105';
+  facts.pullRequests[0].reverts = [31, 12].map(number => ({ forge: 'github', owner: 'example', repo: 'app', number, mergeCommitSha: 'd'.repeat(40), mergedAt: '2026-12-25T07:53:00Z', mergedBy: null, matchedBy: 'title', detectedAt: '2026-12-25T07:53:02Z' }));
+  Object.assign(detail.item, { state: 'done', pullRequest: { ...detail.item.pullRequest, number: facts.pullRequests[0].number, mergedAt: '2026-12-24T16:02:00Z' } });
+  const asked = () => upstreamApi.seen.filter(call => call.path.endsWith('/facts')).length;
+  let answers = true;
+  upstreamApi.intercept((req, res) => {
+    if (!req.url!.endsWith('/work-items/105/facts') || !answers) return false;
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', facts }));
+    return true;
+  });
+  const ploeg = client(upstreamApi.config);
+  assert.equal((await ploeg.detail(admin, '105')).revertedBy, undefined);
+  assert.equal(asked(), 0, 'work that is still in asks Ploeg nothing more');
+  detail.events.unshift({ ...detail.events[0], id: '9001', action: 'pull_request.reverted', detail: {} });
+  assert.deepEqual((await ploeg.detail(admin, '105', true)).revertedBy, { number: 31, mergedAt: '2026-12-25T07:53:00Z' });
+  answers = false;
+  const alone = await ploeg.detail(admin, '105', true);
+  assert.equal(alone.revertedBy, undefined);
+  assert.equal(alone.events[0].action, 'pull_request.reverted');
+});
+
+test('the tasks a queued Work Item waits for reach its page and Now', async t => {
+  const upstreamApi = await upstream(t);
+  const dependency = { provider: 'vikunja', externalId: '41', title: 'Collect the contact details', kind: 'blocked_by', workItemId: '101', firstSeenAt: '2026-09-20T10:00:00Z', checkedAt: '2026-09-20T10:05:00Z' };
+  Object.assign(upstreamApi.details['103'].item, { waitingFor: [dependency, { ...dependency, externalId: '42', workItemId: null }] });
+  const expected = [{ provider: 'vikunja', externalId: '41', title: 'Collect the contact details', workItemId: '101' }, { provider: 'vikunja', externalId: '42', title: 'Collect the contact details', workItemId: null }];
+  const ploeg = client(upstreamApi.config);
+  assert.deepEqual((await ploeg.detail(admin, '103')).item.waitingFor, expected);
+  const { active } = await ploeg.now(admin);
+  assert.deepEqual(active.find(row => row.id === '103')?.waitingFor, expected);
+  assert.equal(active.some(row => row.id !== '103' && 'waitingFor' in row), false);
+});
+
+test('what Ploeg asks before the first Run reaches the Work Item and its Now row as a question', async t => {
+  const upstreamApi = await upstream(t);
+  const premiseCheck = { verdict: 'ask', question: 'Which day do we close early?', reason: 'The task names no day.', model: 'free-model', attempts: 1, checkedAt: '2026-09-20T10:05:00Z' };
+  const parked = { state: 'needs_human', latestShift: null, premiseCheck };
+  Object.assign(upstreamApi.details['103'].item, parked);
+  Object.assign(upstreamApi.details['103'], { shifts: [], runs: [] });
+  const ploeg = client(upstreamApi.config);
+  assert.deepEqual((await ploeg.detail(admin, '103')).item.premiseCheck, { verdict: 'ask', question: 'Which day do we close early?', reason: 'The task names no day.', checkedAt: '2026-09-20T10:05:00Z' });
+  const row = (await ploeg.now(admin)).waiting.find(entry => entry.id === '103');
+  assert.equal(row?.question?.text, 'Which day do we close early?');
+  assert.equal(row?.question?.beforeStart, 'ask');
+});
+
 test('unsupported versions, redirects, oversized payloads and observed costs without usage remain unavailable', async t => {
   const upstreamApi = await upstream(t);
   const ploeg = client(upstreamApi.config);
@@ -267,7 +315,6 @@ test('demo operator records are explicitly illustrative and never dispatch, whil
   assert.equal(detail.body.demo, true);
   assert.equal(detail.body.runs[0].costStatus, 'unknown');
   assert.equal(detail.body.runs[0].usage, null);
-  assert.equal(demo.app.store.listSessions().length, 0);
   const live = new PloegClient(configuration('/unused', 'live'));
   assert.equal((await live.overview(admin)).configured, false);
 });
@@ -301,6 +348,20 @@ test('a work item whose pull request awaits review is a valid Ploeg state', asyn
   item.state = 'awaiting_review';
   const page = await client(upstreamApi.config).items(admin, item.team, 'awaiting_review');
   assert.deepEqual(page.items.map(entry => [entry.id, entry.state]), [['101', 'awaiting_review'], ['105', 'awaiting_review']]);
+});
+
+test('a pull request that agents rebased waits once on a person, as its newest work', async t => {
+  const upstreamApi = await upstream(t);
+  const ploeg = client(upstreamApi.config);
+  const before = await ploeg.waitingOnPeople(admin);
+  const task = upstreamApi.details['105'].item;
+  const rebase = structuredClone(upstreamApi.details['105']);
+  Object.assign(rebase.item, { id: '905', title: `Rebase onto main: ${task.title}` });
+  Object.assign(rebase.item.latestShift!, { workItemId: '905', closedAt: '2027-01-02T10:00:00Z' });
+  upstreamApi.details['905'] = rebase;
+  const after = await client(upstreamApi.config).waitingOnPeople(admin);
+  assert(before.some(item => item.id === '105'));
+  assert.deepEqual([after.length, after.some(item => item.id === '105'), after.some(item => item.id === '905')], [before.length, false, true]);
 });
 
 const summaryTeam = (team: string, awaitingReview: number) => ({ team, workItems: { queued: 1, leased: 0, awaitingReview, needsHuman: 0, proposed: 1, withdrawn: 0, done: 4, stale: 0 }, runs: { pending: 0, running: 1, finished: 5, failed: 1, stuck: 1 }, spend: { settledUsd: 1.25, reservedUsd: 0.5 }, lastActivityAt: '2026-09-10T08:00:00Z' });
@@ -338,11 +399,27 @@ test('an older Ploeg without the activity routes reports unsupported instead of 
   assert.equal((await request(unconfigured.url, '/api/ploeg/summary', await login(unconfigured.url))).body.error.code, 'ploeg_unconfigured');
 });
 
+test('history names the colleague behind an account id and leaves an unknown one as it is', async t => {
+  const upstreamApi = await upstream(t);
+  const event = (id: string, actor: string) => ({ id, at: '2026-09-10T08:00:00Z', actor, action: 'work_item.requeued', workItemId: '101', team: 'delivery', detail: {} });
+  const attribution = { consumer: 'unfold', actor: '26f4b63fffd2ff0755e36948', via: 'browser', proof: 'asserted' };
+  const events = [{ ...event('503', 'operator:unfold:26f4b63fffd2ff0755e36948'), detail: { attribution } }, event('502', 'operator:unfold:gone'), event('501', 'team:delivery')];
+  upstreamApi.intercept((req, res) => new URL(req.url!, 'http://fixture.invalid').pathname.endsWith('/events') ? reply(res, 200, { events, nextCursor: null, lastCursor: '503' }) : false);
+  const server = await application('live', config => { config.ploeg = upstreamApi.config; });
+  t.after(() => server.close());
+  server.app.store.addUser({ id: '26f4b63fffd2ff0755e36948', name: 'Sam', role: 'operator', passwordHash: await hashPassword(randomBytes(24).toString('hex')) });
+  const answer = await request(server.url, '/api/ploeg/events', await login(server.url));
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(answer.body.events.map((entry: { actorName?: string }) => entry.actorName), ['Sam', undefined, undefined]);
+  assert.deepEqual(answer.body.events[0].detail, { attribution: { consumer: 'unfold', actor: '26f4b63fffd2ff0755e36948', via: 'browser' } }, 'the page needs who acted and through what');
+});
+
 test('summary, Runs and events are scoped to the caller’s teams, and events gain Work Item titles', async t => {
+  const fits = { tried: 5, fits: 2, fitsAfterTurn: 1, conflicts: 0, conflictsAfterTurn: 1, conflictedInReview: 3 };
   const upstreamApi = await upstream(t);
   upstreamApi.intercept((req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid');
-    if (url.pathname.endsWith('/summary')) return reply(res, 200, { generatedAt: '2026-09-10T09:00:00Z', window: url.searchParams.get('window'), teams: [summaryTeam('delivery', 2), summaryTeam('research', 3)], totals: {} });
+    if (url.pathname.endsWith('/summary')) return reply(res, 200, { generatedAt: '2026-09-10T09:00:00Z', window: url.searchParams.get('window'), teams: [{ ...summaryTeam('delivery', 2), fits }, { ...summaryTeam('research', 3), fits }], totals: {} });
     if (url.pathname.endsWith('/runs')) return reply(res, 200, { runs: [listRun('31', '105', 'delivery'), listRun('30', '104', 'research')], nextBefore: '30' });
     if (url.pathname.endsWith('/events')) return reply(res, 200, { events: [{ id: '501', at: '2026-09-10T08:00:00Z', actor: 'ploegd', action: 'shift.closed', workItemId: '105', team: 'delivery', detail: { reason: 'plan_exhausted' } }, { id: '499', at: '2026-09-10T07:30:00Z', actor: 'ploegd', action: 'run.claimed', workItemId: '101', team: 'delivery', detail: {} }, { id: '500', at: '2026-09-10T07:00:00Z', actor: 'ploegd', action: 'run.claimed', workItemId: '104', team: 'research', detail: {} }], nextCursor: '500', lastCursor: '501', hasMore: true, consistency: 'snapshot' });
     return false;
@@ -358,14 +435,17 @@ test('summary, Runs and events are scoped to the caller’s teams, and events ga
   assert.equal(scoped.status, 200, scoped.text);
   assert.deepEqual(scoped.body.teams.map((team: { team: string }) => team.team), ['delivery']);
   assert.equal(scoped.body.totals.workItems.awaitingReview, 2, 'totals cover only the teams the caller can see');
-  assert.equal((await request(server.url, '/api/ploeg/summary?window=30d', administrator)).body.totals.workItems.awaitingReview, 5);
+  assert.deepEqual([scoped.body.teams[0].fits, scoped.body.totals.fits], [fits, fits]);
+  const everything = (await request(server.url, '/api/ploeg/summary?window=30d', administrator)).body.totals;
+  assert.equal(everything.workItems.awaitingReview, 5);
+  assert.deepEqual(everything.fits, { tried: 10, fits: 4, fitsAfterTurn: 2, conflicts: 0, conflictsAfterTurn: 2, conflictedInReview: 6 });
   assert.equal((await request(server.url, '/api/ploeg/summary?window=1y', reader)).status, 400);
 
   const runs = await request(server.url, '/api/ploeg/runs?state=finished&outcome=failed&before=40', reader);
   assert.deepEqual(runs.body.runs.map((run: { id: string }) => run.id), ['31']);
   assert.equal(runs.body.nextBefore, '30');
   assert.equal(runs.body.runs[0].usage.inputTokens, 0);
-  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/runs?limit=25&state=finished&outcome=failed&before=40'));
+  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/runs?limit=100&state=finished&outcome=failed&before=40'));
   const before = upstreamApi.seen.length;
   assert.equal((await request(server.url, '/api/ploeg/runs?state=running&outcome=failed', reader)).status, 400, 'only finished Runs have an outcome');
   assert.equal((await request(server.url, '/api/ploeg/runs?team=research', reader)).status, 404);
@@ -376,9 +456,50 @@ test('summary, Runs and events are scoped to the caller’s teams, and events ga
   assert.deepEqual(events.body.events.map((entry: { id: string }) => entry.id), ['501', '499']);
   assert.deepEqual(events.body.events.map((entry: { workItemTitle: string }) => entry.workItemTitle), ['Work 105', 'Review the rounding acceptance criteria'], 'titles come from Runs already read, or else from the Work Item');
   assert.equal(events.body.nextCursor, '500');
-  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/events?order=desc&limit=25&before=600'));
+  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/events?order=desc&limit=100&before=600'));
   assert.equal((await request(server.url, '/api/ploeg/events?before=abc', reader)).status, 400);
   assert(upstreamApi.seen.every(call => call.method === 'GET'));
+});
+
+test('a list that starts at a time finds its cursor by halving the ids', async () => {
+  const day = 86_400_000;
+  const entries = Array.from({ length: 5000 }, (_, index) => ({ id: String((5000 - index) * 7), at: (5000 - index) % 11 ? new Date((5000 - index) * day).toISOString() : null }));
+  let reads = 0;
+  const newestBefore = async (cursor?: string) => { reads++; return entries.filter(entry => !cursor || BigInt(entry.id) < BigInt(cursor)).slice(0, 5); };
+  const first = async (until: number) => { const cursor = await cursorAt(until, newestBefore); return entries.find(entry => entry.at !== null && (!cursor || BigInt(entry.id) < BigInt(cursor)))?.at; };
+  assert.equal(await first(1200 * day), new Date(1200 * day).toISOString(), 'the moment itself belongs to the list');
+  assert.equal(await first(1200 * day + 1), new Date(1200 * day).toISOString());
+  assert.equal(await first(1210 * day), new Date(1209 * day).toISOString(), 'an entry without a time is passed over');
+  assert(reads < 60, `${reads} reads of 5,000 entries`);
+  assert.equal(await cursorAt(6000 * day, newestBefore), undefined, 'everything is older');
+  assert.equal(await first(0), undefined, 'the list starts after the time asked for');
+  assert.equal(await cursorAt(day, async () => []), undefined, 'an empty list');
+});
+
+test('Runs and events start at a past moment instead of at the newest', async t => {
+  const upstreamApi = await upstream(t);
+  const at = (id: number) => new Date(Date.UTC(2026, 0, 1) + id * 3_600_000).toISOString();
+  const ids = Array.from({ length: 2000 }, (_, index) => 2000 - index);
+  upstreamApi.intercept((req, res) => {
+    const { pathname, searchParams } = new URL(req.url!, 'http://fixture.invalid');
+    const page = ids.filter(id => !searchParams.get('before') || id < Number(searchParams.get('before'))).slice(0, Number(searchParams.get('limit')));
+    const next = page.length && page.at(-1)! > 1 ? String(page.at(-1)) : null;
+    if (pathname.endsWith('/runs')) return reply(res, 200, { runs: page.map(id => ({ ...listRun(String(id), '101', 'delivery'), startedAt: at(id), finishedAt: at(id) })), nextBefore: next });
+    if (pathname.endsWith('/events')) return reply(res, 200, { events: page.map(id => ({ id: String(id), at: at(id), actor: 'ploegd', action: 'run.claimed', workItemId: '101', team: 'delivery', detail: {} })), nextCursor: next, lastCursor: '2000' });
+    return false;
+  });
+  const server = await application('live', config => { config.ploeg = upstreamApi.config; });
+  t.after(() => server.close());
+  const administrator = await login(server.url);
+  const until = encodeURIComponent(at(700));
+  const events = await request(server.url, `/api/ploeg/events?until=${until}`, administrator);
+  assert.equal(events.status, 200, events.text);
+  assert.deepEqual([events.body.events[0].id, events.body.events.length, events.body.nextCursor], ['700', 100, '601']);
+  const runs = await request(server.url, `/api/ploeg/runs?until=${until}`, administrator);
+  assert.equal(runs.status, 200, runs.text);
+  assert.deepEqual([runs.body.runs[0].id, runs.body.nextBefore], ['700', '601']);
+  assert.equal((await request(server.url, `/api/ploeg/runs?until=${encodeURIComponent(at(9000))}`, administrator)).body.runs[0].id, '2000', 'a moment after the newest Run lists from the newest');
+  for (const query of ['until=yesterday', 'until=2026', `until=${until}&before=40`]) for (const list of ['runs', 'events']) assert.equal((await request(server.url, `/api/ploeg/${list}?${query}`, administrator)).status, 400, `${list}?${query}`);
 });
 
 test('proposed work lists every team’s proposals with the Work Item whose Run proposed them', async t => {
@@ -449,8 +570,7 @@ test('Work Item decisions go through an authenticated, CSRF-guarded, role- and t
   const owned = await decide('105', 'cancel', op);
   assert.equal(owned.status, 409);
   assert.equal(owned.body.error.code, 'ploeg_decision_conflict');
-  assert.match(owned.body.error.message, /workbench session drives it\. Cancel that session instead/);
-  assert.equal(server.app.store.listSessions().length, 0);
+  assert.match(owned.body.error.message, /a session of an earlier Unfold still holds it/);
 });
 
 test('a cancellation from an older Ploeg without result counts reports them as unknown, never as zero', async t => {
@@ -571,7 +691,6 @@ test('the demo serves illustrative activity with zero spend, pages events and ke
   assert.deepEqual({ ...cancelled.body, message: undefined }, { workItemId: '105', team: 'delivery', state: 'awaiting_review', demo: true, withdrawn: false, shiftId: null, cancelledRuns: 0, stoppedRuns: 0, keysBlocked: null, message: undefined });
   assert.match(cancelled.body.message, /Illustrative demo record\. Nothing was cancelled/);
   assert.equal((await request(demo.url, '/api/ploeg/work-items/105')).body.item.state, 'awaiting_review', 'a demo cancel changes nothing');
-  assert.equal(demo.app.store.listSessions().length, 0);
 });
 
 test('the demo exercises every needs-you reason with Ploeg’s own sentences and the Runs behind them', async t => {
@@ -718,6 +837,26 @@ test('Now stops reading a state at its cap and names that state as truncated', a
   assert.deepEqual(now.truncatedStates, ['needs_human']);
 });
 
+test('Now says what the writer changed on the rows ready for review, and reads each once until it changes', async (t) => {
+  const upstreamApi = await upstream(t);
+  const ready = upstreamApi.details['105'];
+  const writer = ready.runs.find(run => run.writes)!;
+  ready.item.pullRequest = { url: 'https://forge.example.com/demo/checkout/pulls/5', number: 5, mergeState: 'clean', baseBranch: 'main', headSha: 'a'.repeat(40), checkedAt: '2027-01-01T00:00:00Z' };
+  writer.solution = 'The invoice shows the VAT per rate.\n\n### For developers\n- src/invoice.js';
+  const ploeg = client(upstreamApi.config);
+  const row = async () => (await ploeg.now(admin, true)).waiting.find(entry => entry.id === '105')!;
+  const reads = () => upstreamApi.seen.filter(entry => /\/work-items\/105(\?|$)/.test(entry.path)).length;
+  assert.equal((await row()).change, 'The invoice shows the VAT per rate.');
+  const once = reads();
+  writer.solution = 'Something newer.';
+  assert.equal((await row()).change, 'The invoice shows the VAT per rate.');
+  assert.equal(reads(), once, 'an unchanged Work Item is not read again');
+  ready.item.updatedAt = '2027-01-02T00:00:00Z';
+  assert.equal((await row()).change, 'Something newer.');
+  const waiting = (await ploeg.now(admin, true)).waiting;
+  assert(waiting.filter(entry => entry.state !== 'awaiting_review').every(entry => entry.change === undefined));
+});
+
 test('Now rows carry the close reason, attempts, routing, priority and Shift money that the list payload already has', async (t) => {
   const upstreamApi = await upstream(t);
   const parked = upstreamApi.details['101'].item;
@@ -769,6 +908,25 @@ test('a Ploeg group that fails reports an error and never masquerades as an empt
   assert.deepEqual(now.waiting.map(entry => entry.id), ['105', '111', '101', '112', '109', '108', '110', '107', '106'], 'the healthy groups still return their work');
 });
 
+test('a Run that asked a person says so on its Work Item and on Now, and other Runs keep their outcome', async t => {
+  const upstreamApi = await upstream(t);
+  const detail = upstreamApi.details['108'];
+  detail.item.latestShift!.closeReason = 'question_for_person';
+  detail.shifts[0].closeReason = 'question_for_person';
+  const question = { shiftId: detail.shifts[0].id, role: 'implementer', round: 1, answer: null, answeredBy: null };
+  Object.assign(detail, { questions: [
+    { ...question, id: 'q45-1', runId: '45', to: 'person', text: 'Must a Saturday order say Tuesday?', waitingForPerson: true },
+    { ...question, id: 'q47-1', runId: '47', to: 'next_run', text: 'Is the wording final?', waitingForPerson: false },
+  ] });
+  const runs = [{ ...listRun('45', '108', 'delivery'), outcome: 'no_change_needed' }, { ...listRun('31', '105', 'delivery'), outcome: 'no_change_needed' }];
+  upstreamApi.intercept((req, res) => new URL(req.url!, 'http://fixture.invalid').pathname.endsWith('/runs') ? reply(res, 200, { runs, nextBefore: null }) : false);
+  const ploeg = client(upstreamApi.config);
+  assert.deepEqual((await ploeg.detail(admin, '108')).runs.map(run => [run.id, run.askedPerson]), [['47', undefined], ['45', true]]);
+  const now = await ploeg.now(admin);
+  assert.equal(now.waiting.find(entry => entry.id === '108')?.question?.text, 'Must a Saturday order say Tuesday?');
+  assert.deepEqual(now.recent.map(run => [run.id, run.askedPerson]), [['45', true], ['31', undefined]]);
+});
+
 test('the Now page is scoped to the caller’s teams and refuses a user without team access', async (t) => {
   const upstreamApi = await upstream(t);
   const server = await application('live', config => { config.ploeg = { ...upstreamApi.config, userTeams: { reader: ['delivery'] } }; });
@@ -805,136 +963,33 @@ test('the demo Now projection names its limitation and never invents model calls
   assert.deepEqual(now.body.errors, {});
 });
 
-function liveCard(id: string, team = 'delivery') {
-  return {
-    workItemId: id, title: 'Retry sandbox claims', externalRef: 'VIK-1612', url: 'https://tracker.example.test/tasks/1612', team,
-    target: { forge: 'forgejo', owner: 'acme', repo: 'unfold' }, style: { skin: 'unfold-native', theme: null }, state: 'in_review',
-    rarity: 'legendary', finish: 'holo', grade: 9, condition: 'cracked',
-    steward: { name: 'ryan', source: 'approver' }, roster: [{ name: 'ryan', roles: ['reviewer'] }],
-    roles: [{ role: 'builder', writes: true, runs: 3, costUsd: 0.58, inputTokens: 12100000, outputTokens: 88000 }],
-    plays: [{ number: 57, url: 'https://forge.example.test/acme/unfold/pulls/57', state: 'open', shiftId: 113, branch: 'ploeg/138', headSha: 'abc', mergedAt: null, closedAt: null, additions: 214, deletions: 38, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [{ reviewer: 'ryan', state: 'approved', receivedAt: '2026-10-01T10:30:00Z', headSha: 'abc' }] }],
-    totals: { costUsd: 0.58, authorizedUsd: 2, costStatus: 'observed', inputTokens: 12100000, outputTokens: 88000, usageComplete: false, runs: 3, failedRuns: 1, rounds: 1, shifts: 1, firstRunAt: '2026-10-01T09:00:00Z', lastRunAt: '2026-10-01T09:35:00Z', runSeconds: 2100 },
-    events: [{ at: '2026-10-01T09:00:00Z', kind: 'minted', actor: 'team:delivery', detail: { secret: 'private', number: 57 } }],
-    demo: false,
-    presentation: { glow: true },
-  };
-}
-
-function cardInput() { return { token: randomBytes(16).toString('hex'), cards: {} as Record<string, unknown> }; }
-async function parsedCard(input: ReturnType<typeof cardInput>, id: string) {
-  const card = parseCard(input.cards[id]);
-  if (card.workItemId !== id) throw new PloegError(404, 'ploeg_not_found', 'Ploeg work item not found in your authorized teams.');
-  return { card, demo: false };
-}
-
-test('the browser card parser passes a contract grade and condition through validated, and nulls any other shape', async () => {
-  const upstreamApi = cardInput();
-  const grade = { formula: '2026.1', overall: 8.5, provisional: true, subgrades: { reliability: 10, durability: 8.5, delivery: 9, review: 8, extra: 3 }, label: null, qualifiers: ['HF', 'ZZ'], inputs: { secret: upstreamApi.token } };
-  const condition = { state: 'mended', cracks: [{ id: 'c1', bug: { workItemId: 140, ref: 'VIK-1642', title: 'Lease renewal raced the watcher', note: 'x' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: '2026-09-20T10:00:00Z', confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: ['iris', 'sam'], disputed: false, mended: { at: '2026-09-25T10:00:00Z', by: 'ryan', pr: 68, bySteward: true } }] };
-  upstreamApi.cards['101'] = { ...liveCard('101'), rarity: 'legendary', grade, condition };
-  const view = await parsedCard(upstreamApi, '101');
-  assert.equal(view.card.rarity, null, 'a rarity that is a bare word is dropped');
-  assert.deepEqual(view.card.grade, { formula: '2026.1', overall: 8.5, provisional: true, subgrades: { reliability: 10, durability: 8.5, delivery: 9, review: 8 }, label: null, qualifiers: ['HF'] }, 'known subgrades and qualifiers only; inputs are not passed on');
-  assert.deepEqual(view.card.condition, { state: 'mended', cracks: [{ id: 'c1', bug: { workItemId: '140', ref: 'VIK-1642', title: 'Lease renewal raced the watcher' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: '2026-09-20T10:00:00Z', confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: ['iris', 'sam'], disputed: false, mended: { at: '2026-09-25T10:00:00Z', by: 'ryan', pr: 68, bySteward: true } }] });
-  assert.equal(JSON.stringify(view).includes(upstreamApi.token), false);
-  for (const [bad, why] of [[{ ...grade, overall: 8.4 }, 'off the half-step scale'], [{ ...grade, overall: 11 }, 'above 10'], [{ ...grade, label: 'platinum' }, 'an unknown label'], [{ ...grade, formula: '' }, 'no formula'], [{ ...grade, provisional: 'yes' }, 'a provisional flag that is not a boolean'], [9, 'a bare number']] as const) {
-    upstreamApi.cards['101'] = { ...liveCard('101'), grade: bad };
-    assert.equal((await parsedCard(upstreamApi, '101')).card.grade, null, `a grade with ${why} is dropped`);
+test('the card route puts the facts Ploeg serves together, for the Team they belong to only, and says so when Ploeg has none', async t => {
+  const upstreamApi = await upstream(t);
+  let served = true;
+  upstreamApi.intercept((req, res) => {
+    const { pathname } = new URL(req.url!, 'http://fixture.invalid');
+    if (!pathname.endsWith('/facts')) return false;
+    const facts = pathname.endsWith('/operator/facts') ? [] : pathname.includes('/work-items/181/') ? deliveryFacts() : null;
+    if (!served || !facts) res.writeHead(404).end();
+    else res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', facts, nextBefore: null }));
+    return true;
+  });
+  const server = await application('live', config => { config.ploeg = { ...upstreamApi.config, userTeams: { inside: ['silver'], outside: ['delivery'] } }; });
+  t.after(() => server.close());
+  const password = randomBytes(24).toString('hex');
+  const [inside, outside] = await Promise.all(['inside', 'outside'].map(async id => { server.app.store.addUser({ id, name: id, role: 'viewer', passwordHash: await hashPassword(password) }); return login(server.url, id, password); }));
+  const answer = await request(server.url, '/api/ploeg/work-items/181/card', inside);
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual([Object.keys(answer.body).sort(), answer.body.demo, answer.body.card.workItemId, answer.body.card.state], [['card', 'demo', 'fetchedAt'], false, '181', 'merged']);
+  assert.equal(upstreamApi.seen.some(call => call.path.endsWith('/card')), false, 'Ploeg is asked for facts only');
+  for (const [id, who] of [['181', outside], ['182', inside]] as const) {
+    const refused = await request(server.url, `/api/ploeg/work-items/${id}/card`, who);
+    assert.deepEqual([refused.status, refused.body.error?.code], [404, 'ploeg_not_found'], id);
   }
-  for (const [bad, why] of [[{ ...condition, state: 'shattered' }, 'an unknown state'], [{ ...condition, cracks: [{ ...condition.cracks[0], severity: 'S9' }] }, 'an unknown severity'], [{ ...condition, cracks: [{ ...condition.cracks[0], confirmedAt: 'soon' }] }, 'a time that is not a time'], ['cracked', 'a bare string']] as const) {
-    upstreamApi.cards['101'] = { ...liveCard('101'), condition: bad };
-    assert.equal((await parsedCard(upstreamApi, '101')).card.condition, null, `a condition with ${why} is dropped`);
-  }
-  upstreamApi.cards['101'] = { ...liveCard('101'), grade: null, condition: null };
-  assert.deepEqual([(await parsedCard(upstreamApi, '101')).card.grade, (await parsedCard(upstreamApi, '101')).card.condition], [null, null]);
-  const inputs = { reliability: { crackWeight: 0, reverted: false }, durability: { daysLive: 3, liveSince: '2026-10-01T12:00:00Z', reverts: 0, hotfixes: 0, survival: null }, delivery: { budgetShare: null, defectBounces: 0, extraPlays: 0, failedRuns: 0 }, review: { ciFirstGreen: null, findings: null, changeRequests: 2, reviewRounds: 3, reworkRounds: 1 }, notCollected: ['review.findings'], missing: ['delivery.budgetShare', 'nonsense'] };
-  upstreamApi.cards['101'] = { ...liveCard('101'), grade: { ...grade, formula: '2026.3', qualifiers: [], inputs } };
-  const rated = (await parsedCard(upstreamApi, '101')).card.grade;
-  assert.equal(rated?.formula, '2026.3');
-  assert.deepEqual([rated?.inputs?.review.reworkRounds, rated?.inputs?.missing], [1, ['delivery.budgetShare']], 'rework rounds and the inputs Ploeg missed pass through, unknown names dropped');
-  const { missing: _sent, ...older } = inputs;
-  upstreamApi.cards['101'] = { ...liveCard('101'), grade: { ...grade, formula: '2026.2', qualifiers: [], inputs: older } };
-  assert.equal(Object.hasOwn((await parsedCard(upstreamApi, '101')).card.grade?.inputs ?? {}, 'missing'), false, 'an older Ploeg that sends no missing list is not read as complete evidence');
-  upstreamApi.cards['101'] = { ...liveCard('101'), style: { skin: 'forge', theme: null } };
-  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.style, { skin: 'forge', theme: null }, 'a Work Target can choose the forge skin');
-  upstreamApi.cards['101'] = { ...liveCard('101'), style: { skin: 'arcade', theme: null } };
-  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.style, { skin: 'arcade', theme: null }, 'a Work Target can choose a DOM skin pack');
-});
-
-test('the browser card parser passes a contract rarity through, drops fields it does not know, and nulls a rarity it cannot read', async () => {
-  const upstreamApi = cardInput();
-  const rarity = { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'acme/unfold', quarter: '2026Q4', size: 57, region: 'eu' }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'], secret: upstreamApi.token }, revealedAt: '2026-10-01T12:00:00Z', mood: 'shiny' };
-  upstreamApi.cards['101'] = { ...liveCard('101'), rarity };
-  const view = await parsedCard(upstreamApi, '101');
-  assert.deepEqual(view.card.rarity, { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'acme/unfold', quarter: '2026Q4', size: 57 }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'] }, revealedAt: '2026-10-01T12:00:00Z' });
-  assert.equal(JSON.stringify(view).includes(upstreamApi.token), false, 'an unknown input is not passed on');
-  for (const [bad, why] of [[{ ...rarity, tier: 'mythic' }, 'an unknown tier'], [{ ...rarity, score: 140 }, 'a score above 100'], [{ ...rarity, percentile: 0 }, 'a percentile of zero'], [{ ...rarity, cohort: { ...rarity.cohort, quarter: '2026-Q4' } }, 'a quarter in another form'], [{ ...rarity, revealedAt: 'at release' }, 'a time that is not a time'], [{ ...rarity, inputs: { ...rarity.inputs, novelty: { share: 1.5, files: 6, novel: 3 } } }, 'a share above one'], ['legendary', 'a bare word']] as const) {
-    upstreamApi.cards['101'] = { ...liveCard('101'), rarity: bad };
-    assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, `a rarity with ${why} is dropped`);
-  }
-  upstreamApi.cards['101'] = { ...liveCard('101'), rarity: null };
-  assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, 'an older Ploeg sends null');
-  const { rarity: _absent, ...older } = liveCard('101');
-  upstreamApi.cards['101'] = older;
-  assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, 'an absent rarity reads null');
-});
-
-test('the browser card parser keeps unknowns absent, drops a rarity it cannot read and a sent finish, and drops a grade or condition it cannot read', async () => {
-  const upstreamApi = cardInput();
-  upstreamApi.cards['101'] = liveCard('101');
-  const view = await parsedCard(upstreamApi, '101');
-  assert.equal(view.demo, false);
-  assert.equal(view.card.workItemId, '101');
-  assert.deepEqual([view.card.rarity, view.card.finish, view.card.grade, view.card.condition], [null, 'matte', null, null]);
-  assert.equal('presentation' in view.card, false, 'presentation fields are not passed on');
-  assert.equal(view.card.plays[0].shiftId, '113');
-  assert.equal(view.card.plays[0].mergedBy, '');
-  assert.equal(view.card.totals.cacheReadInputTokens, undefined, 'an unreported count stays absent, never zero');
-  assert.equal(view.card.totals.turns, undefined);
-  assert.equal(view.card.totals.usageComplete, false);
-  assert.deepEqual(view.card.events[0].detail, { number: 57 });
-  assert.equal('release' in view.card, false, 'an older Ploeg without releases keeps release absent');
-  assert.equal('deployments' in view.card, false);
-  assert.equal('live' in view.card, false, 'an older Ploeg without live usage keeps live absent');
-  upstreamApi.cards['101'] = { ...liveCard('101'), live: { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 2040, costUsd: 0.27, inputTokens: 10418740, outputTokens: 127480, usageComplete: true, extra: 'x' } };
-  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.live, { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 2040, costUsd: 0.27, inputTokens: 10418740, outputTokens: 127480, usageComplete: true }, 'live usage passes through validated, unknown keys stripped');
-  upstreamApi.cards['101'] = { ...liveCard('101'), live: { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 60, usageComplete: false } };
-  assert.equal('costUsd' in (await parsedCard(upstreamApi, '101')).card.live!, false, 'an unread gateway keeps live cost absent, never zero');
-  upstreamApi.cards['101'] = { ...liveCard('101'), live: null };
-  assert.equal((await parsedCard(upstreamApi, '101')).card.live, null);
-  upstreamApi.cards['101'] = { ...liveCard('101'), live: { runningRuns: 1, usageComplete: true } };
-  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/, 'live usage needs its run time');
-  upstreamApi.cards['101'] = { ...liveCard('101'), finish: 'infinity', release: { at: '2026-09-01T10:00:00Z', source: 'deploy', environment: 'Production' }, deployments: [{ environment: 'Production', firstDeployedAt: '2026-09-01T10:00:00Z', sha: 'abc123', url: `https://ci.example.test/run/9?token=${upstreamApi.token}` }, { environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'abc123', url: 'https://ci.example.test/run/8', extra: 'x' }, { environment: '', sha: 'abc' }] };
-  const deployed = await parsedCard(upstreamApi, '101');
-  assert.equal(deployed.card.finish, 'matte', 'Unfold computes the finish and ignores Ploeg\'s');
-  assert.deepEqual(deployed.card.release, { at: '2026-09-01T10:00:00Z', source: 'deploy', environment: 'production' });
-  assert.deepEqual(deployed.card.deployments, [{ environment: 'production', firstDeployedAt: '2026-09-01T10:00:00Z', sha: 'abc123', url: '' }, { environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'abc123', url: 'https://ci.example.test/run/8' }], 'environments lowercased, secret links and unnamed entries dropped, unknown keys stripped');
-  upstreamApi.cards['101'] = { ...liveCard('101'), plays: [{ ...liveCard('101').plays[0], deployments: [{ environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'b'.repeat(40), url: 'https://ci.example.test/run/7' }] }], release: null, deployments: [] };
-  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.plays[0].deployments, [{ environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'b'.repeat(40), url: 'https://ci.example.test/run/7' }], 'per-play deployments pass through validated');
-  assert.deepEqual([(await parsedCard(upstreamApi, '101')).card.release, (await parsedCard(upstreamApi, '101')).card.deployments], [null, []]);
-  upstreamApi.cards['101'] = { ...liveCard('101'), release: { at: '2026-09-01T10:00:00Z', source: 'merge' } };
-  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.release, { at: '2026-09-01T10:00:00Z', source: 'merge', environment: 'production' });
-  upstreamApi.cards['101'] = { ...liveCard('101'), release: { at: 'soon', source: 'deploy' } };
-  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/, 'a release needs a time');
-  upstreamApi.cards['101'] = { ...liveCard('101'), url: `https://tracker.example.test/task?token=${upstreamApi.token}`, style: { skin: '../../evil', theme: 'acme-blue' } };
-  const sanitized = await parsedCard(upstreamApi, '101');
-  assert.equal(sanitized.card.url, '');
-  assert.deepEqual(sanitized.card.style, { skin: 'unfold-native', theme: 'acme-blue' });
-  assert.equal(JSON.stringify(sanitized).includes(upstreamApi.token), false);
-  const manual = { ...liveCard('101'), target: null, plays: [{ number: 58, reviews: [{ reviewer: 'ryan', state: 'commented' }], ci: { state: 'pending', checks: [], headSha: 'def', capturedAt: '2026-10-01T11:00:00Z' } }], events: [{ at: '2026-10-01T09:00:00Z', kind: 'review', actor: 'ryan', detail: { number: 58, source: 'forge' } }] } as Record<string, unknown>;
-  delete manual.url; delete manual.externalRef;
-  upstreamApi.cards['101'] = manual;
-  const omitted = await parsedCard(upstreamApi, '101');
-  assert.deepEqual([omitted.card.target, omitted.card.url, omitted.card.externalRef], [null, '', '']);
-  assert.equal(omitted.card.plays[0].state, '', 'a play the forge did not describe has no state');
-  assert.deepEqual(omitted.card.plays[0].ci, { state: 'pending', checks: [], headSha: 'def', capturedAt: '2026-10-01T11:00:00Z' });
-  assert.deepEqual(omitted.card.events[0].detail, { number: 58, source: 'forge' });
-  upstreamApi.cards['101'] = { ...liveCard('101'), plays: [{ number: '57' }] };
-  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/);
-  upstreamApi.cards['101'] = { ...liveCard('101'), totals: { costStatus: 'estimated' } };
-  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/);
-  upstreamApi.cards['101'] = liveCard('102');
-  await assert.rejects(parsedCard(upstreamApi, '101'), /not found/, 'a card for another Work Item is refused');
+  served = false;
+  const missing = await request(server.url, '/api/ploeg/work-items/181/card?refresh=1', inside);
+  assert.deepEqual([missing.status, missing.body.error?.code], [503, 'cards_facts_unavailable']);
+  assert.match(missing.body.error.message, /delivery facts/);
 });
 
 test('the card route is scoped to the caller\'s Teams, read-only, and a demo card says so with no spend', async t => {
@@ -960,10 +1015,7 @@ test('the card route is scoped to the caller\'s Teams, read-only, and a demo car
   assert.deepEqual([shipped.body.card.demo, shipped.body.card.release.source, shipped.body.card.deployments.map((entry: { environment: string }) => entry.environment)], [true, 'deploy', ['test', 'acceptance', 'production']], 'illustrative deploys sit under the demo label');
   assert.equal(shipped.body.card.totals.costUsd, undefined);
   assert.equal((await request(demo.url, '/api/ploeg/work-items/999/card')).status, 404);
-  assert.equal(demo.app.store.listSessions().length, 0);
 });
-
-const settle = async (rounds = 12) => { for (let index = 0; index < rounds; index++) await new Promise(resolve => setImmediate(resolve)); };
 
 const routeRefusal = (externalId: string, extra: Record<string, unknown> = {}) => ({ provider: 'vikunja', externalId, externalScope: '10', team: 'delivery', title: `Refused task ${externalId}`, labels: ['do-next'], code: 'label_missing', reason: 'board rule "10" requires a repository label and the item has none; add one of: repo/infra, repo/unfold', allowedLabels: ['repo/infra', 'repo/unfold'], refusedAt: '2026-10-02T09:00:00Z', ...extra });
 const unfoldBoard = { id: 'unfold', name: 'Unfold', provider: 'vikunja' as const, baseUrl: 'https://vikunja.example.test/api/v1', project: '10', repositoryId: 'unfold', executionOwner: 'ploeg' as const };
@@ -1052,6 +1104,46 @@ test('context items parse strictly and inputs are checked before anything reache
   assert.equal(contextInput('notes.md', 'first line\nsecond line').note, 'first line\nsecond line');
 });
 
+test('the marked-up screenshot a Work Item started from shows to everyone who may read that Work Item, and to nobody else', async t => {
+  const upstreamApi = await upstream(t);
+  const marked = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const leftOut = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
+  const digest = (content: Buffer) => createHash('sha256').update(content).digest('hex');
+  upstreamApi.intercept((req, res) => {
+    if (!/\/context(?:\?|$)/.test(req.url!)) return false;
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ context: [contextItem({ id: 'ctx_marked', name: 'marked-up-screenshot.png', sha256: digest(marked), bytes: marked.length }), contextItem({ id: 'ctx_notes' })] }));
+    return true;
+  });
+  const server = await application('live', config => { config.ploeg = { ...upstreamApi.config, userTeams: { watcher: ['delivery'], outsider: ['elsewhere'] } }; });
+  t.after(() => server.close());
+  const { store } = server.app;
+  const password = randomBytes(24).toString('hex');
+  const passwordHash = await hashPassword(password);
+  for (const id of ['watcher', 'outsider', 'iris']) store.addUser({ id, name: id, role: 'viewer', passwordHash });
+  const watcher = await login(server.url, 'watcher', password);
+  const outsider = await login(server.url, 'outsider', password);
+  const at = '2026-12-25T08:00:00.000Z';
+  const report = (id: string, content: Buffer, workItemId: string) => {
+    store.saveReport({ id, userId: 'iris', status: 'kept', title: 'Missing on Now', body: { kind: 'idea', happened: 'A button.', context: {} }, createdAt: at, attempts: 0 }, [{ name: 'screenshot.png', type: 'image/png', content: new Uint8Array(content) }]);
+    store.saveReportDesk(id, { work: { id: workItemId, state: 'leased', startedAt: at, changedAt: at, startedBy: 'Iris' } });
+  };
+  const listed = async () => (await request(server.url, '/api/ploeg/work-items/101/context', watcher)).body.context.map((item: { id: string; picture?: boolean }) => [item.id, item.picture]);
+  report('11111111-1111-4111-8111-111111111111', leftOut, '101');
+  assert.deepEqual(await listed(), [['ctx_marked', undefined], ['ctx_notes', undefined]], 'a screenshot left out of the work stays with its report');
+  report('22222222-2222-4222-8222-222222222222', marked, '102');
+  assert.deepEqual(await listed(), [['ctx_marked', undefined], ['ctx_notes', undefined]], 'the report of other work shows nothing here');
+  report('33333333-3333-4333-8333-333333333333', marked, '101');
+  assert.deepEqual(await listed(), [['ctx_marked', true], ['ctx_notes', undefined]]);
+
+  const picture = (id: string, session?: { cookie: string }) => fetch(`${server.url}/api/ploeg/work-items/101/context/${id}/picture`, { headers: session ? { cookie: session.cookie } : {} });
+  const shown = await picture('ctx_marked', watcher);
+  assert.deepEqual([shown.status, shown.headers.get('content-type'), Buffer.from(await shown.arrayBuffer())], [200, 'image/png', marked]);
+  assert.equal((await picture('ctx_notes', watcher)).status, 404);
+  assert.equal((await picture('ctx_other', watcher)).status, 404);
+  assert.equal((await picture('ctx_marked')).status, 401);
+  assert.equal((await picture('ctx_marked', outsider)).status, 404, 'someone outside the Team learns nothing');
+});
+
 test('context files go through an authenticated, CSRF-guarded, role- and team-scoped proxy that forwards the raw file', async t => {
   const upstreamApi = await upstream(t);
   const calls: { method: string; path: string; actor?: string; acting?: string; type?: string; body: Buffer }[] = [];
@@ -1062,7 +1154,7 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
       calls.push({ method: req.method!, path: req.url!, actor: req.headers['x-ploeg-actor'] as string, acting: req.headers['x-ploeg-acting-user'] as string, type: req.headers['content-type'], body: Buffer.concat(chunks) });
-      if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ context: [contextItem({ phase: 'before_start' }), contextItem({ id: 'ctx_ff' })] })); return; }
+      if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ context: [contextItem({ phase: 'before_start' }), contextItem({ id: 'ctx_ff', addedBy: 'another-consumer' })] })); return; }
       if (answer.body === null) { res.writeHead(answer.status).end(); return; }
       res.writeHead(answer.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body));
     });
@@ -1072,9 +1164,9 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
   t.after(() => server.close());
   const password = randomBytes(24).toString('hex');
   server.app.store.addUser({ id: 'watcher', name: 'watcher', role: 'viewer', passwordHash: await hashPassword(password) });
-  server.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword(password) });
+  server.app.store.addUser({ id: 'op', name: 'Robin', role: 'operator', passwordHash: await hashPassword(password) });
   const watcher = await login(server.url, 'watcher', password);
-  const op = await login(server.url, 'op', password);
+  const op = await login(server.url, 'Robin', password);
   const file = Buffer.from('# Notes\n\nThe API moved to v2.\n');
   const upload = async (id: string, query: Record<string, string>, session?: { cookie: string }, options: { body?: Uint8Array<ArrayBuffer>; type?: string; csrf?: boolean } = {}) => {
     const response = await fetch(`${server.url}/api/ploeg/work-items/${id}/context?${new URLSearchParams(query)}`, { method: 'POST', body: options.body ?? file, headers: { 'content-type': options.type ?? 'application/octet-stream', ...(options.csrf === false ? {} : { 'x-unfold-request': '1' }), ...(session ? { cookie: session.cookie } : {}) } });
@@ -1099,7 +1191,7 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
 
   const added = await upload('101', { name: 'brief notes.md', note: 'Use the new API & keep it' }, op);
   assert.equal(added.status, 201, JSON.stringify(added.body));
-  assert.deepEqual(added.body, { context: contextItem(), created: true, demo: false });
+  assert.deepEqual(added.body, { context: contextItem({ addedBy: 'Robin' }), created: true, demo: false }, 'the page names the person instead of the account id');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].path, '/api/v1/operator/work-items/101/context?name=brief%20notes.md&note=Use%20the%20new%20API%20%26%20keep%20it');
@@ -1117,7 +1209,7 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
   const listed = await request(server.url, '/api/ploeg/work-items/101/context', op);
   assert.equal(listed.status, 200, listed.text);
   assert.equal(listed.body.demo, false);
-  assert.deepEqual(listed.body.context.map((entry: { id: string; phase: string }) => [entry.id, entry.phase]), [['ctx_0a1b2c', 'before_start'], ['ctx_ff', 'while_steering']]);
+  assert.deepEqual(listed.body.context.map((entry: { id: string; phase: string; addedBy: string }) => [entry.id, entry.phase, entry.addedBy]), [['ctx_0a1b2c', 'before_start', 'Robin'], ['ctx_ff', 'while_steering', 'another-consumer']]);
   assert.equal(calls.at(-1)!.method, 'GET');
   assert.equal(calls.at(-1)!.actor, undefined, 'a read carries no acting user');
   assert.equal((await request(server.url, '/api/ploeg/work-items/101/context', watcher)).status, 200, 'a viewer in the Team can read the context');
@@ -1213,5 +1305,27 @@ test('an operator request that fails without a readable answer logs its route, e
   assert.equal(logged.error, 'TypeError');
   assert.equal(logged.cause, 'UND_ERR_SOCKET');
   assert.equal(typeof logged.elapsedMs, 'number');
+  assert(!lines.join('\n').includes(bearer) && !lines.join('\n').includes('pk_1_SECRET') && !lines.join('\n').includes('secret=query'));
+});
+
+test('a Ploeg that refuses the operator credential is told apart from one that does not answer, in every kind of request', async t => {
+  const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
+  const bearer = randomBytes(24).toString('hex');
+  process.env[env] = bearer;
+  const server = createServer((_req, res) => { res.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer realm="ploeg-operator"' }).end(JSON.stringify({ schemaVersion: '1.0', error: { code: 'unauthorized', message: 'A configured operator bearer credential is required.' } })); });
+  server.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); delete process.env[env]; });
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (line: unknown) => { lines.push(String(line)); });
+  const client = new PloegClient({ ...configuration('/tmp/unfold-refused', 'live'), ploeg: { url: `http://127.0.0.1:${address.port}`, tokenEnv: env } });
+  const refused = (error: unknown) => error instanceof PloegError && error.code === 'ploeg_credential_refused' && error.status === 503;
+  await assert.rejects(client.teams(admin), refused);
+  await assert.rejects(client.now(admin), refused);
+  await assert.rejects(client.operatorCall(admin, 'connection-flows?secret=query', { method: 'POST', body: { token: 'pk_1_SECRET' } }), refused);
+  const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
+  assert.deepEqual(events.map(entry => [entry.event, entry.method, entry.route]), [['ploeg.credential_refused', 'GET', 'teams'], ['ploeg.credential_refused', 'GET', 'teams'], ['ploeg.credential_refused', 'POST', 'connection-flows']]);
   assert(!lines.join('\n').includes(bearer) && !lines.join('\n').includes('pk_1_SECRET') && !lines.join('\n').includes('secret=query'));
 });

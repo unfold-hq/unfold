@@ -1,4 +1,6 @@
-/** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, and a sign-out after which the next person never sees the previous person's Now page. */
+import { settingsPage } from './navigate.mjs';
+
+/** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, an Unfold that does not answer and then does, and a sign-out after which the next person never sees the previous person's Now page. */
 export async function run({ page, live, password, assert, screenshot }) {
   const signIn = async () => {
     await page.getByRole('textbox', { name: 'Account name' }).fill('browser-operator');
@@ -6,7 +8,7 @@ export async function run({ page, live, password, assert, screenshot }) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   };
   await page.goto(`http://127.0.0.1:${live.server.address().port}`);
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await screenshot('login');
   const reveal = page.getByRole('button', { name: 'Show password', exact: true });
   await page.getByLabel('Password', { exact: true }).fill('visible');
@@ -32,17 +34,17 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.keyboard.press('?');
   await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
   await page.context().clearCookies();
-  await page.evaluate(() => { location.hash = 'settings/accounts'; });
+  await page.evaluate(() => { location.hash = 'settings/connections'; });
   await page.getByText('Your session expired', { exact: true }).waitFor();
   await page.getByText('Sign in again to continue where you were.', { exact: true }).waitFor();
   assert.equal(await page.locator('dialog[open]').count(), 0, 'a dialog stayed open over the sign-in page');
   assert.equal(await page.title(), 'Sign in · Unfold', 'the sign-in page keeps the title of the page it replaced');
-  assert.equal(new URL(page.url()).hash, '#settings/accounts');
+  assert.equal(new URL(page.url()).hash, '#settings/connections');
   await signIn();
-  await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Connections', exact: true }).waitFor();
   await page.route('**/api/health', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The workbench did not answer.' } } }));
-  await page.getByRole('link', { name: 'Environment', exact: true }).click();
-  const gateway = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Model gateway', exact: true }) });
+  await settingsPage(page, 'Environment');
+  const gateway = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Model gateway', exact: true }) });
   await gateway.getByText('Unknown', { exact: true }).waitFor();
   await page.unroute('**/api/health');
   await page.context().clearCookies();
@@ -51,11 +53,19 @@ export async function run({ page, live, password, assert, screenshot }) {
   assert.equal(await page.locator('#toast').evaluate(toast => toast.textContent.includes('Cannot read')), false, 'an expired session on Environment showed a script error');
   await signIn();
   await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Linked accounts', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.route('**/api/bootstrap', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Unfold is starting.' } } }));
+  await page.reload();
+  await page.getByRole('heading', { level: 1, name: 'Unfold does not answer', exact: true }).waitFor();
+  await page.getByRole('alert').getByText('Unfold is starting.', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Password', { exact: true }).count(), 0, 'Unfold asked for a password while it did not answer');
+  await screenshot('login-no-answer');
+  await page.unroute('**/api/bootstrap');
+  await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
+  await settingsPage(page, 'Notifications');
+  await page.getByRole('heading', { level: 1, name: 'Notifications', exact: true }).waitFor();
+  await page.locator('#account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.getByText('Your session expired', { exact: false }).count(), 0, 'signing out on purpose is not an expired session');
   assert.equal(await page.getByRole('textbox', { name: 'Account name' }).inputValue(), '', 'signing out kept the last account name');
   const at = new Date().toISOString();
@@ -65,16 +75,16 @@ export async function run({ page, live, password, assert, screenshot }) {
   await page.evaluate(() => { location.hash = 'now'; });
   await signIn();
   await page.getByText('SECRET-A Confidential acquisition', { exact: true }).first().waitFor();
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.locator('#account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   nowAnswer = { status: 503, json: { error: { code: 'ploeg_unavailable', message: 'Ploeg did not answer.' } } };
   await signIn();
   await page.getByText('Could not reach Ploeg', { exact: true }).waitFor();
   assert.equal(await page.getByText('SECRET-A', { exact: false }).count(), 0, 'the next person to sign in saw the previous person’s Now page');
   assert.equal(await page.title(), 'Now · Unfold', 'the previous person’s waiting count stayed in the tab title');
   await page.unroute('**/api/ploeg/now*');
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.locator('#account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
 }

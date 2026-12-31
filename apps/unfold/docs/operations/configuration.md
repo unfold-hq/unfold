@@ -13,17 +13,17 @@ Unfold reads a JSON configuration file named by `--config` or `UNFOLD_CONFIG`, a
 
 ```text
 config/live.local.json: 2 problems:
-  /kubernetes/cpu: must match ^[0-9]+(\.[0-9]+)?(m|[KMGT]i?)?$ (CPU limit of a workspace pod, such as 2.)
+  /port: must be a whole number
   /auths: unknown key (did you mean auth?)
 ```
 
-An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg` and `execution`, and stops at the first that fails. Add `"$schema": "https://docs.unfoldhq.dev/unfold/contracts/config.v1.schema.json"` to a configuration file to have an editor check it while you type.
+An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg.url` and `ploeg.tokenEnv`, and stops at the first that fails. A deprecated key does not stop Unfold; it logs `config.deprecated` at startup with what to set instead, and [compatibility](../../../../docs/operations/compatibility.md) says how long it stays. Add `"$schema": "https://docs.unfoldhq.dev/unfold/contracts/config.v1.schema.json"` to a configuration file to have an editor check it while you type.
 
 A key ending in `Env` names an environment variable that holds a secret, so no secret sits in the file. Those variables are the deployment's choice and are not listed under [Environment variables](#environment-variables).
 
 ## In the Helm chart
 
-The chart renders `config:` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so `helm lint` and `helm template` stop on a misspelt key or a wrong value; a missing required key is reported by Unfold at startup. It writes `mode`, `dataDir`, `publicDir`, `runtime`, `kubernetes` and `auth.localLogin` itself and refuses them under `config:`. It also sets `baseUrl` when the chart value `baseUrl` is set, and `delivery` and `decider` from their own chart values when those are enabled.
+The chart renders `config:` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so `helm lint` and `helm template` stop on a misspelt key or a wrong value; the same goes for every other value of the chart. A missing required key is reported by Unfold at startup. It writes `mode`, `dataDir`, `publicDir` and `auth.localLogin` itself and refuses them under `config:`. It also sets `baseUrl` when the chart value `baseUrl` is set, and `delivery` and `decider` from their own chart values when those are enabled.
 
 ## Environment variables
 
@@ -31,15 +31,17 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | --- | --- | --- | --- | --- |
 | `UNFOLD_CONFIG` | path |  |  | Configuration file to read; --config wins over it. Without either, Unfold starts from defaults. |
 | `UNFOLD_MODE` | live \| demo | `live` | `mode` | Mode; --demo wins over it. |
-| `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database, workspaces and candidates. |
+| `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database. |
 | `UNFOLD_HOST` | string | `127.0.0.1` | `host` | Address the HTTP server binds. |
 | `UNFOLD_PORT` | integer | `4080` | `port` | Port the HTTP server listens on. |
+| `UNFOLD_BROWSER_DIR` | path |  |  | Directory of the built browser application, which the release image sets to /app/dist. Unset, Unfold serves the source files of publicDir one by one, as a checkout does. |
 | `UNFOLD_BASE_URL` | URL |  | `baseUrl` | Public URL people reach Unfold at; https turns on secure cookies and HSTS. |
 | `UNFOLD_ADMIN_NAME` | string | `admin` |  | Name of the administrator created at first start; auth.bootstrapName wins over it. |
 | `UNFOLD_ADMIN_PASSWORD` | secret |  |  | Password of that administrator, at least 12 characters; creates the account only when it is absent and local sign-in is on. |
 | `UNFOLD_LOCAL_LOGIN` | true \| false | `true` | `auth.localLogin` | Whether people may sign in with a local name and password. |
 | `UNFOLD_STORE_KEY` | secret |  |  | 32-byte key sealing internal state, as base64, base64url or 64 hex characters. Unset, Unfold keeps a key file next to the database. |
-| `UNFOLD_GITLAB_CLIENT_ID` | string |  | `links.gitlab.clientId` | OAuth application id for linking GitLab accounts. |
+| `UNFOLD_STORE_KEY_PREVIOUS` | secret |  |  | The key UNFOLD_STORE_KEY replaces, set for one start while the key is rotated. What only this key opens is sealed again under UNFOLD_STORE_KEY. |
+| `UNFOLD_GITLAB_CLIENT_ID` | string |  | `links.gitlab.clientId` | Id of the application people approve in your GitLab. |
 | `UNFOLD_CLICKUP_CLIENT_ID` | string |  | `links.clickup.clientId` | OAuth application id for linking ClickUp accounts. |
 | `UNFOLD_FLAGS_FILE` | path |  | `flags.file` | flagd file that wins over the inline flag rules and is watched. |
 | `UNFOLD_AUDIT_RETENTION_DAYS` | integer | `400` | `audit.retentionDays` | Days audit records are kept, 1 to 3650. |
@@ -57,6 +59,14 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_AUDIT_CHECKPOINT_LOCK_DAYS` | integer |  | `audit.checkpoints.lockDays` | Days S3 Object Lock retains each checkpoint, 1 to 36500. |
 | `UNFOLD_AUDIT_CHECKPOINT_ACCESS_KEY_ID` | secret |  |  | Access key id of the checkpoint bucket; environment only. |
 | `UNFOLD_AUDIT_CHECKPOINT_SECRET_ACCESS_KEY` | secret |  |  | Secret access key of the checkpoint bucket; environment only. |
+| `UNFOLD_BACKUP_URL` | URL |  | `backup.url` | S3-compatible bucket Unfold backs its own database up to. |
+| `UNFOLD_BACKUP_REGION` | string | `us-east-1` | `backup.region` | Region in the request signature; auto for Cloudflare R2. |
+| `UNFOLD_BACKUP_PREFIX` | string | `unfold-backup` | `backup.prefix` | Object key prefix; its own for each installation. |
+| `UNFOLD_BACKUP_EVERY_HOURS` | integer | `6` | `backup.everyHours` | Hours between two backups, 1 to 168. |
+| `UNFOLD_BACKUP_KEEP_DAYS` | integer | `30` | `backup.keepDays` | Days a backup is kept, 1 to 3650. |
+| `UNFOLD_BACKUP_RESTORE` | string |  | `backup.restore` | Name of the backup to go back to at the next start, once. |
+| `UNFOLD_BACKUP_ACCESS_KEY_ID` | secret |  |  | Access key id of the backup bucket; environment only. |
+| `UNFOLD_BACKUP_SECRET_ACCESS_KEY` | secret |  |  | Secret access key of the backup bucket; environment only. |
 | `UNFOLD_INSIGHT_EVENTS` | on \| off | `on` |  | Whether product events from the browser are recorded. |
 | `UNFOLD_INSIGHT_EXPORT` | off \| faro \| otlp | `off` |  | Sink product events are exported to. |
 | `UNFOLD_INSIGHT_EXPORT_URL` | URL |  |  | Collector URL of the export; required for faro and otlp. |
@@ -70,6 +80,11 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_MCP_RESOURCE` | URL |  |  | Exact public URL unfold-mcp is served at over HTTP, such as https://unfold.example/mcp; unset turns the HTTP transport off and refuses every other UNFOLD_MCP_ variable. |
 | `UNFOLD_MCP_ISSUER` | URL |  |  | Issuer of the access tokens unfold-mcp accepts; required with UNFOLD_MCP_RESOURCE. |
 | `UNFOLD_MCP_ADDITIONAL_ISSUERS` | comma-separated list |  |  | Further issuers on the same origin whose access tokens are accepted on the same terms, for a provider that gives every client an issuer of its own; clients are told about UNFOLD_MCP_ISSUER only. |
+| `UNFOLD_MCP_ADDITIONAL_RESOURCES` | comma-separated list |  |  | Further public URLs of the same MCP endpoint, each on a host of its own and optionally followed by a space and the issuer its clients are told about, one of the accepted issuers; the default is UNFOLD_MCP_ISSUER. |
+| `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | comma-separated list |  |  | The issuer URLs of the Claude organisations whose Auto-connect may connect their members without a sign-in, as Claude shows them; unset leaves Auto-connect off. |
+| `UNFOLD_MCP_AUTO_CONNECT_DOMAINS` | comma-separated list |  |  | The email domains Auto-connect may name, required with UNFOLD_MCP_AUTO_CONNECT_ISSUERS: domains where the identity provider, not the person, decides who holds an address. |
+| `UNFOLD_MCP_AUTO_CONNECT_PEOPLE` | comma-separated list |  |  | The email addresses Auto-connect is limited to, for a trial with a few people; unset connects everyone in UNFOLD_MCP_AUTO_CONNECT_DOMAINS. |
+| `UNFOLD_MCP_AUTO_CONNECT_RESOURCE` | string |  |  | The URL of the MCP endpoint where Auto-connect works, UNFOLD_MCP_RESOURCE by default or one of UNFOLD_MCP_ADDITIONAL_RESOURCES. Clients at that URL cannot sign in through a browser. |
 | `UNFOLD_MCP_JWKS_URL` | URL |  |  | Signing keys of that issuer; discovered from the issuer when unset. |
 | `UNFOLD_MCP_TOKEN_AUDIENCE` | resource \| client-id | `resource` |  | Which aud a token must carry: the resource URL, or also one of UNFOLD_MCP_CLIENT_IDS. |
 | `UNFOLD_MCP_CLIENT_IDS` | comma-separated list |  |  | Client ids or Client ID Metadata Document URLs accepted; empty accepts every client of the issuer. |
@@ -79,17 +94,9 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_MCP_SUBJECT_NAMESPACE` | string |  |  | Namespace whose subjects match single sign-on's when the MCP issuer is on another origin. |
 | `LITELLM_BASE_URL` | URL |  | `litellm.baseUrl` | Gateway inference URL including /v1. |
 | `LITELLM_ADMIN_URL` | URL |  | `litellm.adminUrl` | Gateway root the Status page checks. |
-| `LITELLM_MASTER_KEY` | secret |  |  | Not used under Ploeg, which holds the gateway management credential; leave it unset. Demo mode refuses to start with it. |
-| `OPENCODE_URL` | URL |  | `runtime.endpoint` | External OpenCode server; selects the external backend, which live mode refuses. |
-| `OPENCODE_SERVER_USERNAME` | string |  | `runtime.username` | User name for the external OpenCode server. |
-| `OPENCODE_SERVER_PASSWORD` | secret |  | `runtime.password` | Password for the external OpenCode server. |
-| `KUBERNETES_SERVICE_HOST` | string | `kubernetes.default.svc` |  | In-cluster API host the Kubernetes backend and verifier use when kubernetes.apiUrl is unset; Kubernetes sets it. |
-| `KUBERNETES_SERVICE_PORT` | integer | `443` |  | In-cluster API port the delivery verifier uses; Kubernetes sets it. |
-| `KUBERNETES_SERVICE_PORT_HTTPS` | integer | `443` |  | In-cluster API port the Kubernetes backend uses; Kubernetes sets it. |
-| `PATH` | path list |  |  | Passed to git and local agent processes Unfold starts. |
-| `TMPDIR` | path | `/tmp` |  | Temporary directory passed to the demo runtime's processes. |
-
-Variables Unfold sets in an agent workspace for the programs it runs there. Unfold writes them into the workspace environment and never reads them from its own. They are `BASE_BRANCH`, `CANDIDATE_BASE`, `CANDIDATE_EXPORT_DIR`, `CANDIDATE_REPOSITORY`, `CANDIDATE_SESSION`, `GIT_CONFIG_COUNT`, `GIT_PASSWORD`, `GIT_USERNAME`, `HOME`, `LITELLM_API_KEY`, `REPOSITORY_URL`, `WORK_BRANCH`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`.
+| `LITELLM_MASTER_KEY` | secret |  |  | Not used: Ploeg holds the gateway management credential. Leave it unset. Unfold refuses it as the key of one of its own models, and demo mode refuses to start with it. |
+| `KUBERNETES_SERVICE_HOST` | string | `kubernetes.default.svc` |  | In-cluster API host Unfold asks whether a cost export reader is who it says; Kubernetes sets it. |
+| `KUBERNETES_SERVICE_PORT_HTTPS` | integer | `443` |  | Its port; Kubernetes sets it. |
 
 ## Configuration file
 
@@ -102,16 +109,27 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `mode` | one of `live`, `demo` | `live` | live runs agent work under Ploeg; demo is the credential-free demonstration. UNFOLD_MODE and --demo override it. |
 | `host` | string | `127.0.0.1` | Address the HTTP server binds. UNFOLD_HOST overrides it. |
 | `port` | integer, 0–65535 | `4080` | Port the HTTP server listens on. UNFOLD_PORT overrides it. |
-| `dataDir` | string | `.unfold` | Directory for the database, workspaces and candidates, created with mode 0700. UNFOLD_DATA_DIR overrides it. |
+| `dataDir` | string | `.unfold` | Directory for the database, created with mode 0700. UNFOLD_DATA_DIR overrides it. |
 | `publicDir` | string | `public` | Directory of the browser application, relative to the working directory; the default is the application's own public folder. |
 | `baseUrl` | string |  | Public URL people reach Unfold at; an https URL turns on secure cookies and HSTS. UNFOLD_BASE_URL overrides it. |
-| `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
-| `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
+| `maxConcurrentSessions` | integer |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg limits how many Runs work at once. |
+| `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars Unfold may ask of Ploeg for one preparation or task. |
+| `teams` | list of values |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Set up Teams in Ploeg. |
+| `crews` | list of values |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Set up Teams in Ploeg. |
+| `models` | list of values |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. ploeg.models names the models Ploeg's Teams use. |
+| `runtime` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg's Teams name the harness. |
+| `docker` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces. |
+| `kubernetes` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces. |
+| `execution` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Connect a Ploeg with ploeg.url and ploeg.tokenEnv instead. |
+| `gatewayPolicy` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. The gateway enforces which providers and regions are allowed. |
+| `cardThemes` | refused |  | Removed in 0.5. Unfold has no card themes any more. |
+| `delivery` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg checks a change and opens the pull request. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
+| `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
 ### `repositories`
 
-The repositories sessions may work on. Demo mode replaces them with the bundled example. Default: `[]`.
+The repositories people start work on. Demo mode replaces them with the bundled example. Default: `[]`.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -120,149 +138,25 @@ The repositories sessions may work on. Demo mode replaces them with the bundled 
 | `repositories[].description` | string |  | One line people see under the name. |
 | `repositories[].url` | string |  | Clone URL; in live mode an HTTP(S) URL without credentials. |
 | `repositories[].baseBranch` | string |  | Branch work starts from and pull requests target. |
-| `repositories[].verify` | list of string |  | Verification command as argv, run in the workspace, such as ["npm", "test"]. |
+| `repositories[].verify` | list of values |  | Deprecated. Has no effect since 0.5: Ploeg runs the checks its Team or the repository names. |
 | `repositories[].trackerUrl` | string |  | Link to the repository's issue tracker. |
-| `repositories[].executionOwner` | one of `interactive`, `ploeg` |  | Who runs work on this repository: people from the workbench (interactive) or Ploeg. |
-| `repositories[].access` | object |  | Basic credentials the workspace clones with. Prefer kubernetes.gitSecretName, which keeps the password out of this file. |
-| `repositories[].access.username` | string |  | Git user name. |
-| `repositories[].access.password` | string |  | Git password or token. |
-| `repositories[].mcp` | object |  | Read-only gateway MCP tools for sessions on this repository: session keys are minted into this LiteLLM team with exactly these access groups. |
-| `repositories[].mcp.litellmTeamId` | string |  | LiteLLM team the session key is minted into. |
-| `repositories[].mcp.accessGroups` | list of string (1–16 entries) |  | MCP access groups the key may use. |
+| `repositories[].executionOwner` | string |  | Deprecated. Has no effect since 0.5: all agent work runs in Ploeg. |
+| `repositories[].sessionLinks` | boolean | `false` | Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same. |
+| `repositories[].access` | object |  | Deprecated. Has no effect since 0.5: Unfold clones no repository. Remove the password from this file. |
+| `repositories[].mcp` | object |  | Deprecated. Has no effect since 0.5: Ploeg gives a Run its tools. |
 | `repositories[].tenant` | string |  | Tenant that owns the repository (system ADR-0017); the default Tenant when absent. |
 | `repositories[].client` | string |  | Client inside the Tenant that owns the repository. |
 
-### `teams`
-
-The Teams sessions run with, each a list of Roles run in order. Absent means the delivery and investigation Teams; demo mode uses delivery only.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `teams[].id` | string |  | Unique lowercase slug that names the Team. |
-| `teams[].name` | string |  | Name people see. |
-| `teams[].description` | string |  | One line people see under the name. |
-| `teams[].roles` | list of object (1–8 entries) |  | Roles run in order. |
-| `teams[].roles[].id` | string |  | Role id, unique in the Team. |
-| `teams[].roles[].name` | string |  | Name people see. |
-| `teams[].roles[].mode` | one of `read`, `write` |  | write may change the repository; read may not. |
-| `teams[].roles[].instruction` | string |  | What the Role is told to do. |
-| `teams[].roles[].model` | string |  | Model id from models; the session's or the first when absent. |
-| `teams[].roles[].maxToolCalls` | integer, 1–2000 |  | Tool calls this Role may make in a Run; runtime.maxToolCalls when absent. |
-
-### `crews`
-
-Deprecated. Retired name of teams (system ADR-0036), still read. Set teams instead; both with different lists stops Unfold.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `crews[].id` | string |  | Unique lowercase slug that names the Team. |
-| `crews[].name` | string |  | Name people see. |
-| `crews[].description` | string |  | One line people see under the name. |
-| `crews[].roles` | list of object (1–8 entries) |  | Roles run in order. |
-| `crews[].roles[].id` | string |  | Role id, unique in the Team. |
-| `crews[].roles[].name` | string |  | Name people see. |
-| `crews[].roles[].mode` | one of `read`, `write` |  | write may change the repository; read may not. |
-| `crews[].roles[].instruction` | string |  | What the Role is told to do. |
-| `crews[].roles[].model` | string |  | Model id from models; the session's or the first when absent. |
-| `crews[].roles[].maxToolCalls` | integer, 1–2000 |  | Tool calls this Role may make in a Run; runtime.maxToolCalls when absent. |
-
-### `models`
-
-The models a session or Role may pick; the first is the default. Default: `[{"id":"coding","name":"Coding","providerId":"litellm","modelId":"coding"}]`.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `models[].id` | string |  | Id a Role's model or a session refers to. |
-| `models[].name` | string |  | Name people see. |
-| `models[].providerId` | string |  | Provider id in the agent's OpenCode configuration. |
-| `models[].modelId` | string |  | Model alias the gateway serves. |
-
-### `runtime`
-
-How agent Runs execute and where their workspaces live.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `runtime.kind` | one of `demo`, `opencode`, `command` | `opencode` | Agent runtime: OpenCode, a command bridge, or the demo runtime (demo mode only). |
-| `runtime.backend` | one of `local`, `external`, `docker`, `kubernetes` | `local` | Default workspace backend; with backends, the first listed unless this names another. external is refused in live mode. |
-| `runtime.backends` | list of one of `docker`, `kubernetes`, `local` (at least 1 entries) |  | Workspace backends a session may choose from. |
-| `runtime.binary` | string | `opencode` | OpenCode executable the local backend starts. |
-| `runtime.endpoint` | string |  | External OpenCode server URL (backend external, demo only). OPENCODE_URL overrides it. |
-| `runtime.username` | string |  | User name for the external OpenCode server. OPENCODE_SERVER_USERNAME overrides it. |
-| `runtime.password` | string |  | Password for the external OpenCode server; prefer OPENCODE_SERVER_PASSWORD, which overrides it. |
-| `runtime.command` | list of string (at least 1 entries) |  | Command bridge argv for runtime kind command. |
-| `runtime.timeoutMs` | integer, at least 1 | `1200000` | Longest one Run may take, in milliseconds. |
-| `runtime.agentEnvironment` | list of string (at most 64 entries) | `[]` | Names of environment variables copied from the server into local and Docker workspaces; names carrying workbench, gateway, cluster or vault authority are refused. |
-| `runtime.maxToolCalls` | integer, 1–2000 | `80` | Tool calls one Role may make in a Run, unless the Role sets its own. |
-| `runtime.reconnectGraceMs` | integer, 1000–900000 | `300000` | How long a restarted workbench waits for a workspace worker to reconnect, in milliseconds. |
-| `runtime.briefCheck` | boolean | `true` | Whether a configured model checks that a hand-written objective is actionable before the session starts. |
-
-### `docker`
-
-The Docker workspace backend. Read when runtime.backends lists docker.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `docker.image` | string |  | Agent image, such as unfold-agent:1.18.30. Required for the docker backend. |
-| `docker.socketPath` | string |  | Docker Engine socket; the engine's default when absent. |
-| `docker.network` | string |  | Docker network the container joins. |
-| `docker.user` | string |  | Numeric uid or uid:gid the container runs as. |
-| `docker.cpus` | number, 0.25–64 | `2` | CPUs per workspace container. |
-| `docker.memoryMb` | integer, 256–262144 | `4096` | Memory per workspace container, in MiB. |
-| `docker.pidsLimit` | integer, 32–65536 | `512` | Process limit per workspace container. |
-| `docker.gatewayUrl` | string |  | Gateway URL as the container reaches it, when it differs from litellm.baseUrl. |
-| `docker.transport` | one of `publish`, `pull` | `publish` | publish exposes the agent server on a host port; pull has the worker connect back to relayUrl. |
-| `docker.relayUrl` | string |  | Workbench URL the container's worker connects back to (transport pull). |
-| `docker.provisionTimeoutMs` | integer, 5000–3600000 | `180000` | How long a container may take to become ready, in milliseconds. |
-
-### `kubernetes`
-
-The Kubernetes workspace backend. Required when runtime.backends lists kubernetes; the Helm chart writes it from its workspace values.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `kubernetes.namespace` | string |  | Namespace workspace pods run in. |
-| `kubernetes.image` | string |  | Agent image of workspace pods. |
-| `kubernetes.pullPolicy` | one of `Always`, `IfNotPresent`, `Never` | `IfNotPresent` | Image pull policy of workspace pods. |
-| `kubernetes.imagePullSecrets` | list of string |  | Secrets workspace pods pull the image with. |
-| `kubernetes.storageClass` | string |  | StorageClass of workspace volumes; the cluster default when absent. |
-| `kubernetes.storageSize` | string |  | Size of each workspace volume, such as 10Gi. |
-| `kubernetes.cpu` | string |  | CPU limit of a workspace pod, such as 2. |
-| `kubernetes.memory` | string |  | Memory limit of a workspace pod, such as 4Gi. |
-| `kubernetes.cpuRequest` | string |  | CPU request of a workspace pod; the limit when absent. |
-| `kubernetes.memoryRequest` | string |  | Memory request of a workspace pod; the limit when absent. |
-| `kubernetes.apiUrl` | string |  | Kubernetes API URL; the in-cluster service when absent. |
-| `kubernetes.tokenFile` | string | `/var/run/secrets/kubernetes.io/serviceaccount/token` | Service account token file. |
-| `kubernetes.caFile` | string | `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` | Cluster CA certificate file. |
-| `kubernetes.ingressFrom` | list of object |  | NetworkPolicy ingress peers allowed to reach workspace pods; the workbench pods when absent. |
-| `kubernetes.egress` | list of object | `[]` | NetworkPolicy egress rules of workspace pods, such as the gateway and the forge. |
-| `kubernetes.gitSecretName` | string |  | Secret with username and password keys the workspace clones with. |
-| `kubernetes.gitRewrites` | list of object (at most 16 entries) |  | Git URL prefixes fetched from another address, such as a forge's in-cluster Service in place of its public URL. |
-| `kubernetes.gitRewrites[].url` | string |  | Where git goes, ending in /. |
-| `kubernetes.gitRewrites[].insteadOf` | string |  | What repository URLs say, ending in /. |
-| `kubernetes.agentSecrets` | list of string |  | Secrets whose keys become environment variables of workspace pods. |
-| `kubernetes.provisionTimeoutMs` | integer, at least 1 | `180000` | How long a workspace may take to become ready, in milliseconds. |
-| `kubernetes.transport` | one of `publish`, `pull` | `publish` | publish reaches the agent server through the pod; pull has the worker connect back to relayUrl. |
-| `kubernetes.relayUrl` | string |  | Workbench URL workspace pods connect back to; required for transport pull. |
-| `kubernetes.provisioner` | one of `pod`, `sandbox` | `pod` | pod creates a Pod per workspace; sandbox claims an agent-sandbox Sandbox (needs transport pull). |
-| `kubernetes.userNamespaces` | boolean |  | Runs workspace pods in a user namespace (hostUsers false); not with a runtimeClassName or the sandbox provisioner. |
-| `kubernetes.runtimeClassName` | string |  | RuntimeClass of workspace pods, such as kata, for the pod provisioner. |
-| `kubernetes.sandbox` | object |  | The sandbox provisioner's settings. |
-| `kubernetes.sandbox.runtimeClassName` | string | `kata` | RuntimeClass of sandboxes. |
-| `kubernetes.sandbox.warmPool` | string |  | Warm pool sandboxes are claimed from. |
-| `kubernetes.workspaceRetentionDays` | integer, 0–365 | `7` | Days a finished workspace's volume is kept before it is deleted. |
-| `kubernetes.volumeDeleteAnnotations` | map of annotation to string | `{}` | Annotations set on a workspace volume before it is deleted, such as a backup tool's opt-out. |
-
 ### `litellm`
 
-The model gateway agents call.
+The model gateway Unfold's own models use and the Status page checks.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `litellm.baseUrl` | string |  | Inference URL including /v1. LITELLM_BASE_URL overrides it. |
 | `litellm.adminUrl` | string |  | Gateway root the Status page checks; baseUrl without /v1 when absent. LITELLM_ADMIN_URL overrides it. |
-| `litellm.ttl` | string | `4h` | Lifetime of a session key minted without Ploeg. |
-| `litellm.settlementDelayMs` | integer, 0–3600000 | `60000` | How long after a Run ends Unfold waits before it reads the gateway's final spend, in milliseconds. |
+| `litellm.ttl` | string |  | Deprecated. Has no effect since 0.5: Ploeg mints the keys of its Runs. |
+| `litellm.settlementDelayMs` | integer |  | Deprecated. Has no effect since 0.5: Ploeg settles what its Runs spent. |
 | `litellm.masterKey` | refused |  | Never set here: the gateway master key belongs in LITELLM_MASTER_KEY. |
 
 ### `taskSources`
@@ -283,7 +177,7 @@ Tracker projects Unfold imports tasks from. Demo mode adds a fixture source when
 | `taskSources[].githubApp.installationId` | integer, at least 1, or string |  | The installation that holds the repository; looked up from the repository when absent. |
 | `taskSources[].githubApp.privateKeyEnv` | string |  | Environment variable holding the App's PEM private key. |
 | `taskSources[].githubApp.privateKeyFile` | string |  | Absolute path of a mounted file holding the App's PEM private key, read again at every mint. |
-| `taskSources[].executionOwner` | one of `interactive`, `ploeg` |  | Who runs the source's tasks: people from the workbench, or Ploeg. |
+| `taskSources[].executionOwner` | one of `interactive`, `ploeg` |  | Whether Ploeg runs the source's tasks. An interactive source is only read. |
 | `taskSources[].ploeg` | object |  | The Ploeg target tasks of this source are handed off to (Vikunja and ClickUp, executionOwner ploeg). |
 | `taskSources[].ploeg.target` | object |  | Forge repository the work lands in; it must match the registered repository. |
 | `taskSources[].ploeg.target.forge` | string |  | Forge name Ploeg knows. |
@@ -325,15 +219,23 @@ How people sign in.
 
 ### `ploeg`
 
-The Ploeg API Unfold reads from and acts through. Live mode requires it.
+The Ploeg API Unfold reads from and starts work in. Leave it out while no Ploeg is connected, and use ploegs for more than one.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `ploeg.url` | string |  | Ploeg API origin or base path, without credentials, query or fragment. |
+| `ploeg.computerGateway` | string |  | Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg. |
 | `ploeg.tokenEnv` | string |  | Environment variable holding Unfold's Ploeg operator consumer token; required unless demo. |
 | `ploeg.teams` | list of string (at most 50 entries) |  | Ploeg Teams Unfold's consumer may use. |
-| `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams each Unfold user may use, by user id. |
-| `ploeg.forgeLogins` | map of user id to string |  | Forge login of each Unfold user, by user id. |
+| `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |
+| `ploeg.sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
+| `ploeg.connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
+| `ploeg.forgeLogins` | refused |  | Removed in 0.5. Only the card binder used it; a person links their own forge account. |
+| `ploeg.models` | list of object (at most 100 entries) |  | What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name. |
+| `ploeg.models[].names` | list of string (1–20 entries) |  | Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers. |
+| `ploeg.models[].label` | string |  | Name people know the model by, such as Qwen4 35B. |
+| `ploeg.models[].runsOn` | string |  | Machine or company that runs it, such as DGX Spark or Anthropic. |
+| `ploeg.models[].ownHardware` | boolean |  | Whether that machine is yours, so the work does not leave your organisation. |
 | `ploeg.trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
 | `ploeg.demo` | `true` |  | Shows Ploeg's illustrative demo records; demo mode only. |
 | `ploeg.personTokens` | object |  | Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc. |
@@ -342,14 +244,32 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
 | `ploeg.personTokens.audience` | string |  | Audience of the exchanged token. |
 
-### `execution`
+### `ploegs`
 
-Shared execution under Ploeg. Live mode requires it.
+Every Ploeg Unfold is connected to, when there is more than one; each may have its own release. Use it instead of ploeg. Without either, Unfold starts and says that nothing is connected. The Ploeg you were connected to first comes first.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `execution.team` | string |  | Ploeg Team sessions run under; within ploeg.teams when that is set. |
-| `execution.heartbeatMs` | integer, 1000–20000 | `15000` | How often Unfold renews its execution lease with Ploeg, in milliseconds. |
+| `ploegs[].id` | string |  | Id of this Ploeg. Keep it: Unfold numbers this Ploeg's work by it. |
+| `ploegs[].name` | string |  | Name people read on screens; the id when left out. |
+| `ploegs[].url` | string |  | Ploeg API origin or base path, without credentials, query or fragment. |
+| `ploegs[].computerGateway` | string |  | Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg. |
+| `ploegs[].tokenEnv` | string |  | Environment variable holding Unfold's Ploeg operator consumer token. |
+| `ploegs[].teams` | list of string (at most 50 entries) |  | Ploeg Teams Unfold's consumer may use. |
+| `ploegs[].userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |
+| `ploegs[].sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
+| `ploegs[].connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
+| `ploegs[].models` | list of object (at most 100 entries) |  | What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name. |
+| `ploegs[].models[].names` | list of string (1–20 entries) |  | Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers. |
+| `ploegs[].models[].label` | string |  | Name people know the model by, such as Qwen4 35B. |
+| `ploegs[].models[].runsOn` | string |  | Machine or company that runs it, such as DGX Spark or Anthropic. |
+| `ploegs[].models[].ownHardware` | boolean |  | Whether that machine is yours, so the work does not leave your organisation. |
+| `ploegs[].trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
+| `ploegs[].personTokens` | object |  | Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc. |
+| `ploegs[].personTokens.tokenUrl` | string |  | Identity provider token endpoint. |
+| `ploegs[].personTokens.clientId` | string |  | Exchange client id. |
+| `ploegs[].personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
+| `ploegs[].personTokens.audience` | string |  | Audience of the exchanged token. |
 
 ### `links`
 
@@ -358,23 +278,14 @@ Accounts people link to act on other forges and trackers as themselves.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `links.gitlab` | object |  | Linking a GitLab account through OAuth. |
-| `links.gitlab.baseUrl` | string | `https://gitlab.com` | GitLab instance URL. |
-| `links.gitlab.clientId` | string |  | OAuth application id. UNFOLD_GITLAB_CLIENT_ID overrides it. |
-| `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api","read_repository","write_repository"]` | OAuth scopes requested. |
+| `links.gitlab.baseUrl` | string | `https://gitlab.com` | Your GitLab. Connect GitLab sends people there, and people link their account of it. |
+| `links.gitlab.clientId` | string |  | Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it. |
+| `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api"]` | OAuth scopes requested. Unfold only reads: who maintains a repository, and what a merge request changes. |
 | `links.clickup` | object |  | Linking a ClickUp account through OAuth. |
 | `links.clickup.clientId` | string |  | OAuth application id. UNFOLD_CLICKUP_CLIENT_ID overrides it. |
 | `links.clickup.clientSecretEnv` | string |  | Environment variable holding the OAuth client secret. |
 | `links.clickup.apiUrl` | string | `https://api.clickup.com` | ClickUp API URL. |
 | `links.clickup.appUrl` | string | `https://app.clickup.com` | ClickUp application URL people authorize at. |
-
-### `gatewayPolicy`
-
-Providers and regions the retired standalone path allowed; refused together with execution in live mode, where the gateway enforces residency.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `gatewayPolicy.providers` | list of string (1–50 entries) |  | Allowed provider names. |
-| `gatewayPolicy.regions` | list of string (1–50 entries) |  | Allowed region names. |
 
 ### `observability`
 
@@ -419,57 +330,52 @@ The security audit.
 | `audit.checkpoints.accessKeyId` | refused |  | Not read from the configuration file; set UNFOLD_AUDIT_CHECKPOINT_ACCESS_KEY_ID from a secret. |
 | `audit.checkpoints.secretAccessKey` | refused |  | Not read from the configuration file; set UNFOLD_AUDIT_CHECKPOINT_SECRET_ACCESS_KEY from a secret. |
 
+### `backup`
+
+The S3-compatible bucket Unfold backs its own database up to. Off without a URL. Needs UNFOLD_STORE_KEY, which encrypts each backup. The access key pair is read from the environment only.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `backup.url` | string |  | The bucket's URL, path style or virtual-hosted. UNFOLD_BACKUP_URL overrides it. |
+| `backup.region` | string | `us-east-1` | The region in the request signature; auto for Cloudflare R2. UNFOLD_BACKUP_REGION overrides it. |
+| `backup.prefix` | string | `unfold-backup` | The object key prefix. Give each installation its own. UNFOLD_BACKUP_PREFIX overrides it. |
+| `backup.everyHours` | integer, 1–168 | `6` | Hours between two backups. UNFOLD_BACKUP_EVERY_HOURS overrides it. |
+| `backup.keepDays` | integer, 1–3650 | `30` | Days a backup is kept: all of the last two days, then one a day. UNFOLD_BACKUP_KEEP_DAYS overrides it. |
+| `backup.restore` | string |  | The name of the backup to go back to at the next start, once. Administration lists the names. Take it out again after. UNFOLD_BACKUP_RESTORE overrides it. |
+| `backup.accessKeyId` | refused |  | Not read from the configuration file; set UNFOLD_BACKUP_ACCESS_KEY_ID from a secret. |
+| `backup.secretAccessKey` | refused |  | Not read from the configuration file; set UNFOLD_BACKUP_SECRET_ACCESS_KEY from a secret. |
+
 ### `cards`
 
-Run cards and their binders and packs.
+How the delivery facts of a Work Item are read: its pull requests, deploys and times.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `cards.backfillPeriods` | integer, 0–12 | `1` | Closed periods a person's packs reach back before their first visit; 4 in demo mode. |
-| `cards.teams` | map of team to object |  | A sprint per Team in place of the ISO week. |
-| `cards.teams.<team>.lengthDays` | integer, 7–42 |  | Sprint length in days. |
-| `cards.teams.<team>.anchor` | string |  | A date a sprint starts on, such as 2026-09-28. |
-| `cards.publishPullRequestComment` | boolean | `false` | Whether Unfold comments a Run's card on its pull request. |
-| `cards.rules` | object |  | The card rules Unfold owns (root ADR-0030); each unset rule takes Ploeg's old default. |
+| `cards.backfillPeriods` | refused |  | Removed in 0.5. Unfold has no card packs any more. |
+| `cards.teams` | refused |  | Removed in 0.5. Unfold has no card packs any more. |
+| `cards.publishPullRequestComment` | refused |  | Removed in 0.5. Unfold comments no card on a pull request any more. |
+| `cards.rules` | object |  | The rules Unfold reads delivery facts with. Each is optional. |
 | `cards.rules.bots` | list of string (at most 50 entries) |  | Forge logins counted as bots. |
-| `cards.rules.flow` | boolean | `true` | Whether cards show flow (status time and gates). |
-| `cards.rules.rarity` | boolean |  | true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person. |
-| `cards.rules.repositories` | map of owner/name to object |  | Card rules per repository. |
-| `cards.rules.repositories.<owner/name>.style` | object |  | The repository's card skin and theme. |
-| `cards.rules.repositories.<owner/name>.style.skin` | string |  | Skin name. |
-| `cards.rules.repositories.<owner/name>.style.theme` | string |  | Theme name. |
+| `cards.rules.flow` | boolean | `true` | Whether Unfold works out how long the work took: lead time, cycle time and blocked time. |
+| `cards.rules.rarity` | refused |  | Removed in 0.5. Unfold rates no Work Item any more. |
+| `cards.rules.repositories` | map of owner/name to object |  | Rules per repository. |
+| `cards.rules.repositories.<owner/name>.style` | refused |  | Removed in 0.5. Unfold has no card skins or themes any more. |
 | `cards.rules.repositories.<owner/name>.releaseEnvironment` | string |  | Deployment environment that counts as a release. |
-| `cards.rules.repositories.<owner/name>.rarity` | object |  | Path patterns rarity weighs. |
+| `cards.rules.repositories.<owner/name>.rarity` | object |  | Sensitive paths, which Look first reads. |
 | `cards.rules.repositories.<owner/name>.rarity.sensitivePaths` | list of string (at most 100 entries) |  | Paths that make a change sensitive. |
 | `cards.rules.repositories.<owner/name>.rarity.attentionPaths` | list of string (at most 100 entries) |  | Paths that need attention. |
-| `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | list of string (at most 100 entries) |  | Paths left out of the change size. |
-| `cards.rules.repositories.<owner/name>.shape` | object |  | Path patterns of a play's shape. |
+| `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | refused |  | Removed in 0.5. Unfold rates no Work Item any more. |
+| `cards.rules.repositories.<owner/name>.shape` | object |  | Test and documentation paths, which Look first reads. |
 | `cards.rules.repositories.<owner/name>.shape.testPaths` | list of string (at most 100 entries) |  | Paths that hold tests. |
 | `cards.rules.repositories.<owner/name>.shape.docPaths` | list of string (at most 100 entries) |  | Paths that hold documentation. |
-| `cards.rules.boards` | map of provider:board to object |  | Card rules per board, keyed <provider>:<board id> such as vikunja:10. |
-| `cards.rules.boards.<provider:board>.statusKinds` | object |  | Kind of each board status. |
-| `cards.rules.boards.<provider:board>.gates` | object |  | Gate labels by status. |
-| `cards.rules.teams` | map of team to object |  | Card rules per Team. |
-| `cards.rules.teams.<team>.referees` | list of string (at most 50 entries) |  | Forge logins whose review counts as the referee's. |
-| `cards.rules.teams.<team>.hotfixLabels` | list of string (at most 20 entries) | `["hotfix"]` | Labels that mark a hotfix. |
-| `cards.rules.teams.<team>.pullRequestComment` | boolean | `false` | Whether the Team's pull requests get a card comment. |
+| `cards.rules.boards` | map of provider:board to object |  | Rules per board, keyed <provider>:<board id> such as vikunja:10. |
+| `cards.rules.boards.<provider:board>.statusKinds` | object |  | The statuses that are active, waiting, blocked or done. |
+| `cards.rules.boards.<provider:board>.gates` | object |  | The statuses of each stage: development, test, acceptance and done. |
+| `cards.rules.teams` | map of team to object |  | Rules per Team. |
+| `cards.rules.teams.<team>.referees` | refused |  | Removed in 0.5. Unfold links no bug to the change that caused it any more. |
+| `cards.rules.teams.<team>.hotfixLabels` | refused |  | Removed in 0.5. Unfold rates no Work Item any more. |
+| `cards.rules.teams.<team>.pullRequestComment` | refused |  | Removed in 0.5. Unfold comments no card on a pull request any more. |
 | `cards.rules.teams.<team>.workingHours` | object |  | The Team's working hours, which flow time counts. |
-
-### `cardThemes`
-
-Card themes administrators make, and optional generated art.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `cardThemes.directory` | string |  | Read-only folder of extra themes; it must exist. |
-| `cardThemes.assetQuotaMb` | number, 1–4096 | `256` | Space theme assets may take, in MiB. |
-| `cardThemes.ai` | object |  | Art generation through an OpenAI-compatible endpoint; ignored in demo mode. |
-| `cardThemes.ai.baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
-| `cardThemes.ai.model` | string |  | Model the endpoint serves. |
-| `cardThemes.ai.keyEnv` | string |  | UNFOLD_ environment variable holding Unfold's own low-budget virtual key. |
-| `cardThemes.ai.maxTokens` | number, 256–16000 | `4096` | Most tokens one generation may produce. |
-| `cardThemes.ai.timeoutMs` | number, 5000–300000 | `90000` | How long one generation may take, in milliseconds. |
-| `cardThemes.ai.requestsPerHour` | number, 1–500 | `30` | Generations allowed per hour. |
 
 ### `decider`
 
@@ -482,6 +388,81 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 | `decider.model` | string | `hetzner-qwen3-8-27b` | Model the endpoint serves. |
 | `decider.name` | string | `Hetzner Qwen` | Name a hit shows. |
 | `decider.requestsPerMinute` | number, 1–60 | `8` | Screens allowed per minute. |
+
+### `dictation`
+
+The model that writes down what a person says (ADR 0096). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `dictation.baseUrl` | string |  | OpenAI-compatible base URL that serves /audio/transcriptions, such as https://litellm.example/v1. |
+| `dictation.model` | string |  | Model the endpoint serves, such as a Whisper of your own. |
+| `dictation.keyEnv` | string |  | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set. Leave it out for an address that asks for no key. |
+| `dictation.goesTo` | string |  | Where the voice goes, in words for the people who speak, such as: Our own server, nothing leaves the building. |
+| `dictation.language` | string |  | Language people speak, for a model that takes it as language. Leave it out to let the model hear it, or when people speak more than one. |
+| `dictation.timeoutSeconds` | number, 5–600 | `60` | How long writing down one recording may take. |
+
+### `knowledge`
+
+A knowledge source people look in as themselves while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. Unfold exchanges the sign-in of each person for a short token there, so everyone sees only what they may see. Needs auth.oidc. Absent, nothing is looked up.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `knowledge.name` | string |  | What people call the source. |
+| `knowledge.url` | string |  | Address of the MCP server, such as https://knowledge.example/mcp. |
+| `knowledge.personTokens` | object |  | Exchanges each person's sign-in token for one the knowledge source accepts (RFC 8693). The client may be the one of ploeg.personTokens. |
+| `knowledge.personTokens.tokenUrl` | string |  | Identity provider token endpoint. |
+| `knowledge.personTokens.clientId` | string |  | Exchange client id. |
+| `knowledge.personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
+| `knowledge.personTokens.audience` | string |  | Audience the knowledge source accepts, often its address. |
+| `knowledge.readers` | list of string (1–8 entries) |  | Names of the refiner models that may read what comes from this source. Other models refuse material that holds it. |
+| `knowledge.keepDays` | integer, 1–365 | `30` | Days after which Unfold removes the text somebody took along, with its quotes. |
+
+### `refiner`
+
+The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `refiner.name` | string |  | Name people choose the model by. Without it they see the model. |
+| `refiner.goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
+| `refiner.baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
+| `refiner.keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
+| `refiner.model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
+| `refiner.effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.temperature` | number, 0–2 |  | How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude. |
+| `refiner.topP` | number, 0.01–1 |  | Sent as top_p next to temperature, for the same questions. |
+| `refiner.readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
+| `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
+| `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
+| `refiner.parallel` | number, 1–32 | `4` | Questions asked at the same time. |
+| `refiner.checker` | object |  | Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
+| `refiner.checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
+| `refiner.checker.topP` | number, 0.01–1 |  | Sent as top_p next to temperature. Not taken over from the model that writes. |
+| `refiner.checker.outputTokens` | number, 2000–128000 |  | Tokens one answer may use, thinking included. Without it as for the model that writes. |
+| `refiner.checker.timeoutSeconds` | number, 30–3600 |  | How long one answer may take. Without it as for the model that writes. |
+| `refiner.others` | list of object (at most 7 entries) |  | More models people can choose from, each with a name and usually a key of its own. |
+| `refiner.others[].name` | string |  | Name people choose the model by. Without it they see the model. |
+| `refiner.others[].goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
+| `refiner.others[].baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
+| `refiner.others[].keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
+| `refiner.others[].model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
+| `refiner.others[].effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].temperature` | number, 0–2 |  | How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude. |
+| `refiner.others[].topP` | number, 0.01–1 |  | Sent as top_p next to temperature, for the same questions. |
+| `refiner.others[].readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
+| `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
+| `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
+| `refiner.others[].parallel` | number, 1–32 | `4` | Questions asked at the same time. |
+| `refiner.others[].checker` | object |  | Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.others[].checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
+| `refiner.others[].checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
+| `refiner.others[].checker.topP` | number, 0.01–1 |  | Sent as top_p next to temperature. Not taken over from the model that writes. |
+| `refiner.others[].checker.outputTokens` | number, 2000–128000 |  | Tokens one answer may use, thinking included. Without it as for the model that writes. |
+| `refiner.others[].checker.timeoutSeconds` | number, 30–3600 |  | How long one answer may take. Without it as for the model that writes. |
 
 ### `runHealth`
 
@@ -506,78 +487,23 @@ The Work Kind expectations each Team pins over the defaults (RFC-0009).
 
 ### `flags`
 
-Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.
+Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, here or in a watched file.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `flags.$schema` | string |  | The flagd schema an editor checks the document against. |
-| `flags.metadata` | object |  | flagd document metadata; Unfold ignores it. |
+| `flags.$schema` | string |  | A schema an editor checks the document against; Unfold ignores it. |
+| `flags.metadata` | object |  | Document metadata; Unfold ignores it. |
 | `flags.flags` | map of flag to object |  | Rules per flag key; a key the registry does not know is reported and left out. |
 | `flags.flags.<flag>.state` | one of `ENABLED`, `DISABLED` |  | Whether the rule applies. |
-| `flags.flags.<flag>.variants` | object |  | Variant values by name. |
+| `flags.flags.<flag>.variants` | map of name to boolean |  | Variant values by name; each is true or false. |
 | `flags.flags.<flag>.defaultVariant` | string |  | Variant served when targeting matches none. |
 | `flags.flags.<flag>.targeting` | object |  | JsonLogic targeting rule. |
 | `flags.flags.<flag>.metadata` | refused |  | Never set here: flag metadata belongs to the code's registry. |
 | `flags.$evaluators` | object |  | Shared JsonLogic fragments the rules refer to. |
-| `flags.file` | string |  | flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
-| `flags.providers` | list of object (1–5 entries) |  | Flag providers asked in order; the in-process flagd evaluator is always one of them. |
-| `flags.providers[].kind` | one of `flagd`, `ofrep` |  | flagd is the in-process evaluator; ofrep asks an OFREP service. |
-| `flags.providers[].name` | string |  | Name of an OFREP provider; ofrep-<position> when absent. |
-| `flags.providers[].url` | string |  | OFREP base URL. |
-| `flags.providers[].apiKeyEnv` | string |  | Environment variable holding the OFREP API key. |
-| `flags.providers[].tokenEnv` | string |  | Environment variable holding the OFREP bearer token. |
-| `flags.providers[].timeoutMs` | integer, 100–60000 | `10000` | How long one OFREP request may take, in milliseconds. |
-| `flags.providers[].cacheMs` | integer, 0–3600000 | `30000` | How long an OFREP answer is reused, in milliseconds. |
-| `flags.strategy` | one of `first-match`, `first-successful` | `first-match` | How providers combine: the first that knows the flag, or the first that answers without an error. |
-| `flags.console` | boolean | `true` | Whether administrators may author rollouts in Unfold. |
-
-### `delivery`
-
-Candidate verification and publishing under pinned policies. Needs execution; refused in demo mode.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `delivery.verifierTokenEnv` | string |  | Environment variable holding the verifier credential. |
-| `delivery.socketPath` | string |  | Docker socket of the docker verifier. |
-| `delivery.policies` | list of object (1–100 entries) |  | One pinned verification policy per repository. |
-| `delivery.policies[].repositoryId` | string |  | Registered repository the policy verifies. |
-| `delivery.policies[].approvedBaseSha` | string |  | Commit candidates must build on. |
-| `delivery.policies[].approvedBaseBundle` | string |  | Absolute path of the git bundle of the approved base, outside dataDir. |
-| `delivery.policies[].image` | string |  | Digest-pinned image the checks run in. |
-| `delivery.policies[].directory` | string |  | Absolute path of the policy's pinned inputs, outside dataDir. |
-| `delivery.policies[].files` | map of path to string |  | SHA-256 of each pinned input file, by relative path. |
-| `delivery.policies[].protectedPaths` | list of string |  | Relative paths a candidate may not change. |
-| `delivery.policies[].checks` | list of object (1–50 entries) |  | Commands that must print stdout and exit with exitCode. |
-| `delivery.policies[].checks[].id` | string |  | Check name, unique in the policy. |
-| `delivery.policies[].checks[].argv` | list of string (1–40 entries) |  | Command as argv; the first entry is an absolute path. |
-| `delivery.policies[].checks[].stdout` | string |  | Exact output expected. |
-| `delivery.policies[].checks[].exitCode` | integer, 0–255 |  | Exit code expected. |
-| `delivery.policies[].timeoutMs` | integer, 100–120000 | `30000` | How long each check may take, in milliseconds. |
-| `delivery.publisher` | object |  | Opens the pull request of an approved candidate. |
-| `delivery.publisher.kind` | one of `forgejo`, `github`, `gitlab` |  | Forge the publisher speaks to. |
-| `delivery.publisher.apiUrl` | string |  | The forge's https API URL, without credentials. |
-| `delivery.publisher.tokenEnv` | string |  | Environment variable holding the publisher token, shared with no agent, Ploeg consumer or verifier. |
-| `delivery.publisher.username` | string | `unfold-publisher` | Forge user the token belongs to. |
-| `delivery.verifier` | object |  | Where checks run: the local Docker engine, or a Kubernetes namespace. |
-| `delivery.verifier.kind` | one of `docker`, `kubernetes` |  | Verifier kind; docker takes no other setting. |
-| `delivery.verifier.namespace` | string |  | Namespace check pods run in. |
-| `delivery.verifier.runtimeClassName` | string | `kata` | RuntimeClass of check pods. |
-| `delivery.verifier.image` | string |  | Digest-pinned helper image providing a static /bin/busybox. |
-| `delivery.verifier.resources` | object | `{"requests":{"cpu":"100m","memory":"128Mi"},"limits":{"cpu":"1","memory":"512Mi"}}` | Resources of check pods. |
-| `delivery.verifier.resources.requests` | object |  | Requested CPU and memory. |
-| `delivery.verifier.resources.requests.cpu` | string |  | CPU quantity. |
-| `delivery.verifier.resources.requests.memory` | string |  | Memory quantity. |
-| `delivery.verifier.resources.limits` | object |  | CPU and memory limits. |
-| `delivery.verifier.resources.limits.cpu` | string |  | CPU quantity. |
-| `delivery.verifier.resources.limits.memory` | string |  | Memory quantity. |
-| `delivery.verifier.timeoutSeconds` | integer, 1–3600 | `300` | How long a check pod may run; it must outlast every check by 30 seconds. |
-| `delivery.verifier.networkProbe` | object |  | An IP address and port check pods must not reach, proving their network is closed. |
-| `delivery.verifier.networkProbe.host` | string |  | IP address. |
-| `delivery.verifier.networkProbe.port` | integer, 1–65535 |  | Port. |
-| `delivery.verifier.nodeSelector` | map of name to string |  | Node selector of check pods. |
-| `delivery.verifier.affinity` | object |  | Affinity of check pods. |
-| `delivery.verifier.tolerations` | list of object |  | Tolerations of check pods. |
-| `delivery.verifier.imagePullSecrets` | list of string |  | Secrets check pods pull images with. |
+| `flags.file` | string |  | Flag file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
+| `flags.providers` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.strategy` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.console` | refused |  | Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams. |
 
 ### `reports`
 
@@ -588,7 +514,7 @@ Where Report a problem files: false turns it off; { source, project? } uses a ta
 | `reports.source` | string |  | Task source to file through. |
 | `reports.project` | string |  | Repository or project on the report tracker; the source's own when absent. |
 | `reports.acknowledgement` | string |  | One line the success screen shows after a report is filed. |
-| `reports.provider` | one of `forgejo`, `github`, `vikunja`, `jira` |  | Tracker reports are filed on. |
+| `reports.provider` | one of `forgejo`, `github`, `vikunja`, `clickup`, `jira` |  | Tracker reports are filed on. |
 | `reports.baseUrl` | string |  | Tracker API root. |
 | `reports.tokenEnv` | string |  | Environment variable holding the tracker token; unset keeps reports without filing them. |
 | `reports.githubApp` | object |  | The GitHub App Unfold files as, instead of tokenEnv; an unreadable private key keeps reports without filing them. |
@@ -607,18 +533,17 @@ The notification channels the deployment offers (system ADR-0026). Absent, none.
 | `notifications.ntfy.server` | string |  | ntfy server URL. |
 | `notifications.ntfy.tokenEnv` | string |  | Environment variable holding the ntfy access token. |
 | `notifications.ntfy.topicPrefix` | string | `unfold-` | Prefix of each person's topic. |
-| `notifications.webPush` | object |  | Browser notifications through Web Push. |
+| `notifications.webPush` | object or boolean |  | Browser notifications through Web Push. Left out, Unfold offers them once baseUrl is an https address, with a key pair it makes itself and keeps in its store; false turns them off. |
 | `notifications.webPush.subject` | string |  | VAPID contact, mailto: or https: (RFC 8292). |
-| `notifications.webPush.publicKeyEnv` | string |  | Environment variable holding the VAPID public key. |
-| `notifications.webPush.privateKeyEnv` | string |  | Environment variable holding the VAPID private key. |
+| `notifications.webPush.publicKeyEnv` | string |  | Environment variable holding your own VAPID public key, with privateKeyEnv. Left out, Unfold makes a pair. |
+| `notifications.webPush.privateKeyEnv` | string |  | Environment variable holding your own VAPID private key. |
 | `notifications.slack` | object |  | Notifications and answers through a Slack app; refused in demo mode. |
 | `notifications.slack.tokenEnv` | string |  | Environment variable holding the bot token (xoxb-…). |
 | `notifications.slack.signingSecretEnv` | string |  | Environment variable holding the signing secret. |
 | `notifications.slack.apiUrl` | string | `https://slack.com/api` | Slack Web API base. |
 | `notifications.slack.teamId` | string |  | The one workspace the app may serve, such as T012AB3C4. |
 | `notifications.slack.permissionAnswers` | boolean | `false` | Whether a person may answer their own tool-permission prompts from Slack. |
-| `notifications.teams` | object |  | Microsoft Teams through Power Automate Workflows webhooks. |
-| `notifications.teams.allowedHosts` | list of string (1–10 entries) | `["logic.azure.com","api.powerplatform.com"]` | Host suffixes a person's workflow URL may use. |
+| `notifications.teams` | refused |  | Removed in 0.5. Unfold sends no notices to Microsoft Teams. |
 | `notifications.budgetThresholds` | list of number, more than 0, at most 1 (at most 5 entries) | `[0.8,1]` | Shares of a budget whose crossing notifies. |
 
 ### `acceptanceCalendar`
@@ -670,7 +595,7 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.export` | object | `{"perMinute":20,"burst":10}` | Exports and downloads that read a lot at once. |
 | `rateLimits.export.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.export.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning and Shared Signals, per address. |
+| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning, per address. |
 | `rateLimits.scim.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.scim.burst` | integer, 1–100000 |  | Requests allowed at once. |
 | `rateLimits.mcp` | object | `{"perMinute":300,"burst":120}` | unfold-mcp over HTTP, per address. |
@@ -683,24 +608,9 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.signIn.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.signIn.burst` | integer, 1–100000 |  | Requests allowed at once. |
 
-### `intake`
-
-The public Request intake.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `intake.rateLimit` | object |  | Token buckets of the intake. |
-| `intake.rateLimit.client` | object | `{"perMinute":60,"burst":30}` | Rate per sending address. |
-| `intake.rateLimit.client.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.client.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.source` | object | `{"perMinute":300,"burst":60}` | Rate per source. |
-| `intake.rateLimit.source.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.source.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.failureCost` | integer, 1–1000 | `5` | Tokens a refused delivery costs. |
-
 ### `billing`
 
-One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.
+One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -716,7 +626,7 @@ One line per accepted Work Item into the Agency's billing tool (system ADR-0006)
 
 ### `identity`
 
-SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
+SCIM provisioning; needs auth.oidc.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -724,15 +634,7 @@ SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
 | `identity.scim.tokenEnv` | string |  | UNFOLD_ environment variable holding the installation-wide bearer token, at least 32 characters. Without it only Tenant tokens reach SCIM. |
 | `identity.scim.linkBy` | one of `externalId`, `userName`, `email` | `externalId` | SCIM User attribute that names the person who signs in, for Users the installation token pushes. |
 | `identity.scim.userIdClaim` | string |  | Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise. |
-| `identity.sharedSignals` | object |  | The Shared Signals push receiver. |
-| `identity.sharedSignals.audience` | string |  | Audience a Security Event Token must name; baseUrl when absent. |
-| `identity.sharedSignals.maxAgeHours` | integer, 1–168 | `24` | Oldest Security Event Token accepted, in hours. |
-| `identity.sharedSignals.transmitters` | list of object (1–20 entries) |  | Transmitters whose Security Event Tokens Unfold accepts. |
-| `identity.sharedSignals.transmitters[].name` | string |  | Unique transmitter name. |
-| `identity.sharedSignals.transmitters[].issuer` | string |  | Issuer its tokens name. |
-| `identity.sharedSignals.transmitters[].jwksUri` | string |  | Its signing keys; https except on loopback. |
-| `identity.sharedSignals.transmitters[].audience` | string |  | Audience its tokens name, when not the receiver's. |
-| `identity.sharedSignals.transmitters[].authorizationEnv` | string |  | UNFOLD_ environment variable holding the Authorization value it pushes with. |
+| `identity.sharedSignals` | refused |  | Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off. |
 
 ### `costExportReaders`
 
@@ -742,6 +644,6 @@ Machines that read the FOCUS cost export (GET /api/ploeg/cost-export) with their
 | --- | --- | --- | --- |
 | `costExportReaders[].id` | string |  | Unique name of the reader; the audit names it as reader: followed by this id. |
 | `costExportReaders[].serviceAccount` | string |  | The reader's Kubernetes service account as namespace/name, such as billing/focus-reader; unique across readers. |
-| `costExportReaders[].audience` | string |  | The audience the reader's projected token must carry, such as unfold-cost-export; never unfold-relay, the warm pool's. |
+| `costExportReaders[].audience` | string |  | The audience the reader's projected token must carry, such as unfold-cost-export. |
 | `costExportReaders[].tenant` | string |  | The one Tenant whose cost the reader reads. |
 | `costExportReaders[].teams` | list of string (1–50 entries) |  | The Ploeg Teams whose cost the reader reads; within ploeg.teams when that is set. |

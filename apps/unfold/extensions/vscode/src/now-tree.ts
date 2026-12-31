@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { Core, StateMeta } from './core.js';
 import type { PloegNow, PloegNowItem, PloegRunRow } from './ploeg-types.js';
 import { codicon, toneColors } from './tones.js';
-import { describeItem, describeRun, describeSession, groupTruncated, linkedWorkItems, nowGroup, pullRequestNumber, type SessionRow } from './now.js';
+import { describeItem, describeRun, groupTruncated, nowGroup, pullRequestNumber } from './now.js';
 import { describeHandOff, inFlight, type HandOff, type HandOffList } from './handoffs.js';
 
 export { nowGroup, waitingCount } from './now.js';
@@ -13,7 +13,6 @@ export type NowEntry =
   | { kind: 'group'; id: NowGroup; label: string; count: number }
   | { kind: 'item'; item: PloegNowItem; demo: boolean }
   | { kind: 'run'; run: PloegRunRow; demo: boolean }
-  | { kind: 'session'; row: SessionRow }
   | { kind: 'handoffs'; inFlight: number; total: number }
   | { kind: 'handoff'; handoff: HandOff; demo: boolean }
   | { kind: 'message'; label: string; icon: string; command?: string };
@@ -29,8 +28,6 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
   readonly onDidChangeTreeData = this.changed.event;
   private readonly core: Core;
   private now?: PloegNow;
-  private sessions: SessionRow[] = [];
-  private linked = new Set<string>();
   private message?: { label: string; icon: string; command?: string } = { label: 'Connecting to your workbench…', icon: 'sync~spin' };
   private disconnected = false;
   private ploegMessage?: string;
@@ -39,14 +36,14 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
 
   constructor(core: Core) { this.core = core; }
 
-  /** Shows a fresh Now snapshot. `ploegMessage` replaces the Work Item groups when Ploeg could not be read. A Ploeg row for a Work Item a session drives is shown once, as the session. */
-  update(now: PloegNow | undefined, sessions: SessionRow[], ploegMessage?: string) {
-    this.now = now; this.sessions = sessions; this.linked = linkedWorkItems(sessions); this.ploegMessage = ploegMessage; this.message = undefined; this.disconnected = false;
+  /** Shows a fresh Now snapshot. `ploegMessage` replaces the Work Item groups when Ploeg could not be read. */
+  update(now: PloegNow | undefined, ploegMessage?: string) {
+    this.now = now; this.ploegMessage = ploegMessage; this.message = undefined; this.disconnected = false;
     this.fire();
   }
 
   /** Empties the view, so its welcome content offers to connect; the view message says why. */
-  offline() { this.handOffList = undefined; this.now = undefined; this.sessions = []; this.linked = new Set(); this.ploegMessage = undefined; this.message = undefined; this.disconnected = true; this.fire(); }
+  offline() { this.handOffList = undefined; this.now = undefined; this.ploegMessage = undefined; this.message = undefined; this.disconnected = true; this.fire(); }
 
   current(): PloegNow | undefined { return this.now; }
 
@@ -54,23 +51,21 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
   handOffs(list: HandOffList | undefined) { this.handOffList = list; this.fire(); }
 
   private fire() {
-    const minute = Math.floor(Date.now() / 60_000);
-    const key = JSON.stringify([this.now?.waiting, this.now?.running, this.now?.errors, this.now?.truncatedStates, this.sessions.map(row => [row.session.id, row.session.updatedAt, row.group, row.progress.headline, row.group === 'running' ? minute : 0]), this.message, this.ploegMessage, this.disconnected, this.handOffList?.handoffs.map(entry => [entry.id, entry.workItem?.state, entry.workItem?.updatedAt, entry.workItem?.pullRequestUrl, entry.workItem?.spentUsd, entry.note, minute])]);
+    const key = JSON.stringify([this.now?.waiting, this.now?.running, this.now?.errors, this.now?.truncatedStates, this.message, this.ploegMessage, this.disconnected, this.handOffList?.handoffs.map(entry => [entry.id, entry.workItem?.state, entry.workItem?.updatedAt, entry.workItem?.pullRequestUrl, entry.workItem?.spentUsd, entry.note])]);
     if (key === this.shown) return;
     this.shown = key;
     this.changed.fire(undefined);
   }
 
-  private items(group: NowGroup): PloegNowItem[] { return (this.now?.waiting ?? []).filter(item => nowGroup(item) === group && !this.linked.has(item.id)); }
-  private rows(group: NowGroup): SessionRow[] { return this.sessions.filter(row => row.group === group); }
-  private runs(): PloegRunRow[] { return (this.now?.running ?? []).filter(run => !this.linked.has(run.workItemId)); }
+  private items(group: NowGroup): PloegNowItem[] { return (this.now?.waiting ?? []).filter(item => nowGroup(item) === group); }
+  private runs(): PloegRunRow[] { return this.now?.running ?? []; }
 
   getChildren(entry?: NowEntry): NowEntry[] {
     if (!entry) {
       if (this.disconnected) return [];
       if (this.message) return [{ kind: 'message', ...this.message }];
-      const groups = (['review', 'needs', 'proposed'] as const).map(id => ({ id, count: this.items(id).length + this.rows(id).length }));
-      const running = this.runs().length + this.rows('running').length;
+      const groups = (['review', 'needs', 'proposed'] as const).map(id => ({ id, count: this.items(id).length }));
+      const running = this.runs().length;
       const entries: NowEntry[] = [];
       if (this.ploegMessage) entries.push({ kind: 'message', label: this.ploegMessage, icon: 'info' });
       if (this.now?.errors.waiting) entries.push({ kind: 'message', label: `Waiting work could not be read: ${this.now.errors.waiting}`, icon: 'warning' });
@@ -84,9 +79,8 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
     if (entry.kind === 'handoffs') { const demo = Boolean(this.handOffList?.demo); return (this.handOffList?.handoffs ?? []).map(handoff => ({ kind: 'handoff' as const, handoff, demo })); }
     if (entry.kind !== 'group') return [];
     const demo = Boolean(this.now?.demo);
-    if (entry.id === 'running') return [...this.rows('running').map(row => ({ kind: 'session' as const, row })), ...this.runs().map(run => ({ kind: 'run' as const, run, demo }))];
+    if (entry.id === 'running') return this.runs().map(run => ({ kind: 'run' as const, run, demo }));
     return [
-      ...this.rows(entry.id).map(row => ({ kind: 'session' as const, row })),
       ...this.items(entry.id).map(item => ({ kind: 'item' as const, item, demo })),
       ...(groupTruncated(this.now, entry.id) ? [{ kind: 'message' as const, label: 'More wait in Ploeg: open the full list', icon: 'link-external', command: entry.id === 'proposed' ? 'unfold.openNow' : 'unfold.openPloeg' }] : []),
     ];
@@ -101,7 +95,7 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
         return item;
       }
       case 'group': {
-        const item = new vscode.TreeItem(entry.label, entry.id === 'running' && this.items('review').length + this.items('needs').length + this.rows('review').length + this.rows('needs').length > 0 ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
+        const item = new vscode.TreeItem(entry.label, entry.id === 'running' && this.items('review').length + this.items('needs').length > 0 ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
         item.id = `now:${entry.id}`;
         item.description = `${entry.count}${groupTruncated(this.now, entry.id) ? '+' : ''}`;
         item.contextValue = `now:group:${entry.id}`;
@@ -109,7 +103,6 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
       }
       case 'item': return this.itemRow(entry.item, entry.demo);
       case 'run': return this.runRow(entry.run, entry.demo);
-      case 'session': return this.sessionRow(entry.row);
       case 'handoffs': {
         const item = new vscode.TreeItem('Handed off by you', entry.inFlight ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
         item.id = 'now:handoffs';
@@ -120,25 +113,6 @@ export class NowTree implements vscode.TreeDataProvider<NowEntry>, vscode.Dispos
       }
       case 'handoff': return this.handOffRow(entry.handoff, entry.demo);
     }
-  }
-
-  private sessionRow(row: SessionRow): vscode.TreeItem {
-    const { session, progress } = row;
-    const text = describeSession(this.core, row);
-    const item = new vscode.TreeItem(text.label);
-    item.id = `now:session:${session.id}`;
-    item.description = text.description;
-    const tooltip = new vscode.MarkdownString(undefined, true);
-    tooltip.appendMarkdown(`$(${codicon(progress.meta.glyph, false)}) **`).appendText(progress.meta.label).appendMarkdown('**');
-    for (const line of text.lines) tooltip.appendMarkdown('\n\n').appendText(line);
-    item.tooltip = tooltip;
-    item.iconPath = row.group === 'running' ? new vscode.ThemeIcon(codicon('activity', true), new vscode.ThemeColor(toneColors.live!)) : icon({ key: progress.phase, label: progress.meta.label, tone: progress.meta.tone, glyph: progress.meta.glyph });
-    item.contextValue = `now:session:${progress.phase}`;
-    item.accessibilityInformation = { label: text.accessible };
-    item.command = progress.phase === 'asking' ? { command: 'unfold.reviewDecision', title: 'Answer', arguments: [session.id] }
-      : progress.workItemId ? { command: 'unfold.openWorkItem', title: 'Open Work Item', arguments: [{ id: progress.workItemId, title: session.title } satisfies WorkItemRef] }
-      : { command: 'unfold.open', title: 'Open session', arguments: [session.id] };
-    return item;
   }
 
   private itemRow(item: PloegNowItem, demo: boolean): vscode.TreeItem {

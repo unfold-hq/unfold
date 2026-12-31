@@ -18,7 +18,7 @@ const appKey = `app-key-${randomBytes(12).toString('hex')}`;
 const secrets = [manifestCode, installationId, firstState, secondState, appKey];
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
-type FakeOptions = { served?: boolean; otherForge?: boolean; refuseFlow?: string; refuseTarget?: string; failCompleteOnce?: boolean; completeDelayMs?: number; refuseRead?: string; connectionState?: string };
+type FakeOptions = { served?: boolean; otherForge?: boolean; refuseFlow?: string; refuseTarget?: string; failCompleteOnce?: boolean; completeDelayMs?: number; refuseRead?: string; connectionState?: string; targetInUse?: boolean; targetGone?: boolean };
 
 async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
   const calls: Call[] = [];
@@ -56,6 +56,11 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
     if (req.method === 'GET' && path === 'forge-connections/github-acme/repositories') return url.searchParams.get('after') === '2'
       ? send(200, { repositories: [{ id: '11', fullName: 'acme/site', private: false, canWrite: true, registered: true, key: 'site' }, { id: '12', fullName: 'acme/docs', private: true, canWrite: false, registered: false, key: null }], nextCursor: null })
       : send(200, { repositories: [{ id: '10', fullName: 'acme/shop', private: true, canWrite: true, registered: false, key: null }], nextCursor: '2' });
+    if (req.method === 'DELETE' && path === 'targets/acme-shop') {
+      if (options.targetInUse) return refuse(409, 'target_in_use');
+      return options.targetGone ? refuse(404, 'unknown_target') : res.writeHead(204).end();
+    }
+    if (req.method === 'DELETE' && path === 'forge-connections/github-acme') return send(200, { leftAtVendor: [{ kind: 'installation', id: '9', url: 'https://github.com/organizations/acme/settings/installations' }] });
     if (req.method === 'POST' && path === 'targets') {
       if (options.refuseTarget) return refuse(422, options.refuseTarget, { checks: [{ name: 'not_archived', result: 'fail', detail: 'The repository is archived.' }] });
       const target = { key: body.key, repository: body.repository, branch: 'main', state: url.searchParams.get('dryRun') ? 'not_registered' : 'active', readiness: { state: 'not_ready', reasons: [{ code: 'instruction_file_missing' }], prepareAvailable: true } };
@@ -78,7 +83,6 @@ async function live(t: TestContext, options: FakeOptions = {}) {
   const api = await application('live', config => {
     config.ploeg = { url: ploeg.url, tokenEnv: env };
     config.baseUrl = 'http://127.0.0.1';
-    config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(async () => { await api.close(); delete process.env[env]; });
   const { cookie } = await login(api.url);
@@ -101,6 +105,13 @@ function everyRow(db: { prepare(sql: string): { all(...args: unknown[]): unknown
   const tables = (db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all() as { name: string }[]).map(row => row.name);
   return JSON.stringify(Object.fromEntries(tables.map(table => [table, db.prepare(`SELECT * FROM "${table.replace(/"/g, '""')}"`).all()])));
 }
+
+test('Connect GitHub says that Ploeg wants proof of the person before anyone makes an App for nothing', async t => {
+  const { api, cookie } = await live(t);
+  const { refused } = (await request(api.url, '/api/onboarding/github', { cookie })).body;
+  assert.equal(refused.code, 'person_token_required');
+  assert.match(refused.install, /auth\.oidc[\s\S]*ploeg\.personTokens/);
+});
 
 test('an Admin creates the App, installs it and registers a repository; Ploeg gets every code and Unfold keeps none', async t => {
   const output = captureOutput(t);
@@ -145,9 +156,13 @@ test('an Admin creates the App, installs it and registers a repository; Ploeg ge
   assert.deepEqual(after.body.accounts.map((entry: { connection: string; account: string; state: string }) => [entry.connection, entry.account, entry.state]), [['github-acme', 'acme', 'active']]);
   assert.deepEqual(after.body.apps, [{ id: 'app-1', slug: 'ploeg-acme', owner: 'acme' }]);
 
-  const granted = await request(api.url, '/api/onboarding/github/connections/github-acme/repositories', { cookie });
-  responses.push(granted.text);
-  assert.deepEqual(granted.body.repositories.map((entry: { repository: string; registered: boolean; canWrite: boolean }) => [entry.repository, entry.registered, entry.canWrite]), [['acme/shop', false, true], ['acme/site', true, true], ['acme/docs', false, false]], 'every page of Ploeg’s answer is read');
+  const reached = '/api/onboarding/github/connections/github-acme/repositories';
+  const first = await request(api.url, reached, { cookie });
+  const rest = await request(api.url, `${reached}?after=${first.body.nextCursor}`, { cookie });
+  responses.push(first.text, rest.text);
+  assert.deepEqual([...first.body.repositories, ...rest.body.repositories].map((entry: { repository: string; registered: boolean; canWrite: boolean }) => [entry.repository, entry.registered, entry.canWrite]), [['acme/shop', false, true], ['acme/site', true, true], ['acme/docs', false, false]], 'a page at a time, so the first ones show while the rest is read');
+  assert.equal(rest.body.nextCursor, null);
+  assert.equal((await request(api.url, `${reached}?after=${encodeURIComponent('a b')}`, { cookie })).status, 400);
   assert.deepEqual(ploeg.calls.filter(call => call.url.includes('/repositories')).map(call => call.url), ['/api/v1/operator/forge-connections/github-acme/repositories?limit=100', '/api/v1/operator/forge-connections/github-acme/repositories?limit=100&after=2']);
 
   const upper = await request(api.url, '/api/onboarding/github/targets', { method: 'POST', cookie, body: { connection: 'github-acme', repository: 'acme/shop', key: 'Acme-Shop' } });
@@ -247,9 +262,9 @@ function standalone(pinned: string, read: 'other-forge' | 'fails') {
     db: { prepare: () => ({ all: () => [], get: () => undefined, run: () => ({}) }) } as never,
     store: { getSecret: () => undefined, setSecret: () => undefined },
     ploeg: { isDemo: false, connections: connections as never, operatorCall: async (_user, path) => { sent.push(path); return { flow: { id: 'flow-1', state: firstState }, next: { manifest: JSON.stringify({ name: 'Ploeg' }), postUrl: 'https://github.com/settings/apps/new' } }; } },
-    steps: { manages: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, repositories: () => [] },
-    stored: async () => true, audit: () => undefined, baseUrl: 'https://unfold.example', pinned, plan: ploegSteps,
+    steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
+    usedBy: () => [], audit: () => undefined, baseUrl: 'https://unfold.example', release: () => pinned, plan: ploegSteps,
   });
   return { github, sent };
 }
@@ -304,7 +319,52 @@ test('only an Admin connects GitHub or registers a repository', async t => {
   assert.equal(started.status, 403);
   const registered = await request(api.url, '/api/onboarding/github/targets', { method: 'POST', cookie, body: { connection: 'github-acme', repository: 'acme/shop', key: 'acme-shop' } });
   assert.equal(registered.status, 403);
+  for (const path of ['connections/github-acme', 'targets/shop']) assert.equal((await request(api.url, `/api/onboarding/github/${path}`, { method: 'DELETE', cookie })).status, 403);
   assert.deepEqual(ploeg.writes(), []);
+});
+
+async function withShop(t: TestContext, options: FakeOptions = {}) {
+  const { api, ploeg, cookie } = await live(t, options);
+  await request(api.url, '/api/onboarding/github/flows', { method: 'POST', cookie, body: { method: 'manifest' } });
+  await navigate(api.url, `/api/onboarding/github/callback?code=${manifestCode}&state=${firstState}`, cookie);
+  await navigate(api.url, `/api/onboarding/github/callback?installation_id=${installationId}&state=${secondState}`, cookie);
+  const added = await request(api.url, '/api/onboarding/github/targets', { method: 'POST', cookie, body: { connection: 'github-acme', repository: 'acme/shop', key: 'acme-shop', dryRun: false } });
+  assert.equal(added.status, 201, added.text);
+  const repositories = async () => (await request(api.url, '/api/onboarding/github', { cookie })).body.repositories as { id: string; repository: string; connection: string }[];
+  const [shop] = await repositories();
+  return { api, ploeg, cookie, shop, repositories };
+}
+
+test('an added repository is listed by its path and removed again in Ploeg and in Unfold', async t => {
+  const { api, ploeg, cookie, shop, repositories } = await withShop(t);
+  assert.deepEqual([shop.repository, shop.connection], ['acme/shop', 'github-acme']);
+  const removed = await request(api.url, `/api/onboarding/github/targets/${shop.id}`, { method: 'DELETE', cookie });
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal(ploeg.writes().at(-1)!.url, '/api/v1/operator/targets/acme-shop');
+  assert.deepEqual(await repositories(), []);
+  assert.equal((await request(api.url, `/api/onboarding/github/targets/${shop.id}`, { method: 'DELETE', cookie })).body.error.code, 'repository_not_found');
+});
+
+test('a repository Ploeg still uses stays, and one Ploeg already lost is forgotten', async t => {
+  const used = await withShop(t, { targetInUse: true });
+  const refused = await request(used.api.url, `/api/onboarding/github/targets/${used.shop.id}`, { method: 'DELETE', cookie: used.cookie });
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'repository_in_use']);
+  assert.equal((await used.repositories()).length, 1);
+  const gone = await withShop(t, { targetGone: true });
+  assert.equal((await request(gone.api.url, `/api/onboarding/github/targets/${gone.shop.id}`, { method: 'DELETE', cookie: gone.cookie })).status, 200);
+  assert.deepEqual(await gone.repositories(), []);
+});
+
+test('installing again names the connection to repair, and disconnecting says what stays on GitHub', async t => {
+  const { api, ploeg, cookie, shop } = await withShop(t);
+  const again = await request(api.url, '/api/onboarding/github/flows', { method: 'POST', cookie, body: { method: 'install', app: 'app-1', connection: 'github-acme' } });
+  assert.equal(again.status, 201, again.text);
+  assert.deepEqual([ploeg.writes().at(-1)!.body.method, ploeg.writes().at(-1)!.body.app, ploeg.writes().at(-1)!.body.connection], ['github_app_installation', 'app-1', 'github-acme']);
+  assert.equal((await request(api.url, '/api/onboarding/github/flows', { method: 'POST', cookie, body: { method: 'manifest', connection: 'github-acme' } })).status, 400);
+  await request(api.url, `/api/onboarding/github/targets/${shop.id}`, { method: 'DELETE', cookie });
+  const removed = await request(api.url, '/api/onboarding/github/connections/github-acme', { method: 'DELETE', cookie });
+  assert.deepEqual(removed.body, { removed: 'github-acme', leftAtVendor: [{ kind: 'installation', id: '9', url: 'https://github.com/organizations/acme/settings/installations' }] });
+  assert.equal((api.app.store.db.prepare("SELECT count(*) AS n FROM integration_accounts WHERE role='forge'").get() as { n: number }).n, 0);
 });
 
 test('every code Connect GitHub answers with is in the error catalogue', () => {
@@ -390,9 +450,9 @@ test('a state tied to one person is refused for another person, even with the sa
     db: { prepare: () => ({ all: () => [], get: () => undefined, run: () => ({}) }) } as never,
     store: { getSecret: <T>(id: string) => secrets.get(id) as T, setSecret: (id: string, value: unknown) => { secrets.set(id, value); } },
     ploeg: { isDemo: false, connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: '' }), operatorCall: async (_user, path) => { if (path.includes('complete')) completes.push(path); return { flow: { id: 'flow-1', state: firstState }, next: { manifest: JSON.stringify({ name: 'Ploeg' }), postUrl: 'https://github.com/settings/apps/new' } }; } },
-    steps: { manages: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, repositories: () => [] },
-    stored: async () => true, audit: () => undefined, baseUrl: 'https://unfold.example', pinned: 'unknown', plan: ploegSteps,
+    steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
+    usedBy: () => [], audit: () => undefined, baseUrl: 'https://unfold.example', release: () => 'unknown', plan: ploegSteps,
   });
   const owner = { id: 'admin-1', name: 'One', role: 'admin' as const };
   const intruder = { id: 'admin-2', name: 'Two', role: 'admin' as const };

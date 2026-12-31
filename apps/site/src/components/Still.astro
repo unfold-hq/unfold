@@ -1,0 +1,41 @@
+---
+import { STILLS, stillFile, themesOf, type StillId } from '../data/stills.ts';
+
+interface Props {
+  id: StillId;
+  alt: string;
+}
+
+const { id, alt } = Astro.props;
+const { wide, narrow } = STILLS[id];
+const themes = themesOf(id);
+---
+
+{themes.map((theme) => <picture class={themes.length > 1 ? `only-${theme}` : undefined}>
+  {narrow && (
+    <source
+      media="(max-width: 40rem)"
+      srcset={`/media/stills/${stillFile(id, theme, 'narrow')}`}
+      width={narrow.width}
+      height={narrow.height}
+    />
+  )}
+  <img
+    src={`/media/stills/${stillFile(id, theme, 'wide')}`}
+    width={wide.width}
+    height={wide.height}
+    alt={alt}
+    loading="lazy"
+    decoding="async"
+  />
+</picture>)}
+
+<style>
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+  }
+</style>

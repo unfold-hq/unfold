@@ -1,118 +1,151 @@
 ---
 import { DOCS_URL, LICENSE_URL, SITE_NAME, SOURCE_URL } from '../config/site.ts';
+import { AUDIENCES } from '../data/audiences.ts';
+import { CURRENT } from '../data/releases.ts';
 import type { Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
 import { dictionary } from '../i18n/index.ts';
-import { AUDIENCES } from '../data/catalogue.ts';
-import { AUDIENCE_ROUTES, routePath } from '../i18n/routes.ts';
+import { audienceKey, routePath, type PageKey } from '../i18n/routes.ts';
+import { longDate } from '../lib/dates.ts';
+import { feedPath } from '../lib/feed.ts';
 import Lockup from './Lockup.astro';
-import Wordmark from './Wordmark.astro';
-import Mark from './Mark.astro';
 
 interface Props {
   locale: Locale;
 }
 
-const t = dictionary(Astro.props.locale);
-const product = [
-  ...AUDIENCES.map((audience) => ({
-    href: routePath(AUDIENCE_ROUTES[audience], Astro.props.locale),
-    label: t.audienceNav[audience],
-  })),
-  { href: routePath('features', Astro.props.locale), label: t.nav.features },
-  { href: routePath('integrations', Astro.props.locale), label: t.nav.integrations },
+const { locale } = Astro.props;
+const { audiences, footer: t, home, nav } = dictionary(locale);
+const page = (key: PageKey, label: string) => ({ href: routePath(key, locale), label });
+const groups = [
+  {
+    title: t.site,
+    links: [
+      page('features', nav.features),
+      page('desktop', nav.desktop),
+      page('try', nav.try),
+      page('changes', nav.changes),
+      page('articles', nav.blog),
+    ],
+  },
+  {
+    title: audiences.title,
+    links: AUDIENCES.map(({ id }) => page(audienceKey(id), audiences.pages[id].short)),
+  },
+  {
+    title: t.code,
+    links: [
+      { href: DOCS_URL, label: nav.docs },
+      { href: SOURCE_URL, label: nav.source },
+      { href: feedPath(locale), label: 'RSS' },
+    ],
+  },
+  {
+    title: t.small,
+    links: [
+      page('privacy', t.privacy),
+      { href: LICENSE_URL, label: t.license },
+      { href: '/fonts/OFL.txt', label: t.fontLicense },
+    ],
+  },
 ];
-const links = [
-  { href: routePath('privacy', Astro.props.locale), label: t.footer.privacy },
-  { href: SOURCE_URL, label: t.footer.source },
-  { href: DOCS_URL, label: t.footer.docs },
-  { href: LICENSE_URL, label: t.footer.license },
-  { href: '/fonts/OFL.txt', label: t.footer.fontLicense },
-];
+const current =
+  CURRENT &&
+  fill(t.current, { version: CURRENT.version, date: longDate(new Date(CURRENT.date), locale) });
 ---
 
-<footer class="site-footer">
-  <div class="container footer-inner">
-    <div class="footer-brand">
-      <Lockup height={24} label={SITE_NAME} />
-      <p>{t.footer.summary}</p>
-      <p class="footer-meta">{t.footer.origin}</p>
+<footer class="site-footer on-dark">
+  <div class="container split">
+    <div>
+      <Lockup height={28} label={SITE_NAME} />
+      <p class="promise type-heading">{home.title.map((line) => <span>{line}</span>)}</p>
     </div>
-    <ul class="footer-links">
-      {product.map((link) => <li>
-        <a href={link.href}>{link.label}</a>
-      </li>)}
-    </ul>
-    <ul class="footer-links">
-      {links.map((link) => <li>
-        <a href={link.href}>{link.label}</a>
-      </li>)}
-    </ul>
-  </div>
-  <div class="container footer-signature" aria-hidden="true">
-    <Wordmark height={180} /><Mark size={160} />
+    <div class="groups">
+      {groups.map(({ title, links }) => <div>
+        <h2 class="type-heading">{title}</h2>
+        <ul role="list">
+          {links.map(({ href, label }) => <li><a href={href}>{label}</a></li>)}
+        </ul>
+      </div>)}
+    </div>
+    <p class="origin">
+      {t.origin}{' '}{current && <a href={routePath('changes', locale)}>{current}</a>}
+    </p>
   </div>
 </footer>
 
 <style>
   .site-footer {
-    --fg: var(--brand-paper);
-    --fg-muted: var(--brand-muted-light);
-    --accent-decor: var(--brand-accent-night);
-    --focus-ring: var(--brand-accent-night);
     border-top: var(--border-width) solid var(--border);
-    background: var(--brand-ground-dark);
-    color: var(--fg);
-    padding-block: 3.5rem 2.5rem;
+    padding-block: var(--space-8) var(--space-6);
     font-size: var(--text-sm);
   }
 
-  .footer-inner {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-6);
-    padding-bottom: 3rem;
-    border-bottom: 1px solid color-mix(in oklab, var(--brand-paper) 20%, transparent);
+  .promise {
+    margin-top: var(--space-5);
   }
 
-  .footer-brand p {
-    margin-top: var(--space-3);
-    color: var(--fg-muted);
+  .promise span {
+    display: block;
   }
 
-  .footer-links {
-    list-style: none;
-    padding: 0;
+  .groups {
     display: grid;
-    gap: var(--space-2);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-5);
   }
 
-  .footer-links a {
+  h2 {
+    margin-bottom: var(--space-2);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-stretch: var(--stretch-text);
+    font-weight: var(--weight-medium);
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  li a {
+    display: block;
+    padding-block: var(--space-2);
+    color: var(--fg);
+    line-height: var(--leading-heading);
+    text-decoration: none;
+  }
+
+  .site-footer a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+  }
+
+  .origin {
+    grid-column: 1 / -1;
+    max-width: none;
     color: var(--fg-muted);
   }
 
-  .footer-links a:hover {
-    color: var(--fg);
+  .origin a {
+    color: inherit;
   }
-  .footer-signature {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4rem;
-    padding-top: 4rem;
+
+  @media (min-width: 40.01rem) {
+    .groups > :nth-child(-n + 2) {
+      grid-row: span 2;
+    }
+
+    .groups > :nth-child(4) {
+      grid-column: 3;
+    }
   }
-  .footer-signature :global(.wordmark) {
-    width: min(75%, 55rem);
-    height: auto;
-  }
-  .footer-signature :global(.mark) {
-    width: min(17%, 10rem);
-    height: auto;
-  }
+
   @media (max-width: 40rem) {
-    .footer-signature {
-      gap: 2rem;
-      padding-top: 2.5rem;
+    .groups {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

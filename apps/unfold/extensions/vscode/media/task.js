@@ -2,7 +2,7 @@ import { closeReasonLabel, displayState, failureReason, humanReview, ciState, pl
 import { compactCount, count, date, duration, money, notReported, plural, relative, time } from './core/format.js';
 import { detailReason, failingChecks, reviewHold } from './core/reasons.js';
 import { checkoutTarget } from './core/checkout.js';
-import { changedFiles, changeText, elapsedClock, ploegRunActive, reconcileDetail, sessionProgress } from './core/progress.js';
+import { reconcileDetail } from './core/reconcile.js';
 import { effortText, termTitle, trackerReference } from './core/terms.js';
 import { setTrackers } from './core/tracker-registry.js';
 
@@ -11,7 +11,6 @@ const saved = bridge.getState() || {};
 const panelKey = document.body.dataset.taskKey || saved.taskKey || '';
 let view;
 let team = saved.team || '';
-const viewed = new Set(Array.isArray(saved.viewed) ? saved.viewed : []);
 let busy = '';
 let problem = '';
 let connected = true;
@@ -29,9 +28,8 @@ const newestFirst = (a, b) => { try { const x = BigInt(a.id), y = BigInt(b.id); 
 const oldestFirst = (a, b) => newestFirst(b, a);
 const plain = (label, tone = 'neutral', extra = {}) => ({ key: label, label, tone, glyph: 'circle', ...extra });
 const folded = (key, attributes, ...children) => element('details', { ...attributes, 'data-keep': key, ...(opened.has(key) ? { open: true } : {}) }, ...children);
-const shortReportLength = 160;
 
-function remember() { bridge.setState({ taskKey: panelKey, team, viewed: [...viewed].slice(-50) }); }
+function remember() { bridge.setState({ taskKey: panelKey, team }); }
 function providerName(provider) { return providerNames[provider] || provider || 'the tracker'; }
 function isWork(current) { return current?.kind === 'work'; }
 
@@ -58,43 +56,16 @@ function cardFor(current, id) {
 
 /** The Work Item, detail and card the panel shows, for a task panel and a Work Item panel alike. */
 export function subject(current) {
-  const linked = current?.linked?.session ? [current.linked.session] : [];
   if (isWork(current)) {
-    const detail = current.detail ? reconcileDetail(current.detail, linked) : null;
+    const detail = current.detail ? reconcileDetail(current.detail) : null;
     const item = detail?.item || null;
     return { item, detail, card: cardFor(current, item?.id), demo: Boolean(detail?.demo || current.card?.demo) };
   }
   const entry = currentItem(current.status);
   const recorded = entry ? detailFor(current, entry.id) : null;
-  const detail = recorded ? reconcileDetail(recorded, linked) : null;
+  const detail = recorded ? reconcileDetail(recorded) : null;
   const item = entry ? { ...entry, ...(detail ? { state: detail.item.state, team: detail.item.team, attempts: detail.item.attempts } : {}) } : null;
   return { item, detail, card: entry ? cardFor(current, entry.id) : null, demo: Boolean(current.status?.demo || detail?.demo) };
-}
-
-/** The progress state of the session that drives this Work Item, from `core/progress.js`, or null when no session does. */
-export function progressOf(current) {
-  const linked = current?.linked;
-  if (!linked?.session) return null;
-  const { detail, card } = subject(current);
-  return withPublication(sessionProgress(linked.session, { events: linked.events || [], viewer: Boolean(linked.viewer), ploeg: detail, card, recovery: linked.recovery || null }), linked.publication);
-}
-
-const acceptRecords = 'Records your decision in the session. Nothing is pushed or merged.';
-const acceptPublishes = 'Approves this verified commit if you have not yet, then pushes it to its own branch and opens one pull request. Merging it stays with you.';
-
-/**
- * The progress with a gated session's publication folded in: a verified candidate's Accept becomes the primary Accept and open
- * pull request, a published one leads with its pull request, and every other Accept says it only records your decision.
- */
-export function withPublication(progress, publication) {
-  const pullRequest = publication?.pullRequest;
-  const change = pullRequest && !progress.change.pullRequest?.url ? { ...progress.change, pullRequest: { number: pullRequest.number, url: pullRequest.url, state: 'open' } } : progress.change;
-  const publish = publication?.offered ? { id: 'publish', label: publication.state === 'publishing' ? 'Continue opening the pull request' : 'Accept and open pull request', hint: acceptPublishes, primary: true } : null;
-  const rest = progress.actions.filter(entry => !(entry.id === 'accept' && (publish || pullRequest))).map(entry => entry.id === 'accept' ? { ...entry, hint: entry.hint || acceptRecords } : entry);
-  const opened = pullRequest && progress.phase === 'review' && !rest.some(entry => entry.id === 'open-pr') ? [{ id: 'open-pr', label: `Open pull request #${pullRequest.number}` }] : [];
-  const lead = publish ? [publish] : opened;
-  const actions = lead.length ? [...lead.map(entry => ({ ...entry, primary: true })), ...rest.map(entry => ({ ...entry, primary: false }))] : rest;
-  return { ...progress, change, actions, publication: publication || null };
 }
 
 function latestShift(detail) {
@@ -124,7 +95,7 @@ function latestVerdict(detail) {
   return readers.length ? verdict(readers.at(-1).verdict) : null;
 }
 
-/** The pull request on the Run card the panel reviews: the one at the review link, else the newest open one; null without one. */
+/** The pull request in the delivery facts the panel reviews: the one at the review link, else the newest open one; null without one. */
 export function reviewPlay(current) {
   const { card } = subject(current);
   const plays = (card?.plays || []).filter(play => play && amount(play.number)).sort((a, b) => b.number - a.number);
@@ -185,8 +156,6 @@ function stateSituation(item, detail, { taskOpen = null, play = null } = {}) {
 
 /** The one-line answer to "is Unfold working on this, and what happens next?" for the current view. */
 export function ploegSituation(current) {
-  const progress = progressOf(current);
-  if (progress) return { meta: { ...progress.meta, key: progress.phase }, headline: progress.headline, next: progress.next, progress };
   if (isWork(current)) {
     const { item, detail } = subject(current);
     if (!item) return { meta: plain('Not loaded'), headline: 'The Work Item could not be loaded.', next: '' };
@@ -250,7 +219,6 @@ function secondaryActions(current, primary) {
   if (canTakeBack(current)) for (const name of current.status.assignedTeams) buttons.push(action(busy === 'take-back' ? 'Taking back…' : `Take back from ${name}`, 'take-back', { 'data-team': name, disabled: Boolean(busy) }));
   const checkout = checkoutTarget(detail, card);
   if (checkout) buttons.push(action(busy === 'checkout' ? 'Checking out…' : 'Check out branch', 'checkout', { className: 'quiet', disabled: Boolean(busy), title: `Fetch ${checkout.branch} from ${checkout.owner}/${checkout.repo} and switch the open clone to it` }));
-  if (!isWork(current) && current.session?.allowed) buttons.push(action('Start a supervised session', 'start-session', { className: 'quiet', disabled: Boolean(busy), title: 'Set up an operator-led session from this task instead' }));
   if (item?.id && primary?.dataset?.action !== 'open-ploeg') buttons.push(action('Open in browser ↗', 'open-ploeg', { className: 'quiet', 'data-id': item.id, title: 'Open this Work Item in the Unfold workbench in your browser' }));
   return buttons;
 }
@@ -288,7 +256,7 @@ function runsSummary(current) {
   const failed = amount(totals.failedRuns) ? totals.failedRuns : runs ? runs.filter(run => run.outcome === 'failed' || run.failureReason).length : null;
   const item = detail?.item || subject(current).item;
   const leased = item?.state === 'leased';
-  const running = !leased ? 0 : card?.live?.runningRuns > 0 ? card.live.runningRuns : runs ? runs.filter(run => ploegRunActive(item, run)).length : 0;
+  const running = !leased ? 0 : card?.live?.runningRuns > 0 ? card.live.runningRuns : runs ? runs.filter(run => run.state === 'running').length : 0;
   const unclosed = runs ? runs.filter(run => run.state === 'stopped').length : 0;
   const note = [running ? `${count(running)} running` : '', unclosed ? `${count(unclosed)} stopped, still listed by Ploeg` : '', failed === null ? '' : failed ? `${count(failed)} failed` : 'none failed'].filter(Boolean).join(' · ');
   return { value: count(total), note };
@@ -325,9 +293,8 @@ export function headFacts(current) {
     stat('Team', { value: item.team || notReported, note: '' }));
 }
 
-/** The cost per role table from the Run card's Roles. Null without a card or a named role. */
+/** The cost per role table from the Roles in the delivery facts. Null without a card or a named role. */
 export function rolesTable(current) {
-  if (progressOf(current)) return null;
   const { card, demo } = subject(current);
   const roles = (card?.roles || card?.crew || []).filter(member => text(member?.role));
   if (!roles.length) return null;
@@ -377,235 +344,8 @@ function teamPicker(current) {
       chosen ? element('span', { className: 'muted small' }, `Assigns “${chosen.assignee}” in ${providerName(current.task.provider)} and comments that you handed it over.`) : null));
 }
 
-function sessionButton(progress, entry) {
-  const label = busy === `session:${entry.id}` ? `${entry.label}…` : entry.label;
-  return element('button', { type: 'button', className: entry.primary ? 'primary' : 'quiet', 'data-session-action': entry.id, 'data-session': progress.sessionId, disabled: Boolean(busy) || !connected, ...(entry.confirm ? { 'aria-haspopup': 'dialog', title: `${entry.confirm.title} You confirm before anything happens.` } : entry.hint ? { title: entry.hint } : {}) }, label);
-}
-
-/** The line under the headline while a Role works: who, which Round, a ticking clock, what it last did, and spend against budget. */
-export function liveLine(progress) {
-  const current = progress.current;
-  if (!current) return null;
-  const since = Date.parse(current.startedAt || '');
-  return element('p', { className: 'live-line', 'aria-label': `${current.role} has worked for ${elapsedClock(current.seconds)}` },
-    element('span', { className: 'live-mark', 'aria-hidden': 'true' }),
-    element('strong', {}, current.role),
-    current.round ? element('span', {}, `Round ${current.round}`) : null,
-    Number.isFinite(since) ? element('span', { className: 'num', 'data-since': String(since), 'aria-hidden': 'true' }, elapsedClock(current.seconds)) : null,
-    current.activity ? element('span', { className: 'muted' }, `${current.activity.text} · ${relative(current.activity.at)}`) : null,
-    element('span', { className: 'muted num' }, `${progress.spend.text}${amount(progress.spend.budgetUsd) ? ` of ${money(progress.spend.budgetUsd)}` : ''}`));
-}
-
-/** The session's actions in the order to offer them: reading the change leads until this panel has opened it once, then finishing does. */
-export function decisionActions(progress) {
-  const list = progress.actions.filter(entry => entry.id !== 'open-pr' || progress.change.pullRequest?.url);
-  const view = list.find(entry => entry.id === 'view-change');
-  if (!view || !list.some(entry => entry.id === 'deliver') || viewed.has(progress.sessionId)) return list;
-  return [{ ...view, primary: true }, ...list.filter(entry => entry !== view).map(entry => ({ ...entry, primary: false }))];
-}
-
-const gateMarks = { live: ['…', 'in progress'], success: ['✓', 'done'], attention: ['!', 'needs you'], danger: ['✗', 'failed'], neutral: ['–', 'not available'], review: ['✓', 'done'] };
-
-function gate(tone, title, detail = null, extra = null) {
-  const [mark, word] = gateMarks[tone] || gateMarks.neutral;
-  return element('li', { className: `gate tone-${tone}` },
-    element('span', { className: 'gate-mark', 'aria-hidden': 'true' }, mark),
-    element('span', { className: 'gate-body' }, element('span', { className: 'gate-title' }, title, extra, element('span', { className: 'sr-only' }, ` (${word})`)), detail ? element('span', { className: 'gate-detail' }, detail) : null));
-}
-
-function fileNames(session, limit = 3) {
-  const names = changedFiles(session).map(file => file.file);
-  return names.length ? `${names.slice(0, limit).join(', ')}${names.length > limit ? ` and ${names.length - limit} more` : ''}` : '';
-}
-
-/** What a person checks before deciding: the change, the reviewer's verdict and the recorded checks, problems first. Null while the team still works. */
-export function gateList(current, progress) {
-  if (['ready', 'preparing', 'working', 'asking', 'capturing'].includes(progress.phase) || !progress.steps.length) return null;
-  const change = progress.change;
-  const gates = [];
-  if (change.files) {
-    const where = [fileNames(current.linked?.session), change.branch ? `on ${change.branch}` : ''].filter(Boolean).join(' ');
-    gates.push({ rank: 1, node: gate('success', `${plural(change.files, 'file')} changed`, where || null, change.added || change.removed ? element('span', { className: 'diff num' }, element('span', { className: 'added' }, `+${change.added}`), element('span', { className: 'removed' }, `−${change.removed}`)) : null) });
-  } else if (progress.actions.some(entry => entry.id === 'capture')) gates.push({ rank: 0, node: gate('attention', 'The change is not captured yet', 'Capture it to read it. That starts no model and sends Ploeg nothing.') });
-  else if (change.candidate === 'unavailable') gates.push({ rank: 0, node: gate('danger', 'The change could not be captured', change.candidateText) });
-  const reviewer = [...progress.steps].reverse().find(step => step.mode === 'read' && step.verdict);
-  if (reviewer) {
-    const tone = reviewer.verdict.key === 'approve' ? 'success' : reviewer.verdict.key === 'request_changes' ? 'attention' : 'neutral';
-    const findings = progress.findings?.role === reviewer.role ? plural(progress.findings.items.length, 'finding') : '';
-    const detail = reviewer.verdict.recorded ? [findings, 'an agent\'s review, not yours'].filter(Boolean).join(' · ') : 'Said in its last message, then it was interrupted before Unfold recorded the review.';
-    gates.push({ rank: tone === 'success' ? 1 : 0, node: gate(tone, `${reviewer.role} ${reviewer.verdict.label.toLowerCase()}`, detail) });
-  } else if (progress.steps.some(step => step.mode === 'read')) gates.push({ rank: 0, node: gate('neutral', 'No review verdict', 'The reviewer gave none.') });
-  for (const check of progress.checks) {
-    const tone = check.passed === true ? 'success' : check.passed === false ? 'danger' : 'neutral';
-    gates.push({ rank: tone === 'success' ? 1 : 0, node: gate(tone, element('code', {}, check.name), null, element('span', {}, check.passed === true ? ' passed' : check.passed === false ? ' failed' : ' gave no clear result')) });
-  }
-  if (!progress.checks.length && change.files) gates.push({ rank: 1, node: gate('neutral', 'No checks were recorded') });
-  if (change.pullRequest?.url) gates.push({ rank: 1, node: gate('success', `Pull request #${change.pullRequest.number}`, change.pullRequest.state || null) });
-  const publication = progress.publication;
-  if (publication && ['publishing', 'recovery', 'refused'].includes(publication.state)) gates.push({ rank: publication.state === 'publishing' ? 1 : 0, node: gate(publication.state === 'publishing' ? 'live' : 'danger', publication.title, publication.detail) });
-  if (!gates.length) return null;
-  return element('ul', { className: 'gates', 'aria-label': 'Before you decide' }, ...gates.sort((a, b) => a.rank - b.rank).map(entry => entry.node));
-}
-
-function totalSeconds(progress) {
-  const starts = progress.steps.map(step => Date.parse(step.startedAt)).filter(Number.isFinite);
-  const ends = progress.steps.map(step => step.seconds !== null ? Date.parse(step.startedAt) + step.seconds * 1000 : NaN).filter(Number.isFinite);
-  return starts.length && ends.length ? (Math.max(...ends) - Math.min(...starts)) / 1000 : null;
-}
-
-/** Spend, Runs and duration as one quiet line; an unsettled figure reads as approximate, with what that means on hover. */
-export function spendLine(progress) {
-  const spend = progress.spend;
-  const budget = amount(spend.budgetUsd) && spend.budgetUsd > 0 ? spend.budgetUsd : null;
-  const seconds = totalSeconds(progress);
-  const figure = progress.demo ? 'Demo · no model calls or spend' : spend.status === 'unknown' ? 'Spend not reported yet' : `${spend.status === 'observed' ? '≈ ' : ''}${spend.text}${budget !== null ? ` of ${money(budget)}` : ''} spent`;
-  const title = spend.status === 'observed' ? 'As measured by the model gateway. Ploeg confirms the final amount later.' : spend.status === 'settled' ? 'Settled by Ploeg.' : '';
-  return element('p', { className: 'spend-line small muted num' },
-    element('span', title ? { title } : {}, figure),
-    progress.steps.length ? element('span', {}, plural(progress.steps.length, 'agent run')) : null,
-    seconds !== null && !progress.meta.live ? element('span', {}, duration(seconds)) : null);
-}
-
-function progressCard(current, progress) {
-  const { item } = subject(current);
-  const actions = decisionActions(progress);
-  const button = entry => entry.id === 'open-pr' ? element('button', { type: 'button', className: entry.primary ? 'primary' : 'quiet', 'data-open-url': progress.change.pullRequest.url, title: progress.change.pullRequest.url }, `${entry.label} ↗`) : sessionButton(progress, entry);
-  const decisions = actions.filter(entry => entry.primary || !navigation.has(entry.id)).filter(entry => entry.id !== 'cancel');
-  const more = actions.filter(entry => !decisions.includes(entry) && entry.id !== 'cancel').map(button);
-  if (item?.id) more.push(action('Open in browser ↗', 'open-ploeg', { className: 'quiet', 'data-id': item.id, title: 'Open this Work Item in the Unfold workbench in your browser' }));
-  const cancel = actions.find(entry => entry.id === 'cancel');
-  if (cancel) { const destructive = button(cancel); destructive.className = 'quiet destructive'; more.push(destructive); }
-  const outcome = decisions.find(entry => entry.outcome)?.outcome;
-  const why = ['stopped', 'failed'].includes(progress.phase) && progress.reason?.plain ? progress.reason.plain : progress.next;
-  return element('section', { className: `card head-card progress-card tone-${progress.meta.tone}`, 'aria-labelledby': 'head-heading' },
-    element('div', { className: 'head-main' },
-      progress.demo || current.linked?.live ? element('div', { className: 'head-state' },
-        progress.demo ? element('span', { className: 'tag demo-tag' }, 'Demo · no model calls or spend') : null,
-        current.linked?.live ? element('span', { className: 'tag live-tag', title: 'Following the session\'s event stream' }, 'Live') : null) : null,
-      element('h2', { id: 'head-heading', className: 'headline' }, progress.headline),
-      liveLine(progress),
-      why ? element('p', { className: 'next' }, why) : null,
-      gateList(current, progress),
-      decisions.length || more.length ? element('div', { className: 'actions', role: 'group', 'aria-label': 'What you can do' },
-        ...decisions.map(button),
-        more.length ? folded('more-actions', { className: 'more-actions' }, element('summary', { className: 'quiet' }, 'More'), element('div', { className: 'more-menu', role: 'group', 'aria-label': 'More actions' }, ...more)) : null) : null,
-      outcome ? element('p', { className: 'outcome small muted' }, outcome) : null,
-      spendLine(progress)));
-}
-
-const capital = value => value ? value[0].toUpperCase() + value.slice(1) : value;
-const navigation = new Set(['investigate', 'open-session']);
-
-function findingsList(progress, step) {
-  const findings = progress.findings;
-  if (!findings || findings.role !== step.role || step.mode !== 'read') return null;
-  return element('dl', { className: 'findings small', 'aria-label': `${step.role}'s findings, in its own words` }, ...findings.items.map(entry => element('div', { className: 'finding' }, element('dt', {}, entry.label), element('dd', {}, inlineMarkdown(entry.detail)))));
-}
-
-function inlineMarkdown(value) {
-  const node = markdown(value);
-  const only = node.children.length === 1 && node.firstElementChild?.tagName === 'P' ? node.firstElementChild : null;
-  return only ? element('span', {}, ...only.childNodes) : node;
-}
-
-function stepReport(step, foldAlways = false) {
-  const summary = text(step.summary);
-  if (!summary) return null;
-  if (!foldAlways && summary.length <= shortReportLength && !summary.includes('\n')) return element('div', { className: 'step-summary small' }, markdown(summary));
-  const preview = step.preview || '';
-  return folded(`step:${step.id}`, { className: 'step-report' },
-    element('summary', {}, foldAlways || !preview ? null : element('span', { className: 'step-preview small' }, preview), element('span', { className: 'step-more small' }, 'Full report')),
-    element('div', { className: 'step-summary small' }, markdown(summary)));
-}
-
-/** The Roles of the session in order, each with its outcome, verdict, duration and summary. */
-export function stepsSection(current) {
-  const progress = progressOf(current);
-  if (!progress) return null;
-  if (!progress.steps.length) return element('section', { className: 'card steps', 'aria-labelledby': 'steps-heading' }, element('div', { className: 'section-heading' }, element('h2', { id: 'steps-heading' }, 'What the agents did')), element('p', { className: 'muted' }, progress.phase === 'ready' ? 'Nothing has run yet.' : 'No Role has started yet.'));
-  return element('section', { className: 'card steps', 'aria-labelledby': 'steps-heading' },
-    element('div', { className: 'section-heading' }, element('h2', { id: 'steps-heading' }, 'What the agents did'), element('span', {}, 'in order')),
-    element('ol', { className: 'step-list' }, ...progress.steps.map(step => element('li', { className: `step step-${step.state}` },
-      element('div', { className: 'step-head' },
-        element('strong', {}, step.role), element('span', { className: 'access' }, step.mode === 'read' ? 'reader' : 'writer'),
-        pill({ label: step.label, tone: step.tone, glyph: 'circle', live: step.state === 'working', ...(step.state === 'cut_off' ? { title: `Still working when the session stopped${step.finishedAt ? ` at ${time(step.finishedAt)}` : ''}` } : {}) }),
-        step.verdict ? pill({ label: step.verdict.recorded ? step.verdict.label : `${step.verdict.label}, not recorded`, tone: step.verdict.recorded ? step.verdict.tone : 'neutral', title: step.verdict.recorded ? 'An agent verdict is evidence, not a human review.' : 'Said in its last message before it was interrupted; Unfold did not record it as a finished review.' }) : null,
-        element('span', { className: 'step-time num muted' }, [step.startedAt ? time(step.startedAt) : '', step.seconds !== null ? duration(step.seconds) : ''].filter(Boolean).join(' · '))),
-      findingsList(progress, step),
-      stepReport(step, Boolean(progress.findings && progress.findings.role === step.role && step.mode === 'read'))))));
-}
-
-/** Cost and tokens per Role, from the gateway's requests or the Runs' own reports. Null when nothing was reported. */
-export function roleCostTable(progress) {
-  const roles = (progress.roles || []).filter(entry => entry.costUsd !== null || entry.inputTokens !== null);
-  if (!roles.length || progress.demo) return null;
-  const tokens = value => value === null ? notReported : compactCount(value);
-  const gateway = roles.some(entry => entry.source === 'gateway');
-  return element('div', { className: 'roles step-costs' },
-    element('h3', { id: 'role-costs-heading' }, 'Cost per role', element('span', { className: 'access' }, gateway ? 'observed by the gateway, not settled' : 'as each Run reported it')),
-    element('div', { className: 'table-scroll', role: 'region', 'aria-labelledby': 'role-costs-heading', tabindex: '0' },
-      element('table', { className: 'data-table' },
-        element('thead', {}, element('tr', {}, element('th', { scope: 'col' }, 'Role'), element('th', { scope: 'col', className: 'num' }, 'Runs'), element('th', { scope: 'col', className: 'num' }, 'Cost'), element('th', { scope: 'col', className: 'num' }, 'Tokens in'), element('th', { scope: 'col', className: 'num' }, 'Tokens out'))),
-        element('tbody', {}, ...roles.map(entry => element('tr', {},
-          element('th', { scope: 'row' }, entry.role, element('span', { className: 'access' }, entry.mode === 'read' ? 'reader' : 'writer')),
-          element('td', { className: 'num' }, count(entry.runs)),
-          element('td', { className: `num${entry.costUsd === null ? ' unknown' : ''}` }, entry.costUsd === null ? notReported : money(entry.costUsd)),
-          element('td', { className: 'num' }, tokens(entry.inputTokens)),
-          element('td', { className: 'num' }, tokens(entry.outputTokens))))))));
-}
-
-/** The change the session made: files and lines, the branch, the candidate and the pull request. Null before anything changed. */
-export function changeSection(current) {
-  const progress = progressOf(current);
-  if (!progress || gateList(current, progress)) return null;
-  const change = progress.change;
-  if (!change.files && !change.pullRequest && !change.candidate && !progress.checks.length) return null;
-  const counts = changeText(change);
-  return element('section', { className: 'card change', 'aria-labelledby': 'change-heading' },
-    element('div', { className: 'section-heading' }, element('h2', { id: 'change-heading' }, 'Change'), element('span', {}, change.pullRequest ? `Pull request #${change.pullRequest.number}` : change.candidate === 'ready' ? 'Captured for review' : progress.meta.live ? 'So far, from the Runs' : 'Not captured as a candidate')),
-    element('dl', { className: 'change-facts' },
-      counts ? fact('Files', element('span', { className: 'diff num' }, element('span', { className: 'files' }, plural(change.files, 'file')), change.added || change.removed ? element('span', { className: 'added' }, `+${change.added}`) : null, change.added || change.removed ? element('span', { className: 'removed' }, `−${change.removed}`) : null)) : null,
-      change.branch ? fact('Branch', element('code', {}, change.branch)) : null,
-      change.candidateText ? fact('Candidate', change.candidateText) : null,
-      progress.checks.length ? fact('Checks', element('ul', { className: 'checks' }, ...progress.checks.map(check => element('li', { className: `check check-${check.passed === true ? 'passed' : check.passed === false ? 'failed' : 'unknown'}`, title: check.output || check.name },
-        element('span', { className: 'check-mark', 'aria-hidden': 'true' }, check.passed === true ? '✓' : check.passed === false ? '✗' : '?'),
-        element('code', {}, check.name),
-        element('span', { className: 'sr-only' }, check.passed === true ? ' passed' : check.passed === false ? ' failed' : ' result not reported'))))) : null),
-    change.viewable && !progress.actions.some(entry => entry.id === 'view-change') ? element('div', { className: 'actions' }, sessionButton(progress, { id: 'view-change', label: 'View change' })) : null);
-}
-
-function timelineList(progress) {
-  return element('ol', { className: 'timeline-list small' }, ...progress.timeline.map(entry => element('li', { className: `timeline-entry tone-${entry.tone}` },
-    element('time', { className: 'num muted', datetime: entry.at }, time(entry.at, { seconds: true })),
-    element('span', {}, entry.text))));
-}
-
-/** Everything a person looks at only when investigating: the timeline, notes the checklist does not already say, cost per Role and Ploeg's own record. Folded. */
-export function detailsSection(current) {
-  const progress = progressOf(current);
-  if (!progress) return null;
-  const covered = new Set(gateList(current, progress) ? ['verdict', 'capture'] : []);
-  const notes = (progress.notes || []).filter(note => !covered.has(note.kind));
-  const costs = roleCostTable(progress);
-  const record = runsSection(current, { nested: true });
-  const parts = [
-    progress.timeline?.length ? element('div', { className: 'detail-part' }, element('h3', {}, 'What happened'), timelineList(progress)) : null,
-    notes.length ? element('div', { className: 'detail-part' }, element('h3', {}, 'Worth knowing'), element('ul', { className: 'fact-list small' }, ...notes.map(note => element('li', {}, note.text)))) : null,
-    costs,
-    record,
-  ].filter(Boolean);
-  if (!parts.length) return null;
-  const labels = [progress.timeline?.length ? 'timeline' : '', notes.length ? plural(notes.length, 'note') : '', costs ? 'cost per role' : '', record ? 'Ploeg\'s record' : ''].filter(Boolean).join(', ');
-  return element('section', { className: 'card details', 'aria-labelledby': 'details-heading' },
-    folded('details', { className: 'details-fold' },
-      element('summary', {}, element('h2', { id: 'details-heading', className: 'inline-heading' }, 'Details'), element('span', { className: 'muted small' }, ` · ${labels}`)),
-      ...parts));
-}
-
 /** The head card: the state, why, what to press, the facts and the cost per role. */
 export function headCard(current) {
-  const progress = progressOf(current);
-  if (progress) return progressCard(current, progress);
   const situation = ploegSituation(current);
   const reason = situation.reason;
   const primary = primaryAction(current);
@@ -655,7 +395,7 @@ function playRow(play) {
     text(play.branch) ? element('p', { className: 'small muted' }, 'Branch ', element('code', {}, play.branch)) : null);
 }
 
-/** The pull requests on the Run card, newest first, with their state, CI and human reviews. Null without plays. */
+/** The pull requests in the delivery facts, newest first, with their state, CI and human reviews. Null without plays. */
 export function pullRequestsSection(current) {
   const { card } = subject(current);
   const plays = (card?.plays || []).filter(play => play && amount(play.number)).sort((a, b) => b.number - a.number);
@@ -758,10 +498,9 @@ export function runGroups(detail) {
 }
 
 /** The Runs of the Work Item by Round, with the rest folded away after the first few. Null before a detail is loaded. */
-export function runsSection(current, { nested = false } = {}) {
+export function runsSection(current) {
   const { detail, item, demo } = subject(current);
   if (!detail) return null;
-  if (progressOf(current) && !nested) return null;
   const runs = detail.runs || [];
   const shift = latestShift(detail);
   const effort = shift ? effortText({ runs: runs.length, attempts: attemptsOf(detail, subject(current).card) }) : '';
@@ -785,9 +524,6 @@ export function runsSection(current, { nested = false } = {}) {
     element('ul', { className: 'run-list' }, ...group.runs.map(run => runRow(run, demo, item)))));
   const hidden = rest.reduce((total, group) => total + group.runs.length, 0);
   const body = [...list(visible), hidden ? folded('more-runs', { className: 'more-runs' }, element('summary', {}, `Show ${hidden} more ${hidden === 1 ? 'Run' : 'Runs'}`), ...list(rest, new Set(visible.map(group => group.key)))) : null];
-  if (nested) return element('div', { className: 'detail-part runs', 'aria-labelledby': 'runs-heading' },
-    element('h3', { id: 'runs-heading' }, 'As Ploeg records it', element('span', { className: 'access' }, `${plural(runs.length, 'Run')}; the session's Roles run inside it`)),
-    ...body);
   return element('section', { className: 'card runs', 'aria-labelledby': 'runs-heading' }, heading, ...body);
 }
 
@@ -820,12 +556,6 @@ function metaLine(parts) {
   return element('div', { className: 'task-meta' }, ...entries.flatMap((part, index) => index ? [element('span', { className: 'dot', 'aria-hidden': 'true' }, '·'), part] : [part]));
 }
 
-function headerPill(current, ploegMeta) {
-  const progress = progressOf(current);
-  if (!progress) return pill(ploegMeta, { title: 'State in Ploeg' });
-  return pill({ ...progress.meta, title: `${progress.meta.label} in Unfold; ${ploegMeta.label} in Ploeg` });
-}
-
 function trackerPill(status) {
   return pill(plain(status === 'open' ? 'Open' : status === 'closed' ? 'Closed' : 'Unknown'), { title: 'State in the tracker' });
 }
@@ -843,7 +573,7 @@ export function header(current) {
         element('h1', {}, item?.title || `Work Item ${current.workItemId}`),
         element('div', { className: 'toolbar' }, refresh, url && !servedHere(url, current) ? element('button', { type: 'button', 'data-open-url': url, title: url }, `Open in ${providerName(item.provider)} ↗`) : null)),
       metaLine([
-        item ? headerPill(current, workItemState(displayState(item, current.detail.events))) : null,
+        item ? pill(workItemState(displayState(item, current.detail.events)), { title: 'State in Ploeg' }) : null,
         item ? ticketLabel(item) : '',
         amount(item?.priority) && item.priority > 0 ? `priority ${item.priority}` : '',
         item?.updatedAt ? `updated ${relative(item.updatedAt)}` : '',
@@ -857,7 +587,7 @@ export function header(current) {
       element('h1', {}, task.title),
       element('div', { className: 'toolbar' }, refresh, task.url ? action(`Open in ${providerName(task.provider)} ↗`, 'open-tracker', { title: task.url }) : null)),
     metaLine([
-      item ? headerPill(current, workItemState(detail ? displayState(detail.item, detail.events) : item.state)) : trackerPill(task.status),
+      item ? pill(workItemState(detail ? displayState(detail.item, detail.events) : item.state), { title: 'State in Ploeg' }) : trackerPill(task.status),
       item && task.status !== 'open' ? `${task.status} in ${providerName(task.provider)}` : '',
       task.identifier || `#${task.id}`,
       task.priority ? `priority ${priorities[task.priority] || task.priority}` : '',
@@ -870,7 +600,6 @@ export function header(current) {
 function briefSection(current) {
   const work = isWork(current);
   const body = work ? current.detail?.item?.descriptionMarkdown ?? current.detail?.item?.description ?? '' : current.task.descriptionMarkdown ?? current.task.description ?? '';
-  if (work && progressOf(current) && text(body) === text(current.detail?.item?.title)) return null;
   const truncated = !work && current.task.descriptionTruncated;
   return element('section', { className: 'card brief', 'aria-labelledby': 'brief-heading' },
     element('div', { className: 'section-heading' }, element('h2', { id: 'brief-heading' }, 'Brief'), element('span', {}, truncated ? 'shortened · open the tracker for the full text' : work ? 'as Ploeg recorded it' : '')),
@@ -896,12 +625,9 @@ export function sections(current) {
     ...notices(current),
     header(current),
     headCard(current),
-    stepsSection(current),
-    changeSection(current),
     pullRequestsSection(current),
     accountSection(current),
     runsSection(current),
-    detailsSection(current),
     briefSection(current),
     footer(current),
   ].filter(Boolean);
@@ -913,25 +639,17 @@ function render() {
   if (!view) { app.replaceChildren(element('div', { className: 'loading', role: 'status' }, problem || 'Loading…')); return; }
   app.replaceChildren(...sections(view));
   const situation = ploegSituation(view);
-  const headline = situation.progress ? `${situation.progress.meta.label}. ${situation.progress.headline}` : situation.headline;
+  const { headline } = situation;
   if (headline !== spoken) { spoken = headline; announce(headline); }
 }
 
 document.addEventListener('click', event => {
   const link = event.target.closest('[data-open-url]');
   if (link) { bridge.postMessage({ type: 'open-url', url: link.dataset.openUrl }); return; }
-  const step = event.target.closest('[data-session-action]');
-  if (step) {
-    if (step.disabled) return;
-    if (['view-change', 'capture'].includes(step.dataset.sessionAction)) { viewed.add(step.dataset.session); remember(); }
-    busy = `session:${step.dataset.sessionAction}`; render();
-    bridge.postMessage(step.dataset.sessionAction === 'publish' ? { type: 'publish', session: step.dataset.session } : { type: 'session-action', action: step.dataset.sessionAction, session: step.dataset.session });
-    return;
-  }
   const button = event.target.closest('[data-action]');
   if (!button || button.disabled) return;
   const type = button.dataset.action;
-  if (type === 'take-back' || type === 'start-session' || type === 'checkout') { busy = type; render(); }
+  if (type === 'take-back' || type === 'checkout') { busy = type; render(); }
   bridge.postMessage({ type, id: button.dataset.id, team: button.dataset.team });
 });
 
@@ -961,15 +679,6 @@ window.addEventListener('message', event => {
   else if (message.type === 'idle') { busy = ''; render(); }
   else if (message.type === 'connection') { connected = Boolean(message.connected); render(); }
 });
-
-function tick() {
-  const now = Date.now();
-  for (const node of document.querySelectorAll('[data-since]')) {
-    const since = Number(node.dataset.since);
-    if (Number.isFinite(since)) node.textContent = elapsedClock((now - since) / 1000);
-  }
-}
-setInterval(tick, 1000);
 
 remember();
 render();

@@ -19,16 +19,6 @@ Intended behavior — Unfold never merges a pull request or deploys to productio
 
 **Also applies to:** Preview Environment, Acceptance
 
-## Binder
-
-### R18
-
-Intended behavior — a Binder is visible only to its owner, team pages only to the team, and a Client sees team aggregates only, never a named person's history.
-
-**Why:** Person-level views invite appraisal use, profiling and client pressure on named staff.
-
-**Also applies to:** Run Card, Client
-
 ## Budget
 
 ### R6
@@ -57,15 +47,23 @@ Intended behavior — Unfold never contacts a Client directly; questions for a C
 
 **Also applies to:** Agency, Refinement
 
-## Crack
+## Delivery Facts
 
-### R19
+### R17
 
-Intended behavior — a Crack needs human confirmation by the fixer and one person who is not the Steward, and the Steward may dispute it. Unfold may propose candidates but never applies a Crack on its own.
+Delivery Facts describe a change and never score a person. They never change what Ploeg authorizes, budgets or merges, and no view totals them per person. Intended behavior — they are never used in pay or performance reviews; Unfold states this in its terms and its works council pack.
 
-**Why:** Automatic bug-to-change tracing is wrong too often, and a wrong Crack on a signed card is a fairness incident.
+**Why:** A record of a change makes people care about it; a score of a person gets gamed, and in the Netherlands it needs works council consent.
 
 **Also applies to:** Steward
+
+### R18
+
+Intended behavior — a Client sees team aggregates only, never a named person's history.
+
+**Why:** Person-level views invite appraisal use, profiling and client pressure on named staff.
+
+**Also applies to:** Client
 
 ## Delivery Fee
 
@@ -95,18 +93,6 @@ A Model and Harness are implementation choices behind the working experience.
 
 **Why:** People should not have to change their way of organizing work merely to change an AI tool.
 
-**Also applies to:** Session
-
-## Pack
-
-### R20
-
-Intended behavior — a Pack is earned, never bought. Its random pulls are cosmetic, drawn from published odds, and cannot be re-rolled or traded; a pull never changes a Grade, a Rarity or any metric.
-
-**Why:** Randomness bought with money is the loot-box problem; cosmetic, earned and published pulls keep Packs clear of it.
-
-**Also applies to:** Grade, Rarity
-
 ## Result
 
 ### R10
@@ -129,41 +115,21 @@ A person initially accepts Results; automatic acceptance requires a separately a
 
 ### R22
 
-A Work Item has one Review. Unfold records no verdict of its own on a Candidate; the person reviews the pull request.
+A Work Item has one Review. Unfold records no verdict of its own on the change; the person reviews the pull request.
 
 **Why:** Two places to accept the same change let them disagree, and only the pull request is what merges.
 
-**Also applies to:** Candidate, Work Item
+**Also applies to:** Work Item
 
 ## Run
 
 ### R8
 
-Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. Current state — since 2026-10-14 a live Unfold refuses to start without Ploeg execution configured. Unfold's own engine, and its standalone broker code, remain until the migration to ploeg-worker is complete; no new execution features are added to that engine.
+Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. A live Unfold that is connected to no Ploeg starts, and starts no work. With several Ploegs, the one that has the Team is the Authority for its Runs (system ADR-0074). Unfold holds no engine of its own (Unfold ADR 0118).
 
 **Why:** One authority, one budget path and one revocable credential per Run; runner location does not decide who authorizes work.
 
-**Also applies to:** Work Item, Session
-
-## Run Card
-
-### R17
-
-A Run Card describes a change and never scores a person. Its state never changes what Ploeg authorizes, budgets or merges, and no shared view totals card data per person. Intended behavior — card data is never used in pay or performance reviews; Unfold states this in its terms and its works council pack.
-
-**Why:** A record of a change makes people care about it; a score of a person gets gamed, and in the Netherlands it needs works council consent.
-
-**Also applies to:** Steward, Grade
-
-## Session
-
-### R21
-
-People see Work Items, never Sessions. A Session's questions, permission requests, controls and Evidence show on its Work Item's page, and "session" on screen names only a Linked Session.
-
-**Why:** One piece of work is one thing to the person following it; "session" already names a Linked Session, and Ploeg forbids the word for a Shift.
-
-**Also applies to:** Work Item, Linked Session
+**Also applies to:** Work Item
 
 ## Shift
 
@@ -195,11 +161,9 @@ A research Result may satisfy its Work Item with convincing Evidence and a concl
 
 ### R7
 
-Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; repository-free conversation is not implemented in the current session API.
+Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; starting one without a repository is not implemented.
 
 **Why:** Asking questions and exploring ideas are supported work in their own right.
-
-**Also applies to:** Session
 
 ### R9
 
@@ -216,3 +180,11 @@ Work can create work. A Run may produce new Work Items: it can split a Work Item
 **Why:** Refining and dividing work is itself work; agents should do it under the same authority, budget and review as code.
 
 **Also applies to:** Follow-Up, Ready, Run
+
+### R21
+
+A Work Item has one page, wherever it was started. Its questions, controls and Evidence show there, and "session" names only a Linked Session.
+
+**Why:** One piece of work is one thing to the person following it; Ploeg forbids the word "session" for a Shift.
+
+**Also applies to:** Linked Session

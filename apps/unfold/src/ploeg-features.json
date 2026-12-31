@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "features": [
+    {
+      "id": "agent-per-list",
+      "name": "Choosing the agent of a connected list",
+      "since": "0.2.0-rc.239",
+      "uses": [
+        {"call": "POST /api/v1/operator/teams/{team}/tracker-bindings", "sends": {"harness": "opencode"}},
+        {"call": "PUT /api/v1/operator/teams/{team}/tracker-bindings/{id}", "sends": {"harness": "opencode"}}
+      ]
+    },
+    {
+      "id": "connection-per-repository",
+      "name": "Connecting one repository with its own account",
+      "since": "0.2.0-rc.249",
+      "uses": [
+        {"call": "PUT /api/v1/operator/targets/{key}", "sends": {"connection": "forge-2"}},
+        {"call": "POST /api/v1/operator/connection-flows/complete", "sends": {"project": "shop/web"}},
+        {"call": "POST /api/v1/operator/connection-flows/complete", "sends": {"reads": ["shop/api"]}}
+      ]
+    },
+    {
+      "id": "versions",
+      "name": "Letting several agents each build a version",
+      "since": "0.2.0-rc.274",
+      "uses": [
+        {"call": "POST /api/v1/operator/work-items", "sends": {"versionOf": "412"}},
+        {"call": "PUT /api/v1/operator/teams/{team}/tracker-bindings/{id}", "sends": {"versions": ["opencode"]}}
+      ]
+    },
+    {
+      "id": "change-proof",
+      "name": "The film and pictures of a change",
+      "since": "0.2.0-rc.276",
+      "uses": [
+        {"call": "GET /api/v1/operator/work-items/{id}/change-proof/{commit}/{file}"}
+      ]
+    },
+    {
+      "id": "agent-per-step",
+      "name": "Choosing an agent, a model and instructions for each step",
+      "since": "0.2.0-rc.277",
+      "uses": [
+        {"call": "POST /api/v1/operator/work-items", "sends": {"roles": [{"role": "implementer", "instructions": "Keep it small."}]}},
+        {"call": "PUT /api/v1/operator/teams/{team}/tracker-bindings/{id}", "sends": {"roles": [{"role": "implementer", "instructions": "Keep it small."}]}}
+      ]
+    },
+    {
+      "id": "when-stuck",
+      "name": "Choosing who takes over when an agent is stuck",
+      "since": "0.2.0-rc.287",
+      "uses": [
+        {"call": "PUT /api/v1/operator/teams/{team}/tracker-bindings/{id}", "sends": {"roles": [{"role": "implementer", "whenStuck": {"harness": "opencode"}}]}}
+      ]
+    },
+    {
+      "id": "agent-per-label",
+      "name": "Choosing an agent by the label of a task",
+      "since": "0.2.0-rc.289",
+      "uses": [
+        {"call": "PUT /api/v1/operator/teams/{team}/tracker-bindings/{id}", "sends": {"rolesByLabel": [{"label": "bug", "roles": [{"role": "implementer", "harness": "opencode"}]}]}}
+      ]
+    },
+    {
+      "id": "agent-trials",
+      "name": "Trying an agent on a share of the tasks",
+      "since": "0.2.0-rc.290",
+      "uses": [
+        {"call": "PUT /api/v1/operator/teams/{team}/tracker-bindings/{id}", "sends": {"roles": [{"role": "implementer", "trial": {"harness": "opencode", "ref": "agent-2", "tasks": 3}}]}}
+      ]
+    },
+    {
+      "id": "own-work",
+      "name": "Work a person does themselves",
+      "since": "0.2.0-rc.295",
+      "uses": [
+        {"call": "POST /api/v1/operator/own-work"},
+        {"call": "POST /api/v1/operator/work-items/{id}/own-work/pull-request"},
+        {"call": "POST /api/v1/operator/work-items/{id}/own-work/review"},
+        {"call": "POST /api/v1/operator/work-items/{id}/own-work/hand-over"},
+        {"call": "POST /api/v1/operator/work-items/{id}/own-work/finish"}
+      ]
+    },
+    {
+      "id": "own-computer",
+      "name": "Running a step on your own computer",
+      "since": "0.2.0-rc.298",
+      "uses": [
+        {"call": "POST /api/v1/operator/work-items/{id}/computer-run"},
+        {"call": "POST /api/v1/operator/work-items/{id}/computer-run/to-cluster"},
+        {"call": "POST /api/v1/operator/work-items", "sends": {"roles": [{"role": "implementer", "runsOn": "own-computer"}]}}
+      ]
+    },
+    {
+      "id": "choose-a-version",
+      "name": "Going on with one version before it is merged",
+      "since": "0.2.0-rc.302",
+      "uses": [
+        {"call": "POST /api/v1/operator/work-items/{id}/choose"}
+      ]
+    },
+    {
+      "id": "take-answer",
+      "name": "Finishing work on the agent's answer",
+      "since": "0.2.0-rc.305",
+      "uses": [
+        {"call": "POST /api/v1/operator/work-items/{id}/take-answer"}
+      ]
+    },
+    {
+      "id": "agent-health",
+      "name": "What went wrong in a Run, and how each agent does",
+      "since": "0.2.0-rc.308",
+      "uses": [
+        {"call": "GET /api/v1/operator/runs/{id}/tool-calls"},
+        {"call": "GET /api/v1/operator/agents"}
+      ]
+    }
+  ]
+}

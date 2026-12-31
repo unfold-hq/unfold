@@ -12,7 +12,7 @@ test('the shortcut table is unique, routes every g chord to a registered page an
   assert.equal(new Set(combos).size, combos.length, 'two shortcuts share keys');
   assert.equal(new Set(shortcuts.map(entry => entry.id)).size, shortcuts.length);
   const chords = shortcuts.filter(entry => entry.keys[0] === 'g');
-  assert.deepEqual(chords.map(entry => entry.keys[1]), ['n', 'w', 'p', 'r', 'a', 'i', 't', 's']);
+  assert.deepEqual(chords.map(entry => entry.keys[1]), ['n', 'w', 'p', 'r', 'a', 'i', 't']);
   for (const entry of chords) {
     assert.equal(entry.single, true);
     assert(findRoute(registry, entry.route), `g ${entry.keys[1]} goes to ${entry.route}, which no view serves`);
@@ -80,17 +80,16 @@ test('text fields keep their characters, while checkboxes and buttons do not cou
 test('the help dialog lists every shortcut once, with the component keycaps and button, and names Mod per platform', () => {
   const mac = shortcutsMarkup({ mac: true, singleKeys: true });
   const other = shortcutsMarkup({ mac: false, singleKeys: false });
-  assert.match(mac, /<kbd class="kbd">\/<\/kbd><\/span><span class="shortcut-then">or<\/span><span class="kbd-group"><kbd class="kbd">⌘<\/kbd><kbd class="kbd">K<\/kbd><\/span>/);
+  assert.match(mac, /<kbd class="kbd">\/<\/kbd><\/span><span class="kbd-joint">or<\/span><span class="kbd-group"><kbd class="kbd">⌘<\/kbd><kbd class="kbd">K<\/kbd><\/span>/);
   assert.match(other, /<kbd class="kbd">Ctrl<\/kbd><kbd class="kbd">K<\/kbd>/);
-  assert.match(mac, /<kbd class="kbd">g<\/kbd><\/span><span class="shortcut-then">then<\/span><span class="kbd-group"><kbd class="kbd">w<\/kbd>/);
+  assert.match(mac, /<kbd class="kbd">g<\/kbd><\/span><span class="kbd-joint">then<\/span><span class="kbd-group"><kbd class="kbd">w<\/kbd>/);
   assert.equal(mac.match(/Search and commands/g).length, 1, 'the palette is listed once');
-  assert.match(mac, /<button type="submit" class="button ghost icon-only sm" aria-label="Close keyboard shortcuts" title="Close"><svg[^]*?<\/svg><\/button>/, 'the help closes with the same × as every dialog');
-  assert.match(mac, /autofocus data-pref="singleKeyShortcuts"/);
+  assert.match(mac, /data-action="close-dialog"/, 'the help closes with the same × as every dialog');
+  assert.match(mac, /data-pref="singleKeyShortcuts"[^>]* autofocus/);
   assert.match(mac, /id="shortcuts-title">Keyboard shortcuts</);
-  assert.match(mac, /data-pref="singleKeyShortcuts" checked/);
-  assert.doesNotMatch(other, /data-pref="singleKeyShortcuts" checked/);
-  assert.match(mac, /Open the pull request or task<span class="shortcut-where"> · on Now and Work<\/span>/);
-  assert.doesNotMatch(mac, /shortcut-proposed/);
+  assert.match(mac, / checked data-pref="singleKeyShortcuts"/);
+  assert.doesNotMatch(other, / checked/);
+  assert.match(mac, /Open the pull request or task<[^]*?On Now and Work</);
   for (const entry of shortcuts) assert(mac.includes(entry.label.replaceAll('’', '’')), entry.id);
   assert.equal(keyLabel('Mod', true), '⌘');
   assert.equal(keyLabel('Mod', false), 'Ctrl');

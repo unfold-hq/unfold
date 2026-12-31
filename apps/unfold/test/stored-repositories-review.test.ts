@@ -9,19 +9,15 @@ import { Auth } from '../src/auth.ts';
 import { Store } from '../src/store.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
 import { TenantScope } from '../src/tenant-scope.ts';
-import { flagSettings, loadRegistry } from '../src/flags.ts';
-import { workspaceManifests } from '../src/runtime/kubernetes.ts';
-import { managedConfig } from '../src/runtime/workspace.ts';
 import type { Membership } from '../src/tenancy.ts';
-import type { AppConfig, Repository, Session, User } from '../src/types.ts';
+import type { AppConfig, Repository, User } from '../src/types.ts';
 
 const at = '2026-11-17T00:00:00.000Z';
 const clickup = 'https://api.clickup.com/api/v2';
-const agencyHome: Repository = { id: 'agency-home', name: 'Agency home', description: '', url: 'https://forge.example.test/agency/home.git', baseBranch: 'main', verify: [], tenant: 'agency' };
-const otherShop: Repository = { id: 'other-shop', name: 'Other shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [], tenant: 'other' };
+const agencyHome: Repository = { id: 'agency-home', name: 'Agency home', description: '', url: 'https://forge.example.test/agency/home.git', baseBranch: 'main', tenant: 'agency' };
+const otherShop: Repository = { id: 'other-shop', name: 'Other shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', tenant: 'other' };
 
 function enforcedWithStoredRepositories(config: AppConfig): void {
-  config.flags = flagSettings({ flags: { 'repositories.stored': { defaultVariant: 'on' } } }, loadRegistry(), {});
   config.tenancy = { enforce: true };
   config.repositories.push(agencyHome, otherShop);
 }
@@ -45,17 +41,6 @@ test('a stored repository may only name a public forge host the configuration us
   assert.equal((await request(app.url, '/api/repositories', { method: 'POST', cookie: olga, body: { tenant: 'agency', url: 'https://forge.example.test/agency/site' } })).status, 201);
 });
 
-test('a stored repository is cloned without the shared git secret, a configured one still with it', () => {
-  const config = { mode: 'live', dataDir: '/data', repositories: [], models: [{ id: 'code', name: 'Coding', providerId: 'gateway', modelId: 'coding' }], runtime: { kind: 'opencode', backend: 'kubernetes', timeoutMs: 20_000 }, litellm: { baseUrl: 'https://gateway.example/v1', adminUrl: 'https://gateway.example', masterKey: 'm', models: ['coding'], ttl: '4h' }, kubernetes: { namespace: 'workspaces', image: 'registry.example/agent:1', storageSize: '4Gi', cpu: '1', memory: '1Gi', gitSecretName: 'cluster-git' } } as unknown as AppConfig;
-  const session = { id: 'abc123', branch: 'unfold/abc123', ownerId: 'alice' } as Session;
-  const clone = (repository: Repository) => workspaceManifests(config, session, repository, { key: 'sk', alias: 'a', reference: 'a', budgetUsd: 1 }, { username: 'o', password: 'p' }, managedConfig(config)).find(item => item.kind === 'Pod')!.spec.initContainers[0].env as { name: string; valueFrom?: { secretKeyRef?: { name: string } } }[];
-  const configured: Repository = { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [] };
-  assert.ok(clone(configured).some(entry => entry.valueFrom?.secretKeyRef?.name === 'cluster-git'), 'a configured repository uses the shared secret');
-  const stored = clone({ ...configured, id: 'r-shop', url: 'https://attacker.example.net/acme/shop', stored: true });
-  assert.ok(!stored.some(entry => entry.valueFrom?.secretKeyRef?.name === 'cluster-git'), 'a stored repository never gets the shared secret');
-  assert.ok(!stored.some(entry => entry.name === 'GIT_ASKPASS'), 'and clones anonymously');
-});
-
 test('a Tenant cannot take over another Tenant\'s owner/name, and a stored repository is owned as soon as it syncs', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'unfold-scope-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -65,7 +50,6 @@ test('a Tenant cannot take over another Tenant\'s owner/name, and a stored repos
   const connections = new TrackerConnections(store, config, { enforced: true, log: () => undefined });
   const scope = new TenantScope(config);
   connections.onSync(() => scope.rebuild());
-  connections.joinStoredRepositories(true);
   const olga: User = { id: 'olga', name: 'olga', role: 'admin', memberships: admin('agency') };
 
   const hijack = connections.repositories.create(olga, { tenant: 'agency', url: 'https://forge.example.test/acme/shop-copy' });
@@ -86,7 +70,6 @@ test('a configured repository with a stored repository\'s id, or another Tenant\
   const store = new Store(path, { key });
   const config = { mode: 'live', dataDir: dir, taskSources: [], tenancy: { enforce: true }, repositories: [{ ...agencyHome }] } as unknown as AppConfig;
   const connections = new TrackerConnections(store, config, { enforced: true, log: () => undefined });
-  connections.joinStoredRepositories(true);
   const olga: User = { id: 'olga', name: 'olga', role: 'admin', memberships: admin('agency') };
   const stored = connections.repositories.create(olga, { tenant: 'agency', url: 'https://forge.example.test/agency/site' });
   connections.sync();
@@ -96,13 +79,13 @@ test('a configured repository with a stored repository\'s id, or another Tenant\
   const state = () => connections.list(olga)[0].sources.find(entry => entry.id === saved.id)!.state;
   assert.equal(state(), 'active');
 
-  config.repositories.splice(0, config.repositories.length, { ...agencyHome }, { id: stored.id, name: 'Taken', description: '', url: 'https://forge.example.test/other/taken.git', baseBranch: 'main', verify: [], tenant: 'other' });
+  config.repositories.splice(0, config.repositories.length, { ...agencyHome }, { id: stored.id, name: 'Taken', description: '', url: 'https://forge.example.test/other/taken.git', baseBranch: 'main', tenant: 'other' });
   connections.sync();
   assert.equal(state(), 'repository_missing', 'a configured id equal to the stored one does not take the source');
   assert.ok(!(config.taskSources ?? []).some(entry => entry.id === saved.id), 'and the source is not used');
 
   store.db.prepare('UPDATE tracker_connection_sources SET body=? WHERE id=?').run(JSON.stringify({ ...saved, repositoryId: 'foreign' }), saved.id);
-  config.repositories.splice(0, config.repositories.length, { ...agencyHome }, { id: 'foreign', name: 'Foreign', description: '', url: 'https://forge.example.test/other/foreign.git', baseBranch: 'main', verify: [], tenant: 'other' });
+  config.repositories.splice(0, config.repositories.length, { ...agencyHome }, { id: 'foreign', name: 'Foreign', description: '', url: 'https://forge.example.test/other/foreign.git', baseBranch: 'main', tenant: 'other' });
   connections.sync();
   assert.equal(state(), 'repository_missing', 'a repository of another Tenant is missing to the source');
   store.close();

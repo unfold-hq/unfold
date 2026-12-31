@@ -1,6 +1,6 @@
 # 0005 — One work authority across unattended and interactive delivery
 
-Date: 2026-09-09. Status: proposed for the governed delivery milestones.
+Date: 2026-09-09. Status: superseded by [ADR-0118](0118-the-session-engine-leaves-unfold.md).
 
 ## Context
 

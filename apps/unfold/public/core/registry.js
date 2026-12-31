@@ -44,7 +44,7 @@
  * and then awaits `load()` of every page, in registry order, whose id still equals `state.view`.
  *
  * Rendering: `render()` draws the view when `state.view` equals its `id`. The view `login` draws while signed
- * out and the view `sessions` draws for an unknown `state.view`.
+ * out, and Now draws for an unknown `state.view`.
  *
  * Events: `actions`, `forms`, `inputs` and `changes` map a name or selector to a handler. Each action and form
  * name belongs to exactly one view, and so does each input or change selector. `keys` are tried in registry
@@ -106,6 +106,27 @@ export function createRegistry(views) {
     }
   }
   return registry;
+}
+
+/**
+ * A registry in two parts: `now` holds the tables of `first` until `complete()` has fetched every view through `rest`, and
+ * the tables of all of them from then on. `complete()` fetches once; after a failure the next call tries again.
+ * @param {ViewDescriptor[]} first
+ * @param {() => Promise<ViewDescriptor[]>} rest
+ */
+export function createArrivingRegistry(first, rest) {
+  let registry = createRegistry(first);
+  let arriving;
+  return {
+    get now() { return registry; },
+    complete() {
+      arriving ??= rest().then(views => registry = createRegistry(views)).catch(error => {
+        arriving = undefined;
+        throw new Error('Unfold could not fetch this part of the app. It may just have been upgraded: reload the page.', { cause: error });
+      });
+      return arriving;
+    },
+  };
 }
 
 /**

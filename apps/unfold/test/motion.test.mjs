@@ -60,11 +60,9 @@ test('without a motion preference to read, the mark stays still', () => {
 test('the loading screen keeps flying until the application replaces it, and the brand link pops', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /flyWhileLoading\(document\.querySelector\('#app > \.boot'\)\)/);
-  assert.match(app, /popOnHover\(document, '\.app-brand, \.signin-brand'/);
+  assert.match(app, /popOnHover\(document, '\.app-brand, \.brand-panel'/);
 });
 
-test('landing a loop that reduced motion never started settles at once', async () => {
-  const loop = loopMark(null, null);
-  await loop.land();
-  await loop.stop();
+test('stopping a loop that reduced motion never started settles at once', async () => {
+  await loopMark(null, null).stop();
 });

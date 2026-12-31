@@ -5,6 +5,9 @@ const amount = value => typeof value === 'number' && Number.isFinite(value);
 const text = value => typeof value === 'string' ? value.trim() : '';
 const newer = (a, b) => { try { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; } catch { return 0; } };
 
+/** One shell argument in single quotes, safe for any text: `it's` becomes `'it'\''s'`. */
+export function shellQuote(text) { return `'${String(text).replace(/'/g, `'\\''`)}'`; }
+
 /**
  * Whether `name` is a branch Unfold offers to check out: a valid git branch name made of letters, digits and
  * `. _ - /` only, so the copied command never needs quoting and never reads as an option.
@@ -18,7 +21,7 @@ export function checkoutableBranch(name) {
 
 /**
  * The branch a Work Item's change is on: the latest Shift's, else the newest checkpoint's, else the newest pull
- * request's on its Run card (open ones first). `''` when Ploeg reported none Unfold can offer to check out.
+ * request's in its delivery facts (open ones first). `''` when Ploeg reported none Unfold can offer to check out.
  */
 export function workItemBranch(detail, card) {
   const shifts = [...(detail?.shifts || [])].sort(newer);
@@ -28,12 +31,31 @@ export function workItemBranch(detail, card) {
   return candidates.map(text).find(checkoutableBranch) || '';
 }
 
-/** What a person needs to check out a Work Item's branch: the branch and `owner/repo`, or null when either is missing or it is a demo. */
+/**
+ * Whether no agent can have pushed Ploeg's own branch yet. Ploeg names it when an attempt opens, but only a writer pushes it:
+ * without a pull request it is missing until a writer starts, and still when each writer changed nothing.
+ */
+function branchIsOnlyAName(branch, detail, card) {
+  if (!branch.startsWith('agent/') || !Array.isArray(detail?.runs) || detail.truncated?.runs) return false;
+  if (detail.item?.pullRequest || card?.plays?.length || (detail.checkpoints || []).some(entry => entry.prUrl)) return false;
+  return detail.runs.every(run => !run.writes || run.state === 'pending' || run.outcome === 'no_change_needed');
+}
+
+/** What a person needs to check out a Work Item's branch: the branch and `owner/repo`, or null when either is missing, no agent pushed it or it is a demo. */
 export function checkoutTarget(detail, card) {
   const target = detail?.item?.target;
   const branch = workItemBranch(detail, card);
-  if (detail?.demo || card?.demo || !branch || !text(target?.owner) || !text(target?.repo)) return null;
+  if (detail?.demo || card?.demo || !branch || !text(target?.owner) || !text(target?.repo) || branchIsOnlyAName(branch, detail, card)) return null;
   return { branch, owner: text(target.owner), repo: text(target.repo), baseBranch: text(target.baseBranch) };
+}
+
+/**
+ * The shell command that puts a clone on the `branch` a person works on themselves. The branch starts from `base` while
+ * nobody pushed it. Everything is fetched first, because an agent may have pushed it since the clone last looked.
+ */
+export function ownBranchCommand(branch, base) {
+  const name = shellQuote(branch);
+  return `git fetch origin && { git switch ${name} 2>/dev/null || git switch --no-track -c ${name} ${shellQuote(`origin/${base}`)}; }`;
 }
 
 /** The folder name of a worktree for `branch` beside a clone named `clone`: `shop` and `agent/vik-50` give `shop-agent-vik-50`. `''` when either is unusable. */
@@ -51,6 +73,17 @@ export function checkoutCommand(branch, remote = 'origin', repo = 'repo') {
   const folder = worktreeFolder(repo, branch);
   if (!folder || !/^[A-Za-z0-9._-]+$/.test(remote) || remote.startsWith('-')) return '';
   return `git fetch ${remote} ${branch} && git worktree add ../${folder} ${branch} && cd ../${folder} && git merge --ff-only ${remote}/${branch}`;
+}
+
+/**
+ * The shell command that brings the worktree `checkoutCommand` made to what an agent pushed since. An agent rebases and
+ * replaces its commits when it corrects them, so a fast-forward fails; this drops the replaced commits, puts a person's
+ * own on top and stops when there are uncommitted edits.
+ */
+export function updateCommand(branch, remote = 'origin', repo = 'repo') {
+  const folder = worktreeFolder(repo, branch);
+  if (!folder || !/^[A-Za-z0-9._-]+$/.test(remote) || remote.startsWith('-')) return '';
+  return `cd ../${folder} && git pull --rebase ${remote} ${branch}`;
 }
 
 /** The `vscode://` link that asks the Unfold extension to check out Work Item `workItemId`, read from the workbench at `origin`. */

@@ -46,8 +46,8 @@ function pr(extra: Partial<FactsPullRequest> = {}): FactsPullRequest {
   return {
     id: '1', forge: 'forgejo', owner: 'agency', repo: 'shop', number: 7, url: 'https://forge.example/agency/shop/pulls/7', shiftId: '1', branch: 'ploeg/1', baseBranch: 'main',
     state: 'merged', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: 'def', openedAt: iso(merged - 86_400_000), firstSeenAt: iso(merged - 86_400_000), mergedAt: iso(merged), mergedBy: 'ryan', closedAt: iso(merged), updatedAt: iso(merged),
-    additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+    additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
     ...extra,
   };
 }
@@ -57,15 +57,15 @@ function facts(id: string, repo: string, pull: Partial<FactsPullRequest> = {}): 
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: `https://tracker.example/tasks/${id}`, title: `Fix checkout ${id}`, state: 'done', team: 'silver', createdAt: iso(merged - 5 * 86_400_000), updatedAt: iso(merged), trackerCreatedAt: null, estimateSeconds: null, target: { forge: 'forgejo', owner, repo, baseBranch: 'main' }, epics: [], withdrawals: [] },
     activityAt: iso(merged), shifts: [], runs: [{ id: `${id}-r`, shiftId: '1', role: 'builder', round: 1, writes: true, state: 'finished', startedAt: iso(merged - 90_000_000), finishedAt: iso(merged - 86_400_000), outcome: 'pr_opened', links: [], authorizedUsd: 2, usage: { costUsd: 1 } }],
-    liveUsage: [], pullRequests: [pr({ owner, repo, url: `https://forge.example/${owner}/${repo}/pulls/${id}`, ...pull })], statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    liveUsage: [], pullRequests: [pr({ owner, repo, url: `https://forge.example/${owner}/${repo}/pulls/${id}`, ...pull })], statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
   };
 }
 
 const repositories: Repository[] = [
-  { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/agency/shop.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'acme' },
-  { id: 'blog', name: 'Blog', description: '', url: 'https://forge.example/agency/blog.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'globex' },
-  { id: 'site', name: 'Site', description: '', url: 'https://forge.example/other/site.git', baseBranch: 'main', verify: [], tenant: 'other' },
+  { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/agency/shop.git', baseBranch: 'main', tenant: 'agency', client: 'acme' },
+  { id: 'blog', name: 'Blog', description: '', url: 'https://forge.example/agency/blog.git', baseBranch: 'main', tenant: 'agency', client: 'globex' },
+  { id: 'site', name: 'Site', description: '', url: 'https://forge.example/other/site.git', baseBranch: 'main', tenant: 'other' },
 ];
 
 const admin: User = { id: 'adam', name: 'adam', role: 'admin', memberships: [{ kind: 'tenant', tenant: 'agency', role: 'admin' }, { kind: 'tenant', tenant: 'other', role: 'admin' }] };
@@ -79,17 +79,20 @@ function credential(t: TestContext) {
   return { name, key, secret };
 }
 
-function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: { enforce?: boolean; enabled?: (tenant: string) => boolean } = {}) {
+function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: { enforce?: boolean; } = {}) {
   const token = credential(t);
-  const settings = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: tmpdir(), agentEnvironment: [] })!;
+  const settings = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: tmpdir() })!;
   const definition = billingExporters.get('simplicate')!;
   const db = new DatabaseSync(':memory:');
   const clock = { now: Date.parse('2026-10-22T12:00:00Z') };
   const make = () => new BillingService(new BillingStore(db), {
     settings, definition, exporter: definition.create(settings.options, { fetch, env: process.env, dataDir: tmpdir(), timeoutMs: 500 }),
-    facts: { factsPage: async () => ({ facts: items, nextBefore: null }) },
+    facts: { factsPage: async ({ before, limit = 25 }) => {
+      const from = Number(before ?? 0);
+      return { facts: items.slice(from, from + limit), nextBefore: from + limit < items.length ? String(from + limit) : null };
+    } },
     tenants: new TenantScope({ repositories, taskSources: [], tenancy: { enforce: options.enforce ?? false } } as Pick<AppConfig, 'repositories' | 'taskSources' | 'tenancy'>),
-    enabled: async tenant => options.enabled ? options.enabled(tenant) : true, demo: false, now: () => clock.now, schedule: false, log: () => undefined,
+    demo: false, now: () => clock.now, schedule: false, log: () => undefined,
   });
   return { service: make(), make, db, clock, token };
 }
@@ -121,17 +124,35 @@ test('an accepted Work Item becomes one fixed-fee project service in the mapped 
   assert.equal(line.remoteId, 'service:1');
 });
 
-test('each Client’s lines go to its own project, switched-off Tenants get none, and lines start at the mapping date', async t => {
+test('work a person did themselves gets no line', async t => {
+  const simplicate = await fakeSimplicate(t);
+  const own = facts('42', 'shop');
+  own.workItem.ownWork = { startedAt: iso(merged - 80_000_000), handedOverAt: null };
+  const { service } = world(t, simplicate.apiUrl, [facts('41', 'shop'), own]);
+  map(service, 'acme', 'project:acme');
+  assert.equal((await service.sync()).added, 1);
+  assert.deepEqual(simplicate.requests.map(entry => entry.body.external_id), ['unfold:agency:41:acceptance']);
+});
+
+test('an accepted Work Item is billed however much work came after it', async t => {
+  const simplicate = await fakeSimplicate(t);
+  const later = Array.from({ length: 600 }, (_, index) => facts(String(5000 - index), 'blog'));
+  const { service } = world(t, simplicate.apiUrl, [...later, facts('41', 'shop')]);
+  map(service, 'acme', 'project:acme');
+  const { added, unmapped } = await service.sync();
+  assert.deepEqual({ added, unmapped }, { added: 1, unmapped: 600 });
+  assert.deepEqual(simplicate.requests.map(entry => entry.body.external_id), ['unfold:agency:41:acceptance']);
+});
+
+test('each Client’s lines go to its own project, a Tenant without a mapping gets none, and lines start at the mapping date', async t => {
   const simplicate = await fakeSimplicate(t);
   const items = [facts('41', 'shop'), facts('42', 'blog'), facts('43', 'site'), facts('44', 'shop', { mergedAt: '2026-09-20T09:00:00Z' })];
-  const { service } = world(t, simplicate.apiUrl, items, { enabled: tenant => tenant === 'agency' });
+  const { service } = world(t, simplicate.apiUrl, items);
   map(service, 'acme', 'project:acme', { since: '2026-10-01' });
   map(service, 'globex', 'project:globex', { price: { perTicket: '1200.00' } });
   const result = await service.sync();
   assert.equal(result.added, 2);
   assert.deepEqual(simplicate.requests.map(entry => [entry.body.project_id, entry.body.external_id, entry.body.price]).sort(), [['project:acme', 'unfold:agency:41:acceptance', 450], ['project:globex', 'unfold:agency:42:acceptance', 1200]]);
-  service.setMapping(admin, { tenant: 'other', target: { projectId: 'project:other', defaultServiceId: 'defaultservice:fixed' }, price: { perTicket: 10 }, since: '2026-10-01' });
-  assert.equal((await service.sync()).added, 0, 'billing.export is off for Tenant other');
 });
 
 test('a rate limit and a refused connection are retried with backoff; a server error is uncertain and waits for a person', async t => {
@@ -300,7 +321,7 @@ test('the file exporter writes one UBL 2.1 JSON line and one CSV record per line
   const directory = await mkdtemp(join(tmpdir(), 'unfold-billing-files-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const definition = billingExporters.get('file')!;
-  const settings = definition.settings({ directory }, { env: {}, dataDir: directory, agentEnvironment: [] });
+  const settings = definition.settings({ directory }, { env: {}, dataDir: directory });
   const exporter = definition.create(settings, { fetch, env: {}, dataDir: directory, timeoutMs: 1000 });
   const line: BillingLine & { unitPriceCents: number } = { key: 'unfold:agency:41:acceptance:reversal', kind: 'reversal', tenant: 'agency', client: 'acme', workItemId: '41', externalRef: 'VIK-41', title: '=Fix, "checkout"', workItemUrl: null, acceptance: { kind: 'approved', at: '2026-10-20T09:00:00Z', pullRequestUrl: 'https://forge.example/pulls/41' }, size: 'M', quantity: -1, unitPriceCents: 45000, currency: 'EUR', reversal: { reverses: 'unfold:agency:41:acceptance', reason: 'Defect in AC 1', revertUrl: null, at: '2026-10-22T09:00:00Z', by: 'adam' } };
   await exporter.send(line, { reference: 'ACME-01' });
@@ -325,14 +346,13 @@ test('the file exporter writes one UBL 2.1 JSON line and one CSV record per line
 
 test('billing settings take the credential only from the environment, refuse unknown fields and never run in the demo', () => {
   const env = { BILLING_TOKEN: `${randomBytes(8).toString('hex')}:${randomBytes(8).toString('hex')}` } as NodeJS.ProcessEnv;
-  const context = { env, dataDir: '/data', agentEnvironment: [] as string[] };
+  const context = { env, dataDir: '/data' };
   assert.equal(billingSettings(undefined, billingExporters, context), undefined, 'off by default');
   const settings = billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'BILLING_TOKEN' } }, billingExporters, context) as BillingSettings;
   assert.deepEqual(settings, { exporter: 'simplicate', options: { apiUrl: 'https://agency.simplicate.nl/api/v2', tokenEnv: 'BILLING_TOKEN' }, currency: 'EUR', syncMinutes: 15 });
   assert.throws(() => billingSettings({ exporter: 'moneybird' }, billingExporters, context), /billing\.exporter must be one of simplicate, file/);
   assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'BILLING_TOKEN', key: 'k' } }, billingExporters, context), /does not take key/);
   assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'MISSING' } }, billingExporters, context), /key:secret/);
-  assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'BILLING_TOKEN' } }, billingExporters, { ...context, agentEnvironment: ['BILLING_TOKEN'] }), /never enter an agent workspace/);
   assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { apiUrl: 'http://simplicate.example', tokenEnv: 'BILLING_TOKEN' } }, billingExporters, context), /https/);
   assert.throws(() => refuseDemoCredentials({ billing: { exporter: 'file' } }, {}), /Demo mode gives every visitor admin; it cannot use billing/);
   assert.throws(() => billingTarget({ projectId: 'p' }, billingExporters.get('simplicate')!.targetFields), /Simplicate service id is required/);
@@ -347,7 +367,7 @@ test('the billing routes are for administrators, answer the demo plainly, and do
   const token = credential(t);
   const server = await application('live', config => {
     config.repositories = [...config.repositories, ...repositories];
-    config.billing = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl: simplicate.apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: config.dataDir, agentEnvironment: [] });
+    config.billing = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl: simplicate.apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: config.dataDir });
   });
   t.after(() => server.close());
   const password = randomBytes(24).toString('hex');
@@ -383,7 +403,7 @@ test('the billing routes are for administrators, answer the demo plainly, and do
 });
 
 test('a route that is not a billing route answers 404, and an unconfigured billing refuses changes', async () => {
-  const service = new BillingService(new BillingStore(new DatabaseSync(':memory:')), { tenants: new TenantScope({ repositories: [], taskSources: [] } as unknown as AppConfig), enabled: async () => false, demo: false, schedule: false });
+  const service = new BillingService(new BillingStore(new DatabaseSync(':memory:')), { tenants: new TenantScope({ repositories: [], taskSources: [] } as unknown as AppConfig), demo: false, schedule: false });
   await assert.rejects(billingRoute(service, admin, 'GET', '/api/billing/elsewhere', new URLSearchParams(), async () => ({})), { status: 404 });
   await assert.rejects(billingRoute(service, admin, 'PUT', '/api/billing/mappings', new URLSearchParams(), async () => ({})), { code: 'billing_unconfigured' });
 });

@@ -1,0 +1,238 @@
+---
+import {
+  billedByHour,
+  billedLess,
+  HOURLY_RATE,
+  HOURS,
+  HOURS_BEFORE,
+  TASK_PRICE,
+} from '../../data/invoice-example.ts';
+import { LOCALE_TAGS, type Locale } from '../../i18n/config.ts';
+import { fill } from '../../i18n/fill.ts';
+import { dictionary } from '../../i18n/index.ts';
+import { euros } from '../../lib/euros.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { invoices: t } = dictionary(locale).scenes;
+const { example } = dictionary(locale).merge;
+const amount = (value: number) => euros(value, LOCALE_TAGS[locale]);
+const sooner = HOURS.filter((hours) => hours < HOURS_BEFORE);
+---
+
+<div>
+  <form class="invoices" autocomplete="off">
+    <fieldset>
+      <legend>{t.question}</legend>
+      <div class="choices">
+        {HOURS.map((hours) => <label class="choice">
+          <input type="radio" name="hours" value={hours} checked={hours === HOURS_BEFORE} />
+          <span>{fill(t.hours, { hours: String(hours) })}</span>
+        </label>)}
+      </div>
+    </fieldset>
+    <div class="papers">
+      <div class="by-hour">
+        <div class="gap" aria-live="polite">
+          {sooner.map((hours) => <p data-hours={hours}>
+            {fill(t.less, { amount: amount(billedLess(hours)) })}
+          </p>)}
+        </div>
+        <div class="paper">
+          <p class="kind type-small">{t.hourly}</p>
+          <p class="task">{t.task}</p>
+          <ul aria-hidden="true">
+            {Array.from({ length: HOURS_BEFORE }, () => <li>
+              <span>{t.hour}</span><span>{amount(HOURLY_RATE)}</span>
+            </li>)}
+          </ul>
+          <div class="total">
+            <span>{t.total}</span>
+            <span class="amounts">
+              {HOURS.map((hours) => <span data-hours={hours}>{amount(billedByHour(hours))}</span>)}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="paper by-task">
+        <p class="kind type-small">{t.fixed}</p>
+        <p class="task">{t.task}</p>
+        <p class="line"><span>{t.one}</span><span>{amount(TASK_PRICE)}</span></p>
+        <p>{t.approved}</p>
+        <div class="total yours"><span>{t.total}</span><span>{amount(TASK_PRICE)}</span></div>
+      </div>
+    </div>
+  </form>
+  <p class="caption">{example}</p>
+</div>
+
+<style is:global>
+  .invoices:has([value='12']:checked) [data-hours='12'],
+  .invoices:has([value='8']:checked) [data-hours='8'],
+  .invoices:has([value='4']:checked) [data-hours='4'] {
+    visibility: visible;
+    opacity: 1;
+  }
+</style>
+
+<style>
+  .invoices {
+    --row: 1.55rem;
+    --cut: 0rem;
+  }
+
+  .invoices:has([value='8']:checked) {
+    --cut: calc(4 * var(--row));
+  }
+
+  .invoices:has([value='4']:checked) {
+    --cut: calc(8 * var(--row));
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0 0 var(--space-5);
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+    text-wrap: balance;
+  }
+
+  .papers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .by-hour {
+    display: grid;
+  }
+
+  .by-hour > * {
+    grid-area: 1 / 1;
+  }
+
+  .paper {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--border-strong);
+    background: var(--bg-raised);
+    font-size: var(--text-sm);
+    line-height: var(--leading-small);
+  }
+
+  .by-hour .paper {
+    clip-path: inset(0 0 var(--cut) 0);
+    transition: clip-path var(--duration-slow) var(--ease-out);
+  }
+
+  .kind {
+    color: var(--fg-muted);
+  }
+
+  .task {
+    min-height: 2lh;
+    margin-block: var(--space-1) var(--space-3);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+    text-wrap: balance;
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  li,
+  .line,
+  .total {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    max-width: none;
+    border-top: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+
+  li {
+    align-items: center;
+    height: var(--row);
+    color: var(--fg-muted);
+  }
+
+  .total {
+    margin-top: auto;
+    margin-inline: calc(-1 * var(--space-4));
+    margin-bottom: calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+    border-top: 2px solid var(--fg);
+    font-size: var(--text-base);
+    font-weight: var(--weight-heading);
+    white-space: nowrap;
+  }
+
+  .by-hour .total {
+    background: var(--bg-raised);
+    border-bottom: var(--border-width) solid var(--border-strong);
+    translate: 0 calc(-1 * var(--cut));
+    transition: translate var(--duration-slow) var(--ease-out);
+  }
+
+  .amounts {
+    display: grid;
+    justify-items: end;
+  }
+
+  .amounts > span,
+  .gap > p {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+
+  .line {
+    align-items: center;
+    min-height: var(--row);
+  }
+
+  .gap {
+    display: grid;
+    align-content: end;
+    padding: var(--space-3) var(--space-2) var(--space-1) 0;
+  }
+
+  .gap > p {
+    align-self: end;
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+    text-wrap: balance;
+  }
+
+  @media (max-width: 40rem) {
+    .papers {
+      gap: var(--space-2);
+    }
+
+    .paper {
+      padding: var(--space-3);
+    }
+
+    .total {
+      margin-inline: calc(-1 * var(--space-3));
+      margin-bottom: calc(-1 * var(--space-3));
+      padding-inline: var(--space-3);
+    }
+  }
+</style>

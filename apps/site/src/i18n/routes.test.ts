@@ -1,8 +1,14 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 
-import { AUDIENCES } from '../data/catalogue.ts';
-import { AUDIENCE_ROUTES, ROUTES, alternatesFor, routePath } from './routes.ts';
+import {
+  alternatesFor,
+  articleKey,
+  audienceKey,
+  featureKey,
+  routePath,
+  sectionOf,
+} from './routes.ts';
 
 describe('routes', () => {
   test('English lives at the root and Dutch under /nl', () => {
@@ -19,24 +25,29 @@ describe('routes', () => {
     ]);
   });
 
-  test('the audience, feature and integration pages live at the same path in both locales', () => {
-    assert.equal(routePath('features', 'en'), '/features');
-    assert.equal(routePath('integrations', 'nl'), '/nl/integrations');
-    assert.equal(routePath('forAgencies', 'en'), '/for/agencies');
-    assert.equal(routePath('forPlatform', 'nl'), '/nl/for/platform');
+  test('a page lives at the same path in both locales', () => {
+    assert.equal(routePath('changes', 'en'), '/changes');
+    assert.equal(routePath('changes', 'nl'), '/nl/changes');
   });
 
-  test('every audience has its own page, and no two share one', () => {
-    const keys = AUDIENCES.map((audience) => AUDIENCE_ROUTES[audience]);
-    assert.equal(new Set(keys).size, AUDIENCES.length);
-    for (const key of keys) assert.match(ROUTES[key], /^\/for\/[a-z]+$/);
+  test('a page belongs to the part of the site it is listed in', () => {
+    assert.equal(sectionOf('try'), 'try');
+    assert.equal(sectionOf(articleKey('some-article')), 'articles');
+    assert.equal(sectionOf('desktopPrivacy'), 'desktop');
+    assert.equal(sectionOf(featureKey('steer')), 'features');
+    assert.equal(sectionOf(audienceKey('sales')), 'home');
   });
 
-  test('an audience page names both locales and an English x-default', () => {
-    assert.deepEqual(alternatesFor('forTeams', 'https://example.test'), [
-      { hreflang: 'en-GB', href: 'https://example.test/for/teams' },
-      { hreflang: 'nl-NL', href: 'https://example.test/nl/for/teams' },
-      { hreflang: 'x-default', href: 'https://example.test/for/teams' },
+  test('a page for one audience lives under /for in both locales', () => {
+    assert.equal(routePath(audienceKey('sales'), 'en'), '/for/sales');
+    assert.equal(routePath(audienceKey('sales'), 'nl'), '/nl/for/sales');
+  });
+
+  test('an article lives under /articles at the same path in both locales', () => {
+    assert.deepEqual(alternatesFor(articleKey('some-article'), 'https://example.test'), [
+      { hreflang: 'en-GB', href: 'https://example.test/articles/some-article' },
+      { hreflang: 'nl-NL', href: 'https://example.test/nl/articles/some-article' },
+      { hreflang: 'x-default', href: 'https://example.test/articles/some-article' },
     ]);
   });
 });

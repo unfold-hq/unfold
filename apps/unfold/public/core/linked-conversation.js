@@ -1,9 +1,3 @@
-import { escape } from './dom.js';
-import { card } from './ui.js';
-import { icon } from './icons.js';
-import { dateTime } from './format.js';
-import { markdown } from './markdown.js';
-
 /** How many entries the page keeps in memory: older ones drop off the top as new ones arrive. */
 export const conversationKept = 400;
 
@@ -29,31 +23,17 @@ export function mergedConversation(current, read) {
   return { entries: entries.slice(-conversationKept), cursor: read.cursor, truncated: (fresh ? read.truncated : known.truncated) || entries.length > conversationKept, reachable: true, reason: '' };
 }
 
-function entryRow(entry) {
-  const at = entry.at ? `<time class="meta" datetime="${escape(entry.at)}" title="${escape(dateTime(entry.at))}">${escape(dateTime(entry.at))}</time>` : '';
-  if (entry.kind === 'tool') return `<li class="linked-conversation-entry is-tool">${icon('terminal')}<span data-private class="linked-conversation-tool">${escape(entry.text)}</span></li>`;
-  const who = entry.kind === 'prompt' ? 'You' : 'Claude';
-  const body = entry.kind === 'prompt' ? `<p data-private class="linked-conversation-prompt">${escape(entry.text)}</p>` : `<div data-private class="prose linked-conversation-reply">${markdown(entry.text, { baseLevel: 4 })}</div>`;
-  return `<li class="linked-conversation-entry is-${entry.kind}"><p class="linked-conversation-who"><span class="field-label">${who}</span> ${at}</p>${body}</li>`;
-}
-
-/** The list of entries alone, which the page swaps in place on each refresh so the reader's scroll position holds. */
-export function conversationList(conversation) {
-  if (!conversation?.entries?.length) return '';
-  const older = conversation.truncated ? '<li class="linked-conversation-older meta">Older messages are on the machine that runs the session.</li>' : '';
-  return `${older}${conversation.entries.map(entryRow).join('')}`;
-}
-
 /**
- * The Conversation card of a Linked Session's page, for its owner only: the prompts, replies and tool calls read live
- * from the machine that runs it, and a plain reason when that machine does not answer. `conversation` is null while
- * the first read is on its way.
+ * The entries as a person reads them: each prompt and reply by itself, and the actions between two of them together.
+ * @returns {({ kind: 'prompt'|'reply', id: string, at?: string, text: string } | { kind: 'tools', id: string, entries: object[] })[]}
  */
-export function conversationCard(session, conversation) {
-  if (!session?.mine) return '';
-  const gap = conversation && !conversation.reachable ? `<p class="linked-conversation-gap meta" role="status">${escape(conversationGaps[conversation.reason] ?? conversationGaps.no_answer)}</p>` : '';
-  const entries = conversationList(conversation);
-  const body = !conversation ? '<p class="meta">Asking the session’s machine for its conversation…</p>'
-    : `${entries ? `<ol class="linked-conversation" id="linked-conversation-list" aria-live="polite" tabindex="0" aria-label="Conversation">${entries}</ol>` : conversation.reachable ? '<p class="meta">Nothing said yet.</p>' : ''}${gap}`;
-  return card({ id: 'linked-session-conversation', title: 'Conversation', subtitle: 'Read live from the machine that runs this session. Unfold passes it to you and keeps none of it.', icon: 'bot', body });
+export function conversationTurns(entries) {
+  const turns = [];
+  for (const entry of entries) {
+    const last = turns.at(-1);
+    if (entry.kind !== 'tool') turns.push(entry);
+    else if (last?.kind === 'tools') last.entries.push(entry);
+    else turns.push({ kind: 'tools', id: entry.id, entries: [entry] });
+  }
+  return turns;
 }

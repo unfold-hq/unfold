@@ -4,8 +4,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { ploegAccepted, ploegState } from '../src/ploeg.ts';
 import { Store } from '../src/store.ts';
-import { executionStates } from '../src/execution-authority.ts';
-import { auditEvent, closeReasonLabel, costStatuses, costStatusWord, executionStateText, failureReason, failureReasons, runOutcome, runOutcomes, runState, runStates, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
+import { auditEvent, closeReasonLabel, costStatusWords, costStatusWord, failureReason, failureReasons, runOutcome, runOutcomes, runState, runStates, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
 import { listReason } from '../public/core/reasons.js';
 import { findingAnswerKinds } from '../public/core/blackboard.js';
 import { workStages, stageLabels } from '../public/core/stages.js';
@@ -50,7 +49,7 @@ const literal = (text: string) => ploegSource.includes(`"${text}"`) || ploegSour
 function lifecycle(entity: string): string[] {
   const model = readFileSync(join(ploeg, 'docs/domain/model.yaml'), 'utf8');
   const start = model.search(new RegExp(`\\n  - name: ${entity}\\n    description:`));
-  assert(start >= 0, `apps/ploeg/docs/domain/model.yaml no longer describes the ${entity} entity. Update the execution-state set in ${table}.`);
+  assert(start >= 0, `apps/ploeg/docs/domain/model.yaml no longer describes the ${entity} entity. Update the operator_ audit events in ${table}.`);
   const block = model.slice(start, model.indexOf('relationships:', start));
   return [...new Set([...block.matchAll(/\{from: ([^,]+), to: ([^,]+),/g)].flatMap(match => [match[1], match[2]]).filter(state => state !== "'[start]'"))];
 }
@@ -61,7 +60,7 @@ const composedSuffixes: Record<string, string[]> = {
   'delivery.publication_': enumAt('operator-delivery.schema.json', '/$defs/operation/properties/state'),
 };
 
-const knownSets = ['work-item-state', 'run-state', 'run-outcome', 'verdict', 'failure-reason', 'close-reason', 'needs-human-reason', 'execution-state', 'run-cost-status', 'ask-cost-status', 'audit-event', 'finding-answer-status'];
+const knownSets = ['work-item-state', 'run-state', 'run-outcome', 'verdict', 'failure-reason', 'close-reason', 'needs-human-reason', 'run-cost-status', 'ask-cost-status', 'audit-event', 'finding-answer-status'];
 
 test('the translation table lists each value set once, each value once, and names Ploeg terms the glossary gives to Ploeg', () => {
   assert.deepEqual(words.sets.map(set => set.id).sort(), [...knownSets].sort(), `${table} must have exactly these sets; this test knows how to check each one`);
@@ -116,13 +115,6 @@ test('Unfold accepts every value Ploeg publishes and no value Ploeg does not', (
   for (const [list, file, pointer, source] of accepts) assert.deepEqual([...list].sort(), enumAt(file, pointer).sort(), `${source} must accept exactly the values of Ploeg's ${file} ${pointer}`);
   const publishedRefusalCodes = enumAt('operator-api.v1.schema.json', '/$defs/routeRefusal/properties/code');
   for (const code of ploegAccepted.refusalCodesAhead) assert(!publishedRefusalCodes.includes(code), `Ploeg's operator-api.v1.schema.json now publishes the route refusal code "${code}". Move it from apps/unfold/src/ploeg.ts \`refusalCodesAhead\` to \`refusalCodes\`.`);
-  const execution = sets['execution-state'];
-  for (const value of ploegExecutionStates) {
-    assert(executionStates.includes(value), `Ploeg's Operator Execution lifecycle (apps/ploeg/docs/domain/model.yaml) has the state "${value}", which apps/unfold/src/execution-authority.ts \`executionStates\` rejects. Add it there.`);
-    assert(row(execution, value), `Ploeg's Operator Execution lifecycle has the state "${value}". Add it to ${table}, set "execution-state".`);
-  }
-  for (const value of executionStates) assert(ploegExecutionStates.includes(value), `apps/unfold/src/execution-authority.ts \`executionStates\` accepts "${value}", which Ploeg's Operator Execution lifecycle does not have. Remove it there.`);
-  for (const entry of execution.values) assert(ploegExecutionStates.includes(entry.value), `${where(execution, entry.value)}: Ploeg's Operator Execution lifecycle does not have it. Remove the row.`);
 });
 
 test('codes Ploeg defines only in its code (close reasons, needs_human reasons, audit actions) still exist there, and every one Ploeg writes is listed', () => {
@@ -181,11 +173,11 @@ test('the screen label in the translation table is the one Unfold renders, and e
     }
   }
   for (const entry of sets['work-item-state'].values) {
-    const { current, stopped } = workStages({ state: entry.unfoldOnly ? 'done' : entry.value });
+    const { current, stopped } = workStages({ state: entry.unfoldOnly ? entry.mcp : entry.value });
     const stage = current ? `${stageLabels[current as keyof typeof stageLabels]}${stopped ? ' (stopped)' : ''}` : 'none: finished';
     assert.equal(entry.stage, stage, `${where(sets['work-item-state'], entry.value)}: the table's stage "${entry.stage}" differs from apps/unfold/public/core/stages.js ("${stage}")`);
   }
-  const chipOf = (text: string) => listReason({ state: 'needs_human', latestShift: { closeReason: text, closedAt: '2026-01-01T00:00:00Z' } })!.chip;
+  const chipOf = (text: string) => listReason({ state: 'needs_human', latestShift: { closeReason: text, closedAt: '2026-01-01T00:00:00Z', branch: text.startsWith('operator_') ? 'operator/1' : undefined } })!.chip;
   for (const id of ['close-reason', 'needs-human-reason']) {
     const set = sets[id];
     for (const entry of set.values) {
@@ -196,7 +188,6 @@ test('the screen label in the translation table is the one Unfold renders, and e
       assert.equal(Boolean(entry.gap), unworded, unworded ? `Unfold shows ${set.name} "${entry.value}" only as Ploeg's raw code. Word it in apps/unfold/public/core/states.js or reasons.js, or mark the row in ${table} as a known gap.` : `${where(set, entry.value)} is marked as a gap, but Unfold now words it. Remove its "gap".`);
     }
   }
-  for (const entry of sets['execution-state'].values) assert.equal(entry.label, executionStateText({ state: entry.value }), `${where(sets['execution-state'], entry.value)}: the label differs from apps/unfold/public/core/states.js \`executionStateText\``);
   const humanized = (action: string) => { const [head, ...rest] = action.split('.'); const words = (text: string) => text.replaceAll('_', ' ').trim(); return `${words(head)[0].toUpperCase()}${words(head).slice(1)}${rest.length ? `: ${words(rest.join('.'))}` : ''}`; };
   for (const entry of sets['audit-event'].values) {
     const shown = auditEvent({ action: entry.value }).label;
@@ -206,8 +197,8 @@ test('the screen label in the translation table is the one Unfold renders, and e
   }
   for (const id of ['run-cost-status', 'ask-cost-status']) {
     for (const entry of sets[id].values) {
-      assert(Object.hasOwn(costStatuses, entry.value), `apps/unfold/public/core/states.js \`costStatuses\` has no screen word for the cost status "${entry.value}"`);
-      assert.equal(entry.label, costStatusWord(entry.value), `${where(sets[id], entry.value)}: the table says "${entry.label}" but apps/unfold/public/core/states.js \`costStatuses\` says "${costStatusWord(entry.value)}"`);
+      assert(Object.hasOwn(costStatusWords, entry.value), `apps/unfold/public/core/states.js \`costStatusWords\` has no screen word for the cost status "${entry.value}"`);
+      assert.equal(entry.label, costStatusWord(entry.value), `${where(sets[id], entry.value)}: the table says "${entry.label}" but apps/unfold/public/core/states.js \`costStatusWords\` says "${costStatusWord(entry.value)}"`);
     }
   }
 });

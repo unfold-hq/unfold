@@ -74,6 +74,7 @@ test('each release lists the fragments its tag added, and a pull request that ch
   assert.equal(script('require', '--base', base).status, 0);
   assert.equal(script('notes', '--from', 'unfold-v0.4.0-rc.1', '--to', 'HEAD').out, '### Highlights\n\n- **A feature.**');
   git('tag', 'unfold-v0.4.0-rc.2');
+  git('tag', 'unfold-v0.4.0');
   writeFileSync(join(app, 'src', 'fix.ts'), 'export const fix = 1;\n');
   git('add', '.'); git('commit', '-q', '-m', 'fix(ui): tidy an internal name\n\nRelease-Note: none');
   assert.equal(script('require', '--base', 'unfold-v0.4.0-rc.2').status, 0);
@@ -82,5 +83,5 @@ test('each release lists the fragments its tag added, and a pull request that ch
   assert.equal(script('require', '--base', 'HEAD~1').status, 0);
   assert.equal(script('resolve').status, 0);
   const index = JSON.parse(readFileSync(join(app, 'changes', 'released.json'), 'utf8'));
-  assert.deepEqual(index.releases.map((release: { version: string; changes: string[] }) => [release.version, release.changes]), [['0.4.0-rc.2', ['feature']], ['0.4.0-rc.1', []]]);
+  assert.deepEqual(index.releases.map((release: { version: string; changes: string[] }) => [release.version, release.changes]), [['0.4.0-rc.2', ['feature']], ['0.4.0-rc.1', []]], 'the stable tag on the second candidate takes no note away from it');
 });

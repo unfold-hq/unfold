@@ -1,0 +1,17 @@
+{
+  "Added": "Nieuw",
+  "All releases on GitHub": "Alle releases op GitHub",
+  "Changed": "Gewijzigd",
+  "Deprecated": "Verouderd",
+  "Later": "Later",
+  "No release notes yet. Every release is listed with its commits on GitHub.": "Nog geen releasenotes. Elke release staat met zijn commits op GitHub.",
+  "Not released yet": "Nog niet uitgebracht",
+  "On GitHub": "Op GitHub",
+  "Reload": "Opnieuw laden",
+  "Removed": "Verwijderd",
+  "Security": "Beveiliging",
+  "Unfold {deployed} is deployed. Reload to use it.": "Unfold {deployed} is uitgerold. Laad opnieuw om hem te gebruiken.",
+  "Unfold {version} on GitHub": "Unfold {version} op GitHub",
+  "What changed since you last looked. You are on {version}.": "Wat er veranderde sinds je het laatst keek. Je zit op {version}.",
+  "You are on {version}.": "Je zit op {version}."
+}

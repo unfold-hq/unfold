@@ -33,8 +33,9 @@ Walkthrough's shape, its storage and the reviewing Run's check are Ploeg's
   an agent". Hunks a person wrote follow under "Written by a person". The counts
   come from the Agent Trace records of the Work Item's Linked Sessions and of
   the writing Run, for the pull request's head commit, through
-  `attributeHunks` and `aiHunksFirst` in `src/agent-trace-hunks.ts` (built, with
-  tests): a line two records claim counts once, a `human`, `mixed` or `unknown`
+  `attributeHunks` and `aiHunksFirst` (written in October and removed on
+  2026-12-30, because nothing used them; `git show c8a9de5f3:apps/unfold/src/agent-trace-hunks.ts`
+  holds them): a line two records claim counts once, a `human`, `mixed` or `unknown`
   range does not count, and the records' line numbers must refer to the diff's
   new side. Without a record the list keeps the diff's order and says no
   attribution was recorded; it never guesses. Records from any tool that writes

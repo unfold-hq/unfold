@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activities, activityMeta, activityOf, activityRules, activityTime, moveActivities, shellSegments } from '../public/core/activity.js';
 import { liveModel, movesOf } from '../public/live/model.js';
-import { activitySummary, traceLanes } from '../public/live/trace.js';
 import { scenarios } from '../public/live/fixtures.js';
 
 const shell = input => activityOf({ kind: 'execute', input }).activity;
@@ -57,6 +56,19 @@ test('a shell command is placed by what it does, not by the harness running it i
   for (const [expected, inputs] of Object.entries(cases)) for (const input of inputs) assert.equal(shell(input), expected, input);
 });
 
+test('a hand-off to Ploeg, a scratch file or a command the transcript cut off is no change to the repository', () => {
+  const cut = String.raw`printf '%s\n' '{"type":"Fact","body":"walking getPrevious() and reading ->response is what makes retry_after arrive`;
+  for (const input of [
+    String.raw`printf '%s\n' '{"type":"Fact","title":"The SDK wraps a 429, whose $response->header() carries it"}' >> "$PLOEG_NOTES_FILE" && echo done`,
+    cut,
+    'grep -n "Choice" src/fields.php | head; cat src/alias.php 2>/dev/nul',
+    'echo "x" > "/tmp/probe.txt"',
+    'cp /tmp/note.json "$PLOEG_NOTES_FILE"',
+  ]) assert.notEqual(shell(input), 'change', input);
+  assert.equal(shell('cat board.md | head -20; cp /tmp/outcome.json "$PLOEG_OUTCOME_FILE"'), 'ship');
+  for (const input of ['echo "a -> b" > "src/a.ts"', String.raw`printf don\'t > src/a.ts`, 'cp src/a.ts src/b.ts']) assert.equal(shell(input), 'change', input);
+});
+
 test('a chained command takes its strongest Activity and remembers every one it touched', () => {
   const placed = activityOf({ kind: 'execute', input: 'grep -n x src/a.ts && sed -i "s/x/y/" src/a.ts && npm test' });
   assert.deepEqual([placed.activity, placed.touched, placed.rule], ['change', ['explore', 'change', 'verify'], 'sed -i']);
@@ -108,14 +120,10 @@ test('moves split where the Activity changes and the summary leads with where th
   assert.deepEqual(moves[1].calls.map(call => call.rule), ['grep', 'sed read', 'rg']);
 });
 
-test('the live model and the trace speak in Activities for every scenario', () => {
+test('the live model speaks in Activities for every scenario', () => {
   for (const [name, scenario] of Object.entries(scenarios)) {
     const model = liveModel(scenario.input());
     if (!model.activity) continue;
-    const summary = activitySummary(model);
-    assert.match(summary, /\d+ calls?$/, name);
-    const svg = traceLanes(model, { scope: 'run' });
-    for (const key of ['Orient', 'Explore', 'Change', 'Verify', 'Ship']) assert.match(svg, new RegExp(`>${key}<`), `${name} draws the ${key} lane`);
-    assert.doesNotMatch(svg, />Shell</, `${name} no longer names the mechanism as a lane`);
+    assert.doesNotMatch(Object.keys(model.activity.calls).join(' '), /shell/i, name);
   }
 });

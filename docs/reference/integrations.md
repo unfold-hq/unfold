@@ -3,7 +3,7 @@ type: reference
 audience: [owner, operator, integrator]
 owner: unfold
 last_verified: 2026-11-19
-verified_by: "Generated from docs/integrations.yml, which also generates the site's integrations page (apps/site/src/data/integrations.json). scripts/docs.py checks every Ploeg-owned adapter against the pinned Ploeg bundle: provider names in apps/ploeg/pkg/provider, connection methods in pkg/connection/config.go, runtime connectors in cmd/ploegd/runtime_connections.go, and branch and reference forms in pkg/work/branch.go and cmd/ploegd/references.go. Statuses of Unfold-owned adapters were read against apps/unfold/docs/product/at-a-glance.md and apps/unfold/src on 2026-11-19."
+verified_by: "Generated from docs/integrations.yml, which also generates the names on the site's home page (apps/site/src/data/integrations.json). scripts/docs.py checks every Ploeg-owned adapter against the pinned Ploeg bundle: provider names in apps/ploeg/pkg/provider, connection methods in pkg/connection/config.go, runtime connectors in cmd/ploegd/runtime_connections.go, and branch and reference forms in pkg/work/branch.go and cmd/ploegd/references.go. Statuses of Unfold-owned adapters were read against apps/unfold/docs/product/at-a-glance.md and apps/unfold/src on 2026-11-19."
 ---
 
 # Integrations
@@ -26,8 +26,8 @@ Where the code lives. The agent pushes its branch there and opens the change for
 
 ## Every port { #ports }
 
-Unfold and Ploeg reach outside tools through ports: small interfaces with an adapter per tool behind them ([ADR-0050](../adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)). Each table lists a port's adapters, who owns each one, what it does, how you connect it and what it speaks on the wire. **Configuration** means the installation sets it in Ploeg's or Unfold's configuration. **At runtime** names the methods Ploeg's connection flows accept, so an administrator can connect it from Unfold's **Settings › Connections** where Unfold offers that step ([ADR-0060](../adr/adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)). The statuses mean what they mean on the site: Available is built and on once configured, In Labs is behind a feature flag that is off by default, Experimental is built but not yet proven against the real tool, and Planned is decided and not built.
+Unfold and Ploeg reach outside tools through ports: small interfaces with an adapter per tool behind them ([ADR-0050](../adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)). Each table lists a port's adapters, who owns each one, what it does, how you connect it and what it speaks on the wire. **Configuration** means the installation sets it in Ploeg's or Unfold's configuration. **At runtime** names the methods Ploeg's connection flows accept, so an administrator can connect it from Unfold's **Settings › Connections** where Unfold offers that step ([ADR-0060](../adr/adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)). Available is built and on once configured, In Labs is behind a feature flag that is off by default, Experimental is built but not yet proven against the real tool, and Planned is decided and not built.
 
-The marketing site's integrations page is generated from the same file, so a change here changes it too: edit [`docs/integrations.yml`](../integrations.yml), then run `mise run integrations`.
+The names under "Works with what you have" on the marketing site come from the same file, without what is only planned. To change either, edit [`docs/integrations.yml`](../integrations.yml), then run `mise run integrations`.
 
 {{ catalogue.ports }}

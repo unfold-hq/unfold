@@ -2,21 +2,23 @@ import { createHash } from 'node:crypto';
 import type { AppConfig } from './types.ts';
 import type { Links } from './links.ts';
 import { findLinkProvider } from './link-providers/index.ts';
+import { handOverGuide } from './held-tasks.ts';
+import { PloegError } from './ploeg.ts';
 import { findTaskProvider, taskProviders, type ScopeDescription, type ScopeEntry, type TaskProviderAdapter } from './task-providers/index.ts';
 import type { TaskRequest } from './task-providers/registry.ts';
 import { request, TaskError } from './task-providers/shared.ts';
-import { apiRoot, handoffUnsupported, listTasks, presentTask, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
+import { apiRoot, handoffUnsupported, listTasks, memberName, presentTask, trackerName, type HeldSource, type TaskPage, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
 
 /** How to make the tracker account Unfold acts as, in plain steps, when people may add a connection from the screen. */
 export type SetupServiceAccount = { noun: string; steps: string[]; docs: string; tokenLabel: string };
 /** A tracker a person can set a task source up for by name, with whether their account on it is linked, and how to make Unfold's own account there. */
-export type SetupProvider = { provider: string; label: string; linkProvider: string; linked: boolean; login?: string; levels: { kind: string; label: string }[]; serviceAccount?: SetupServiceAccount };
+export type SetupProvider = { provider: string; label: string; linkProvider: string; linked: boolean; login?: string; levels: { kind: string; label: string }[]; board?: true; serviceAccount?: SetupServiceAccount };
 /** The tracker connection a checked project would be saved under: the account Unfold hands tasks off as. */
 export type SetupConnection = { id: string; tenant: string; account?: string; token?: { token: string; tokenType?: 'bearer' } };
 /** One finding of a connection check, worded for a person: `ok`, `warning` (works, but read this) or `problem` (does not work), with the fix under a problem. */
 export type SetupCheck = { id: 'account' | 'project' | 'tasks' | 'handoff' | 'service'; status: 'ok' | 'warning' | 'problem'; title: string; text: string; fix?: string; code?: string };
 /** A task as the check previews it: what an import would read. */
-export type PreviewTask = { id: string; reference: string; title: string; url: string; excerpt: string; assignees: string[]; labels: string[]; dueAt?: string; descriptionTruncated?: true };
+export type PreviewTask = { id: string; reference: string; title: string; url: string; excerpt: string; assignees: string[]; labels: string[]; dueAt?: string; descriptionTruncated?: true; titleOnly?: true };
 /** The result of a connection check. `ok` is true when no check is a problem. */
 export type SetupResult = { ok: boolean; checks: SetupCheck[]; project?: ScopeDescription & { id: string }; preview: { tasks: PreviewTask[]; more: boolean }; account?: string };
 /** A checked project before it is registered: the check, the task sources already reading it, the connection it would be saved under, and a `taskSources` entry an administrator adds instead. */
@@ -27,12 +29,12 @@ const cacheSize = 500;
 const previewSize = 5;
 const cache = new Map<string, { at: number; value: unknown; headers: Headers }>();
 
-/** A request that answers a repeat of the same read within a minute from memory, so clicking back and forth through pickers spends little of the tracker's rate limit. */
-function cached(source: TaskSourceConfig): TaskRequest {
+/** A request that answers a repeat of the same read within a minute from memory, so clicking back and forth through pickers spends little of the tracker's rate limit. `fresh` always asks. */
+export function cached(source: TaskSourceConfig, { fresh = false } = {}): TaskRequest {
   return async (path, query = {}) => {
     const key = createHash('sha256').update(JSON.stringify([source.baseUrl, source.token ?? '', path, query])).digest('hex');
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < cacheTtlMs) return { value: hit.value, headers: hit.headers };
+    if (!fresh && hit && Date.now() - hit.at < cacheTtlMs) return { value: hit.value, headers: hit.headers };
     const answer = await request(source, path, query);
     if (cache.size >= cacheSize) cache.delete(cache.keys().next().value!);
     cache.set(key, { at: Date.now(), ...answer });
@@ -56,15 +58,16 @@ export function setupProviders(config: AppConfig, links: Links | undefined, user
       const linked = links?.describe(userId, link);
       const guide = adapter.setup!.serviceAccount;
       const serviceAccount = guide ? { serviceAccount: { noun: guide.noun, steps: [...guide.steps], docs: guide.docs, tokenLabel: guide.tokenLabel } } : {};
-      return [{ provider: adapter.name, label: adapter.label, linkProvider: link, linked: Boolean(linked?.linked), ...(linked?.login ? { login: linked.login } : {}), levels: [...adapter.setup!.levels], ...serviceAccount }];
+      return [{ provider: adapter.name, label: adapter.label, linkProvider: link, linked: Boolean(linked?.linked), ...(linked?.login ? { login: linked.login } : {}), levels: [...adapter.setup!.levels], ...(adapter.board ? { board: true as const } : {}), ...serviceAccount }];
     } catch { return []; }
   });
 }
 
-async function linkedSource(config: AppConfig, links: Links | undefined, userId: string, provider: string, project = ''): Promise<{ source: TaskSourceConfig; adapter: TaskProviderAdapter }> {
+/** A source that reads and writes `provider` with the person's own linked account; 409 `setup_unlinked` without one. */
+export async function linkedSource(config: AppConfig, links: Links | undefined, userId: string, provider: string, project = ''): Promise<{ source: TaskSourceConfig; adapter: TaskProviderAdapter }> {
   const { adapter, link, root } = setupTarget(config, provider);
   const token = links ? await links.token(userId, link) : undefined;
-  if (!token) throw new TaskError(409, 'setup_unlinked', `Link your ${adapter.label} account under Linked accounts first. Unfold looks through ${adapter.label} with it, so you see only what your account sees.`);
+  if (!token) throw new TaskError(409, 'setup_unlinked', `Link your ${adapter.label} account under Settings › Connections first. Unfold looks through ${adapter.label} with it, so you see only what your account sees.`);
   return { adapter, source: { id: 'setup', name: adapter.label, provider: adapter.name, baseUrl: root, project, repositoryId: '', executionOwner: 'interactive', token: token.token, ...(token.type === 'bearer' ? { tokenType: 'bearer' as const } : {}) } };
 }
 
@@ -84,6 +87,7 @@ function preview(source: TaskSourceConfig, task: TaskSnapshot): PreviewTask {
     labels: (task.labels ?? []).map(label => label.name),
     ...(task.dueAt ? { dueAt: task.dueAt } : {}),
     ...(task.descriptionTruncated ? { descriptionTruncated: true as const } : {}),
+    ...(task.titleOnly ? { titleOnly: true as const } : {}),
   };
 }
 
@@ -103,7 +107,7 @@ async function check(source: TaskSourceConfig, adapter: TaskProviderAdapter, plo
       if (account) result.account = account;
       checks.push({ id: 'account', status: 'ok', title: `${label} account`, text: account ? `Unfold reads as ${account}.` : `${label} accepted the token.` });
     } catch (error) {
-      checks.push(failed('account', `${label} account`, error, `Link your ${label} account again under Linked accounts, or ask an administrator to renew the connection's token.`));
+      checks.push(failed('account', `${label} account`, error, `Link your ${label} account again under Settings › Connections, or ask an administrator to renew the connection's token.`));
       return result;
     }
     try {
@@ -135,6 +139,29 @@ async function check(source: TaskSourceConfig, adapter: TaskProviderAdapter, plo
     checks.push(blocked ? { id: 'handoff', status: 'warning', title: 'Hand to Ploeg', text: blocked } : { id: 'handoff', status: 'ok', title: 'Hand to Ploeg', text: `Tasks here can be handed to a Ploeg Team. Ploeg must route this ${adapter.setup?.levels.at(-1)!.label ?? 'project'} too; Settings › Connections shows whether it does.` });
   }
   result.ok = !checks.some(entry => entry.status === 'problem');
+  return result;
+}
+
+/** Test connection for a source whose tracker connection Ploeg holds: whom it reads as, its first page of open tasks, and what a hand-over needs. */
+export async function testHeldSource(source: HeldSource, list: () => Promise<TaskPage>): Promise<SetupResult> {
+  const tracker = trackerName(source);
+  const checks: SetupCheck[] = [];
+  const result: SetupResult = { ok: false, checks, preview: { tasks: [], more: false }, ...(source.held.member ? { account: source.held.member } : {}) };
+  try {
+    const page = await list();
+    result.preview = { tasks: page.tasks.slice(0, previewSize).map(task => preview(source, task)), more: page.tasks.length > previewSize || Boolean(page.nextPage) };
+    const text = `Ploeg reads this List as ${memberName(source.held)}; Unfold holds no ${tracker} token.`;
+    checks.push(page.tasks.length
+      ? { id: 'tasks', status: 'ok', title: 'Open tasks', text: `${page.nextPage ? `${page.tasks.length} or more open tasks` : page.tasks.length === 1 ? 'One open task' : `${page.tasks.length} open tasks`} on the first page. ${text}` }
+      : { id: 'tasks', status: 'warning', title: 'Open tasks', text: `There are no open tasks yet. ${text}`, fix: `Add a task in ${tracker}, then check again.` });
+  } catch (error) {
+    if (!(error instanceof PloegError || error instanceof TaskError)) throw error;
+    checks.push({ id: 'tasks', status: 'problem', title: 'Open tasks', text: error.message, code: error.code });
+    return result;
+  }
+  const guide = handOverGuide(source, 'a task');
+  checks.push({ id: 'handoff', status: guide.ready ? 'ok' : 'warning', title: 'Hand to Ploeg', text: guide.text });
+  result.ok = true;
   return result;
 }
 

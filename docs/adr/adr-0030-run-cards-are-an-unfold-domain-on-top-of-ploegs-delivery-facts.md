@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: deprecated
 date: 2026-10-10
 decision-makers: Ryan Grippeling
 ---
@@ -121,8 +121,9 @@ The publisher is off until an operator turns on `cards.publishPullRequestComment
 
 ## More Information
 
-* Upgrade steps for operators: [Move Run cards from Ploeg to Unfold](../../apps/unfold/docs/operations/run-cards-upgrade.md).
-* Concept: [Run Cards](../concepts/run-cards.md).
+* Upgrade steps for operators: [Move Run cards from Ploeg to Unfold](https://github.com/unfold-hq/unfold/blob/827a26653/apps/unfold/docs/operations/run-cards-upgrade.md).
+* Concept: [Run Cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md).
 * 2026-10-10: accepted, superseding ADR-0028 and ADR-0029.
 * 2026-10-10: Ploeg PR ploeg-hq/ploeg#92 adds the facts the first contract lacked: the tracker board (`workItem.externalScope`), the admission time, checkpoints and budget holds. With them the parity replay matches all 120 cards. Unfold still reads facts without them from an older Ploeg.
 * 2026-10-10: Ploeg v0.2.0-rc.12 removes Ploeg's card code ([Ploeg ADR-0080](../../apps/ploeg/docs/adrs/0080-ploeg-keeps-no-run-card-code-and-removes-it-in-one-release.md)): its card routes and `card-legacy-export` answer 404, and its migration 0044 drops the card tables. Unfold pins rc.12 and removes the fallback and the import. Without facts, the card, card list and crack routes answer 503 `cards_facts_unavailable`, and nothing proxies Ploeg or logs `cards.facts_unavailable`. Unfold no longer calls the export or holds crack steps back with `cards_importing`. It keeps the imported rows and the `card_import` marker as history, and the Status page shows the recorded result when there is one. While its index is empty, the sweep reads the facts list once in place of the import's backfill. `cards-service.test.ts` now asserts the 503 without facts in place of the logged fallback. The golden fixtures stay as recorded, because Ploeg no longer has the code that wrote them.
+* 2026-12-30 — Deprecated: the owner had the cards removed, so there is no card domain left. Ploeg still supplies the delivery facts, and Unfold puts them together for the Work Item page ([Unfold ADR 0115](../../apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md)).

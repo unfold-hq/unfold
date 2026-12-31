@@ -95,7 +95,7 @@ Ranked by how often they happen times how much they decide trust, adoption or re
 | Understand | Work Item page | partly: problem and solution and the agent verdict; no combined summary of review, fixes and learnings |
 | Judge | forge, Work Item page, preview | partly: a "Before you merge" checklist; no diff in Unfold; previews not built |
 | Decide | forge | partly: approve and request changes happen on the forge; take over via a checkout link |
-| Rework or merge | Ploeg | works: requested changes start a new Shift; a merge moves the item to done |
+| Rework or merge | Ploeg | works: a submitted review with comments starts a new Shift; a merge moves the item to done |
 
 ### 2. See what needs me
 
@@ -138,6 +138,8 @@ Two entry points with one outcome: a person hands work over, or Ready work start
 | Check readiness | Tasks | missing |
 | See the terms | Tasks | missing: size, cap and reviewer are not shown before the hand-off |
 | Hand over | Tasks | works: one Team, refuses when another holds it; pull request #326 on the previous forge adds team pills, `h` and a live track |
+| Start without a ticket | Now, Work, command palette | works: one text with files; Team, repository and spend cap shown before the start |
+| Start from a project | Projects | works: goal, brief, proof in pull requests, files, repositories, Lists, Team and budget set once; the text and files reach every Run started there, and tracker work does not get them |
 | Start by policy | Ploeg | missing: only Run-created follow-ups can start themselves |
 | See it move | Tasks, Now | partly: In flight on Now in PR #326 |
 
@@ -269,7 +271,7 @@ Every stage is missing in Unfold: learnings exist only inside Ploeg. This journe
 | Stage | Where | Today |
 |---|---|---|
 | Find the change | Work, Runs, Activity | works |
-| See its chain | Work Item page, Activity | partly: events and Run cards exist, not one chain |
+| See its chain | Work Item page, Activity | partly: events and delivery figures exist, not one chain |
 | Export | — | missing for Ploeg work |
 | Settle | — | missing |
 

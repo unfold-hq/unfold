@@ -1,6 +1,6 @@
 # 0008 — Shared task connections and portable candidate handoff
 
-Date: 2026-09-09. Status: proposed for team adoption; implemented in the 0.2.0 prototype.
+Date: 2026-09-09. Status: accepted.
 
 ## Context
 
@@ -26,4 +26,4 @@ The task adapters and Kubernetes operations have fixture coverage; live account 
 
 Adopt canonical Ploeg WorkOrders before introducing unattended execution or cross-process claims. Add a trusted verifier/publisher and fenced takeover before automatic forge writes. Revisit snapshot storage for large repositories, Git LFS, submodules and retention requirements. Add membership-aware source authorization before serving mutually untrusted teams from one workbench.
 
-Evidence: [HTTP contract](../contracts/api.md), [connection setup](../operations/task-connections.md), [release walkthrough](../operations/iteration-0.2.0.md), [validation](../validation.md).
+Evidence: [HTTP contract](../contracts/api.md), [connection setup](../operations/task-connections.md), [release walkthrough](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/operations/iteration-0.2.0.md), [validation](../validation.md).

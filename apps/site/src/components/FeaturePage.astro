@@ -1,0 +1,39 @@
+---
+import { featureOf, type FeatureId } from '../data/features.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { featureKey } from '../i18n/routes.ts';
+import FeatureScene from './FeatureScene.astro';
+import MergeQuestion from './MergeQuestion.astro';
+import ProofPicture from './ProofPicture.astro';
+import StoryPage from './StoryPage.astro';
+import TaskPicker from './TaskPicker.astro';
+import WroteAbout from './WroteAbout.astro';
+
+interface Props {
+  locale: Locale;
+  id: FeatureId;
+}
+
+const { locale, id } = Astro.props;
+const words = dictionary(locale).features.pages[id];
+const page = { locale, routeKey: featureKey(id), words, also: featureOf(id).also };
+---
+
+{id === 'review' ? (
+  <StoryPage {...page}>
+    <MergeQuestion slot="moment" locale={locale} title={words.title} reader={words.reader} />
+    <ProofPicture slot="proof" locale={locale} id={id} />
+    <WroteAbout slot="also" locale={locale} id={id} />
+  </StoryPage>
+) : (
+  <StoryPage {...page}>
+    <FeatureScene slot="scene" locale={locale} id={id} />
+    {id === 'hand-off' ? (
+      <TaskPicker slot="proof" locale={locale} />
+    ) : (
+      <ProofPicture slot="proof" locale={locale} id={id} />
+    )}
+    <WroteAbout slot="also" locale={locale} id={id} />
+  </StoryPage>
+)}

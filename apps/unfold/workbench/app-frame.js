@@ -4,6 +4,7 @@ const params = new URLSearchParams(location.search);
 const key = params.get('key');
 const theme = params.get('theme');
 const violations = [];
+const loading = 'main [aria-busy="true"], main .skeleton-wrap';
 let turn = 0;
 document.addEventListener('securitypolicyviolation', event => violations.push(`${event.violatedDirective} blocked ${event.blockedURI || 'inline content'}`));
 
@@ -23,7 +24,7 @@ function quiet({ calm = 500, limit = 8000 } = {}) {
     observer.observe(document.querySelector('#app') ?? document.body, { subtree: true, childList: true });
     const tick = () => {
       const booting = !document.querySelector('main:not(.boot)') || document.querySelector('.boot');
-      const busy = booting || document.querySelector('main [aria-busy="true"]:not(.work-run-log-status), main .skeleton-wrap');
+      const busy = booting || [...document.querySelectorAll(loading)].some(element => !element.closest('details:not([open])'));
       if ((!busy && Date.now() - last >= calm) || Date.now() - started > limit) { observer.disconnect(); done(); return; }
       setTimeout(tick, 100);
     };

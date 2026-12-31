@@ -1,0 +1,18 @@
+.file-text {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.file-text mark {
+  padding: 0.1em 0.2em;
+  border-radius: var(--radius-sm);
+  background: var(--attention-bg-hover);
+  color: inherit;
+}
+
+.file-picture {
+  max-width: 100%;
+}

@@ -134,7 +134,7 @@ else {
 
 function chatFiles(contributions) {
   const relativePath = path => path.replace(/^\.\//, '').replace(/\/$/, '');
-  const files = [...(contributions.contributes?.chatSkills ?? []), ...(contributions.contributes?.chatInstructions ?? [])].map(entry => relativePath(entry.path));
+  const files = (contributions.contributes?.chatInstructions ?? []).map(entry => relativePath(entry.path));
   for (const plugin of contributions.contributes?.chatPlugins ?? []) {
     const pluginRoot = relativePath(plugin.path);
     files.push(`${pluginRoot}/plugin.json`);

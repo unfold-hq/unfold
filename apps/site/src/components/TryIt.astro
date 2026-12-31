@@ -1,0 +1,133 @@
+---
+import {
+  DEMO_PRACTICE_PATH,
+  DEMO_REPLAY_PATH,
+  DOCKER_IMAGE,
+  LOCAL_DEMO_URL,
+  SELF_HOST_GUIDE_URL,
+} from '../config/site.ts';
+import { IMAGE_VERSION } from '../data/releases.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import CodeLines from './CodeLines.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).try;
+const command =
+  IMAGE_VERSION &&
+  `docker run --rm \\\n  -p 127.0.0.1:4080:4080 \\\n  -e UNFOLD_MODE=demo \\\n  ${DOCKER_IMAGE}:${IMAGE_VERSION}`;
+---
+
+<section class="section" aria-labelledby="try-title">
+  <div class="container">
+    <h2 id="try-title">{t.title}</h2>
+    <div class="now">
+      <h3>{t.browser.title}</h3>
+      <p class="lede">{t.browser.text}</p>
+      <p class="now-act">
+        <a class="button button--primary" href={DEMO_PRACTICE_PATH}>{t.browser.action}</a>
+        <a href={DEMO_REPLAY_PATH}>{t.browser.more}</a>
+      </p>
+    </div>
+    <div class="split">
+      {command && <div class="way">
+        <h3>{t.docker.title}</h3>
+        <p>{t.docker.text} <a href={LOCAL_DEMO_URL}>{LOCAL_DEMO_URL.replace('http://', '')}</a>.</p>
+        <div class="command">
+          <CodeLines>
+            <pre
+              class="panel type-code"
+              tabindex="0"
+              role="region"
+              aria-label={t.docker.title}
+            ><code data-command>{command}</code></pre>
+          </CodeLines>
+          <button
+            type="button"
+            class="button button--secondary"
+            data-copy
+            data-copied={t.docker.copied}
+            hidden
+          >
+            <span aria-live="polite">{t.docker.copy}</span>
+          </button>
+        </div>
+      </div>}
+      <div class="way">
+        <h3>{t.cluster.title}</h3>
+        <p>{t.cluster.text}</p>
+        <a href={SELF_HOST_GUIDE_URL}>{t.cluster.action}</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  h3 {
+    margin-bottom: var(--space-3);
+  }
+
+  .now {
+    margin-block: var(--space-7);
+  }
+
+  .now-act {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    max-width: none;
+    margin-top: var(--space-5);
+  }
+
+  .way {
+    padding-top: var(--space-5);
+    border-top: var(--border-width) solid var(--border-strong);
+  }
+
+  .way > p {
+    margin-bottom: var(--space-4);
+    color: var(--fg-muted);
+  }
+
+  pre {
+    padding: var(--space-4);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .command .button {
+    margin-top: var(--space-3);
+  }
+
+  @media (max-width: 40rem) {
+    pre {
+      font-size: var(--text-code-sm);
+    }
+  }
+</style>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    const command = button.parentElement?.querySelector('[data-command]')?.textContent;
+    const label = button.querySelector('span');
+    if (!command || !label || !('clipboard' in navigator)) continue;
+    const idle = label.textContent;
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      navigator.clipboard
+        .writeText(command)
+        .then(() => {
+          label.textContent = button.dataset['copied'] ?? idle;
+          setTimeout(() => {
+            label.textContent = idle;
+          }, 2000);
+        })
+        .catch(() => undefined);
+    });
+  }
+</script>

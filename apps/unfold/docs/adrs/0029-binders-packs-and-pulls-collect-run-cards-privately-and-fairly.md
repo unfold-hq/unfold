@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0115
 date: 2026-10-01
 decision-makers: Ryan Grippeling
 review-by: 2026-10-31
@@ -7,9 +7,11 @@ review-by: 2026-10-31
 
 # Binders, packs and pulls collect Run cards privately and fairly
 
+**Update, 2026-12-30.** The cards left Unfold ([ADR 0115](0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md)), so this record describes what was. The code is in the Git history before that decision.
+
 ## Context and Problem Statement
 
-Run cards record one Work Item's change and its life in production ([ADR 0026](0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md)), and the forge skin draws them in 3D with a foil pattern and an earned finish ([ADR 0028](0028-the-forge-skin-renders-run-cards-in-3d-with-vendored-three-js.md)). The [Run cards concept](../../../../docs/concepts/run-cards.md) proposes the collection side: everyone involved in a card holds a copy with their role, a person keeps their copies in a **Binder**, a **Pack** hands them the cards they earned in a period, and a Team has a season page.
+Run cards record one Work Item's change and its life in production ([ADR 0026](0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md)), and the forge skin draws them in 3D with a foil pattern and an earned finish ([ADR 0028](0028-the-forge-skin-renders-run-cards-in-3d-with-vendored-three-js.md)). The [Run cards concept](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) proposes the collection side: everyone involved in a card holds a copy with their role, a person keeps their copies in a **Binder**, a **Pack** hands them the cards they earned in a period, and a Team has a season page.
 
 The owner decided the rules on 2026-10-01:
 
@@ -25,7 +27,7 @@ Ploeg proposes a card list endpoint for binders and packs, `GET /api/v1/operator
 
 * Privacy. A binder is readable by its owner only, an administrator included, and a team page names nobody.
 * Fairness, so packs stay clear of the loot-box rulings. Contents are earned, pulls are cosmetic, the odds are published before opening, and a pull is fixed, recorded and auditable. Nothing can be bought, re-rolled, traded or given away.
-* No ranking, streaks or comparisons ([concept guardrails](../../../../docs/concepts/run-cards.md#guardrails)), and no pressure: packs do not expire and nothing notifies or counts down.
+* No ranking, streaks or comparisons ([concept guardrails](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md#guardrails)), and no pressure: packs do not expire and nothing notifies or counts down.
 * Rarity stays open. No odds, pack or reveal reads it.
 * A demo says it is one and invents no spend ([Unfold ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)).
 * Every mutation has an authenticated identity and object authorization (the application's `AGENTS.md`).
@@ -48,8 +50,8 @@ Chosen option: "Unfold owns the collection". Card facts stay with Ploeg, which n
 
    A copy is a card whose roster names one of those logins. The copy's role is the first of developer, reviewer, QA, PO, acceptor and merger that the roster gives the person, or steward when the mapped login stewards a card without a roster role. A self-declared login that matches only a steward's name collects nothing.
 2. **Card source.** [`PloegClient.memberCards`](../../src/ploeg.ts) calls Ploeg's card list with the person's logins as `member` (at most 20) and `limit=50`, and pages by `nextBefore` until it is null, for at most six pages. A short or empty page with a cursor is not the end. An older Ploeg answers 404, and Unfold falls back to a bounded scan: up to four pages of each Team's Work Items, the 60 most recently updated, and their cards. The binder says so. Only cards in the person's Teams pass, by the same scope check as the Work Item page. The demo reads the demo cards; their roster roles and gates are sample data, and their descriptions say so.
-3. **Binder** (`#binder`, [`views/binder.js`](../../public/views/binder.js)). It shows the person's copies, newest moment first, with Team and role filters. Each thumbnail is a still forge frame: every thumbnail shares one WebGL renderer and one scene, drawn one after another into 2D canvases and cached ([`cards/thumbs.js`](../../public/cards/thumbs.js)). The focused card is drawn large by `<unfold-card>` and is the page's one live 3D card. A copy whose pull waits in an unopened pack sits in a sleeve. The readouts are personal only: cards, released, days live, days live added this quarter, mends. There is no comparison, average or rank. **Copies draw with the forge skin**, because pulls are forge cosmetics. The Work Item page, the team's view, keeps the skin its Work Target chose.
-4. **Moments.** Unfold derives a card's moments from its facts alone ([`src/packs.ts`](../../src/packs.ts) `cardMoments`):
+3. **Binder** (`#binder`, `views/binder.js`). It shows the person's copies, newest moment first, with Team and role filters. Each thumbnail is a still forge frame: every thumbnail shares one WebGL renderer and one scene, drawn one after another into 2D canvases and cached (`cards/thumbs.js`). The focused card is drawn large by `<unfold-card>` and is the page's one live 3D card. A copy whose pull waits in an unopened pack sits in a sleeve. The readouts are personal only: cards, released, days live, days live added this quarter, mends. There is no comparison, average or rank. **Copies draw with the forge skin**, because pulls are forge cosmetics. The Work Item page, the team's view, keeps the skin its Work Target chose.
+4. **Moments.** Unfold derives a card's moments from its facts alone (`src/packs.ts` `cardMoments`):
    * minted (its first Run);
    * each merged play;
    * released;
@@ -57,7 +59,7 @@ Chosen option: "Unfold owns the collection". Card facts stay with Ploeg, which n
    * each confirmed crack;
    * each mend.
 5. **Periods.** A pack's period is the ISO week (Monday 00:00 UTC). A Team can use sprints instead, set in Unfold's configuration as `cards.teams.<team> = { lengthDays: 7–42, anchor: "YYYY-MM-DD" }`. A pack id is `2026-W40` or `<team>~<sprint start>`.
-6. **Packs** (`#packs`, [`views/packs.js`](../../public/views/packs.js)):
+6. **Packs** (`#packs`, `views/packs.js`):
    * **Contents.** The pack for a person and a period holds every copy with at least one moment in that period, with those moments. The rest of the card's history is not in it.
    * **Sealing.** A pack seals when its period ends. The current period's pack shows as filling, with its count and the date it seals, and cannot be opened yet.
    * **Order.** Packs open in order, oldest first, so the order cannot be chosen to shape a pull. One pack per person per period is a database key.
@@ -71,7 +73,7 @@ Chosen option: "Unfold owns the collection". Card facts stay with Ploeg, which n
    * **Recording.** Unfold stores the pack and its pulls in one transaction (`card_packs`, `card_pulls`). A first pull is never replaced, and a second open is refused. The stored digest lets anyone with the key audit a pull; the HMAC input never leaves the server.
    * **Independence.** The odds read no rarity, grade, finish, role or person.
    * **Coverage.** The earned finish still sets the pattern's coverage: none while matte, then the frame, the art window, the whole card, gold edges and an orbiting border.
-8. **Rip ceremony** ([`cards/pack-scene.js`](../../public/cards/pack-scene.js)). This is a three.js scene in its own WebGL renderer.
+8. **Rip ceremony** (`cards/pack-scene.js`). This is a three.js scene in its own WebGL renderer.
    * **The pack.** A pillowed foil wrapper with crimped ends, a crinkle normal map, iridescence, the Unfold mark, the period and the card count. A demo pack is labelled "Demo pack · illustrative · no spend".
    * **Tearing.** The person tears the pack by dragging across its top edge, or with **Tear open**, Enter or Space. The cards deal face down, and each one reveals on click or Space.
    * **Anticipation.** It scales with the pull alone, never with the card: a rarer pattern or an extra charges longer and bursts bigger. Then come the flip, a foil wipe that previews the pattern before it settles to the earned coverage, particles and bloom, and a short title with the chance in nl-NL ("0,80% · 1 in 125").
@@ -79,8 +81,8 @@ Chosen option: "Unfold owns the collection". Card facts stay with Ploeg, which n
    * **Reduced motion.** Every step is instant, with no charge, particles or bloom swell.
    * **Sound.** WebAudio sound, synthesised and off by default, sits behind a switch.
    * **Without WebGL2.** A flat pack does the same in markup.
-9. **While you were away.** `card_binders` keeps when a person first opened their binder and the moment up to which they have seen their cards' news. The binder lists the moments since then, oldest first, at most 12, and marks them seen as soon as it loads, so nothing replays twice. With motion, it plays them on the focused card. `<unfold-card>` gained `asOf`, and [`cardAsOf`](../../public/cards/collection-model.js) undoes later facts, so the forge plays the finish rising (a new coverage tween), the crack and the mend. Skip ends it. With reduced motion the moments are a list.
-10. **Season** (`#season`, [`views/season.js`](../../public/views/season.js)). One Team's totals per calendar quarter, from its cards only:
+9. **While you were away.** `card_binders` keeps when a person first opened their binder and the moment up to which they have seen their cards' news. The binder lists the moments since then, oldest first, at most 12, and marks them seen as soon as it loads, so nothing replays twice. With motion, it plays them on the focused card. `<unfold-card>` gained `asOf`, and `cardAsOf` undoes later facts, so the forge plays the finish rising (a new coverage tween), the crack and the mend. Skip ends it. With reduced motion the moments are a list.
+10. **Season** (`#season`, `views/season.js`). One Team's totals per calendar quarter, from its cards only:
     * cards shipped;
     * days live added;
     * finish steps reached;
@@ -112,12 +114,12 @@ Proposed. The Unfold side is implemented against the card contract and fixtures,
 
 In `apps/unfold`, `mise exec -- npm test` pins:
 
-* [`test/packs.test.ts`](../../test/packs.test.ts): ISO weeks across year ends, sprint periods, settings validation, moments from facts, pack composition and the floor, copy roles, the odds summing to 10 000 over the sixteen forge patterns, HMAC determinism and auditability, and the pattern and extras following the odds independently over 60 000 draws. It also pins the season totals naming nobody and "Not collected yet" as null.
-* [`test/collection.test.ts`](../../test/collection.test.ts): logins per person, the administrator's mapped login first and the only one that stewards, the binder's copies, roles and personal readouts, seen markers that only move forward, packs that open in order, once and only after their period, the stored pull equal to the HMAC draw with upgrades keeping it, nobody (an administrator included) reading another person's packs, and the store creating its tables on an existing database without touching its rows.
-* [`test/api-collection.test.ts`](../../test/api-collection.test.ts): sign-in, the request header and methods; the demo routes with no spend; Ploeg's card list called with the person's own logins and paged past a short page; an administrator's `?user=` ignored; the HMAC input never sent; and the 404 fallback to the bounded scan.
-* [`test/collection-model.test.mjs`](../../test/collection-model.test.mjs): nl-NL odds, anticipation by pull only, words for pulls, packs, moments and periods, copies drawn with the forge and its alternate art, full art and gold signature, and `cardAsOf`.
+* `test/packs.test.ts`: ISO weeks across year ends, sprint periods, settings validation, moments from facts, pack composition and the floor, copy roles, the odds summing to 10 000 over the sixteen forge patterns, HMAC determinism and auditability, and the pattern and extras following the odds independently over 60 000 draws. It also pins the season totals naming nobody and "Not collected yet" as null.
+* `test/collection.test.ts`: logins per person, the administrator's mapped login first and the only one that stewards, the binder's copies, roles and personal readouts, seen markers that only move forward, packs that open in order, once and only after their period, the stored pull equal to the HMAC draw with upgrades keeping it, nobody (an administrator included) reading another person's packs, and the store creating its tables on an existing database without touching its rows.
+* `test/api-collection.test.ts`: sign-in, the request header and methods; the demo routes with no spend; Ploeg's card list called with the person's own logins and paged past a short page; an administrator's `?user=` ignored; the HMAC input never sent; and the 404 fallback to the bounded scan.
+* `test/collection-model.test.mjs`: nl-NL odds, anticipation by pull only, words for pulls, packs, moments and periods, copies drawn with the forge and its alternate art, full art and gold signature, and `cardAsOf`.
 
-`mise exec -- npm run test:browser` runs [`scripts/browser/collection.mjs`](../../scripts/browser/collection.mjs):
+`mise exec -- npm run test:browser` runs `scripts/browser/collection.mjs`:
 
 * card logins;
 * the binder with painted thumbnails, a focused card, filters and the once-only replay with Skip;
@@ -143,9 +145,9 @@ Re-evaluate when Ploeg ships the card list, when rarity is decided, when clients
 
 ## More Information
 
-* [Run cards concept](../../../../docs/concepts/run-cards.md): packs, who sees what, and the guardrails.
+* [Run cards concept](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md): packs, who sees what, and the guardrails.
 * Card contract P4 addendum: "Card list for binders and packs", Ploeg's `GET /api/v1/operator/cards`, proposed and built in parallel.
-* [HTTP contract](../contracts/api.md#card-collection): the collection routes.
+* [HTTP contract](https://github.com/unfold-hq/unfold/blob/827a26653/apps/unfold/docs/contracts/api.md#card-collection): the collection routes.
 * 2026-10-01: proposed with the Unfold side implemented against the card contract and fixtures.
 * 2026-10-01: [ADR 0032](0032-an-effects-director-plays-run-card-moments-once-by-tier-within-accessibility-rules.md) moves the rip ceremony's sound into the shared sound banks (`cards/effects/sound.js`, preference `cardSound` instead of `packSound`) and its particles into the shared store, has the rip hold the effects director and follow the Card motion preference, and has "While you were away" play through the director and move the seen marks of the cards it showed.
 * 2026-10-10: [root ADR-0030](../../../../docs/adr/adr-0030-run-cards-are-an-unfold-domain-on-top-of-ploegs-delivery-facts.md): binders, packs and team pages read Unfold's own card list: Ploeg's facts list filtered by member or Team, ordered by Unfold as Ploeg's card list was, plus the cards a login co-signed by mending them. With an older Ploeg the old card list and scan remain.

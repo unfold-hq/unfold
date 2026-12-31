@@ -1,0 +1,375 @@
+model {
+  start = process 'Get work started' {
+    description "Work can start from a ticket, in a conversation in Unfold or in someone's own Claude Code. All of them end in the same queue."
+    metadata {
+      begins "Someone has work for agents: a ticket, an idea or a client's message"
+      ends 'A Work Item is queued for a Team, or the ticket says why not'
+      flow 'in sequence'
+      checked '2026-12-30'
+      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/concepts/how-work-flows.md']
+    }
+
+    ticket = part 'Hand a ticket to a Team' {
+
+      pick = step 'Choose the ticket and the Team' {
+        description 'Unfold lists the open tickets of each connected board. It offers only Teams this person may use.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/task-handoff.ts#offered'
+          test 'unfold:apps/unfold/test/task-handoff.test.ts#"a board pinned to one Ploeg team offers only that team, because every assignment on it runs there"'
+        }
+      }
+
+      free = step 'Check that nobody else has it' {
+        description 'When Ploeg does not answer, nothing is handed over.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/task-handoff.ts#everyItem'
+        }
+      }
+
+      assign = step 'Assign the ticket to the Team' {
+        description '''
+          Unfold also leaves a comment with who handed it over. Assigning the ticket in the tracker itself does the same.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/tasks.ts#setTrackerAssignee'
+          test 'unfold:apps/unfold/test/task-handoff.test.ts#"hand-off assigns the team’s tracker user as the workbench, comments once and is idempotent"'
+        }
+      }
+
+      report = step 'Report the assignment' {
+        description 'Ploeg checks the signature and handles every message once.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#handleTrackerWebhook'
+        }
+      }
+
+      read-again = step 'Read a busy tracker again' {
+        description 'A tracker allows only so many questions a minute. Ploeg tries again after half a minute, waits longer each time, and stops after six tries.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/read_later.go#ReadLater'
+          test 'ploeg:pkg/httpapi/read_later_test.go#TestReadLaterWaitsLongerEachTimeAndGivesUpAloud'
+        }
+      }
+
+      catch-up = step 'Look for assignments that got lost' {
+        description '''
+          Ploeg compares each board with the last list it read, so a lost message does not lose the work.
+
+          **Watch out:** The first time, Ploeg only notes what is assigned. A ticket assigned before that must be assigned again.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/assignment_catchup.go#CatchUpAssignments'
+          test 'ploeg:pkg/httpapi/assignment_catchup_test.go#TestAnAssignmentWhoseWebhookWasLostIsHandedOverOnTheNextRead'
+        }
+      }
+    }
+
+    intake = part 'Take the ticket in or refuse it' {
+
+      copy = step 'Copy the ticket' {
+        description 'Ploeg keeps the title, text, labels and priority.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#mirror'
+        }
+      }
+
+      route = step 'Find the repository' {
+        description 'The board, the Team and a repo/ label decide which repository the work is for. It must be ready for agents.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#resolveTarget'
+        }
+      }
+
+      refuse = step 'Say on the ticket why not' {
+        description 'Nothing is queued and nothing is spent. Unfold also lists the refusal under Now for 14 days.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/server.go#refuseRoute'
+          test 'ploeg:pkg/httpapi/routing_test.go#TestIngestRefusalQueuesNothingAndTellsTheTicket'
+        }
+      }
+
+      queue = step 'Queue the Work Item' {
+        description 'Assigning a ticket that agents already work on updates its text. It does not start twice.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/store.go#IngestAssigned'
+        }
+      }
+
+      follow-edits = step 'Follow later edits' {
+        description 'Edits and comments by people reach the next Run. A Run that is busy reads that its task changed.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/tracker_changes.go#followEdit'
+          test 'ploeg:pkg/httpapi/tracker_changes_test.go#TestAnAnswerWrittenOnTheClickUpTaskReachesTheNextRun'
+        }
+      }
+    }
+
+    conversation = part 'Say it in the project' {
+
+      say = step 'Say what should change' {
+        description 'In their own words, for one thing or for several. Each person has a conversation of their own in the project. Nobody else reads it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/desk.ts#send'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"a message becomes pieces of work that wait for a button, and only the pressed one starts"'
+        }
+      }
+
+      put-ready = step 'Put each piece of work ready' {
+        description '''
+          A model reads the project and its work, and writes a title and a brief for each piece. The allowance for chat of the Team pays.
+
+          **Watch out:** Without a model the words of the person become one piece of work.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/offers.ts#offeringToolbox'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"without a model the words of the person are ready word for word, with the reason above them"'
+        }
+      }
+
+      press = step 'Press what should happen' {
+        description 'Nothing starts, stops or is sent before the press. When it would do something else by now, Unfold shows that first.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/desk.ts#decide'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"an offer that would do something else by now shows that first instead of doing it"'
+        }
+      }
+
+      keep = step 'Keep what was decided' {
+        description 'A decision for all later work becomes a note on the project, once the person says yes. Everything started there from then on gets it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-projects.ts#remember'
+          test 'unfold:apps/unfold/test/client-projects.test.ts#"what people decided on the way goes to every agent that starts there, and only people write or remove it"'
+        }
+      }
+
+      tell = step 'Say what became of the work' {
+        description 'When work this person started waits, is ready for review or ends, the conversation says so once. No model is asked.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/desk.ts#heard'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"what becomes of work started here comes back once per change, to the person who started it"'
+        }
+      }
+    }
+
+    without-ticket = part 'Start without a ticket' {
+
+      project = step 'Write the context in a project' {
+        description '''
+          A project holds a goal, a brief, files, repositories and a budget for one attempt. Everything started from it gets them.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-projects.ts#create'
+          test 'unfold:apps/unfold/test/client-projects.test.ts#"work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed"'
+        }
+      }
+
+      describe = step 'Describe the work' {
+        description 'Unfold offers only Teams this person may use and repositories that are ready. An agent people made can do one step. Several agents can each build the work, and Unfold says how many times that costs.'
+        metadata {
+          certainty 'observed'
+          source ['unfold:apps/unfold/src/start-work.ts#options', 'unfold:apps/unfold/src/start-agents.ts#startAgents']
+          test 'unfold:apps/unfold/test/start-work.test.ts#"the options name each Team with its Roles and spend cap, and only ready repositories the person reaches"'
+        }
+      }
+
+      allow = step 'Let AI clients start by themselves' {
+        description 'Optional, and off until a person turns it on for one project. They set how many jobs may start a day, the most for one attempt and the last day.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/start-permissions.ts#give'
+          test 'unfold:apps/unfold/test/start-permissions.test.ts#"a person allows exactly the text they read, and changing it replaces it without a fresh count"'
+        }
+      }
+
+      keep-ready = step 'Keep it ready for the person' {
+        description 'An AI client that cannot ask the person gets a link to give them. The work also waits on Now, and after ten minutes the person gets one notice. Nothing runs and nothing is spent.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/prepared-starts.ts#prepare'
+          test 'unfold:apps/unfold/test/prepared-starts.test.ts#"a start waits for its own person only, with everything they need to judge it"'
+        }
+      }
+
+      press-start = step 'Press Start' {
+        description 'In a browser, or from an AI client such as Claude. The client first shows the person what it starts and asks them to confirm, unless they allowed it on the project beforehand.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/start-work.ts#start'
+          test 'unfold:apps/unfold/test/start-work.test.ts#"work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an AI client without the confirmation of the person"'
+        }
+      }
+
+      admit = step 'Check the Team, repository and budget' {
+        description 'The same request sent twice gives one Work Item. From here the work follows the same path as a ticket.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_work_admission.go#handleAdmitWorkItem'
+        }
+      }
+
+      attach = step "Send the project's files" {
+        description '''
+          The page lists every file Ploeg did not accept. The work has started by then.
+
+          **Question:** This was checked against a stand-in for Ploeg. Does it also work on a real installation?
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-projects.ts#started'
+          test 'unfold:apps/unfold/test/client-projects.test.ts#"work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed"'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> start.ticket.pick
+  start.ticket.pick -[uses]-> product.unfold
+  product.unfold -[does]-> start.ticket.free
+  start.ticket.free -[uses]-> product.ploeg
+  product.unfold -[does]-> start.ticket.assign
+  start.ticket.assign -[uses]-> tracker
+  tracker -[does]-> start.ticket.report
+  start.ticket.report -[uses]-> product.ploeg
+  product.ploeg -[does]-> start.ticket.read-again
+  start.ticket.read-again -[uses]-> tracker
+  product.ploeg -[does]-> start.ticket.catch-up
+  start.ticket.catch-up -[uses]-> tracker
+  product.ploeg -[does]-> start.intake.copy
+  start.intake.copy -[uses]-> tracker
+  product.ploeg -[does]-> start.intake.route
+  product.ploeg -[does]-> start.intake.refuse
+  start.intake.refuse -[uses]-> tracker
+  product.ploeg -[does]-> start.intake.queue
+  product.ploeg -[does]-> start.intake.follow-edits
+  start.intake.follow-edits -[uses]-> tracker
+  product-owner -[does]-> start.conversation.say
+  start.conversation.say -[uses]-> product.unfold
+  product.unfold -[does]-> start.conversation.put-ready
+  start.conversation.put-ready -[uses]-> gateway
+  product-owner -[does]-> start.conversation.press
+  start.conversation.press -[uses]-> product.unfold
+  product-owner -[does]-> start.conversation.keep
+  start.conversation.keep -[uses]-> product.unfold
+  product.unfold -[does]-> start.conversation.tell
+  start.conversation.tell -[uses]-> product.ploeg
+  product-owner -[does]-> start.without-ticket.project
+  start.without-ticket.project -[uses]-> product.unfold
+  developer -[does]-> start.without-ticket.describe
+  start.without-ticket.describe -[uses]-> product.unfold
+  developer -[does]-> start.without-ticket.allow
+  start.without-ticket.allow -[uses]-> product.unfold
+  product.unfold -[does]-> start.without-ticket.keep-ready
+  developer -[does]-> start.without-ticket.press-start
+  start.without-ticket.press-start -[uses]-> product.unfold
+  product.ploeg -[does]-> start.without-ticket.admit
+  product.unfold -[does]-> start.without-ticket.attach
+  start.without-ticket.attach -[uses]-> product.ploeg
+}
+
+views {
+  dynamic view start_ticket {
+    title 'Hand a ticket to a Team'
+    variant sequence
+    developer -> product.unfold 'Choose the ticket and the Team' {
+      notes '[[start.ticket.pick]]'
+    }
+    product.unfold -> product.ploeg 'Check that nobody else has it' {
+      notes '[[start.ticket.free]]'
+    }
+    product.unfold -> tracker 'Assign the ticket to the Team' {
+      notes '[[start.ticket.assign]]'
+    }
+    tracker -> product.ploeg 'Report the assignment' {
+      notes '[[start.ticket.report]]'
+    }
+    product.ploeg -> tracker 'Read a busy tracker again' {
+      notes '[[start.ticket.read-again]]'
+    }
+    product.ploeg -> tracker 'Look for assignments that got lost' {
+      notes '[[start.ticket.catch-up]]'
+    }
+  }
+
+  dynamic view start_intake {
+    title 'Take the ticket in or refuse it'
+    variant sequence
+    product.ploeg -> tracker 'Copy the ticket' {
+      notes '[[start.intake.copy]]'
+    }
+    product.ploeg -> product.ploeg 'Find the repository' {
+      notes '[[start.intake.route]]'
+    }
+    product.ploeg -> tracker 'Say on the ticket why not' {
+      notes '[[start.intake.refuse]]'
+    }
+    product.ploeg -> product.ploeg 'Queue the Work Item' {
+      notes '[[start.intake.queue]]'
+    }
+    product.ploeg -> tracker 'Follow later edits' {
+      notes '[[start.intake.follow-edits]]'
+    }
+  }
+
+  dynamic view start_conversation {
+    title 'Say it in the project'
+    variant sequence
+    product-owner -> product.unfold 'Say what should change' {
+      notes '[[start.conversation.say]]'
+    }
+    product.unfold -> gateway 'Put each piece of work ready' {
+      notes '[[start.conversation.put-ready]]'
+    }
+    product-owner -> product.unfold 'Press what should happen' {
+      notes '[[start.conversation.press]]'
+    }
+    product-owner -> product.unfold 'Keep what was decided' {
+      notes '[[start.conversation.keep]]'
+    }
+    product.unfold -> product.ploeg 'Say what became of the work' {
+      notes '[[start.conversation.tell]]'
+    }
+  }
+
+  dynamic view start_without-ticket {
+    title 'Start without a ticket'
+    variant sequence
+    product-owner -> product.unfold 'Write the context in a project' {
+      notes '[[start.without-ticket.project]]'
+    }
+    developer -> product.unfold 'Describe the work' {
+      notes '[[start.without-ticket.describe]]'
+    }
+    developer -> product.unfold 'Let AI clients start by themselves' {
+      notes '[[start.without-ticket.allow]]'
+    }
+    product.unfold -> product.unfold 'Keep it ready for the person' {
+      notes '[[start.without-ticket.keep-ready]]'
+    }
+    developer -> product.unfold 'Press Start' {
+      notes '[[start.without-ticket.press-start]]'
+    }
+    product.ploeg -> product.ploeg 'Check the Team, repository and budget' {
+      notes '[[start.without-ticket.admit]]'
+    }
+    product.unfold -> product.ploeg "Send the project's files" {
+      notes '[[start.without-ticket.attach]]'
+    }
+  }
+}

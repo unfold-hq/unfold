@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-01
 decision-makers: Ryan Grippeling
 ---
@@ -72,3 +72,4 @@ The site's `build` gate in `mise run verify` records the replay, which fails whe
 * [Local demo](../workflows/local-demo.md) and [the site's deploy guide](../../apps/site/docs/deploy.md) describe the workflow.
 * 2026-10-01 — Proposed with the first recording.
 * 2026-10-04 — The recording is no longer committed. The site build makes it, an Unfold release candidate redeploys staging, and the `demo-replay` verify group and `npm run replay:check` are gone. A committed recording conflicted between every two open pull requests that touched Unfold.
+* 2026-12-30 — The public `/demo` follows `development` every day instead of the latest stable site release ([ADR-0072](adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md), proposed).

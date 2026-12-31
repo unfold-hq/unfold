@@ -11,17 +11,12 @@ This product bundles the Archivo typeface (public/fonts/), Copyright 2020 The
 Archivo Project Authors, licensed under the SIL Open Font License 1.1. Its
 licence text is public/fonts/OFL.txt and is served at /fonts/OFL.txt.
 
-This product bundles three.js 0.186.1 (public/vendor/three/), Copyright 2010-2026
-three.js authors, licensed under the MIT License. Its licence text is
-public/vendor/three/LICENSE and travels with the copy. scripts/vendor-three.mjs
-copies it from the pinned npm package.
-
 This product bundles html-to-image 1.11.13 (public/vendor/html-to-image/),
 Copyright 2017-2025 W.Y., licensed under the MIT License. Its licence text is
 public/vendor/html-to-image/LICENSE and travels with the copy.
 scripts/vendor-html-to-image.mjs copies it from the pinned npm package.
 
-The container image includes ws 8.23.0 (node_modules/ws/), Copyright 2011 Einar
+The container image includes ws 8.23.2 (node_modules/ws/), Copyright 2011 Einar
 Otto Stangvik, 2013 Arnout Kazemier and contributors, and 2016 Luigi Pinca and
 contributors, licensed under the MIT License. Its licence text is
 node_modules/ws/LICENSE and travels with the package.
@@ -31,6 +26,23 @@ and its dependency hyparquet 1.32.0 (node_modules/hyparquet/), by Hyperparam,
 both licensed under the MIT License. Their licence texts are
 node_modules/hyparquet-writer/LICENSE and node_modules/hyparquet/LICENSE and
 travel with the packages.
+
+The container image includes yaml 2.9.1 (node_modules/yaml/), Copyright Eemeli
+Aro, licensed under the ISC License. Its licence text is node_modules/yaml/LICENSE
+and travels with the package.
+
+The container image includes unpdf 3.1.0 (node_modules/unpdf/), Copyright 2023
+Johann Schopplich, licensed under the MIT License, with a build of PDF.js by
+Mozilla and contributors under the Apache License 2.0 and the decoders PDF.js
+uses. Their licence texts are node_modules/unpdf/LICENSE and
+node_modules/unpdf/dist/licenses/ and travel with the package.
+
+The container image includes nspell 2.1.5 (node_modules/nspell/), Copyright (c)
+2016 Titus Wormer, and is-buffer 2.0.5 (node_modules/is-buffer/), Copyright (c)
+Feross Aboukhadijeh, both licensed under the MIT License. It includes
+dictionary-nl 2.0.0 (node_modules/dictionary-nl/), the Dutch word list of
+OpenTaal, Copyright (c) 2020 OpenTaal, used under the BSD 3-Clause License. The
+licence texts are in those directories and travel with the packages.
 
 The Claude Code plugin (extensions/claude-code/) bundles unchanged copies of
 the Agent Plugins 1.0.0 manifest and MCP configuration schemas

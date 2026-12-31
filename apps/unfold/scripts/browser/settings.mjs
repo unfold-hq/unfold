@@ -1,23 +1,19 @@
-import { navigate } from './navigate.mjs';
+import { navigate, settingsPage } from './navigate.mjs';
 
-/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code from the account menu with its install links and a manual address minted only on click, and the Settings pages grouped as Yours and Workbench with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
+/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code by way of Connections in the account menu with its install links and a manual address minted only on click, and the three sections of Settings with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
-  const pageWidth = () => page.locator('.settings-page').evaluate(element => element.getBoundingClientRect().width);
+  const pageWidth = () => page.locator('.page-body').evaluate(element => element.getBoundingClientRect().width);
+  await page.setViewportSize({ width: 1440, height: 1040 });
   await navigate(page, 'Settings');
-  await page.getByRole('link', { name: 'Environment', exact: true }).click();
+  await settingsPage(page, 'Environment');
   await page.getByRole('heading', { name: 'Health checks', exact: true }).waitFor();
-  const ploegCheck = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Ploeg connection', exact: true }) });
+  const ploegCheck = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Ploeg connection', exact: true }) });
   await ploegCheck.getByText('Demo data', { exact: true }).waitFor();
-  assert.equal(await page.locator('.health-check').count(), 6, 'the Environment page does not list every health check');
-  const runtimeCheck = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Agent runtimes', exact: true }) });
-  await runtimeCheck.getByText('Registered', { exact: true }).waitFor();
+  assert.equal(await page.locator('.row-item[id^="health-"]').count(), 4, 'the Environment page does not list every health check');
   await screenshot('environment');
   const environmentWidth = await pageWidth();
-  await page.getByRole('link', { name: 'Linked accounts', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
-  assert.equal(await pageWidth(), environmentWidth, 'Linked accounts and Environment use different content widths');
-  await page.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await settingsPage(page, 'Preferences');
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Preferences and Environment use different content widths');
   await page.getByRole('radio', { name: /^Dark/ }).check();
@@ -47,10 +43,10 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await page.getByRole('switch', { name: 'Refresh automatically', exact: true }).isChecked(), false, 'the pause button in the top bar left the Preferences switch on');
   await page.locator('.app-topbar [data-live-toggle]').click();
   assert.equal(await page.getByRole('switch', { name: 'Refresh automatically', exact: true }).isChecked(), true);
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu [data-action="theme-set"][data-value="light"]').click();
+  await page.locator('#account-menu > summary').click();
+  await page.locator('#account-menu > .menu-items [data-action="theme-set"][data-value="light"]').click();
   assert.equal(await page.getByRole('radio', { name: /^Light/ }).isChecked(), true, 'the account menu theme left the Preferences tiles on the old theme');
-  assert.equal(await page.locator('.app-user-menu').isVisible(), true, 'changing the theme from the account menu closed it');
+  assert.equal(await page.locator('#account-menu > .menu-items').isVisible(), true, 'changing the theme from the account menu closed it');
   await page.keyboard.press('Escape');
   await page.setViewportSize(viewport);
   await page.getByRole('radio', { name: /^System/ }).check();
@@ -58,19 +54,28 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await root('data-theme'), null);
   assert.equal(await root('data-density'), null);
   await page.getByRole('link', { name: 'living style guide' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Design system', exact: true }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Quiet until it is your turn', exact: true }).waitFor();
   await page.getByRole('group', { name: 'Preview theme' }).getByRole('button', { name: 'Dark', exact: true }).click();
   await page.getByRole('group', { name: 'Preview density' }).getByRole('button', { name: 'Compact', exact: true }).click();
   assert.deepEqual([await root('data-theme'), await root('data-density')], ['dark', 'compact'], 'the style guide preview did not apply');
+  await page.getByRole('navigation', { name: 'Style guide' }).getByRole('link', { name: 'Lists', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Lists', exact: true }).waitFor();
+  await page.locator('.design-sample a[href]').first().click();
+  assert.equal(new URL(page.url()).hash, '#design/rows', 'a link in a sample left the style guide');
+  assert.deepEqual([await root('data-theme'), await root('data-density')], ['dark', 'compact'], 'the preview did not last from one page of the guide to the next');
   await page.evaluate(() => { location.hash = 'settings/preferences'; });
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.deepEqual([await root('data-theme'), await root('data-density')], [null, null], 'leaving the style guide kept its preview instead of the saved preference');
 
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu').getByRole('link', { name: 'Connect VS Code', exact: true }).click();
+  await page.locator('#account-menu > summary').click();
+  await page.locator('#account-menu > .menu-items').getByRole('link', { name: 'Connections', exact: true }).click();
+  await page.getByText('None is signed in as you', { exact: true }).waitFor();
+  await page.locator('#settings-page:not(:has([aria-busy]))').waitFor();
+  const connectionsWidth = await pageWidth();
+  await page.getByRole('link', { name: 'Connect VS Code', exact: true }).click();
   const connectCard = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Connect VS Code', exact: true }) });
   await connectCard.waitFor();
-  assert.equal(await pageWidth(), environmentWidth, 'Signed-in editors and Environment use different content widths');
+  assert.equal(await pageWidth(), connectionsWidth, 'VS Code and Connections use different content widths');
   const origin = await page.evaluate(() => location.origin);
   assert.equal(await connectCard.getByRole('link', { name: 'Connect VS Code', exact: true }).getAttribute('href'), `vscode://unfold-hq.unfold-workbench/connect-agents-window?origin=${encodeURIComponent(origin)}`);
   await connectCard.getByText('No Unfold extension in VS Code?', { exact: true }).click();
@@ -78,27 +83,29 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await connectCard.getByRole('link', { name: 'the Extensions view in VS Code' }).getAttribute('href'), 'vscode:extension/unfold-hq.unfold-workbench');
   await connectCard.getByText('Extensions: Install from VSIX…', { exact: true }).waitFor();
   await connectCard.getByText('Sessions: Add Remote Agent Host…', { exact: true }).waitFor();
-  assert.equal(await page.locator('#vscode-connect-address').count(), 0, 'no token is minted or shown before the click');
+  assert.equal(await connectCard.locator('.copy-line').count(), 0, 'no token is minted or shown before the click');
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); });
   await connectCard.getByRole('button', { name: 'Copy address', exact: true }).click();
-  const address = await page.locator('#vscode-connect-address').inputValue();
-  assert.match(address, /^wss?:\/\/[^/]+\/\?tkn=[0-9A-Za-z_-]{16,128}$/, 'a refused clipboard shows the address to copy by hand');
+  const address = await connectCard.locator('.copy-line-text').innerText();
+  assert.match(address, /^wss?:\/\/[^/]+\/\?tkn=[0-9A-Za-z_-]{16,128}$/, `a refused clipboard shows the address to copy by hand, not ${address}`);
   await screenshot('connect-vscode');
 
   const subnav = page.getByRole('navigation', { name: 'Settings' });
-  assert.deepEqual(await subnav.locator('.app-subnav-heading').allTextContents(), ['Yours', 'Workbench'], 'Settings does not group the person’s pages apart from the workbench’s');
+  assert.deepEqual(await subnav.locator('.side-nav-heading').allTextContents(), ['You', 'Connections', 'Workbench'], 'Settings does not name its sections');
   await subnav.getByRole('list', { name: 'Workbench' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Administration', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');
   const jobs = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Background work', exact: true }) });
-  await jobs.locator('.empty-state, table').first().waitFor();
-  await page.getByText('Tenant export is off', { exact: true }).waitFor();
+  await jobs.locator('.empty-state, .row-list').first().waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Export all data', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Check the audit trail', exact: true }).click();
   await page.getByText('The audit trail is intact', { exact: true }).waitFor();
   await page.getByText(/No signed checkpoints are configured/).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Administration widens the page at 390px');
-  assert.ok(await subnav.getByRole('link', { name: 'Administration', exact: true }).isVisible(), 'the current Settings page is out of sight in the sub-navigation at 390px');
   await screenshot('administration-phone');
+  await subnav.getByRole('button', { name: 'Settings Administration' }).click();
+  assert.ok(await subnav.getByRole('link', { name: 'Administration', exact: true }).isVisible(), 'the Settings pages do not open at 390px');
+  await subnav.getByRole('button', { name: 'Settings Administration' }).click();
   await page.setViewportSize(viewport);
 }

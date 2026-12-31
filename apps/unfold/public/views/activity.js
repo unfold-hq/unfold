@@ -1,5 +1,5 @@
-import { activityMarkup, eventGroups, eventKind, mergeFeed, newerEvents } from '../ploeg-activity.js';
-import { activitySwitch } from '../action-log.js';
+import { eventGroups, eventKind, mergeFeed, newerEvents } from '../core/ploeg-feed.js';
+import { activityPage } from '../screens/activity/page.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, renderHtml } from '../core/dom.js';
@@ -7,25 +7,27 @@ import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
 import { shell } from '../shell.js';
-import { autoPages, eventInRange, eventMoment, reachesStart } from '../controls/range-filter.js';
+import { autoPages, eventInRange, eventMoment, listStart, reachesEnd, reachesStart, topCursor } from '../controls/range-filter.js';
 import { listRangeControl } from './time-range-control.js';
-import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
+import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
 const kinds = eventGroups.map(([id]) => id);
 
 let range = null;
+const unfolded = new Set();
 
 function renderActivity() {
   const feed = state.ploegFeed;
   const actions = refreshButton({ busy: feed.mode === 'reset' || feed.mode === 'refresh', shown: Boolean(feed.events) || !feed.error });
-  const shown = range ? { ...feed, range: range.resolved(), rangeControl: range.markup(), rangeFilling: feed.filling } : feed;
-  renderHtml(shell(activitySwitch('events') + activityMarkup(shown, state.ploegTeams || [], ploegHelpers(), Date.now(), state.bootstrap.user), { title: 'Activity', subtitle: 'What Ploeg recorded across your Teams, newest first.', actions }));
+  const shown = { ...feed, unfolded, ...(range ? { range: range.resolved(), rangeControl: range.markup(), rangeFilling: feed.filling } : {}) };
+  renderHtml(shell(activityPage(shown, state.ploegTeams || [], { user: state.bootstrap.user }), { title: 'Activity', subtitle: 'What happened to the work of your Teams, newest first.', actions }));
 }
 
-function eventsQuery(feed, { before, fresh } = {}) {
+function eventsQuery(feed, { before = feed.until ? topCursor(feed.events) : null, fresh } = {}) {
   const query = new URLSearchParams();
   if (feed.team) query.set('team', feed.team);
   if (before) query.set('before', before);
+  else if (feed.until) query.set('until', feed.until);
   if (fresh) query.set('refresh', '1');
   return query;
 }
@@ -38,7 +40,7 @@ async function load(mode) {
   const request = ++state.ploegRequest;
   feed.mode = mode;
   feed.loading = true;
-  if (mode === 'reset') Object.assign(feed, { events: null, nextCursor: null, error: null, latest: null });
+  if (mode === 'reset') Object.assign(feed, { events: null, nextCursor: null, error: null, latest: null, until: listStart(range?.resolved(), Date.now()) });
   renderActivity();
   try {
     const page = await api(`/api/ploeg/events?${eventsQuery(feed, { fresh: mode === 'refresh' })}`);
@@ -102,9 +104,9 @@ function showNewEvents() {
   const merged = mergeFeed(feed, feed.latest, 'newer');
   Object.assign(feed, { events: merged.events, nextCursor: merged.nextCursor, latest: null });
   renderActivity();
-  const region = document.getElementById('activity-feed');
-  region?.scrollIntoView({ block: 'start' });
-  region?.focus({ preventScroll: true });
+  const first = document.querySelector('#activity-feed .row-link');
+  first?.scrollIntoView({ block: 'center' });
+  first?.focus({ preventScroll: true });
   announce(`${shown} new ${shown === 1 ? 'event' : 'events'} shown`);
 }
 
@@ -128,7 +130,10 @@ async function fillRange() {
 
 async function changeRange() {
   keepFiltersInHash();
-  renderActivity();
+  const feed = state.ploegFeed;
+  const resolved = range?.resolved();
+  if (resolved && !reachesEnd(feed.events, feed.until, eventMoment, resolved, Boolean(feed.nextCursor), Date.now())) await loadFeed('reset');
+  else renderActivity();
   await fillRange();
   announceEvents();
 }
@@ -140,6 +145,12 @@ function announceEvents() {
   const resolved = range?.resolved();
   const shown = feed.events.filter(entry => (!feed.kind || eventKind(entry.action).group === feed.kind) && (!resolved || eventInRange(entry, resolved))).length;
   announce(`${plural(shown, 'event')}${feed.nextCursor ? ' loaded, more are older' : ''}`);
+}
+
+function toggleFold(button) {
+  const { key } = button.dataset;
+  if (unfolded.has(key)) unfolded.delete(key); else unfolded.add(key);
+  renderActivity();
 }
 
 async function filterTeam(element) {
@@ -164,6 +175,7 @@ function keepFiltersInHash() {
 
 async function enterActivity({ query = {} } = {}) {
   enterPloegView('activity');
+  unfolded.clear();
   state.ploegFeed.team = query.team || '';
   state.ploegFeed.kind = kinds.includes(query.kind) ? query.kind : '';
   range?.picker.destroy();
@@ -177,13 +189,13 @@ async function enterActivity({ query = {} } = {}) {
 onPloegReload('activity', () => loadFeed(state.ploegFeed.events ? 'refresh' : 'reset'));
 live.register('activity', { interval: 15000, refresh: liveRefresh('activity', poll, () => state.ploegFeed.error) });
 
-/** Activity: Ploeg's audit feed across the Teams you can read, grouped by day and filtered by Team, kind and a time range (`#activity?team=&kind=&from=&to=`, the last 7 days by default), loading older pages by itself to reach the start of the range. Checks for new events every 15 seconds and holds them behind an "N new" button. */
+/** Activity: Ploeg's audit feed across the Teams you can read, grouped by day and filtered by Team, kind and a time range (`#activity?team=&kind=&from=&to=`, the last 7 days by default). A range that ended earlier starts the feed at its end; older pages load by themselves to reach its start. Checks for new events every 15 seconds and holds them behind an "N new" button. */
 export default {
   id: 'activity',
   match: hash => hash === 'activity' ? {} : null,
   enter: enterActivity,
   render: renderActivity,
-  actions: { 'ploeg-feed-older': loadOlder, 'activity-show-new': showNewEvents, 'activity-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
+  actions: { 'ploeg-feed-older': loadOlder, 'activity-show-new': showNewEvents, 'activity-fold': toggleFold, 'activity-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
   changes: {
     '#ploeg-feed-team': filterTeam,
     '#ploeg-feed-kind': filterKind,

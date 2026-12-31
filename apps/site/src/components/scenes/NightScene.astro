@@ -1,0 +1,258 @@
+---
+import {
+  FIRST_BUDGET,
+  HIGHEST_BUDGET,
+  NIGHT,
+  WHOLE_NIGHT,
+  clock,
+  nightWith,
+} from '../../data/night.ts';
+import { LOCALE_TAGS, type Locale } from '../../i18n/config.ts';
+import { fill } from '../../i18n/fill.ts';
+import { dictionary } from '../../i18n/index.ts';
+import { dollars } from '../../lib/dollars.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { night: t } = dictionary(locale).scenes;
+const { example } = dictionary(locale).merge;
+const language = LOCALE_TAGS[locale];
+const amounts = {
+  bill: dollars(FIRST_BUDGET, language),
+  whole: dollars(WHOLE_NIGHT, language),
+  at: nightWith(FIRST_BUDGET).at,
+};
+---
+
+<div>
+  <div class="night panel--ink" data-night data-language={language}>
+    <div class="budget">
+      <label for="night-budget">{t.budget}</label>
+      <strong class="amount" aria-hidden="true" data-amount>{amounts.bill}</strong>
+    </div>
+
+    <div class="chart">
+      <ol class="hours type-code" aria-hidden="true">
+        {NIGHT.map(({ hour }) => <li>{clock(hour)}</li>)}
+      </ol>
+      <div class="costs">
+        <input
+          id="night-budget"
+          type="range"
+          min="0"
+          max={HIGHEST_BUDGET}
+          step="1"
+          value={FIRST_BUDGET}
+          data-budget
+        />
+        <svg
+          viewBox={`0 0 ${HIGHEST_BUDGET} ${NIGHT.length}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {NIGHT.map((hour, index) => (
+            <>
+              <rect class="without" y={index + 0.14} width={hour.dollars} height="0.72"></rect>
+              <rect
+                class="with"
+                y={index + 0.14}
+                width={Math.min(hour.dollars, FIRST_BUDGET)}
+                height="0.72"
+                data-dollars={hour.dollars}
+              ></rect>
+            </>
+          ))}
+          <line x1={FIRST_BUDGET} x2={FIRST_BUDGET} y1="-1" y2={NIGHT.length} data-line></line>
+        </svg>
+        <p class="whole type-code" aria-hidden="true">{amounts.whole}</p>
+      </div>
+    </div>
+
+    <div class="outcome">
+      <p
+        class="type-statement"
+        data-morning
+        data-nothing={t.nothing}
+        data-stops={t.stops}
+        data-whole={t.whole}
+      >
+        {fill(t.stops, amounts)}
+      </p>
+      <p data-bill data-less={t.bill} data-agreed={t.agreed}>{fill(t.bill, amounts)}</p>
+    </div>
+  </div>
+  <p class="caption">{example}</p>
+</div>
+
+<style>
+  .night {
+    --thumb: 2.75rem;
+    --hour: 1.6rem;
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--inset);
+  }
+
+  .budget {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    font-weight: var(--weight-semibold);
+  }
+
+  .amount {
+    color: var(--you);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-display);
+    font-variant-numeric: tabular-nums;
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-title);
+    line-height: 1;
+  }
+
+  .chart {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--space-4);
+  }
+
+  .hours {
+    margin-top: var(--thumb);
+    padding: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--hour);
+    list-style: none;
+  }
+
+  .costs {
+    position: relative;
+  }
+
+  input {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: calc(100% + var(--thumb));
+    height: var(--thumb);
+    margin: 0 calc(var(--thumb) / -2);
+    background: none;
+    cursor: grab;
+    appearance: none;
+  }
+
+  input:active {
+    cursor: grabbing;
+  }
+
+  input:focus-visible {
+    outline: none;
+  }
+
+  input::-webkit-slider-runnable-track {
+    height: var(--thumb);
+  }
+
+  input::-moz-range-track {
+    height: 0;
+  }
+
+  input::-webkit-slider-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 0.6rem solid transparent;
+    border-radius: 50%;
+    background: var(--you) content-box;
+    background-clip: padding-box;
+    appearance: none;
+  }
+
+  input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 0.6rem solid transparent;
+    border-radius: 50%;
+    background: var(--you);
+    background-clip: padding-box;
+  }
+
+  input:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid var(--fg);
+    outline-offset: -0.45rem;
+  }
+
+  input:focus-visible::-moz-range-thumb {
+    outline: 3px solid var(--fg);
+    outline-offset: -0.45rem;
+  }
+
+  svg {
+    width: 100%;
+    height: calc(var(--hour) * 9);
+    overflow: visible;
+  }
+
+  .without {
+    fill: color-mix(in oklab, var(--fg) 20%, var(--bg));
+  }
+
+  .with {
+    fill: var(--fg);
+  }
+
+  line {
+    stroke: var(--you);
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .whole {
+    position: absolute;
+    right: 5.5%;
+    bottom: 0;
+    color: var(--fg);
+    font-size: var(--text-sm);
+    line-height: var(--hour);
+  }
+
+  .outcome {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .outcome p + p {
+    margin-top: var(--space-1);
+  }
+
+  @media (forced-colors: active) {
+    .with {
+      fill: CanvasText;
+    }
+
+    .without {
+      fill: GrayText;
+    }
+
+    line {
+      stroke: Highlight;
+    }
+  }
+
+  @media (scripting: none) {
+    input {
+      visibility: hidden;
+    }
+  }
+</style>
+
+<script>
+  import { budgetTheNight } from '../../lib/night-client.ts';
+
+  for (const night of document.querySelectorAll<HTMLElement>('[data-night]')) budgetTheNight(night);
+</script>

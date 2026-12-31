@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { money } from '../public/core/format.js';
-import { sessionProgress } from '../public/core/progress.js';
-import { workItemBrief, briefText, type BriefSession } from '../src/ask/brief.ts';
-import { dutchLead, matchIntent, matchQuestion, recordAnswer, type RecordIntent } from '../src/ask/record.ts';
+import { workItemBrief, briefText } from '../src/ask/brief.ts';
+import { dutchLead, matchQuestion, recordAnswer, type RecordIntent } from '../src/ask/record.ts';
 import { AskService, type AskAuthority, type AskGrant, type AskWorkItems } from '../src/ask/service.ts';
-import type { RunCard, PloegDetail, PloegItem, PloegRun } from '../src/ploeg.ts';
+import type { RunCard } from '../src/cards/assemble.ts';
+import type { PloegDetail, PloegItem, PloegRun } from '../src/ploeg.ts';
 import { Store } from '../src/store.ts';
-import type { Event, Session, User } from '../src/types.ts';
+import type { User } from '../src/types.ts';
 
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/session-059675b9.json', import.meta.url), 'utf8'));
-const fixtureNow = Date.parse(fixture.now);
 const owner: User = { id: 'owner', name: 'Owner', role: 'operator' };
 const at = '2026-10-10T10:00:00Z';
 
@@ -42,11 +39,11 @@ const unmatched = [
 ];
 
 test('each standing question maps to exactly its intent', () => {
-  for (const [intent, questions] of Object.entries(standing)) for (const question of questions) assert.equal(matchIntent(question), intent, question);
+  for (const [intent, questions] of Object.entries(standing)) for (const question of questions) assert.equal(matchQuestion(question)?.intent, intent, question);
 });
 
 test('a question that is not exactly a standing question goes to the model', () => {
-  for (const question of unmatched) assert.equal(matchIntent(question), null, question);
+  for (const question of unmatched) assert.equal(matchQuestion(question), null, question);
 });
 
 const dutchStanding: Record<RecordIntent, string[]> = {
@@ -102,16 +99,19 @@ function detail(item: Partial<PloegItem> = {}, runs: PloegRun[] = [run()]): Ploe
 
 const card = (costUsd: number, costStatus: 'observed' | 'not_reported' = 'observed') => ({ totals: { costStatus, usageComplete: true, costUsd } }) as unknown as RunCard;
 
-test('without a session, each intent answers from the brief alone', () => {
+test('each intent answers from the brief alone', () => {
   const leased = workItemBrief(detail(), card(0.42));
-  assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running now: builder.');
+  assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running right now: builder.');
   assert.equal(recordAnswer('stopped', leased, 'internal'), 'It has not stopped. It is being worked on now.');
   assert.equal(recordAnswer('spend', leased, 'internal'), `Spend on the work so far: ${money(0.42)} (final). Questions asked about it are counted apart.`);
   assert.equal(recordAnswer('next', leased, 'internal'), 'Nothing is needed now.');
   assert.equal(recordAnswer('who', leased, 'internal'), 'Builder is working on it now.');
-  assert.equal(recordAnswer('done', leased, 'internal'), 'No. It is being worked on now.');
+  assert.equal(recordAnswer('done', leased, 'internal'), 'Not yet. It is being worked on now.');
   assert.equal(recordAnswer('pull_request', leased, 'internal'), 'The record shows no pull request yet.');
   assert.equal(recordAnswer('preview', leased, 'internal'), 'There is no preview yet.');
+  const waiting = workItemBrief(detail({}, [run({ state: 'pending', startedAt: null })]));
+  assert.equal(recordAnswer('doing', waiting, 'internal'), 'It is waiting for a worker to start its next run.');
+  assert.equal(recordAnswer('stopped', waiting, 'internal'), 'It has not stopped. It is waiting for a worker to start its next run.');
   const review = workItemBrief(detail({ state: 'awaiting_review', pullRequest: { url: 'LEAK-url', number: 77, mergeState: 'conflicted', baseBranch: 'main', headSha: 'x', checkedAt: at } } as Partial<PloegItem>, [run({ state: 'finished' })]));
   assert.equal(recordAnswer('done', review, 'internal'), 'The agents finished. It is waiting for a person to review pull request #77.');
   assert.equal(recordAnswer('pull_request', review, 'internal'), 'Pull request #77 is open and has merge conflicts. It is linked on the Work Item page.');
@@ -132,50 +132,45 @@ test('a record answer to a Dutch question leads in Dutch and keeps the English a
   assert.equal(recordAnswer('next', leased, 'client', 'nl'), null, 'a question the record cannot answer still goes to the model');
 });
 
+const stoppedBy = (closeReason: string, state: PloegItem['state'] = 'needs_human') => ({ provider: 'clickup', state, latestShift: { id: '5', closeReason, closedAt: at } }) as Partial<PloegItem>;
+const pull = { url: 'LEAK-url', number: 77, mergeState: 'clean', baseBranch: 'main', headSha: 'x', checkedAt: at } as PloegItem['pullRequest'];
+const withPlay = (state: 'open' | 'merged' | 'closed') => ({ ...card(0.42), plays: [{ number: 77, state }] }) as unknown as RunCard;
+
+test('a pull request a person closed is not called open, and the approval is not why the work stopped', () => {
+  const closed = workItemBrief(detail({ ...stoppedBy('review_approved'), pullRequest: pull }, [run({ state: 'finished' })]), withPlay('closed'));
+  assert.equal(recordAnswer('pull_request', closed, 'internal'), 'Pull request #77 was closed without merging.');
+  assert.equal(recordAnswer('stopped', closed, 'internal'), 'It stopped because its pull request was closed without merging.');
+  assert.equal(recordAnswer('next', closed, 'internal'), 'Leave it if you no longer want the change. To try again, assign the task to the Team again in its tracker.');
+  assert.match(briefText(closed), /Pull request #77: closed without merging/);
+  const merged = workItemBrief(detail({ state: 'done', pullRequest: pull }, [run({ state: 'finished' })]), withPlay('merged'));
+  assert.equal(recordAnswer('pull_request', merged, 'internal'), 'Pull request #77 was merged.');
+  const open = workItemBrief(detail({ ...stoppedBy('review_approved'), pullRequest: pull }, [run({ state: 'finished' })]), withPlay('open'));
+  assert.equal(recordAnswer('stopped', open, 'internal'), 'It stopped because the agents are done and a person has to merge the pull request.');
+  assert.equal(recordAnswer('next', open, 'internal'), 'Open the pull request, look at the change and press Merge there. Merging finishes the Work Item.');
+});
+
+test('a stop is explained in words, never with a reason code, and names the next step for a colleague', () => {
+  const question = workItemBrief(detail(stoppedBy('question_for_person'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', question, 'client'), 'It stopped because an agent asked a question that only a person can answer.');
+  assert.equal(recordAnswer('next', question, 'internal'), 'Answer the question on the Work Item page. The agents then continue with your answer.');
+  const budget = workItemBrief(detail(stoppedBy('budget exhausted: pool 6.00, spent 5.10, reserved 0.00'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', budget, 'internal'), 'It stopped because its budget could not pay for the next round.');
+  const stale = workItemBrief(detail(stoppedBy('', 'stale'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', stale, 'internal'), 'It stopped because the agents failed on every attempt.');
+  const unheard = workItemBrief(detail(stoppedBy('some_new_reason'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', unheard, 'internal'), 'It is stopped and waiting for a person. Its Work Item page shows what Ploeg recorded.');
+  for (const brief of [question, budget, stale, unheard]) assert.equal(recordAnswer('next', brief, 'client'), null);
+});
+
+test('a task that waits for another says which one to a colleague, and only that it waits to a Client', () => {
+  const queued = workItemBrief(detail({ provider: 'clickup', state: 'queued', waitingFor: [{ externalId: '86a1', title: 'Collect the details', workItemId: null }] } as Partial<PloegItem>, []));
+  assert.equal(recordAnswer('stopped', queued, 'internal'), 'It has not stopped. It is waiting until another task is done. It waits for “Collect the details”.');
+  assert.equal(recordAnswer('stopped', queued, 'client'), 'It has not stopped. It is waiting until another task is done.');
+  assert.doesNotMatch(briefText(queued), /Collect the details/);
+});
+
 test('the next step is never answered from the record for a Client', () => {
   assert.equal(recordAnswer('next', workItemBrief(detail()), 'client'), null);
-});
-
-function fixtureSession(): BriefSession {
-  return { session: fixture.session as Session, events: fixture.events as Event[], now: fixtureNow, viewer: false };
-}
-
-const fixtureDetail = (): PloegDetail => ({ ...fixture.ploeg, truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
-
-test('on the 059675b9 session the record answers say what the progress statechart says', () => {
-  const brief = workItemBrief(fixtureDetail(), fixture.card, fixtureSession());
-  const progress = sessionProgress(fixture.session, { events: fixture.events, now: fixtureNow });
-  assert.equal(progress.phase, 'stopped');
-  assert.equal(brief.progress?.phase, 'stopped');
-  const doing = recordAnswer('doing', brief, 'internal')!;
-  assert.ok(doing.startsWith(`${progress.meta.label}: Reviewer approved the change`), doing);
-  assert.ok(doing.endsWith(progress.reason!.plain!), doing);
-  assert.equal(recordAnswer('stopped', brief, 'internal'), progress.reason!.plain!);
-  assert.match(progress.reason!.plain!, /Ploeg did not answer in time, so Unfold stopped the session\. Nothing runs again by itself\./);
-  assert.equal(recordAnswer('spend', brief, 'internal'), `Spend on the work so far: ${progress.spend.text} (${progress.spend.note}). Questions asked about it are counted apart.`);
-  assert.match(String(recordAnswer('spend', brief, 'internal')), /US\$\s0,03 \(observed, not settled · of US\$\s0,25\)/);
-  assert.equal(recordAnswer('who', brief, 'internal'), 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript, not recorded.');
-  const labels = progress.actions.filter((action: { id: string }) => !['open-session', 'cancel'].includes(action.id)).map((action: { label: string }) => action.label);
-  assert.ok(labels.includes('Investigate'));
-  assert.equal(recordAnswer('next', brief, 'internal'), `Nothing runs again by itself. From its session you can: ${labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`}.`);
-  assert.ok(String(recordAnswer('done', brief, 'internal')).startsWith('No. Stopped: '));
-  assert.equal(recordAnswer('pull_request', brief, 'internal'), 'The record shows no pull request yet.');
-  assert.match(briefText(brief), /Progress as Unfold shows it: Stopped/);
-  assert.doesNotMatch(briefText(brief) + JSON.stringify(brief), /retains this stopped|git diff --check|VERDICT/);
-});
-
-test('a session\'s failure message, blocker and review note never reach a record answer', () => {
-  const base = fixture.session as Session;
-  const failed = { ...base, status: 'failed', failure: { stage: 'agent_execution', message: 'LEAK-failure /home/runner token' }, blocker: 'LEAK-blocker' } as unknown as Session;
-  const interrupted = { ...base, blocker: 'LEAK-blocker at /srv/secret' } as Session;
-  const accepted = { ...base, status: 'completed', review: { decision: 'accepted', byName: 'LEAK-person', note: 'LEAK-note' } } as unknown as Session;
-  for (const session of [failed, interrupted, accepted]) {
-    const brief = workItemBrief(fixtureDetail(), fixture.card, { session, events: [], now: fixtureNow, viewer: false });
-    for (const intent of Object.keys(standing) as RecordIntent[]) assert.doesNotMatch(String(recordAnswer(intent, brief, 'internal')), /LEAK/, `${session.status} ${intent}`);
-    assert.doesNotMatch(briefText(brief), /LEAK/);
-  }
-  const brief = workItemBrief(fixtureDetail(), fixture.card, { session: failed, events: [], now: fixtureNow, viewer: false });
-  assert.equal(recordAnswer('stopped', brief, 'internal'), 'It failed, and the record does not say why.');
 });
 
 const grant: AskGrant = { askId: 'p-1', key: 'sk-ask-key', models: ['glm-5.3-flash'], expiresAt: at, allowance: null };
@@ -198,7 +193,7 @@ function harness({ withAuthority = true, demo = false, item = detail() }: { with
     requests.push(String(init.body));
     return new Response(JSON.stringify({ choices: [{ message: { content: 'From the model.' } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof fetch;
-  const service = new AskService(store, items, withAuthority ? authority : undefined, { demo, gatewayUrl: withAuthority ? 'http://gateway.test/v1' : undefined, secrets: [], fetch: fetcher, now: () => new Date(fixtureNow) });
+  const service = new AskService(store, items, withAuthority ? authority : undefined, { demo, gatewayUrl: withAuthority ? 'http://gateway.test/v1' : undefined, secrets: [], fetch: fetcher, now: () => new Date(at) });
   return { store, calls, requests, service };
 }
 
@@ -262,19 +257,6 @@ test('the demo answers standing questions from the same rules, and says it has n
   assert.deepEqual([anyway.status, anyway.costStatus], ['refused', 'demo']);
   assert.match(anyway.failure ?? '', /no model to ask/);
   assert.deepEqual(requests, []);
-});
-
-test('the service finds the session that drives the Work Item and answers the 059675b9 fixture from it', async () => {
-  const { service, store, calls } = harness({ item: fixtureDetail() });
-  store.saveSession({ ...(fixture.session as Session), id: 'session-059675b9' });
-  const insert = store.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)');
-  for (const event of fixture.events as Event[]) insert.run('session-059675b9', event.type, event.at, event.actor, event.runId ?? null, JSON.stringify(event.data));
-  const progress = sessionProgress(fixture.session, { events: fixture.events, now: fixtureNow });
-  const stopped = await service.ask(owner, '184', 'Why did it stop?');
-  assert.deepEqual([stopped.source, stopped.answer], ['record', progress.reason!.plain!]);
-  const who = await service.ask(owner, '184', 'Who is working on it?');
-  assert.equal(who.answer, 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript, not recorded.');
-  assert.deepEqual(calls, []);
 });
 
 test('Asks stored before record answers existed read as model or demo answers', async () => {

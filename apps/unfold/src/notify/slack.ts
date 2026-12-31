@@ -16,7 +16,7 @@ export type SlackCall = { ok: boolean; error?: string; status: number; retryAfte
 /** What the Slack adapter needs to answer a person's own tool-permission prompts. */
 export type SlackPermissions = Pick<LinkedPermissions, 'answer' | 'optedIn'> & { store: { get(id: string): PermissionRequest | undefined } };
 /** The Slack adapter's collaborators: the permission answers, the deployment's public URL, the clock, the environment and the HTTP client. */
-export type SlackDependencies = { permissions?: SlackPermissions; baseUrl?: string; clock?: () => number; env?: NodeJS.ProcessEnv; http?: SlackHttp };
+export type SlackDependencies = { permissions?: SlackPermissions; clock?: () => number; env?: NodeJS.ProcessEnv; http?: SlackHttp };
 
 /** How far a request's `X-Slack-Request-Timestamp` may be from Unfold's clock, as Slack's request-signing guide recommends. */
 export const slackSignatureToleranceSeconds = 300;
@@ -103,11 +103,9 @@ type Payload = {
 export class SlackChannel implements NotificationChannel {
   readonly id = 'slack';
   readonly label = 'Slack';
-  readonly flag = 'notifications.slack';
   private readonly store: NotifyStore;
   private readonly settings: SlackSettings | undefined;
   private readonly permissions: SlackPermissions | undefined;
-  private readonly baseUrl: string | undefined;
   private readonly clock: () => number;
   private readonly env: NodeJS.ProcessEnv;
   private readonly http: SlackHttp;
@@ -116,7 +114,6 @@ export class SlackChannel implements NotificationChannel {
     this.store = store;
     this.settings = settings;
     this.permissions = dependencies.permissions;
-    this.baseUrl = dependencies.baseUrl;
     this.clock = dependencies.clock ?? Date.now;
     this.env = dependencies.env ?? process.env;
     this.http = dependencies.http ?? fetchSlackHttp;
@@ -159,7 +156,17 @@ export class SlackChannel implements NotificationChannel {
   async send(message: NotificationMessage, target: Target): Promise<SendOutcome> {
     if (!this.available()) return { kind: 'failed', reason: 'not_configured' };
     const call = await this.call('chat.postMessage', { channel: String(target.address.channel), text: `${message.title}: ${message.body}`, blocks: this.blocks(message), unfurl_links: false, unfurl_media: false });
-    return slackOutcome(call);
+    const outcome = slackOutcome(call);
+    return outcome.kind === 'delivered' && call.data.channel && call.data.ts ? { ...outcome, receipt: `${call.data.channel} ${call.data.ts}` } : outcome;
+  }
+
+  /** Rewrites the message as dealt with, or as over when it was about a Run that went off course, which makes no sound in Slack, and leaves only the way into Unfold. */
+  async takeBack(receipt: string, message: NotificationMessage): Promise<SendOutcome> {
+    if (!this.available()) return { kind: 'failed', reason: 'not_configured' };
+    const [channel, ts] = receipt.split(' ');
+    const { subject, ...rest } = message;
+    const over: NotificationMessage = { ...rest, trigger: 'needs_you', title: `${message.runId ? 'Over' : 'Dealt with'}: ${message.title}` };
+    return slackOutcome(await this.call('chat.update', { channel, ts, text: `${over.title}: ${over.body}`, blocks: this.blocks(over) }));
   }
 
   private link(userId: string): Link | undefined {
@@ -284,7 +291,7 @@ export class SlackChannel implements NotificationChannel {
     }
     const taken = this.linkOf(teamId, slackUserId);
     if ((taken && taken.userId !== pending.userId) || !await context.allowed(pending.userId)) {
-      await this.reply(payload.response_url, taken && taken.userId !== pending.userId ? 'This Slack account is linked to someone else in Unfold.' : 'Slack notifications are not switched on for you in Unfold.');
+      await this.reply(payload.response_url, taken && taken.userId !== pending.userId ? 'This Slack account is linked to someone else in Unfold.' : 'Slack notices cannot reach you from Unfold. Check your channels under Settings, Notifications.');
       return { status: 200, body: { linked: false } };
     }
     if (Number(this.store.db.prepare('DELETE FROM notify_slack_pending WHERE user_id=? AND nonce_hash=?').run(pending.userId, hash(nonce)).changes) !== 1) return { status: 200, body: { linked: false } };
@@ -320,7 +327,7 @@ export class SlackChannel implements NotificationChannel {
     const refusal = async (text: string, code: string) => { await this.reply(payload.response_url, text); return { status: 200, body: { answered: false, code } }; };
     if (!this.answersPermissions()) return refusal('Answer this prompt in Unfold.', 'permission_answers_off');
     if (!link) return refusal('Link your Slack account on your Notifications page in Unfold first.', 'slack_not_linked');
-    if (!await context.allowed(link.userId)) return refusal('Slack notifications are not switched on for you in Unfold.', 'notifications_off');
+    if (!await context.allowed(link.userId)) return refusal('Slack notices cannot reach you from Unfold. Check your channels under Settings, Notifications.', 'notifications_off');
     const request = this.permissions!.store.get(requestId);
     if (!request || request.ownerId !== link.userId) return refusal('Only the person whose session asks can answer this prompt.', 'not_owner');
     if (request.state !== 'pending' || request.expiresAt <= at || !this.permissions!.optedIn(request.sessionId)) return refusal('This prompt no longer waits for an answer from Unfold.', 'permission_closed');

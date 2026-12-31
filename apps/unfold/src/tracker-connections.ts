@@ -6,9 +6,9 @@ import { request, TaskError } from './task-providers/shared.ts';
 import type { PloegRoute } from './ploeg.ts';
 import { canHandOff, validateTaskSources, type TaskSourceConfig, type TaskTarget } from './tasks.ts';
 import { setupTarget } from './task-setup.ts';
-import { defaultTenant, ownership, validTenancyId } from './tenancy.ts';
-import { reaches } from './tenant-scope.ts';
-import { ClientProjects, ensureIntegrationSchema, mirrorTrackerConnection, unmirrorTrackerConnection } from './integration-store.ts';
+import { defaultTenant, ownership, repositoryKey, validTenancyId } from './tenancy.ts';
+import { connects, reaches } from './tenant-scope.ts';
+import { ClientProjects, ensureIntegrationSchema, mirrorTrackerConnection, unmirrorTrackerConnection, type ClientProject } from './integration-store.ts';
 import { StoredRepositories } from './stored-repositories.ts';
 
 /** A tracker account Unfold acts as on one tracker origin for one Tenant: an ADR-0048 Integration Account with role `tracker`. Its token is kept apart, encrypted. */
@@ -16,7 +16,7 @@ export type TrackerConnection = { id: string; provider: string; baseUrl: string;
 /** A connection Ploeg holds (system ADR-0060, Ploeg ADR-0195): Unfold keeps its id, how it was made and its account, and never a token. */
 export type PloegHeld = { connection: string; method: string; accountId: string };
 /** A saved source's Ploeg binding (Ploeg ADR-0186): its id, Team, state as last read, and the Work Target its default key resolved to. */
-export type SourceBinding = { id: string; team: string; state: 'active' | 'awaiting_webhook' | 'shadowed' | 'invalid' | 'removed' | 'unknown'; reason: string | null; default: string; allow: string[]; target: TaskTarget; checkedAt: string };
+export type SourceBinding = { id: string; team: string; state: 'active' | 'awaiting_webhook' | 'shadowed' | 'invalid' | 'removed' | 'unknown'; reason: string | null; default: string; allow: string[]; target: TaskTarget; checkedAt: string; agent?: string; versions?: string[] };
 /** A task source a person added from the screen. It reads and hands off with its connection's token. Without a Client it belongs to its Tenant's Own work. */
 export type ConnectionSource = { id: string; connection: string; name: string; project: string; repositoryId: string; executionOwner: 'interactive' | 'ploeg'; tenant: string; client?: string; clientProject?: string; binding?: SourceBinding; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** Why a saved source is not in use: the server configuration already reads its project or uses its id, or its repository is no longer registered. */
@@ -71,7 +71,7 @@ export class TrackerConnections {
     const reconciled = ensureIntegrationSchema(store.db, this.now());
     if (reconciled.toIntegrationAccounts || reconciled.toTrackerConnections || reconciled.refreshed || reconciled.renamedRepositories) this.log('tracker_connections.reconciled', reconciled);
     this.projects = new ClientProjects(store.db, config);
-    this.repositories = new StoredRepositories(store.db, config, this.projects, { enforced: options.enforced, manages: (user, tenant) => this.manages(user, tenant), sees: (user, tenant) => this.sees(user, tenant), now: () => this.now(), log: (event, fields) => this.log(event, fields) });
+    this.repositories = new StoredRepositories(store.db, config, this.projects, { enforced: options.enforced, manages: (user, tenant) => this.manages(user, tenant), connects: (user, tenant, keys) => connects(user, keys, { tenant }, options.enforced), sees: (user, tenant) => this.sees(user, tenant), now: () => this.now(), log: (event, fields) => this.log(event, fields) });
   }
 
   private get db() { return this.store.db; }
@@ -97,10 +97,12 @@ export class TrackerConnections {
   }
   private credential(id: string): Credential | undefined { return this.store.getSecret<Credential>(secretId(id)); }
 
-  /** The Tenant of the connection or stored repository a `/api/tracker-connections/{id}…` or `/api/repositories/{id}` path names, read before a request changes it, for the audit chain. */
+  /** The Tenant of the connection, stored repository or Client Project a `/api/tracker-connections/{id}…`, `/api/repositories/{id}` or `/api/client-projects/{id}…` path names, read before a request changes it, for the audit chain. */
   ownerOf(path: string): string | undefined {
     const connection = /^\/api\/tracker-connections\/([^/]+)/.exec(path);
     if (connection) return this.connection(connection[1])?.tenant;
+    const project = /^\/api\/client-projects\/([^/]+)/.exec(path);
+    if (project) return this.projects.project(project[1])?.tenant;
     const repository = /^\/api\/repositories\/([^/]+)$/.exec(path);
     return repository ? this.repositories.repository(repository[1])?.tenant : undefined;
   }
@@ -109,6 +111,11 @@ export class TrackerConnections {
   manages(user: User, tenant: string): boolean {
     if (user.role !== 'admin') return false;
     return !this.options.enforced || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === tenant && held.role === 'admin');
+  }
+  /** Whether `user` may send a tracker's work to these repositories of `tenant`, or end that: who {@link manages} may, and a Maintainer of every one of them. */
+  private sendsWork(user: User, tenant: string, repositoryIds: unknown[]): boolean {
+    const held = this.repositoriesOf(tenant);
+    return connects(user, repositoryIds.map(id => { const found = held.find(repository => repository.id === id); return found ? repositoryKey(found.url) : ''; }), { tenant }, this.options.enforced);
   }
   /** The Tenants whose connections `user` manages. */
   managedTenants(user: User): string[] {
@@ -142,14 +149,11 @@ export class TrackerConnections {
     return owner.tenant === source.tenant && (owner.client === undefined || owner.client === source.client) ? 'active' : 'repository_missing';
   }
 
-  /** The repositories in use that belong to `tenant`'s own work: configured, and stored ones while they join the configured list. */
+  /** The repositories in use that belong to `tenant`'s own work: configured and stored. */
   repositoriesOf(tenant: string) { return this.config.repositories.filter(repository => { const owner = ownership(repository); return owner.tenant === tenant && owner.client === undefined; }); }
 
   /** Calls `listener` after each sync, so what reads `config.repositories` and `config.taskSources` can rebuild its indexes. */
   onSync(listener: () => void): void { this.synced.push(listener); }
-
-  /** Lets stored repositories join `config.repositories`, or takes them out, and syncs when that changes. */
-  joinStoredRepositories(on: boolean): void { if (this.repositories.join(on)) this.sync(); }
 
   /** Reads Ploeg's static routes with `read` from now on, so {@link TrackerConnections.refreshRoutes} can give saved sources their Ploeg target. */
   useRoutes(read: () => Promise<PloegRoute[]>): void { this.readRoutes = read; }
@@ -188,6 +192,7 @@ export class TrackerConnections {
       list.push({
         id: source.id, name: source.name, provider: connection.provider, baseUrl: connection.baseUrl, project: source.project, repositoryId: source.repositoryId, executionOwner: source.executionOwner,
         ...(held ? { token: held.token, ...(held.tokenType ? { tokenType: held.tokenType } : {}) } : {}),
+        ...(connection.ploeg ? { held: { connection: connection.ploeg.connection, member: connection.account ?? '', ...(source.binding ? { binding: { team: source.binding.team, state: source.binding.state } } : {}) } } : {}),
         ...(target ? { ploeg: { target } } : {}), tenant: source.tenant, ...(source.client ? { client: source.client } : {}), connection: connection.id,
       });
     }
@@ -230,6 +235,16 @@ export class TrackerConnections {
     return { ...updated, ...(source.clientProject ? { clientProject: source.clientProject } : {}) };
   }
 
+  /** Moves a saved source to a Client Project of its Tenant. A source of a Client stays with that Client. */
+  placeSource(user: User, sourceId: string, project: ClientProject): ConnectionSource {
+    const source = this.sources().find(entry => entry.id === sourceId);
+    if (!source) throw new TaskError(404, 'source_not_found', 'There is no such task source. Reload the page to see the ones there are.');
+    if (!this.sendsWork(user, source.tenant, [source.repositoryId])) throw new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${source.tenant}` : ''} moves task sources.`);
+    if (source.client || source.tenant !== project.tenant) throw new TaskError(400, 'connection_invalid', `${source.name} belongs to another Client or Tenant than ${project.name}.`);
+    this.db.prepare('UPDATE tracker_connection_sources SET client_project_id=? WHERE id=?').run(project.id, source.id);
+    return { ...source, clientProject: project.id };
+  }
+
   private guide(provider: string): { adapter: TaskProviderAdapter; guide: ServiceAccountGuide; root: string } {
     const { adapter, root } = setupTarget(this.config, provider);
     const guide = adapter.setup?.serviceAccount;
@@ -250,11 +265,24 @@ export class TrackerConnections {
     }
   }
 
-  private owned(user: User, id: string): TrackerConnection {
+  private reached(user: User, id: string): TrackerConnection {
     const connection = connectionId.test(id) ? this.connection(id) : undefined;
     if (!connection || !this.sees(user, connection.tenant)) throw new TaskError(404, 'connection_not_found', 'There is no such tracker connection. Reload Connect a tracker to see the ones there are.');
-    if (!this.manages(user, connection.tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${connection.tenant}` : ''} changes tracker connections.`);
     return connection;
+  }
+
+  private owned(user: User, id: string): TrackerConnection {
+    const connection = this.reached(user, id);
+    if (!this.manages(user, connection.tenant)) throw this.notYours(connection);
+    return connection;
+  }
+
+  private admitRouting(user: User, connection: TrackerConnection, repositoryIds: unknown[]): void {
+    if (!this.sendsWork(user, connection.tenant, repositoryIds)) throw this.notYours(connection);
+  }
+
+  private notYours(connection: TrackerConnection): TaskError {
+    return new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${connection.tenant}` : ''} changes tracker connections.`);
   }
 
   private publicConnection(user: User, connection: TrackerConnection): PublicConnection {
@@ -365,9 +393,10 @@ export class TrackerConnections {
     return { id, connection: connection.id, name: checked.name, project: checked.project, repositoryId: checked.repositoryId, executionOwner: checked.executionOwner, tenant: connection.tenant, ...(client ? { client } : {}), createdAt: previous?.createdAt ?? at, createdBy: previous?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
   }
 
-  /** Adds a task source that reads `project` with the connection's token, after the same checks a configured source passes at start-up. */
+  /** Adds a task source that reads `project` with the connection's token, after the same checks a configured source passes at start-up. For an administrator, or a Maintainer of the repository its work goes to. */
   addSource(user: User, id: string, input: Record<string, unknown>): ConnectionSource {
-    const connection = this.owned(user, id);
+    const connection = this.reached(user, id);
+    this.admitRouting(user, connection, [input.repositoryId]);
     const all = this.config.taskSources ?? [];
     const saved = this.sources();
     if (saved.length >= maxSources) throw new TaskError(409, 'connection_invalid', `Unfold keeps at most ${maxSources} task sources added from the screen. Remove one first.`);
@@ -391,7 +420,8 @@ export class TrackerConnections {
 
   /** Renames a saved source, points it at another repository or changes who executes its work. Its project stays. */
   updateSource(user: User, id: string, sourceId: string, input: Record<string, unknown>): ConnectionSource {
-    const connection = this.owned(user, id);
+    const connection = this.reached(user, id);
+    this.admitRouting(user, connection, [this.sources().find(entry => entry.id === sourceId)?.repositoryId, ...(input.repositoryId === undefined ? [] : [input.repositoryId])]);
     const previous = this.savedSource(connection, sourceId);
     const changed = this.sourceInput(user, connection, input, previous.id, previous);
     const source: ConnectionSource = previous.binding && changed.repositoryId === previous.repositoryId && changed.executionOwner === 'ploeg' ? { ...changed, binding: previous.binding } : changed;
@@ -403,9 +433,10 @@ export class TrackerConnections {
 
   /** Removes a saved source. Work Items it started stay in Ploeg; its tasks stop showing here. */
   removeSource(user: User, id: string, sourceId: string): void {
-    const connection = this.owned(user, id);
+    const connection = this.reached(user, id);
+    this.admitRouting(user, connection, [this.sources().find(entry => entry.id === sourceId)?.repositoryId]);
     const source = this.savedSource(connection, sourceId);
-    if (source.binding && source.binding.state !== 'removed') throw new TaskError(409, 'source_bound', `Ploeg still routes ${source.name} to Team ${source.binding.team}. Remove the binding on Connect ClickUp first.`);
+    if (source.binding && source.binding.state !== 'removed') throw new TaskError(409, 'source_bound', `Ploeg still routes ${source.name} to Team ${source.binding.team}. Remove the List on Connect ClickUp instead; that removes this source too.`);
     this.db.prepare('DELETE FROM tracker_connection_sources WHERE id=?').run(source.id);
     this.sync();
   }

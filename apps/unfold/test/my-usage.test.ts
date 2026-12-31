@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { MyUsageService, askPrice, chatPrice, combinedMoney, sessionPrice, usageMoney, usageWindow } from '../src/my-usage.ts';
+import { MyUsageService, askPrice, chatPrice, combinedMoney, usageMoney, usageWindow } from '../src/my-usage.ts';
 import { ChatStore } from '../src/chat/store.ts';
 import type { ChatTurn } from '../src/chat/types.ts';
 import type { PloegChatRecord } from '../src/ploeg.ts';
@@ -12,7 +12,6 @@ import type { AppConfig, User } from '../src/types.ts';
 import { digestTokensQuery, readSessionsUsage } from '../src/linked-telemetry.ts';
 import { hashPassword } from '../src/auth.ts';
 import type { Ask } from '../src/ask/types.ts';
-import type { Session } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
 
 test('a period is this UTC calendar month or the last 30 days', () => {
@@ -27,9 +26,6 @@ test('an unknown cost is never summed as zero, a demo item is left out, and a pa
   assert.deepEqual(askPrice({ demo: false, costUsd: 0.1, costStatus: 'unknown' }), { demo: false, usd: null, settled: false }, 'Ploeg’s unknown is unknown even with a number');
   assert.deepEqual(askPrice({ demo: false, costUsd: null, costStatus: 'provisional' }), { demo: false, usd: null, settled: false });
   assert.equal(askPrice({ demo: true, costUsd: null, costStatus: 'demo' }).demo, true);
-  assert.deepEqual(sessionPrice({ spentUsd: 1, observedUsd: 1.5, costStatus: 'observed' }), { demo: false, usd: 1.5, settled: false });
-  assert.deepEqual(sessionPrice({ spentUsd: 0, costStatus: 'unknown' }), { demo: false, usd: null, settled: false });
-  assert.equal(sessionPrice({ spentUsd: 0, costStatus: 'demo' }).demo, true);
   assert.deepEqual(usageMoney([]), { count: 0, usd: 0, final: true, unknown: 0, demo: 0 }, 'nothing at all is a known zero');
   assert.deepEqual(usageMoney([{ demo: false, usd: null, settled: false }]), { count: 1, usd: null, final: false, unknown: 1, demo: 0 }, 'only unknown costs read unknown, not $0');
   assert.deepEqual(usageMoney([{ demo: false, usd: 0.25, settled: true }, { demo: false, usd: null, settled: false }, { demo: true, usd: null, settled: false }]), { count: 2, usd: 0.25, final: false, unknown: 1, demo: 1 });
@@ -62,7 +58,7 @@ test('Your usage counts the person’s own admitted chat messages at Ploeg’s c
   const records: Record<string, Pick<PloegChatRecord, 'costStatus' | 'usd'>> = { 'ploeg-settled': { costStatus: 'settled', usd: 0.0021 }, 'ploeg-open': { costStatus: 'observed', usd: 0.004 }, 'ploeg-theirs': { costStatus: 'settled', usd: 9 } };
   const asked: string[] = [];
   const usage = new MyUsageService({
-    asksBetween: () => [], sessionSpendSince: () => [], linkedOwned: () => [],
+    asksBetween: () => [], linkedOwned: () => [],
     chatTurns: (...args) => chats.admitted(...args),
     chatRecord: async (_user, _team, chatId) => { asked.push(chatId); const record = records[chatId]; if (!record) throw new Error('Ploeg did not answer'); return { chatId, state: 'finished', ...record }; },
     keepChatSettled: kept => chats.saveTurn(kept),
@@ -117,9 +113,8 @@ async function metricsStore(t: TestContext, empty = false) {
 }
 
 const ask = (id: string, askerId: string, fields: Partial<Ask> = {}): Ask => ({ id, workItemId: '101', workItemTitle: 'Fix rounding', askerId, askerName: askerId, audience: 'internal', question: 'Why?', answer: 'Because.', status: 'answered', demo: false, ploegAskId: `p-${id}`, model: 'coding', costUsd: 0.5, costStatus: 'settled', failure: null, source: 'model', intent: null, createdAt: new Date().toISOString(), answeredAt: new Date().toISOString(), ...fields });
-const session = (id: string, ownerId: string, fields: Partial<Session> = {}): Session => ({ id, title: id, objective: id, repositoryId: 'order-service', teamId: 'delivery', runtime: 'command', ownerId, ownerName: ownerId, status: 'completed', budgetUsd: 5, spentUsd: 2, costStatus: 'settled', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), branch: 'main', runs: [], artifacts: [], ...fields } as Session);
 
-test('Your usage answers only the signed-in person’s own Asks, sessions and Linked Sessions, an administrator included', async t => {
+test('Your usage answers only the signed-in person’s own Asks and Linked Sessions, an administrator included', async t => {
   const metrics = await metricsStore(t);
   const server = await application('live', config => { config.observability = { metricsUrl: metrics.url }; });
   t.after(() => server.close());
@@ -131,8 +126,6 @@ test('Your usage answers only the signed-in person’s own Asks, sessions and Li
   store.saveAsk(ask('a2', 'op', { costUsd: null, costStatus: 'provisional' }));
   store.saveAsk(ask('a3', 'op', { createdAt: '2020-01-01T00:00:00.000Z' }));
   store.saveAsk(ask('x1', 'other', { costUsd: 100 }));
-  store.saveSession(session('s-op', 'op', { budgetUsd: 4, spentUsd: 1.5 }));
-  store.saveSession(session('s-other', 'other', { budgetUsd: 50, spentUsd: 40 }));
   const linked = (cookie: string, sessionId: string) => request(server.url, '/api/linked-sessions/events', { method: 'POST', cookie, body: { harness: 'claude-code', sessionId, event: 'start', title: 'Fix rounding', branch: 'feat/rounding' } });
   assert.equal((await linked(op.cookie, 'session-op-0001')).status, 200);
   assert.equal((await linked(other.cookie, 'session-other-0002')).status, 200);
@@ -142,20 +135,19 @@ test('Your usage answers only the signed-in person’s own Asks, sessions and Li
   const usage = mine.body.usage;
   assert.equal(usage.period, 'month');
   assert.deepEqual(usage.asks, { count: 2, usd: 0.25, final: false, unknown: 1, demo: 0, truncated: false }, 'the unknown Ask is counted, not summed as zero, and last decade’s Ask is outside the month');
-  assert.deepEqual(usage.sessions, { count: 1, usd: 1.5, final: true, unknown: 0, budgetUsd: 4, demo: 0, truncated: false });
-  assert.deepEqual(usage.spent, { count: 3, usd: 1.75, final: false, unknown: 1 });
+  assert.deepEqual(usage.spent, { count: 2, usd: 0.25, final: false, unknown: 1 });
   assert.deepEqual(usage.chats, { count: 0, usd: 0, final: true, unknown: 0, truncated: false }, 'no chat message of theirs was admitted');
   assert.deepEqual([usage.linkedSessions.count, usage.linkedSessions.estimateUsd, usage.linkedSessions.telemetry, usage.linkedSessions.costStatus], [1, 4.5, 'connected', 'estimate']);
   assert.deepEqual(usage.linkedSessions.tokens, { input: 5000, output: 700, cacheRead: 0, cacheCreation: 0 });
   assert.deepEqual(usage.notAttributed.map((entry: { source: string }) => entry.source), ['ploeg_runs', 'chats']);
   assert.ok(metrics.queries.every(query => query.includes('session-op-0001') && !query.includes('session-other-0002')), 'the metrics store is asked about the caller’s own sessions only');
-  assert.doesNotMatch(mine.text.replace(/"\d{4}-\d{2}-\d{2}T[\d:.]+Z"/g, '"<time>"'), /\b100\b|\b40\b|\b50\b|session-other/, 'nothing of another person reaches the answer');
+  assert.doesNotMatch(mine.text.replace(/"\d{4}-\d{2}-\d{2}T[\d:.]+Z"/g, '"<time>"'), /\b100\b|session-other/, 'nothing of another person reaches the answer');
 
   const admin = (await request(server.url, '/api/me/usage?period=30d', boss)).body.usage;
-  assert.deepEqual([admin.asks.count, admin.sessions.count, admin.linkedSessions.count, admin.spent.usd], [0, 0, 0, 0], 'an administrator gets their own usage, not everyone’s');
+  assert.deepEqual([admin.asks.count, admin.linkedSessions.count, admin.spent.usd], [0, 0, 0], 'an administrator gets their own usage, not everyone’s');
   assert.equal(admin.period, '30d');
   const theirs = (await request(server.url, '/api/me/usage', other)).body.usage;
-  assert.deepEqual([theirs.asks.usd, theirs.sessions.usd], [100, 40]);
+  assert.equal(theirs.asks.usd, 100);
 
   assert.equal((await request(server.url, '/api/me/usage?period=1y', op)).body.error.code, 'usage_period');
   assert.equal((await request(server.url, '/api/me/usage')).status, 401);

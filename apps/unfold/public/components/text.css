@@ -1,0 +1,13 @@
+.overline {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--text-subtle);
+}
+
+.meta {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--text-subtle);
+}

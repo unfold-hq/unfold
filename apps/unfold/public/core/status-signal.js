@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { live } from './live.js';
 import { button, callout } from './ui.js';
 import { escape } from './dom.js';
+import { silenceFrom } from './silent-notices.js';
 
 const listeners = new Set();
 
@@ -38,21 +39,25 @@ export function contractBanner(contract) {
   return callout({
     tone: 'danger',
     title: 'Ploeg’s version doesn’t match this Unfold',
-    body: `<p>Managed actions are paused: Unfold sends nothing to Ploeg until the versions match. Your sessions and Unfold’s own pages keep working.</p><p>${escape(contract.message)}</p>`,
+    body: `<p>Managed actions are paused: Unfold sends nothing to Ploeg until the versions match. Unfold’s own pages keep working.</p><p>${escape(contract.message)}</p>`,
     actions: button({ label: 'Open Status', icon: 'monitor', size: 'sm', href: '#status' }),
   });
 }
 
-/** Calls `listener()` whenever the navigation signal changes. Returns an unsubscribe function. */
+/** Calls `listener()` whenever the navigation signal, the contract mismatch, the broken connections or the notices that do not arrive change. Returns an unsubscribe function. */
 export function onStatusSignal(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
-/** Stores the signal and the contract mismatch of a status report in `state.statusSignal` and `state.ploegContract`, and tells the listeners when either changed. */
+/** Stores the signal, the contract mismatch, the broken connections and the notices that do not arrive of a status report in `state.statusSignal`, `state.ploegContract`, `state.brokenConnections` and `state.silence`, and tells the listeners when one changed. */
 export function applyStatusReport(report) {
   const next = signalFrom(report);
   const contract = contractFrom(report);
-  if (next === state.statusSignal && contract?.message === state.ploegContract?.message) return;
+  const broken = Array.isArray(report?.brokenConnections) ? report.brokenConnections : [];
+  const silence = silenceFrom(report);
+  if (next === state.statusSignal && contract?.message === state.ploegContract?.message && JSON.stringify(broken) === JSON.stringify(state.brokenConnections) && JSON.stringify(silence) === JSON.stringify(state.silence ?? silenceFrom(null))) return;
   state.statusSignal = next;
   state.ploegContract = contract;
+  state.brokenConnections = broken;
+  state.silence = silence;
   for (const listener of listeners) { try { listener(); } catch {} }
 }
 

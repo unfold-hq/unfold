@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Core } from './core.js';
 import { takeOn, takeOnTarget, type ActionContext } from './lm-tools.js';
-import { describeItem, describeSession, linkedWorkItems, nowGroup } from './now.js';
+import { describeItem, nowGroup } from './now.js';
 import type { ProposalGuard } from './proposals.js';
 import { noInputReply, sessionsListSetting, workSessionEntries, workSessionRef, workSessionScope, workSessionType, workSessionUri, type WorkSessionEntry, type WorkSessionInput, type WorkSessionStatus } from './work-sessions.js';
 
@@ -12,7 +12,7 @@ export class SessionsList implements vscode.Disposable {
   private readonly deps: SessionsListDeps;
   private readonly disposables: vscode.Disposable[] = [];
   private controller?: vscode.ChatSessionItemController;
-  private input: WorkSessionInput = { rows: [], demo: false };
+  private input: WorkSessionInput = { demo: false };
   private entries: WorkSessionEntry[] = [];
 
   private constructor(deps: SessionsListDeps) { this.deps = deps; }
@@ -37,7 +37,7 @@ export class SessionsList implements vscode.Disposable {
     return true;
   }
 
-  /** Shows a fresh Now snapshot and session rows, as the extension's refresh reads them. */
+  /** Shows a fresh Now snapshot, as the extension's refresh reads it. */
   update(input: WorkSessionInput): void {
     this.input = input;
     this.paint();
@@ -46,7 +46,7 @@ export class SessionsList implements vscode.Disposable {
   private paint(): void {
     const controller = this.controller;
     if (!controller) return;
-    this.entries = workSessionEntries(this.deps.core, { nowGroup, linkedWorkItems, describeItem, describeSession }, this.input, workSessionScope(vscode.workspace.getConfiguration('unfold').get(sessionsListSetting)));
+    this.entries = workSessionEntries(this.deps.core, { nowGroup, describeItem }, this.input, workSessionScope(vscode.workspace.getConfiguration('unfold').get(sessionsListSetting)));
     this.deps.proposals.use('chatSessionsProvider', () => controller.items.replace(this.entries.map(entry => this.item(controller, entry))));
   }
 
@@ -59,7 +59,6 @@ export class SessionsList implements vscode.Disposable {
     if (entry.badge) item.badge = entry.badge;
     if (entry.status) item.status = statusOf(entry.status);
     item.timing = { created: entry.created, lastRequestEnded: entry.updated };
-    if (entry.changes.length) item.changes = entry.changes.map(change => new vscode.ChatSessionChangedFile(vscode.Uri.parse(`${uri}/files/${change.file.split('/').map(encodeURIComponent).join('/')}`), undefined, undefined, change.insertions, change.deletions));
     return item;
   }
 

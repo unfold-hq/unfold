@@ -1,0 +1,32 @@
+.field-row {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+
+.field-row-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.field-row-fields {
+  display: grid;
+  flex: 1 1 20rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+
+.field-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.field-row-notes {
+  display: grid;
+  gap: var(--space-1);
+}

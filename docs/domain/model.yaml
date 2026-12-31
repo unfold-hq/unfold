@@ -4,8 +4,7 @@ description: >
   Unfold turns units of work (Work Items) into pull requests that are ready for human review.
   Ploeg authorizes, budgets and executes every agent Run; Unfold is its front end
   (system ADR-0002). Without Ploeg, Unfold runs only its deterministic demo, which
-  makes no model calls. Until Unfold's own engine is retired, a managed execution
-  never falls back to it. This model includes intended product rules; it is not a
+  makes no model calls. This model includes intended product rules; it is not a
   feature inventory. Current behavior is documented in ../index.md and the
   application architecture guides. Execution terms such as Run, Shift, Lease,
   Team, Role and Outcome belong to Ploeg's model; this model imports them.
@@ -43,14 +42,11 @@ contexts:
     description: >
       How work is sized, quoted and charged: Sizes, Quotes, Credits and the two
       parts of a price. Decided in system ADR-0006; not implemented yet.
-  - name: Cards
+  - name: Delivery
     description: >
-      Run Cards: the record of each delivered change and its life in
-      production. Unfold assembles a card per Work Item from Ploeg's delivery
-      facts, keeps the card's own state and draws it (system ADR-0030, Ploeg
-      ADR-0079, Unfold ADR 0026); Ploeg keeps no card logic (Ploeg ADR-0080).
-      Terms marked proposed or not implemented are not built. See
-      ../concepts/run-cards.md.
+      What happened to a change after an agent started on it. Ploeg records the
+      facts and Unfold puts them together per Work Item (system ADR-0030, Ploeg
+      ADR-0079, Unfold ADR 0115). See ../concepts/delivery-figures.md.
   - name: Release
     description: How Unfold's own source, releases and documentation are proven and switched over.
   - name: Tooling
@@ -65,8 +61,7 @@ terms:
       define work, follow it, steer agents and review evidence; Ploeg, a
       released dependency the monorepo pins, admits and runs every Run. Without Ploeg
       the application runs only a deterministic demo that makes no model calls.
-    examples: ["Current state: Unfold's own engine still executes delegated Steps until the system ADR-0002 migration is complete."]
-    see_also: [Ploeg, Session, Step]
+    see_also: [Ploeg, Workbench, Work Item]
   - name: Workbench
     context: System
     owner: unfold
@@ -74,16 +69,15 @@ terms:
       One running deployment of the Unfold application: its server, its
       configuration, credentials and storage, and the host or namespace it runs
       on. People sign in to a workbench, link accounts to it and connect the
-      VS Code extension to it; its Sessions and connections belong to it. The
-      workbench host runs its docker and local Placements, and the workbench
-      key signs its Candidates. Ploeg does not use the word.
+      VS Code extension to it; its connections belong to it. No agent runs on
+      the workbench host. Ploeg does not use the word.
     examples: ["No Ploeg connection is configured for this workbench."]
     not_to_be_confused_with:
       - term: Workspace
-        note: The files and tools of one Run or Session; a workbench runs many.
+        note: The files and tools of one Run, which Ploeg provides.
       - term: Unfold
         note: The product and its application; a workbench is one deployment of it.
-    see_also: [Unfold, Session, Placement, Candidate]
+    see_also: [Unfold, Workspace]
   - name: Ploeg
     context: System
     owner: ploeg
@@ -149,22 +143,6 @@ terms:
       - term: Evidence
         note: What a Review rests on, such as the diff and CI. A Walkthrough is the agent's own account and helps a person check; it proves nothing alone.
     see_also: [Review, Result, Evidence]
-  - name: Session
-    context: Participation
-    owner: unfold
-    definition: >
-      Unfold's internal record of a Work Item a person started in Unfold: its
-      brief, the person's instructions, their answers to the agents' questions
-      and permission requests, and the Candidate its Workspace produced. One
-      Session belongs to one Work Item and spans all of that Work Item's
-      Attempts and Runs. People never meet it as a thing of its own: it shows on
-      its Work Item's page, whose origin reads "Started in Unfold".
-    not_to_be_confused_with:
-      - term: Shift
-        note: Ploeg's whole attempt on a Work Item, which Unfold calls an Attempt; Ploeg avoids "session" for it.
-      - term: Linked Session
-        note: An agent session a person runs outside Unfold; the only thing Unfold's screens call a session.
-    see_also: [Work Item, Attempt, Team]
   - name: Attempt
     context: Participation
     owner: unfold
@@ -182,11 +160,11 @@ terms:
       their own machine, that reports to Unfold through its hooks and is linked
       to Work Items. Unfold never starts, steers or pays for it; it records the
       session's state, branch and commits, the Agent Trace of what it wrote, and
-      reads its telemetry.
+      reads its telemetry. It is the only thing Unfold calls a session.
     not_to_be_confused_with:
-      - term: Session
-        note: Unfold's internal record of a Work Item started in Unfold, shown only as that Work Item.
-    see_also: [Session, Work Item]
+      - term: Run
+        note: An agent Ploeg starts, budgets and stops. A Linked Session belongs to the person who runs it.
+    see_also: [Run, Work Item]
   - name: Unfold Chat
     context: Participation
     owner: unfold
@@ -198,72 +176,27 @@ terms:
       only after the person confirms each change. Unfold keeps the
       conversation; no Team reads it. Proposed (Unfold ADR 0049).
     not_to_be_confused_with:
-      - term: Session
-        note: Starting a Work Item in Unfold submits work to a Team; an Unfold Chat starts Team work only through a confirmed hand-off.
+      - term: Work Item
+        note: Starting one in Unfold submits work to a Team; an Unfold Chat starts Team work only through a confirmed hand-off.
       - term: Ask
         note: An Ask is one question about one Work Item, paid from the Ask Allowance.
-    see_also: [Chat, Session, Ask, Team]
-  - name: Step
-    context: Participation
-    owner: unfold
-    definition: >
-      A part of one Run that Unfold performs internally, such as one Team Role in
-      a delegated Run. A Step is not a separate Ploeg Run and has no Lease or
-      budget of its own.
-    avoid: [role run]
-    not_to_be_confused_with:
-      - term: Run
-        note: One Role executing against a Work Item, authorized by Ploeg.
-    see_also: [Run, Team, Unfold]
-  - name: Candidate
-    context: Participation
-    owner: unfold
-    definition: >
-      The reviewable change Unfold captures from a Session's Workspace when its
-      Team stops: a Git bundle, a binary patch and a manifest, signed when the
-      workbench key is available. It is ready, or unavailable with a reason.
-      Capturing it never publishes or merges anything.
-    not_to_be_confused_with:
-      - term: Delivery Candidate
-        note: Ploeg's immutable record of one canonical commit rebuilt from a Candidate on an approved base, used for verification and approval.
-      - term: Result
-        note: What a Work Item delivers with its Evidence; a Candidate is one piece of that Evidence.
-    see_also: [Session, Workspace, Evidence, Review]
-  - name: Placement
-    context: Participation
-    owner: unfold
-    definition: >
-      Where a Session's Workspace runs, chosen per Session from the backends a
-      deployment enables: a container on the workbench host (docker), a pod in
-      the cluster (kubernetes) or a working directory shared with the server
-      (local). Omitted, it takes the deployment default. A demonstration lists
-      no placements.
-    see_also: [Session, Workspace]
-  - name: Supervision
-    context: Participation
-    owner: unfold
-    definition: >
-      Whether a person is watching a Ploeg-authorized Session live (human) or
-      has handed it back to run on its own (background). Switching it changes
-      only who is paying attention; the same execution keeps running and no new
-      Run starts. Demo Sessions have no supervision setting.
-    see_also: [Session, Run, Authority]
+    see_also: [Chat, Work Item, Ask, Team]
   - name: Stage
     context: Participation
     owner: unfold
     definition: >
       One of the four phases Unfold shows a Work Item passing on its page, in
       order: Define, Execute, Review and Deliver. Unfold derives the current
-      Stage from Ploeg's state and the Run Card alone, and names why a stopped
+      Stage from Ploeg's state and the Delivery Facts alone, and names why a stopped
       Stage halted (needs a person, stale or withdrawn). Deliver is skipped for
       work that ended without a merged pull request, and is never shown done
       without a reported deploy (Unfold ADR 0038; apps/unfold/public/core/stages.js).
     not_to_be_confused_with:
       - term: Gate
-        note: A tracker status group after review, such as test or acceptance, that a Run Card counts Bounces between.
+        note: A tracker status group after review, such as test or acceptance.
       - term: Review
         note: The assessment of a Result. The Review Stage is the time a pull request waits for it.
-    see_also: [Work Item, Review, Run Card]
+    see_also: [Work Item, Review, Delivery Facts]
   - name: Needs-you Reason
     context: Participation
     owner: unfold
@@ -394,9 +327,29 @@ terms:
       Conditions and a proposed Size. A refinement Role does it, asks for missing information
       through the Agency, and cannot dispatch the Work Item. Its Ready Check
       tells the Agency, before any Shift spend, whether the Work Item is ready
-      for agents. Sold on its own, it is request-to-quote.
+      for agents. Sold on its own, it is request-to-quote. On the Refine page a
+      person refines a prototype and what was said about it into Epics and
+      Stories, and Unfold computes what the approved Stories cost.
     synonyms: [request-to-quote]
-    see_also: [Request, Ready, Quote, Size, Client Profile]
+    see_also: [Request, Ready, Quote, Size, Client Profile, Epic, Story]
+  - name: Epic
+    context: Work
+    definition: >
+      A named group of Stories in one Refinement with the outcome they serve.
+      It is no unit of work: nobody assigns it and no agent runs it. Leaving an
+      Epic out of the offer leaves out its Stories.
+    see_also: [Refinement, Story]
+  - name: Story
+    context: Work
+    definition: >
+      A proposed Work Item inside a Refinement: who wants what and why, its
+      Acceptance Conditions, what it does not include and where in the material
+      it comes from. A person approves the version they read, and a change makes
+      a new version. Starting work on it makes a Work Item.
+    not_to_be_confused_with:
+      - term: Work Item
+        note: What agents and people work on. A Story becomes one when somebody starts it.
+    see_also: [Refinement, Epic, Work Item, Acceptance Conditions]
   - name: Integration Account
     context: Offering
     owner: unfold
@@ -420,7 +373,9 @@ terms:
       default Team and its budget: a share of the Client Budget, or of the
       Agency Budget for the Agency's own work. A Work Item takes its Client and
       Client Project from its origin. Decided in system ADR-0048. Unfold keeps
-      them per Tenant; Own work is the only one it makes so far.
+      them per Tenant. People make one without a Client on the Projects page,
+      with a goal, a brief and files besides; the work they start from it gets
+      all of that. Clients, sources and Routing Rules are not wired to it yet.
     not_to_be_confused_with:
       - term: Scope
         note: A tracker's own container, such as a Vikunja or Jira project.
@@ -432,8 +387,8 @@ terms:
       The Client Project without a Client that each Tenant has for the
       Agency's own work. Unfold makes it the first time a repository or a
       source without a Client is added from the screen, grants every such
-      repository to it and puts every such source in it. The screens show
-      Client Projects only once the Tenant has a Client.
+      repository to it and puts every such source in it. The repository
+      screens show Client Projects only once the Tenant has a Client.
     synonyms: [default Client Project]
     see_also: [Client Project, Repository Grant, Tenant]
   - name: Repository Grant
@@ -603,7 +558,7 @@ terms:
       (system ADR-0049); not implemented yet.
     not_to_be_confused_with:
       - term: Steward
-        note: The person a Run Card names for its change, picked from the forge's merger or pull request approver.
+        note: The person the Delivery Facts name for a change, picked from the forge's merger or pull request approver.
     see_also: [Client, Agency, Quote, Client Profile]
   - name: Ticket
     context: Offering
@@ -684,21 +639,7 @@ terms:
     not_to_be_confused_with:
       - term: Work Item
         note: The unit of work Ploeg runs Shifts against; a Request becomes one or more of them.
-    see_also: [Client, Refinement, Quote, Client Portal, Intake Source]
-  - name: Intake Source
-    context: Offering
-    owner: unfold
-    definition: >
-      One configured way for Requests to reach a Tenant, and optionally one
-      Client in it, from a feedback tool, a form or a mailbox: a signed
-      delivery address with its own secret and a mapping template. What it
-      receives is stored as a Request for Refinement; it never becomes a Run,
-      and Unfold never answers the sender. Behind the intake.requests flag.
-    avoid: [inbox, integration]
-    not_to_be_confused_with:
-      - term: Integration Account
-        note: An account Unfold uses to read a tracker or forge; an Intake Source is posted to by the sender and holds no account.
-    see_also: [Request, Client, Integration Account]
+    see_also: [Client, Refinement, Quote, Client Portal]
   - name: Edition
     context: Offering
     definition: >
@@ -724,174 +665,35 @@ terms:
       14 days for a defect inside its Acceptance Conditions.
     avoid: [chargeback]
     see_also: [Delivery Fee, Acceptance, Dispute]
-  - name: Run Card
-    context: Cards
+  - name: Delivery Facts
+    context: Delivery
     definition: >
-      The record of one Work Item's change and its life in production: who
-      carried it, what its Runs cost, its Plays, review, CI and deployments,
-      its Grade, Rarity, Cracks and Mends. Unfold assembles it on read from
-      Ploeg's delivery facts and its own card store, and draws it (system
-      ADR-0030, Unfold ADR 0026). It describes a change, never a person, and
-      its state never changes what Ploeg authorizes, budgets or merges.
-    synonyms: [card]
-    not_to_be_confused_with:
-      - term: Run
-        note: One Role executing against a Work Item. A Run Card covers every Run of its Work Item, across all its Shifts.
-    examples: ["Work Item 138 has one Run Card with two Plays: #57, closed after a test Bounce, and #61, merged."]
-    see_also: [Work Item, Play, Steward, Roster, Finish, Grade, Rarity, Skin]
-  - name: Play
-    context: Cards
-    owner: unfold
-    definition: >
-      One pull request of a Work Item as its Run Card shows it, oldest first.
-      A pull request closed after a Bounce and its merged successor are two
-      Plays on one card. Cost and lines are summed across Plays, and each
-      Play's Runs appear as the Roles that ran (Unfold ADR 0045).
-    see_also: [Run Card, Bounce, Shift]
+      What Ploeg recorded about one Work Item: its Runs and what they cost, its
+      pull requests with their reviews and checks, the deploys that carried
+      them, and the tracker statuses the ticket passed. Unfold puts them
+      together on read and shows them under All figures on the Work Item's
+      page; the API calls the answer `card` (system ADR-0030, Unfold ADR 0115).
+      They describe a change, never a person, and never change what Ploeg
+      authorizes, budgets or merges.
+    examples: ["The Delivery Facts of Work Item 138 hold two pull requests: #57, closed after a test, and #61, merged."]
+    see_also: [Work Item, Steward, Gate, Run, Shift]
   - name: Steward
-    context: Cards
+    context: Delivery
     definition: >
-      The person a Run Card names as answering for its change while it runs,
-      with first right to mend it. Built today: whoever merged the latest
-      merged Play, otherwise the last approver; forge bot logins never count.
-      Proposed: the developer carrying the Work Item, meaning the tracker
-      assignee at release, falling back to the merger and then the approver.
-      The agent is never a Steward. A Steward is a role on a change, not a
-      measure of a person. The built rule is recorded in Unfold ADR 0045.
-    avoid: [owner (of a card)]
-    see_also: [Run Card, Roster, Crack, Mend]
-  - name: Roster
-    context: Cards
-    definition: >
-      The humans who acted on a Run Card's change, each with their roles.
-      Built roles: merger, reviewer, qa (moved the Work Item out of the test
-      Gate), acceptor (out of acceptance) and cosigner (mended a Crack on
-      someone else's card). Proposed: developer and PO copies, each holding a
-      copy of the card that shares its fate, so a Crack shows on every copy
-      and a Mend names the mender on every copy. The built roles are recorded
-      in Unfold ADR 0045.
-    see_also: [Run Card, Steward, Binder]
+      The person who answers for a change: whoever merged its latest merged
+      pull request, otherwise the last person who approved one. An agent's or a
+      bot's login never counts. A Steward is a role on a change, not a measure
+      of a person (Unfold ADR 0115).
+    see_also: [Delivery Facts, Review]
   - name: Gate
-    context: Cards
+    context: Delivery
     definition: >
-      A point in a board's workflow that a Work Item passes after review, such as development, test,
-      acceptance and production. Ploeg's delivery facts carry each Gate move
-      already resolved (gateTransitions), and Unfold walks a card's Gate
-      history from them. Unfold's cards.rules setting
+      A point in a board's workflow that a Work Item passes after review, such
+      as development, test, acceptance and production. Ploeg's Delivery Facts
+      carry each Gate move already resolved. Unfold's cards.rules setting
       (boards.<provider:scope>.gates) only places a status move that Ploeg sent
-      without a Gate in the flow figures (Unfold ADR 0045).
-    see_also: [Bounce, Run Card, Acceptance]
-  - name: Bounce
-    context: Cards
-    definition: >
-      A Work Item moving from a later Gate back to an earlier one, with a
-      reason: defect, requirement, misunderstood, environment or unknown. Only
-      defect and unknown Bounces count against the Grade. A requirement Bounce
-      out of acceptance or done marks the card Evolved and leaves no Crack.
-      The reason arrives resolved with each Gate move in Ploeg's delivery
-      facts; a move without one counts as unknown, and a board without Gates
-      has no Bounces (Unfold ADR 0045).
-    examples: ["A tester moves the ticket from In test back to In progress with the label bounce:defect, which Ploeg records as the reason; the fix becomes the card's next Play."]
-    see_also: [Gate, Play, Grade, Crack]
-  - name: Crack
-    context: Cards
-    definition: >
-      A defect confirmed against a Run Card's change. Unfold proposes candidate
-      changes, the fixer names the cause, and a second person who is not the
-      Steward confirms it; the Steward may dispute within five working days.
-      A Crack is never applied automatically, carries a severity from S1 to
-      S4, and is never totalled per person (Unfold ADR 0045).
-    see_also: [Mend, Steward, Grade, Bounce]
-  - name: Mend
-    context: Cards
-    definition: >
-      The confirmed fix of a Crack, drawn as gold seams that stay on the card
-      (kintsugi). A mended card looks more distinguished than an untouched one,
-      while its Grade ends slightly lower. Whoever mends another person's card
-      becomes a co-signer. Built: Unfold records a Mend when the bug's pull
-      request merges and confirms it after 30 days without a new Crack; the
-      gold seams are drawn by the skins (Unfold ADR 0045).
-    synonyms: [kintsugi]
-    see_also: [Crack, Steward, Grade]
-  - name: Finish
-    context: Cards
-    owner: unfold
-    definition: >
-      The visual layer a Run Card earns by staying live in production: matte,
-      then foil at 7 days, holo at 30, prism at 90, gilded at 180 and infinity
-      at 365. Unfold counts the days from the first production deploy of the
-      latest merged Play, or from the merge when the repository has never
-      reported a production deploy. The deploys come from Ploeg's delivery
-      facts (Ploeg ADR-0047, Unfold ADR 0026).
-    see_also: [Run Card, Grade, Rarity, Skin]
-  - name: Grade
-    context: Cards
-    definition: >
-      A Run Card's assessment of its change from 1 to 10 in half steps, from
-      four subgrades: 40 % reliability, 25 % durability, 20 % delivery and
-      15 % review. The formula is versioned and printed on the card, and a card
-      under 180 days live is capped at 9. It grades the change, never a person.
-      Unfold computes it on read under the current formula (2026.3; every
-      earlier version is kept), lists the inputs it missed, and shows none
-      until a person reviewed a Play or one merged (Unfold ADR 0045).
-    not_to_be_confused_with:
-      - term: Verdict
-        note: A reviewing Run's approve or request_changes answer in one Round. It is one input a Grade could use, not a Grade.
-    see_also: [Run Card, Crack, Bounce, Finish]
-  - name: Rarity
-    context: Cards
-    definition: >
-      How exceptional a Run Card's change was, its challenge, kept apart from
-      how well it was done (Grade) and how long it has lasted (Finish).
-      Cosmetic only, and off by default (owner decision 2026-10-17): it shows
-      when cards.rules.rarity is true, or, while that setting is unset, to a
-      person whose cards.rarity feature flag is on. Unfold
-      scores reach, sensitive ground, novelty and damped size under a
-      versioned formula, predicts a tier at mint and reveals one at release,
-      as percentile tiers per repository and quarter (common, uncommon, rare,
-      epic, legendary), and freezes the revealed tier in its card store
-      (system ADR-0030), also while rarity is hidden, so turning it on shows
-      the frozen tiers (Unfold ADR 0045). Nothing Ploeg authorizes, budgets or
-      merges depends on it.
-    see_also: [Run Card, Grade, Finish, Pack]
-  - name: Set Card
-    context: Cards
-    definition: >
-      The Run Card of an epic Work Item, whose children are Run Cards numbered
-      within the set, read from the tracker parents in Ploeg's delivery facts.
-      A set completes when every child has been live for 30 days with no
-      unmended Crack, and its epic's card then shows as legendary
-      (Unfold ADR 0045).
-    see_also: [Run Card, Work Item, Crack]
-  - name: Binder
-    context: Cards
-    definition: >
-      A person's private collection of the Run Cards they hold a copy of. Only
-      its owner sees it, and they may share single cards. There is no manager
-      view of a Binder. Built in Unfold (Unfold ADR 0029, proposed).
-    see_also: [Run Card, Roster, Pack]
-  - name: Pack
-    context: Cards
-    definition: >
-      The once-per-sprint ceremony that hands a person the Run Cards they
-      earned that sprint. Opening it may add one cosmetic variant to a card,
-      such as a foil pattern, alternative art, full art or a gold signature,
-      drawn from published odds with a recorded seed. A Pack cannot be bought,
-      re-rolled or traded, and a pull never changes a Grade, a Rarity or any
-      metric. Built in Unfold (Unfold ADR 0029, proposed): a Pack covers an ISO
-      week unless a Team sets its own sprint length and start.
-    see_also: [Binder, Rarity, Grade]
-  - name: Skin
-    context: Cards
-    owner: unfold
-    definition: >
-      The look a Run Card is drawn in, chosen per repository in Unfold's
-      cards.rules setting (repositories.<owner/name>.style), which replaced
-      Ploeg's retired cardStyle key. A Skin changes appearance and motion, never the facts or
-      where they sit. Built: Unfold Native, the 3D forge Skin, and Holo
-      Rarity, Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch.
-      Proposed: per-Client themes on top.
-    see_also: [Run Card, Work Target, Finish]
+      without a Gate in the flow figures (Unfold ADR 0115).
+    see_also: [Delivery Facts, Acceptance]
 retired_terms:
   - name: Vloer
     context: System
@@ -901,6 +703,13 @@ retired_terms:
       Once Unfold became the product and the application people use, a second
       name for the same application only added a part people had to learn
       (system ADR-0020).
+  - name: Run Card
+    context: Delivery
+    use: [Delivery Facts]
+    because: >
+      A Run Card was a collectible card with a grade, cracks and a finish drawn
+      over a Work Item's Delivery Facts. The cards left Unfold to become a
+      project of their own (Unfold ADR 0115); the facts stayed.
   - name: Workload
     context: Execution
     use: [Work Item]
@@ -930,7 +739,7 @@ rules:
   - id: R2
     statement: A Model and Harness are implementation choices behind the working experience.
     rationale: People should not have to change their way of organizing work merely to change an AI tool.
-    applies_to: [Harness, Session]
+    applies_to: [Harness]
   - id: R3
     statement: A research Result may satisfy its Work Item with convincing Evidence and a conclusion not to build.
     rationale: A rejected business case should stop unnecessary implementation and design work.
@@ -948,18 +757,18 @@ rules:
     rationale: Missing cost data cannot justify more expenditure.
     applies_to: [Budget, Shift]
   - id: R7
-    statement: Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; repository-free conversation is not implemented in the current session API.
+    statement: Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; starting one without a repository is not implemented.
     rationale: Asking questions and exploring ideas are supported work in their own right.
-    applies_to: [Work Item, Session]
+    applies_to: [Work Item]
   - id: R8
     statement: >
       Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never
       falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only
-      its deterministic demo, which makes no model calls. Current state — since 2026-10-14 a live Unfold refuses to
-      start without Ploeg execution configured. Unfold's own engine, and its standalone broker code, remain until the
-      migration to ploeg-worker is complete; no new execution features are added to that engine.
+      its deterministic demo, which makes no model calls. A live Unfold that is connected
+      to no Ploeg starts, and starts no work. With several Ploegs, the one that has the Team is the Authority for its
+      Runs (system ADR-0074). Unfold holds no engine of its own (Unfold ADR 0118).
     rationale: One authority, one budget path and one revocable credential per Run; runner location does not decide who authorizes work.
-    applies_to: [Run, Work Item, Session]
+    applies_to: [Run, Work Item]
   - id: R9
     statement: Intended behavior — in projects with automatic repair enabled, failed CI creates a Follow-Up Work Item and agents repair it before human Review, regardless of who wrote the change. This general workflow remains unimplemented.
     rationale: The repair must be visible without replacing the original requested outcome.
@@ -1006,41 +815,28 @@ rules:
     applies_to: [Agency, Preview Environment, Acceptance]
   - id: R17
     statement: >
-      A Run Card describes a change and never scores a person. Its state never changes what Ploeg authorizes,
-      budgets or merges, and no shared view totals card data per person. Intended behavior — card data is never
-      used in pay or performance reviews; Unfold states this in its terms and its works council pack.
+      Delivery Facts describe a change and never score a person. They never change what Ploeg authorizes,
+      budgets or merges, and no view totals them per person. Intended behavior — they are never used in pay
+      or performance reviews; Unfold states this in its terms and its works council pack.
     rationale: >
       A record of a change makes people care about it; a score of a person gets gamed, and in the Netherlands
       it needs works council consent.
-    applies_to: [Run Card, Steward, Grade]
+    applies_to: [Delivery Facts, Steward]
   - id: R18
     statement: >
-      Intended behavior — a Binder is visible only to its owner, team pages only to the team, and a Client sees
-      team aggregates only, never a named person's history.
+      Intended behavior — a Client sees team aggregates only, never a named person's history.
     rationale: Person-level views invite appraisal use, profiling and client pressure on named staff.
-    applies_to: [Binder, Run Card, Client]
-  - id: R19
-    statement: >
-      Intended behavior — a Crack needs human confirmation by the fixer and one person who is not the Steward,
-      and the Steward may dispute it. Unfold may propose candidates but never applies a Crack on its own.
-    rationale: Automatic bug-to-change tracing is wrong too often, and a wrong Crack on a signed card is a fairness incident.
-    applies_to: [Crack, Steward]
-  - id: R20
-    statement: >
-      Intended behavior — a Pack is earned, never bought. Its random pulls are cosmetic, drawn from published
-      odds, and cannot be re-rolled or traded; a pull never changes a Grade, a Rarity or any metric.
-    rationale: Randomness bought with money is the loot-box problem; cosmetic, earned and published pulls keep Packs clear of it.
-    applies_to: [Pack, Grade, Rarity]
+    applies_to: [Delivery Facts, Client]
   - id: R21
     statement: >
-      People see Work Items, never Sessions. A Session's questions, permission requests, controls and Evidence
-      show on its Work Item's page, and "session" on screen names only a Linked Session.
-    rationale: One piece of work is one thing to the person following it; "session" already names a Linked Session, and Ploeg forbids the word for a Shift.
-    applies_to: [Session, Work Item, Linked Session]
+      A Work Item has one page, wherever it was started. Its questions, controls and Evidence show there, and
+      "session" names only a Linked Session.
+    rationale: One piece of work is one thing to the person following it; Ploeg forbids the word "session" for a Shift.
+    applies_to: [Work Item, Linked Session]
   - id: R22
-    statement: A Work Item has one Review. Unfold records no verdict of its own on a Candidate; the person reviews the pull request.
+    statement: A Work Item has one Review. Unfold records no verdict of its own on the change; the person reviews the pull request.
     rationale: Two places to accept the same change let them disagree, and only the pull request is what merges.
-    applies_to: [Review, Candidate, Work Item]
+    applies_to: [Review, Work Item]
 ambiguities:
   - phrase: a CI failure with no original ticket
     issue: Repair subtickets require a parent, but a human-written change may not already have an external ticket.
@@ -1072,18 +868,6 @@ ambiguities:
       The tracker task is the Request. Refinement's Work Items stay in Ploeg as
       proposed until their Quotes are approved, which reuses Ploeg ADR-0031 and
       keeps the Agency's tracker as the one place its Clients' asks live.
-  - phrase: the period a Pack covers
-    issue: >
-      A Pack was proposed once per sprint, but Unfold had no sprint concept and
-      some teams do not work in sprints.
-    options:
-      - The tracker's iteration or cycle, where it has one
-      - A fixed calendar period for every team
-      - A period each Team sets in Ploeg's configuration
-    recommendation: >
-      Built in Unfold as an ISO week by default, with a Team's own sprint
-      length and start date instead (Unfold ADR 0029, proposed). The ambiguity
-      closes when that ADR is decided.
   - phrase: a Tenant and a Team
     status: resolved
     resolution: >
@@ -1123,13 +907,13 @@ dialogues:
         text: No. The Workspace holds the files. The Harness sends input to the Model Provider and runs permitted tools.
       - speaker: Developer
         text: So Model, Harness, and Workspace are separate choices for a Run.
-  - title: Run, Step and Shift
+  - title: Run and Shift
     context: Participation
     lines:
       - speaker: Developer
-        text: My Unfold session ran a planner, an implementer and a reviewer. Is that three Runs?
+        text: My Work Item had a planner, an implementer and a reviewer. Is that three Runs?
       - speaker: Platform engineer
-        text: Today it is one delegated Run with three Steps inside the Unfold application. After the system ADR-0002 migration each Role executes as its own Ploeg Run.
+        text: Yes. Each Role executes as its own Ploeg Run.
       - speaker: Developer
         text: And the whole attempt, with its branch and budget?
       - speaker: Platform engineer

@@ -17,14 +17,10 @@ app.kubernetes.io/name: unfold-smoke-test
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: test
 {{- end -}}
-{{- define "unfold.workspaceImage" -}}
-{{- if .Values.workspaceImage -}}
-{{- .Values.workspaceImage -}}
-{{- else -}}
-{{- $image := .Values.workspaceAgentImage -}}
-{{- printf "%s:%s" $image.repository (default .Chart.AppVersion $image.tag) -}}
-{{- with $image.digest -}}@{{ . }}{{- end -}}
-{{- end -}}
+{{- define "unfold.valuesWithoutEffect" -}}
+{{- $names := list -}}
+{{- range $name, $_ := .Values -}}{{- if or (eq $name "createWorkspaceNamespace") (eq $name "delivery") (hasPrefix "workspace" $name) -}}{{- $names = append $names $name -}}{{- end -}}{{- end -}}
+{{- toJson ($names | sortAlpha) -}}
 {{- end -}}
 
 {{- define "unfold.ploegAttribution" -}}
@@ -52,12 +48,20 @@ app.kubernetes.io/component: test
 {{- get $ploeg "instanceOverride" | default .Release.Name -}}
 {{- end -}}
 
-{{- define "unfold.workspaceRuntimeClassValue" -}}
-{{- ternary "workspaceRuntimeClassName" "workspacePodRuntimeClassName" (eq .Values.workspaceProvisioner "sandbox") -}}
+{{- define "unfold.missingLiveSettings" -}}
+{{- $config := default (dict) .Values.config -}}
+{{- $ploeg := default (dict) $config.ploeg -}}
+{{- $missing := list -}}
+{{- if and (eq .Values.mode "live") (not $config.ploegs) (or $ploeg .Values.ploeg.enabled) -}}
+{{- if or (get $ploeg "demo") (not (get $ploeg "url")) -}}{{- $missing = append $missing "config.ploeg.url" -}}{{- end -}}
+{{- if not (get $ploeg "tokenEnv") -}}{{- $missing = append $missing "config.ploeg.tokenEnv" -}}{{- end -}}
+{{- end -}}
+{{- toJson $missing -}}
 {{- end -}}
 
-{{- define "unfold.workspaceUnsandboxed" -}}
-{{- if and (eq .Values.mode "live") (not (get .Values (include "unfold.workspaceRuntimeClassValue" .))) -}}true{{- end -}}
+{{- define "unfold.provesPeople" -}}
+{{- $config := default (dict) .Values.config -}}
+{{- range concat (list (default (dict) $config.ploeg)) (default (list) $config.ploegs) -}}{{- if hasKey . "personTokens" -}}true{{- end -}}{{- end -}}
 {{- end -}}
 
 {{- define "unfold.externalSecretName" -}}
@@ -112,12 +116,10 @@ app.kubernetes.io/component: test
 {{- if and (ne .Values.mode "live") (or $refs $external) -}}{{- fail "mode demo gives every visitor admin; it cannot hold credentialRefs or externalSecrets.credentials. Remove them, or set mode: live" -}}{{- end -}}
 {{- $chartSet := dict "UNFOLD_STORE_KEY" "storeKey" -}}
 {{- if .Values.errorReports.sentry.existingSecret -}}{{- $_ := set $chartSet "UNFOLD_SENTRY_DSN" "errorReports.sentry.existingSecret" -}}{{- end -}}
-{{- if and .Values.delivery.publisher.enabled .Values.delivery.publisher.existingSecret -}}{{- $_ := set $chartSet .Values.delivery.publisher.tokenEnv "delivery.publisher.existingSecret" -}}{{- end -}}
 {{- if and .Values.decider.enabled .Values.decider.existingSecret -}}{{- $_ := set $chartSet .Values.decider.keyEnv "decider.existingSecret" -}}{{- end -}}
 {{- range (default (list) .Values.extraEnv) -}}{{- $_ := set $chartSet .name "extraEnv" -}}{{- end -}}
 {{- range $env, $ref := $refs -}}
 {{- if hasKey $external $env -}}{{- fail (printf "%s is in both credentialRefs and externalSecrets.credentials: give it one source" $env) -}}{{- end -}}
-{{- if has $ref.name (default (list) $.Values.workspaceAgentSecrets) -}}{{- fail (printf "workspaceAgentSecrets must not list %s: credentialRefs.%s reads a workbench credential from it" $ref.name $env) -}}{{- end -}}
 {{- end -}}
 {{- range $env, $_ := (fromJson (include "unfold.credentialRefs" .)) -}}
 {{- if hasKey $chartSet $env -}}{{- fail (printf "%s already comes from %s: remove it from credentialRefs and externalSecrets.credentials" $env (get $chartSet $env)) -}}{{- end -}}
@@ -126,6 +128,79 @@ app.kubernetes.io/component: test
 {{- if not (get (default (dict) $remote) "key") -}}{{- fail (printf "externalSecrets.credentials.%s needs key: where the secret lives in the store" $env) -}}{{- end -}}
 {{- $name := include "unfold.externalSecretName" (list $ $env) -}}
 {{- if eq $name (include "unfold.externalSecretName" (list $ "store-key")) -}}{{- fail (printf "externalSecrets.credentials.%s would share the store key's Secret %s: rename the variable" $env $name) -}}{{- end -}}
-{{- if has $name (default (list) $.Values.workspaceAgentSecrets) -}}{{- fail (printf "workspaceAgentSecrets must not list %s: it holds the workbench credential %s" $name $env) -}}{{- end -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "unfold.installs" -}}
+{{- if ne (toString .Values.install) "false" -}}true{{- end -}}
+{{- end -}}
+
+{{- define "unfold.workbenchEnv" -}}
+- name: UNFOLD_HOST
+  value: 0.0.0.0
+- name: UNFOLD_MODE
+  value: {{ .Values.mode | quote }}
+- name: UNFOLD_CONFIG
+  value: /etc/unfold/config.json
+- name: UNFOLD_DATA_DIR
+  value: /data/workbench
+- name: UNFOLD_INSIGHT_EVENTS
+  value: {{ ternary "on" "off" .Values.insight.events | quote }}
+{{- if ne .Values.insight.export "off" }}
+- name: UNFOLD_INSIGHT_EXPORT
+  value: {{ .Values.insight.export | quote }}
+- name: UNFOLD_INSIGHT_EXPORT_URL
+  value: {{ required "insight.url is required when insight.export is faro or otlp" .Values.insight.url | quote }}
+- name: UNFOLD_INSIGHT_EXPORT_LEVEL
+  value: {{ .Values.insight.level | quote }}
+{{- end }}
+{{- if .Values.errorReports.sentry.existingSecret }}
+- name: UNFOLD_SENTRY_DSN
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.errorReports.sentry.existingSecret }}
+      key: {{ .Values.errorReports.sentry.secretKey }}
+{{- end }}
+{{- if .Values.errorReports.otlpUrl }}
+- name: UNFOLD_ERROR_OTLP_URL
+  value: {{ .Values.errorReports.otlpUrl | quote }}
+{{- end }}
+{{- if or .Values.ploegMcp.url .Values.ploegMcp.clientId }}
+- name: UNFOLD_PLOEG_MCP_URL
+  value: {{ required "ploegMcp.url is required when ploegMcp.clientId is set" .Values.ploegMcp.url | quote }}
+- name: UNFOLD_PLOEG_MCP_CLIENT_ID
+  value: {{ required "ploegMcp.clientId is required when ploegMcp.url is set" .Values.ploegMcp.clientId | quote }}
+{{- end }}
+{{- if .Values.errorReports.environment }}
+- name: UNFOLD_ERROR_ENVIRONMENT
+  value: {{ .Values.errorReports.environment | quote }}
+{{- end }}
+{{- if and .Values.decider.enabled .Values.decider.existingSecret }}
+- name: {{ .Values.decider.keyEnv }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.decider.existingSecret }}
+      key: {{ .Values.decider.secretKey }}
+{{- end }}
+{{- with fromJson (include "unfold.storeKeyRef" .) }}
+- name: UNFOLD_STORE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .name }}
+      key: {{ .key }}
+{{- end }}
+{{- range $env, $ref := fromJson (include "unfold.credentialRefs" .) }}
+- name: {{ $env }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ref.name }}
+      key: {{ $ref.key }}
+{{- end }}
+{{- if .Values.featureFlags }}
+- name: UNFOLD_FLAGS_FILE
+  value: /etc/unfold-flags/flags.json
+{{- end }}
+{{- with .Values.extraEnv }}
+{{- toYaml . | nindent 0 }}
+{{- end }}
 {{- end -}}

@@ -2,54 +2,35 @@
   "ports": [
     {
       "id": "trackers",
-      "kind": "registry",
-      "openSocket": true,
       "adapters": [
         {
           "name": "ClickUp",
-          "note": "handoff",
           "status": "available"
         },
         {
           "name": "Vikunja",
-          "note": "handoff",
           "status": "available"
         },
         {
           "name": "GitHub Issues",
-          "note": "viaPloeg",
           "status": "available"
         },
         {
           "name": "Jira Cloud",
-          "note": "read",
           "status": "available"
         },
         {
           "name": "GitLab",
-          "note": "read",
           "status": "available"
         },
         {
           "name": "Forgejo",
-          "note": "read",
           "status": "available"
-        },
-        {
-          "name": "Jira",
-          "note": "handoff",
-          "status": "planned"
-        },
-        {
-          "name": "Linear",
-          "status": "planned"
         }
       ]
     },
     {
       "id": "forges",
-      "kind": "registry",
-      "openSocket": true,
       "adapters": [
         {
           "name": "Forgejo",
@@ -61,15 +42,12 @@
         },
         {
           "name": "GitLab",
-          "note": "mergeRequest",
           "status": "experimental"
         }
       ]
     },
     {
       "id": "agents",
-      "kind": "registry",
-      "openSocket": true,
       "adapters": [
         {
           "name": "OpenHands",
@@ -81,55 +59,45 @@
         },
         {
           "name": "OpenCode",
-          "note": "notQualified",
           "status": "experimental"
         },
         {
           "name": "Qwen Code",
-          "note": "notQualified",
           "status": "experimental"
         },
         {
           "name": "Goose",
-          "note": "notQualified",
           "status": "experimental"
         },
         {
           "name": "Claude Code",
-          "note": "notQualified",
           "status": "experimental"
         },
         {
           "name": "Codex",
-          "note": "notQualified",
           "status": "experimental"
         },
         {
-          "name": "Gemini CLI",
-          "note": "notQualified",
+          "name": "Pi",
+          "status": "experimental"
+        },
+        {
+          "name": "Hermes",
           "status": "experimental"
         }
       ]
     },
     {
       "id": "gateway",
-      "kind": "contract",
-      "openSocket": false,
       "adapters": [
         {
           "name": "LiteLLM",
           "status": "available"
-        },
-        {
-          "name": "Envoy AI Gateway",
-          "status": "planned"
         }
       ]
     },
     {
       "id": "editors",
-      "kind": "standard",
-      "openSocket": false,
       "adapters": [
         {
           "name": "VS Code",
@@ -156,16 +124,21 @@
           "status": "experimental"
         },
         {
+          "name": "Orca",
+          "status": "experimental"
+        },
+        {
+          "name": "T3 Code",
+          "status": "experimental"
+        },
+        {
           "name": "Codex CLI",
-          "note": "reporting",
           "status": "experimental"
         }
       ]
     },
     {
       "id": "notify",
-      "kind": "registry",
-      "openSocket": true,
       "adapters": [
         {
           "label": "browser",
@@ -177,92 +150,37 @@
         },
         {
           "name": "Slack",
-          "status": "labs"
-        },
-        {
-          "name": "Microsoft Teams",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "name": "ntfy",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "name": "Web Push",
-          "status": "labs"
+          "status": "experimental"
         }
       ]
     },
     {
       "id": "billing",
-      "kind": "registry",
-      "openSocket": true,
       "adapters": [
         {
           "name": "Simplicate",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "label": "files",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "label": "focus",
           "status": "available"
-        },
-        {
-          "name": "Teamleader",
-          "status": "planned"
-        },
-        {
-          "name": "Moneybird",
-          "status": "planned"
-        },
-        {
-          "name": "Exact",
-          "status": "planned"
-        }
-      ]
-    },
-    {
-      "id": "intake",
-      "kind": "registry",
-      "openSocket": true,
-      "adapters": [
-        {
-          "name": "Marker.io",
-          "status": "labs"
-        },
-        {
-          "name": "BugHerd",
-          "status": "labs"
-        },
-        {
-          "name": "Userback",
-          "status": "labs"
-        },
-        {
-          "name": "Freshdesk",
-          "status": "labs"
-        },
-        {
-          "name": "Zendesk",
-          "status": "labs"
-        },
-        {
-          "label": "form",
-          "status": "labs"
-        },
-        {
-          "label": "email",
-          "status": "labs"
         }
       ]
     },
     {
       "id": "identity",
-      "kind": "standard",
-      "openSocket": false,
       "adapters": [
         {
           "name": "OIDC",
@@ -270,18 +188,12 @@
         },
         {
           "name": "SCIM 2.0",
-          "status": "labs"
-        },
-        {
-          "name": "Shared Signals",
-          "status": "labs"
+          "status": "experimental"
         }
       ]
     },
     {
       "id": "telemetry",
-      "kind": "standard",
-      "openSocket": false,
       "adapters": [
         {
           "name": "OTLP",
@@ -305,66 +217,9 @@
         },
         {
           "label": "events",
-          "status": "labs"
+          "status": "experimental"
         }
       ]
-    }
-  ],
-  "standards": [
-    {
-      "id": "mcp",
-      "name": "MCP",
-      "status": "available"
-    },
-    {
-      "id": "acp",
-      "name": "ACP",
-      "status": "available"
-    },
-    {
-      "id": "openapi",
-      "name": "OpenAPI 3.1",
-      "status": "available"
-    },
-    {
-      "id": "oidc",
-      "name": "OIDC",
-      "status": "available"
-    },
-    {
-      "id": "ocsf",
-      "name": "OCSF",
-      "status": "available"
-    },
-    {
-      "id": "focus",
-      "name": "FinOps FOCUS",
-      "status": "available"
-    },
-    {
-      "id": "openfeature",
-      "name": "OpenFeature · OFREP",
-      "status": "available"
-    },
-    {
-      "id": "otlp",
-      "name": "OTLP",
-      "status": "available"
-    },
-    {
-      "id": "intoto",
-      "name": "in-toto · Agent Trace",
-      "status": "available"
-    },
-    {
-      "id": "cloudevents",
-      "name": "CloudEvents · Standard Webhooks",
-      "status": "labs"
-    },
-    {
-      "id": "scim",
-      "name": "SCIM 2.0",
-      "status": "labs"
     }
   ]
 }

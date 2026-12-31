@@ -1,0 +1,83 @@
+.mark-stage {
+  container: mark-stage / inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.mark-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mark-more {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.mark-frame {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-height: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.mark-frame canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-md);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.mark-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.mark-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.mark-label {
+  position: absolute;
+  min-width: 10rem;
+}
+
+.mark-again {
+  position: relative;
+  display: none;
+  grid-area: 1 / 1;
+  place-content: end;
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+@container mark-stage (width < 36rem) {
+  :is(.mark-tool, .mark-more .button-label) {
+    display: none;
+  }
+}

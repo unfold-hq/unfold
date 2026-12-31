@@ -4,8 +4,7 @@
 
 ### Requirement: An accepted Work Item becomes exactly one line
 
-When billing is configured and `billing.export` is on for the Work Item's
-Tenant, a Work Item SHALL become one line keyed
+When billing is configured, a Work Item SHALL become one line keyed
 `unfold:<tenant>:<workItemId>:acceptance` when its Acceptance is `merged`,
 `approved` or `silent` and falls on or after its Client mapping's `since`
 date. A second sync MUST NOT add a second line.

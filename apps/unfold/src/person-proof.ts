@@ -1,24 +1,17 @@
 import { actionContext } from './action-records.ts';
-import type { PersonGrant, Store } from './store.ts';
+import { earlyMs, ExchangeFailure, PersonTokens, rememberSignIn, type PersonTokenSettings, type RefreshTokens, type SignInTokens, type TokenGap } from './person-tokens.ts';
+import type { Store } from './store.ts';
 import type { AppConfig } from './types.ts';
-import { ploegReason, type PloegAttribution } from './ploeg-attribution.ts';
-
-/** Where Unfold exchanges a person's access token for a Ploeg-audience token (RFC 8693), from `ploeg.personTokens`. */
-export type PersonTokenSettings = { tokenUrl: string; clientId: string; clientSecretEnv: string; audience: string };
+import type { PloegLink } from './ploegs.ts';
+import { PloegAttribution, ploegReason } from './ploeg-attribution.ts';
 
 /** The header that carries a person token next to Unfold's own operator credential (Ploeg ADR-0150). */
 export const personTokenHeader = 'X-Ploeg-Person-Token';
 
-/** The tokens the identity provider returned at sign-in or at a refresh. */
-export type SignInTokens = { accessToken: string; refreshToken?: string; expiresInSeconds?: number };
-
-/** Refreshes a person's access token at the sign-in provider. */
-export type RefreshTokens = (refreshToken: string) => Promise<SignInTokens>;
-
 /**
  * What a credential delegated for one request carries to prove its person, for as long as that credential lives:
  * `request`, the access token `unfold-mcp` over HTTP verified for that request and its facts; `sign_in`, the person's
- * kept sign-in, for the Agents-window chat's tools.
+ * kept sign-in, for the Agents-window chat's tools and for a client Claude's Auto-connect connected.
  */
 export type DelegatedProof =
   | { source: 'request'; userId: string; accessToken: string; subject: string; expiresAt: number }
@@ -27,17 +20,10 @@ export type DelegatedProof =
 type RequestProof = Extract<DelegatedProof, { source: 'request' }>;
 
 /** Why a person's actions reach Ploeg as asserted instead of proven. */
-export type ProofGap = 'no_grant' | 'expired' | 'refused' | 'unreachable' | 'unconfigured' | 'rejected' | 'mismatch' | 'required';
+export type ProofGap = TokenGap | 'required';
 
 /** What the Status page tells a person about how Ploeg records their actions. */
 export type PersonProofStatus = { state: 'proven' | 'degraded'; gap?: ProofGap; summary: string; since?: string };
-
-const exchangeGrant = 'urn:ietf:params:oauth:grant-type:token-exchange';
-const accessTokenType = 'urn:ietf:params:oauth:token-type:access_token';
-const earlyMs = 30_000;
-const fallbackLifetimeSeconds = 300;
-const maxTokenBytes = 8192;
-const requestTimeoutMs = 5_000;
 
 const summaries: Record<ProofGap, string> = {
   no_grant: 'This sign-in holds no proof of who you are, so Ploeg records your actions as named by Unfold, not proven. Sign out and sign in with single sign-on to restore the proof.',
@@ -50,28 +36,6 @@ const summaries: Record<ProofGap, string> = {
   required: 'Ploeg refused your last change because it needs proof it is you, so nothing changed. Sign out and sign in again with single sign-on.',
 };
 
-function jwtShaped(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= maxTokenBytes && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(value);
-}
-
-function claimsOf(token: string): Record<string, unknown> {
-  try { const value = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')); return value && typeof value === 'object' ? value : {}; } catch { return {}; }
-}
-
-/** When a token stops working: its `exp` when it is a JWT, otherwise `expiresInSeconds` from now, otherwise five minutes. */
-export function tokenExpiry(token: string, expiresInSeconds: number | undefined, now: number): number {
-  const exp = jwtShaped(token) ? claimsOf(token).exp : undefined;
-  const fromResponse = typeof expiresInSeconds === 'number' && Number.isFinite(expiresInSeconds) && expiresInSeconds > 0 ? now + expiresInSeconds * 1000 : undefined;
-  const fromToken = typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : undefined;
-  const candidates = [fromResponse, fromToken].filter((value): value is number => value !== undefined);
-  return candidates.length ? Math.min(...candidates) : now + fallbackLifetimeSeconds * 1000;
-}
-
-class ExchangeFailure extends Error {
-  readonly gap: ProofGap;
-  constructor(gap: ProofGap) { super(gap); this.gap = gap; }
-}
-
 /**
  * Proves to Ploeg which person an operator change is for. At single sign-on Unfold keeps the person's access token
  * (and refresh token) encrypted in its store, bound to that login; before a Ploeg change made for that person it
@@ -80,40 +44,31 @@ class ExchangeFailure extends Error {
  * person only named in headers, and the Status page says so. Tokens never reach logs, errors or the browser.
  */
 export class PersonProof {
-  private readonly settings: PersonTokenSettings;
+  private readonly tokens: PersonTokens;
   private readonly store: Store;
-  private readonly refresh: RefreshTokens | undefined;
-  private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
-  private readonly cache = new Map<string, { token: string; until: number }>();
-  private readonly inflight = new Map<string, Promise<string | undefined>>();
-  private readonly gaps = new Map<string, { gap: ProofGap; at: number }>();
   private readonly carriedTokens = new WeakMap<RequestProof, Promise<string | undefined>>();
   private readonly rejections = new WeakMap<Response, { reason?: string }>();
   private readonly attribution: PloegAttribution | undefined;
 
   constructor(settings: PersonTokenSettings, store: Store, options: { refresh?: RefreshTokens; fetch?: typeof fetch; now?: () => number; attribution?: PloegAttribution } = {}) {
-    this.settings = settings;
     this.store = store;
-    this.refresh = options.refresh;
     this.attribution = options.attribution;
-    this.fetchImpl = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
+    this.tokens = new PersonTokens(settings, store, { ...options, event: 'person_proof.degraded' });
   }
 
   /** Keeps the tokens a person's single sign-on returned, encrypted and bound to the login `signIn` identifies. */
   remember(signIn: string, userId: string, subject: string, tokens: SignInTokens): void {
-    if (!/^[!-~]{1,8192}$/.test(tokens.accessToken)) return;
-    const now = this.now();
-    this.store.setPersonGrant(signIn, { userId, subject, accessToken: tokens.accessToken, accessExpiresAt: tokenExpiry(tokens.accessToken, tokens.expiresInSeconds, now), ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}) });
-    this.cache.delete(signIn);
-    this.gaps.delete(signIn);
+    rememberSignIn(this.store, signIn, userId, subject, tokens, this.now());
+    this.tokens.drop(signIn);
+    this.tokens.gaps.delete(signIn);
   }
 
   /** Drops everything held for the login `signIn` identifies; the store drops the grant with the login itself. */
   forget(signIn: string): void {
-    this.cache.delete(signIn);
-    this.gaps.delete(signIn);
+    this.tokens.drop(signIn);
+    this.tokens.gaps.delete(signIn);
     this.store.deletePersonGrant(signIn);
   }
 
@@ -136,7 +91,7 @@ export class PersonProof {
     }
     const signIn = this.loginFor(person, context?.signIn);
     if (!signIn) return call({});
-    return this.sendWith(signIn, () => this.token(signIn), () => this.cache.delete(signIn), call);
+    return this.sendWith(signIn, () => this.tokens.token(signIn), () => this.tokens.drop(signIn), call);
   }
 
   /**
@@ -148,10 +103,10 @@ export class PersonProof {
     const context = actionContext.getStore();
     let value: string | undefined;
     if (context?.scope === 'mcp') value = context.proof?.userId === person && context.proof.source === 'request' ? await this.carried(context.proof) : undefined;
-    else { const signIn = this.loginFor(person, context?.signIn); value = signIn ? await this.token(signIn) : undefined; }
+    else { const signIn = this.loginFor(person, context?.signIn); value = signIn ? await this.tokens.token(signIn) : undefined; }
     if (!value) return null;
     const response = await call({ [personTokenHeader]: value });
-    if (response.status === 401) { if (context?.scope === 'mcp' && context.proof?.source === 'request') this.carriedTokens.delete(context.proof); else { const signIn = this.loginFor(person, context?.signIn); if (signIn) this.cache.delete(signIn); } }
+    if (response.status === 401) { if (context?.scope === 'mcp' && context.proof?.source === 'request') this.carriedTokens.delete(context.proof); else { const signIn = this.loginFor(person, context?.signIn); if (signIn) this.tokens.drop(signIn); } }
     return response;
   }
 
@@ -162,7 +117,7 @@ export class PersonProof {
     if (response.status !== 401) return response;
     const refusal = await refusalOf(response);
     drop();
-    this.note(key, 'rejected');
+    this.tokens.note(key, 'rejected');
     const rejection = refusal.reason ? { reason: refusal.reason } : {};
     if (refusal.code === 'invalid_token' && this.attribution?.requiresProof) {
       this.rejections.set(response, rejection);
@@ -185,7 +140,7 @@ export class PersonProof {
     const signIn = browserSignIn ?? this.store.personGrantLogins(userId)[0];
     const grant = signIn ? this.store.personGrant(signIn) : undefined;
     if (!signIn || !grant || grant.userId !== userId) return { state: 'degraded', gap: 'no_grant', summary: summaries.no_grant };
-    const gap = this.gaps.get(signIn);
+    const gap = this.tokens.gaps.get(signIn);
     if (gap) return { state: 'degraded', gap: gap.gap, summary: summaries[gap.gap], since: new Date(gap.at).toISOString() };
     if (!grant.refreshToken && grant.accessExpiresAt - earlyMs <= this.now()) return { state: 'degraded', gap: 'expired', summary: summaries.expired, since: new Date(grant.accessExpiresAt).toISOString() };
     return { state: 'proven', summary: 'Ploeg records what you do here as proven by your sign-in.' };
@@ -212,87 +167,15 @@ export class PersonProof {
     const key = `mcp:${proof.userId}`;
     try {
       if (proof.expiresAt <= this.now()) throw new ExchangeFailure('expired');
-      const issued = await this.exchange(proof);
-      this.gaps.delete(key);
+      const issued = await this.tokens.exchange(proof);
+      this.tokens.gaps.delete(key);
       return issued.token;
     } catch (error) {
-      this.note(key, error instanceof ExchangeFailure ? error.gap : 'unreachable');
+      this.tokens.note(key, error instanceof ExchangeFailure ? error.gap : 'unreachable');
       return undefined;
     }
   }
 
-  private async token(signIn: string): Promise<string | undefined> {
-    const cached = this.cache.get(signIn);
-    if (cached && cached.until > this.now() && this.store.getLogin(signIn)) return cached.token;
-    this.cache.delete(signIn);
-    const running = this.inflight.get(signIn);
-    if (running) return running;
-    const work = this.mint(signIn).finally(() => this.inflight.delete(signIn));
-    this.inflight.set(signIn, work);
-    return work;
-  }
-
-  private async mint(signIn: string): Promise<string | undefined> {
-    let grant = this.store.personGrant(signIn);
-    if (!grant) return undefined;
-    let refreshed = false;
-    try {
-      if (grant.accessExpiresAt - earlyMs <= this.now()) {
-        grant = await this.renew(signIn, grant);
-        refreshed = true;
-      }
-      let issued: { token: string; until: number };
-      try { issued = await this.exchange(grant); }
-      catch (error) {
-        if (!(error instanceof ExchangeFailure) || error.gap !== 'refused' || refreshed || !grant.refreshToken) throw error;
-        grant = await this.renew(signIn, grant);
-        issued = await this.exchange(grant);
-      }
-      if (issued.until > this.now()) this.cache.set(signIn, issued);
-      this.gaps.delete(signIn);
-      return issued.token;
-    } catch (error) {
-      this.note(signIn, error instanceof ExchangeFailure ? error.gap : 'unreachable');
-      return undefined;
-    }
-  }
-
-  private async renew(signIn: string, grant: PersonGrant): Promise<PersonGrant> {
-    if (!grant.refreshToken || !this.refresh) throw new ExchangeFailure('expired');
-    let tokens: SignInTokens;
-    try { tokens = await this.refresh(grant.refreshToken); }
-    catch (error) { throw new ExchangeFailure((error as { status?: number })?.status === 400 || (error as { status?: number })?.status === 401 ? 'expired' : 'unreachable'); }
-    const renewed: PersonGrant = { ...grant, accessToken: tokens.accessToken, accessExpiresAt: tokenExpiry(tokens.accessToken, tokens.expiresInSeconds, this.now()), ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}) };
-    if (!this.store.getLogin(signIn)) throw new ExchangeFailure('expired');
-    this.store.setPersonGrant(signIn, renewed);
-    return renewed;
-  }
-
-  private async exchange(grant: { accessToken: string; subject: string }): Promise<{ token: string; until: number }> {
-    const secret = process.env[this.settings.clientSecretEnv];
-    if (!secret) throw new ExchangeFailure('unconfigured');
-    const body = new URLSearchParams({ grant_type: exchangeGrant, client_id: this.settings.clientId, client_secret: secret, subject_token: grant.accessToken, subject_token_type: accessTokenType, audience: this.settings.audience });
-    let response: Response;
-    try { response = await this.fetchImpl(this.settings.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: body.toString(), signal: AbortSignal.timeout(requestTimeoutMs), redirect: 'error' }); }
-    catch { throw new ExchangeFailure('unreachable'); }
-    if (response.status === 400 || response.status === 401 || response.status === 403) { await response.body?.cancel().catch(() => undefined); throw new ExchangeFailure('refused'); }
-    if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw new ExchangeFailure('unreachable'); }
-    let data: Record<string, unknown>;
-    try { data = await response.json() as Record<string, unknown>; } catch { throw new ExchangeFailure('unreachable'); }
-    const token = data?.access_token;
-    if (!jwtShaped(token)) throw new ExchangeFailure('unreachable');
-    if (claimsOf(token).sub !== grant.subject) throw new ExchangeFailure('mismatch');
-    const now = this.now();
-    return { token, until: tokenExpiry(token, typeof data.expires_in === 'number' ? data.expires_in : undefined, now) - earlyMs };
-  }
-
-  private note(signIn: string, gap: ProofGap): void {
-    const known = this.gaps.get(signIn);
-    if (known?.gap !== gap) {
-      this.gaps.set(signIn, { gap, at: this.now() });
-      console.error(JSON.stringify({ level: 'warn', event: 'person_proof.degraded', gap }));
-    }
-  }
 }
 
 async function refusalOf(response: Response): Promise<{ code?: string; reason?: string }> {
@@ -307,4 +190,39 @@ async function refusalOf(response: Response): Promise<{ code?: string; reason?: 
 export function personProof(config: AppConfig, store: Store, refresh?: RefreshTokens, attribution?: PloegAttribution): PersonProof | undefined {
   const settings = config.ploeg?.personTokens;
   return settings && config.auth.oidc && !config.ploeg?.demo ? new PersonProof(settings, store, { refresh, attribution }) : undefined;
+}
+
+type Proofs = { proof?: PersonProof; attribution: PloegAttribution };
+
+/** The proof of a person for every connected Ploeg: each has its own identity provider client, and its own say in what it accepts. */
+export class PersonProofs {
+  private readonly config: AppConfig;
+  private readonly store: Store;
+  private readonly refresh: RefreshTokens | undefined;
+  private readonly held = new WeakMap<PloegLink, Proofs>();
+  private readonly links: () => readonly PloegLink[];
+  constructor(config: AppConfig, store: Store, links: () => readonly PloegLink[], refresh?: RefreshTokens) { this.config = config; this.store = store; this.links = links; this.refresh = refresh; }
+
+  /** What Unfold proves a person with to one Ploeg, and what that Ploeg made of it. */
+  of(link: PloegLink): Proofs {
+    const held = this.held.get(link);
+    if (held) return held;
+    const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(link.settings.personTokens) });
+    const made = { proof: personProof({ ...this.config, ploeg: link.settings }, this.store, this.refresh, attribution), attribution };
+    this.held.set(link, made);
+    return made;
+  }
+  private get all(): Proofs[] { return this.links().map(link => this.of(link)); }
+  /** Whether a connected Ploeg gets a person's own token. */
+  get configured(): boolean { return this.all.some(({ proof }) => proof); }
+  /** Drops everything held for the login `signIn` identifies. */
+  forget(signIn: string): void {
+    for (const { proof } of this.all) proof?.forget(signIn);
+    this.store.deletePersonGrant(signIn);
+  }
+  /** The Status page's line about how Ploeg records what a person does: the first Ploeg with which something is wrong. */
+  status(userId: string, browserSignIn?: string): PersonProofStatus | undefined {
+    const lines = this.all.map(({ proof, attribution }) => attribution.status(userId, proof?.status(userId, browserSignIn)));
+    return lines.find(line => line?.state === 'degraded') ?? lines.find(line => line);
+  }
 }

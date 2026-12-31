@@ -6,6 +6,7 @@ import type { EditorCredential, Store, StoredUser } from './store.ts';
 import { defaultMemberships, narrowedMemberships, type Membership } from './tenancy.ts';
 import type { DelegatedProof } from './person-proof.ts';
 import { accountDisabled } from './identity/accounts.ts';
+import { requestUrl } from './request-url.ts';
 
 /** How an editor sign-in looks to the person who signed in for it. */
 export type EditorRequestView = { userCode: string; label: string; createdAt: string; expiresAt: string; status: 'waiting' | 'approved' | 'denied' };
@@ -36,33 +37,46 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['GET', /^\/api\/ploeg\/summary$/],
   ['GET', /^\/api\/ploeg\/work-items$/],
   ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}$`)],
+  ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}/runs/[A-Za-z0-9_-]{1,64}/steps$`)],
+  ['GET', /^\/api\/ploeg\/agents$/],
   ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
-  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/(?:approve|reject|cancel|requeue|notes)$`)],
-  ['GET', /^\/api\/sessions$/],
+  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/(?:approve|reject|cancel|requeue|notes|correction|take-over|hand-back)$`)],
+  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/questions/[A-Za-z0-9_-]{1,64}/answer$`)],
+  ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/own-work/(?:pull-request|review|hand-over|finish)$`)],
+  ['GET', /^\/api\/ploeg\/own-work\/options$/],
+  ['POST', /^\/api\/ploeg\/own-work$/],
+  ['GET', /^\/api\/ploeg\/start-options$/],
+  ['POST', /^\/api\/ploeg\/work-items$/],
+  ['GET', /^\/api\/prepared-starts$/],
+  ['POST', /^\/api\/prepared-starts$/],
+  ['GET', /^\/api\/prepared-starts\/ps-[0-9a-f]{12}$/],
   ['GET', /^\/api\/linked-sessions$/],
   ['GET', /^\/api\/linked-sessions\/digest$/],
   ['GET', /^\/api\/me\/usage$/],
+  ['GET', /^\/api\/handoffs$/],
+  ['GET', /^\/api\/reports(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/],
   ['GET', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}$/],
+  ['POST', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/messages$/],
+  ['GET', /^\/api\/linked-permissions$/],
+  ['GET', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/permissions$/],
+  ['POST', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/permissions\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/answer$/],
   ['PUT', new RegExp(`^/api/linked-sessions/[A-Za-z0-9_-]{8,128}/work-items/${workItem}$`)],
   ['DELETE', new RegExp(`^/api/linked-sessions/[A-Za-z0-9_-]{8,128}/work-items/${workItem}$`)],
-  ['GET', /^\/api\/sessions\/[a-zA-Z0-9_-]{1,128}$/],
-  ['POST', /^\/api\/sessions\/[a-zA-Z0-9_-]{1,128}\/(?:messages|pause|resume|cancel)$/],
   ['GET', /^\/api\/task-sources\/[a-z0-9-]{1,64}\/tasks\/[a-zA-Z0-9_-]{1,128}(?:\/ploeg)?$/],
   ['POST', /^\/api\/task-sources\/[a-z0-9-]{1,64}\/tasks\/[a-zA-Z0-9_-]{1,128}\/handoff$/],
 ];
 
 function delegatedRoute(req: IncomingMessage): boolean {
-  let path: string;
-  try { path = new URL(req.url || '/', 'http://localhost').pathname; } catch { return false; }
+  const path = requestUrl(req).pathname;
   return delegatedRoutes.some(([method, pattern]) => method === req.method && pattern.test(path));
 }
 
-const editorNames: Record<string, string> = { mcp: 'unfold-mcp', acp: 'unfold-acp-agent', 'claude-code': 'Claude Code', vscode: 'VS Code' };
+const editorNames: Record<string, string> = { mcp: 'unfold-mcp', acp: 'unfold-acp-agent', 'claude-code': 'Claude Code', orca: 'Orca', vscode: 'VS Code' };
 
 /**
- * The name an editor sign-in and its credential carry: `VS Code`, `unfold-mcp`, `unfold-acp-agent` or `Claude Code`
- * when the client says it is one of those, followed by ` on <host>` when the client names a valid host. Unfold builds
+ * The name an editor sign-in and its credential carry: `VS Code`, `unfold-mcp`, `unfold-acp-agent`, `Claude Code` or
+ * `Orca` when the client says it is one of those, followed by ` on <host>` when the client names a valid host. Unfold builds
  * the name, so a client cannot put its own text on the approval page.
  */
 export function editorLabel(client: unknown, host: unknown): string {
@@ -261,6 +275,7 @@ export class Auth {
     const record = this.store.getUserByName(name);
     const valid = verifyPassword(password, record?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`);
     if (!record || !valid) throw Object.assign(new Error('Name or password is incorrect.'), { status: 401, code: 'invalid_credentials' });
+    if (accountDisabled(this.store.db, record.id)) throw Object.assign(new Error('This account is turned off. Ask an administrator of this Unfold.'), { status: 403, code: 'account_disabled' });
     this.attempts.delete(address);
     const token = randomBytes(32).toString('base64url');
     const seconds = this.config.auth.sessionHours * 3600;

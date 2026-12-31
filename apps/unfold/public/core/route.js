@@ -5,10 +5,13 @@ const moved = {
   'ploeg/activity': 'activity',
   'ploeg/runs': 'runs',
   'ploeg/proposed': 'proposed',
-  account: 'settings/accounts',
+  account: 'settings/connections',
+  'settings/accounts': 'settings/connections',
   system: 'settings/environment',
   settings: 'settings/preferences',
-  'settings/claude': 'settings/accounts',
+  'settings/claude': 'settings/accounts/claude',
+  sessions: 'work',
+  compare: 'work',
 };
 
 /**
@@ -37,9 +40,20 @@ export function buildHash(path, query = {}) {
 }
 
 /**
+ * Puts the filters of the page at `path` in the address, without a step to go back over. A page whose answer arrives
+ * after the person followed a link elsewhere leaves the address alone, so nobody is pulled back.
+ * @param {string} path
+ * @param {Record<string, unknown>} query
+ * @param {{ location: { hash: string }, history: { replaceState(state: null, unused: string, url: string): void } }} [browser]
+ */
+export function keepInAddress(path, query, { location, history } = globalThis) {
+  if (parseHash(location.hash).path === path) history.replaceState(null, '', `#${buildHash(path, query)}`);
+}
+
+/**
  * Returns the current hash for an old or empty one, without the leading `#`, or null when `hash` needs no
  * redirect. Old Ploeg links move to Work, Proposed, Runs, Activity and Insights, the old account and system
- * pages move under Settings, compare links go to Sessions and an empty hash opens Now.
+ * pages move under Settings, the pages of the sessions Unfold ran itself go to Work and an empty hash opens Now.
  * @param {string} hash
  * @returns {string | null}
  */
@@ -52,6 +66,6 @@ export function redirect(hash) {
   const lane = /^ploeg\/lane\/([a-z_]+)$/.exec(path);
   if (lane) return buildHash('work', { ...query, lane: lane[1] });
   if (path.startsWith('ploeg/')) return buildHash('insights', query);
-  if (path === 'compare' || path.startsWith('compare/')) return 'sessions';
+  if (/^(?:session|compare)\//.test(path)) return 'work';
   return null;
 }

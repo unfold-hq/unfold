@@ -1,6 +1,6 @@
 # Run cards: gamification evidence, ownership and Dutch and EU law
 
-Status: research record, 2026-10-01. It informs the proposed [Run cards](../concepts/run-cards.md) and the [works council and DPIA pack](../reference/run-cards-works-council-pack.md). It is not current guidance and **not legal advice**: the legal section summarises primary texts and regulator guidance so that an owner can brief a lawyer and a works council (*ondernemingsraad*, OR).
+Status: research record, 2026-10-01. It informs the proposed [Run cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) and the [works council and DPIA pack](../reference/works-council-pack.md). It is not current guidance and **not legal advice**: the legal section summarises primary texts and regulator guidance so that an owner can brief a lawyer and a works council (*ondernemingsraad*, OR).
 
 **Question.** Will a collectible card per delivered change, signed by a developer, that levels up while the code survives, cracks when a bug is traced to it and is mended by a fix, create ownership and care? And what keeps it lawful for a self-hosted product later sold to Dutch and EU agencies?
 

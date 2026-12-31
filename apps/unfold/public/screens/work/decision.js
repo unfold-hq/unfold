@@ -1,0 +1,239 @@
+import { button, callout, cluster, copyButton, guidedSteps, note, printedText, openRow, row, rows, section, stack, timeAgo } from '../../components/index.js';
+import { answeredNotResumed, earlierAnswers, resumeOffer, waitingQuestion, waitingQuestions } from '../../core/blackboard.js';
+import { changeRequest } from '../../core/change-request.js';
+import { correcting } from '../../core/correction.js';
+import { escape, safeUrl } from '../../core/dom.js';
+import { readBeforeBuild } from '../../core/early-read.js';
+import { money } from '../../core/format.js';
+import { workToOpen } from '../../core/open-in.js';
+import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
+import { asksItsPerson, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
+import { ploegSentence } from '../../core/ploeg-sentences.js';
+import { detailReason, retryable, routingWarning } from '../../core/reasons.js';
+import { runFailure, runFailureText } from '../../core/states.js';
+import { heldByTracker, trackerReference } from '../../core/terms.js';
+import { commentsAnswerQuestions, trackerOf, trackerOr } from '../../core/trackers.js';
+import { answersTask, askOnButton, takeAnswerButton } from './answer.js';
+import { goOnButton, linkButton, quote, runJump, trackerTarget } from './parts.js';
+import { answeredPart, questionPart } from './question.js';
+import { latestShift, newestFirst, overlaps, prLink, pullRequestPath, runResult, shiftMeter } from './records.js';
+import { reviewPlan } from './review.js';
+
+export const logLike = /\n|log tail|exit(?:ed)? (?:with )?(?:status|code)|traceback|stack trace|^\s*[[{$>#]/i;
+
+const reasonLinks = Object.freeze({
+  fix_round_cap_reached: 'pr', pull_request_closed: 'pr', run_stuck: 'tracker', plan_exhausted: 'tracker', nothing_changed: 'tracker', merged_untracked: 'tracker',
+});
+
+function evidenceRuns(detail, reason) {
+  if (reason.run) return [detail.runs.find(run => run.id === reason.run.id)].filter(Boolean);
+  if (!['plan_exhausted', 'fix_round_cap_reached', 'pull_request_closed', 'budget_exhausted_before_fix_round'].includes(reason.code)) return [];
+  const shift = latestShift(detail);
+  const runs = (shift ? detail.runs.filter(run => run.shiftId === shift.id) : detail.runs).slice().sort(newestFirst);
+  return [runs.find(run => run.writes), runs.find(run => !run.writes)].filter(Boolean);
+}
+
+function evidenceText(run, reason) {
+  return reason.run && reason.run.id === run.id ? reason.run.text : run.stuckReason || run.summary || '';
+}
+
+function evidenceRow(run, reason, detail) {
+  const result = runResult(run, detail);
+  const failure = runFailure(run);
+  const when = run.finishedAt || run.startedAt;
+  const text = evidenceText(run, reason);
+  const split = text === run.stuckReason ? runFailureText(run) : { reason: text, output: '', outputLabel: '' };
+  const raw = !split.output && logLike.test(split.reason);
+  const printed = split.output || (raw ? split.reason : '');
+  const clone = reason.variant === 'clone_failed';
+  const line = {
+    icon: result.glyph || 'circle', tone: result.tone, title: `${run.role || 'Agent'}${run.round ? ` · Round ${run.round}` : ''}`, textHtml: raw || !split.reason ? '' : `<span data-private>${escape(split.reason)}</span>`,
+    meta: [result.title || result.label, failure && result.label !== failure.label ? failure.label : ''].filter(Boolean).map(escape), time: when ? timeAgo(when) : '',
+  };
+  if (!printed) return row({ ...line, controls: runJump(run) });
+  return openRow({ ...line, id: `work-evidence-${run.id}`, open: clone, body: stack([note({ text: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed') }), printedText(printed, { label: 'What it printed' }), cluster([runJump(run)])]) });
+}
+
+function lastReaderRun(detail) {
+  const shift = latestShift(detail);
+  return detail.runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && (!shift || run.shiftId === shift.id) && !readBeforeBuild(run, detail)).sort((a, b) => (b.round || 0) - (a.round || 0) || newestFirst(a, b))[0] || null;
+}
+
+/**
+ * What a person can do about a Work Item that needs them, as numbered steps. Each link-out appears once, on the first step that
+ * needs it, and exactly one control is primary: the pull request or tracker task that step points at. For a person who
+ * may restart work (`model.canWrite`), the last step offers Try again (`work-retry`) on a reason that names a restart
+ * and waits on no question, and names the tracker as the other way. Try again is primary when no link-out is and its
+ * confirmation adds no caution (`reason.caution`); with a caution it is secondary everywhere. When Ploeg
+ * reported no link, the tracker step names the task to find and offers to copy its key.
+ * `primary` is the control the top of the page carries: the primary one, or a Try again that a caution made secondary;
+ * '' when there is none, and while a question waits, because its own field stands at the top.
+ */
+export function decisionPlan(detail, model, reason) {
+  const item = detail.item;
+  if (reason.code === 'session_ended') return leftBehindPlan(detail, model, reason);
+  if (reason.code === 'nothing_changed') return answeredPlan(detail, model);
+  const warning = routingWarning(item);
+  const pr = safeUrl(prLink(detail));
+  const prNumber = pullRequestPath.exec(pr)?.[1] || '';
+  const tracker = trackerTarget(item, model);
+  const reader = lastReaderRun(detail);
+  const used = new Set();
+  let primary = null;
+  let linked = false;
+  const control = (kind, variant) => {
+    if (used.has(kind)) return '';
+    if (kind === 'pr' && !pr) return '';
+    used.add(kind);
+    const main = variant === 'primary' || (!primary && variant !== 'ghost');
+    const html = kind === 'pr'
+      ? linkButton({ href: pr, label: `Open ${changeRequest(pr, prNumber).name}`, glyph: 'pull-request', variant: main ? 'primary' : 'secondary', linkOut: 'pr' })
+      : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: main ? 'primary' : 'secondary', linkOut: 'tracker' }) : '';
+    if (main && html) primary = { kind, html };
+    if (html) linked = true;
+    return html;
+  };
+  const asked = waitingQuestion(detail, reason);
+  const question = model.canWrite ? asked : null;
+  const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
+  const resume = answered.length ? resumeOffer(detail) : null;
+  if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
+  if (question) primary = { kind: 'answer', html: '' };
+  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : ['clone_failed', 'agent_failed', 'repository_refused', 'not_delivered'].includes(reason.variant) ? undefined : reasonLinks[reason.code];
+  const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
+  const requeue = { text: escape(heldByTracker(item) ? reason.requeue : ''), actions: [] };
+  const entries = [];
+  if (warning) entries.push({ text: escape(warning.fix), actions: [control('tracker')].filter(Boolean) });
+  const trackerEntry = warning ? entries[0] : prKind === 'tracker' ? main : requeue;
+  if (prKind) { const html = control(prKind); if (html) main.actions.push(html); }
+  if ((reason.code === 'fix_round_cap_reached' || reason.variant === 'changes_unresolved') && reader) main.actions.push(runJump(reader, 'Read the reviewer’s findings', { size: 'md' }));
+  if (reason.code === 'unknown') main.actions.push(button({ label: 'Read its history', icon: 'activity', variant: 'ghost', action: 'work-section', data: { id: 'work-activity' } }));
+  if (primary?.kind === 'resume') main.actions.unshift(primary.html);
+  if (asked) main.text = '';
+  entries.push(main);
+  const retry = model.canWrite && !question && (retryable(reason) || answered.length > 0) ? button({ label: 'Try again', icon: 'refresh', variant: primary || reason.caution ? 'secondary' : 'primary', action: 'work-retry', data: { id: item.id } }) : '';
+  if (retry && !primary) primary = { kind: 'retry', html: retry };
+  const trackerHtml = control('tracker');
+  if (trackerHtml) requeue.actions.push(trackerHtml);
+  if (question) requeue.text = commentsAnswerQuestions(item.provider) ? escape(`You can also answer in a comment in ${trackerOr(item.provider)} and assign the task to the Team again there.`) : '';
+  if (retry && answered.length) requeue.text = escape(`${resume?.ready ? 'Or start over from Round 1.' : 'Press Try again.'}${!heldByTracker(item) ? '' : ` Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`}`);
+  else if (retry) requeue.text = escape(!heldByTracker(item) ? 'Then press Try again.' : `Then press Try again. Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`);
+  entries.push(requeue);
+  if (!linked && !question && heldByTracker(item)) {
+    const key = trackerReference(item) ? String(item.externalId ?? '').trim() : '';
+    const where = trackerOr(item.provider, trackerOf(item.provider)?.fixture ? 'the demo tracker' : 'its tracker');
+    trackerEntry.text = [trackerEntry.text, `Find <strong>${escape(key || `#${item.id}`)}</strong> in ${escape(where)}.`].filter(Boolean).join(' ');
+    if (key) trackerEntry.actions.unshift(copyButton({ text: key, label: `Copy ${key}`, said: `Copied ${key}`, size: 'md', variant: 'secondary' }));
+  }
+  if (retry) requeue.actions.unshift(retry);
+  return { entries: entries.filter(entry => entry.text || entry.actions.length), primary: primary?.html || '' };
+}
+
+/**
+ * What a person can do about an answer in place of a change, all of it at the top of the page: take it, which finishes
+ * the work, or say what it misses. A Ploeg that cannot finish work on an answer leaves the first to the tracker.
+ */
+function answeredPlan(detail, model) {
+  const { item } = detail;
+  const tracker = heldByTracker(item) ? trackerTarget(item, model) : {};
+  const takes = model.canWrite && item.awaitsAnswerTaken === true;
+  const first = takes ? takeAnswerButton(detail, { busy: Boolean(model.writeBusy) }) : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: 'primary', linkOut: 'tracker' }) : '';
+  return { entries: [], primary: `${first}${model.canWrite ? askOnButton(item, { variant: first ? 'secondary' : 'primary' }) : ''}` };
+}
+
+/** What a person can do about work a session of an earlier Unfold left behind: cancel it, because nothing can go on with it. */
+function leftBehindPlan({ item }, model, reason) {
+  const cancel = model.canCancel ? button({ label: 'Cancel this work', icon: 'x-circle', variant: 'primary', action: 'work-cancel', data: { id: item.id }, busy: Boolean(model.cancelBusy) }) : '';
+  return { entries: [{ text: escape(reason.fix), actions: [cancel].filter(Boolean) }], primary: cancel };
+}
+
+function whyAsked(detail, question) {
+  const reason = question.typed ? String(detail.runs.find(run => String(run.id) === question.runId)?.stuckReason || '').trim() : '';
+  return reason && !overlaps(reason, question.text) ? reason : '';
+}
+
+const stepBody = ({ text, actions, note: also }) => stack([text ? `<p>${text}</p>` : '', cluster(actions), also ? note({ html: also }) : ''], { gap: 'sm' });
+
+function stepsPart(entries) {
+  if (entries.length < 2) return entries.map(stepBody).join('');
+  return guidedSteps(entries.map(entry => ({ body: stepBody(entry) })), { all: true, label: 'What you can do' });
+}
+
+/** The question a Work Item waits on with the way to answer it, for the top of the page; '' when nobody asks. */
+export function askedNow(detail, model, reason) {
+  const question = waitingQuestion(detail, reason);
+  if (!question) return '';
+  const { item } = detail;
+  const inTracker = commentsAnswerQuestions(item.provider) ? trackerOr(item.provider) : '';
+  return questionPart(question, {
+    canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail),
+    because: whyAsked(detail, question), earlier: question.options ? [] : earlierAnswers(detail), chosen: model.chosen?.question === question.id ? model.chosen : null, detailId: item.id, commentsIn: inTracker,
+  });
+}
+
+function headlineQuote(detail, reason, { question, answered, evidence }) {
+  if (!reason.headline || answered.length || question?.id) return '';
+  const last = reason.headline.split(' — ').at(-1);
+  if ((question && overlaps(question.text, last)) || evidence.some(run => overlaps(evidenceText(run, reason), last))) return '';
+  const event = (detail.events || []).find(entry => entry.action === `work_item.${detail.item.state}` && entry.detail?.reason);
+  return quote(ploegSentence(reason.headline), event?.at);
+}
+
+const aboutMoney = new Set(['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held']);
+
+const partTitle = (question, steps) => question ? 'Other ways to go on' : steps ? 'What you can do' : 'What was reported';
+
+/**
+ * What a person needs to decide, under what the top of the page says: the evidence for why the work stopped and the
+ * steps that go on from there. A question folds the other ways to go on. Empty when the top says all there is: work
+ * that waits for a person's own computer, and an answer in place of a change.
+ * @param {object} detail
+ * @param {object} model
+ * @param {object} reason Why a person has to decide.
+ * @param {{ entries: { text: string, actions: string[], note?: string }[] }} plan
+ * @returns {string}
+ */
+export function decisionPart(detail, model, reason, plan) {
+  const { item } = detail;
+  if (waitsForOwnComputer(item)) return '';
+  const answersIt = reason.code === 'nothing_changed' && answersTask(detail);
+  const warning = routingWarning(item);
+  const question = waitingQuestion(detail, reason);
+  const evidence = answersIt ? [] : evidenceRuns(detail, reason).filter(run => !question || String(run.id) !== question.runId);
+  const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
+  const shift = latestShift(detail);
+  const steps = plan.entries.length ? stepsPart(plan.entries) : '';
+  const parts = [
+    answered.length ? answeredPart(answered) : '',
+    answersIt ? '' : headlineQuote(detail, reason, { question, answered, evidence }),
+    shift && aboutMoney.has(reason.code) ? shiftMeter(shift, detail.demo) : '',
+    rows(evidence.map(run => evidenceRow(run, reason, detail)), { label: 'Evidence', framed: true }),
+    warning ? callout({ tone: warning.tone, icon: warning.glyph, title: warning.chip, body: `<p>${escape(warning.sentence)}</p>` }) : '',
+    steps,
+  ].filter(Boolean);
+  return parts.length ? section({ id: 'work-decision', title: partTitle(question, steps), fold: Boolean(question), body: stack(parts) }) : '';
+}
+
+/** The steps of a decision without the button that already stands at the top of the page. */
+export function withoutPrimary(plan) {
+  if (!plan.primary) return plan;
+  return { ...plan, entries: plan.entries.map(entry => ({ ...entry, actions: entry.actions.filter(action => action !== plan.primary) })).filter(entry => entry.text || entry.actions.length) };
+}
+
+/** The primary button of the page and, where a person decides, the steps it belongs to. */
+export function nextStep(detail, model) {
+  const { item } = detail;
+  const own = ownWorkOf(item);
+  const reason = own || correcting(detail) ? null : detailReason(detail);
+  if (reason) {
+    const plan = decisionPlan(detail, model, reason);
+    return { reason, plan, primary: plan.primary };
+  }
+  if (item.state === 'awaiting_review') {
+    const plan = reviewPlan(detail, model.card);
+    return { reason, plan, primary: plan.primary };
+  }
+  if (own?.mine && ownWorkStage(item) === 'working' && workToOpen(detail, { card: model.card })) return { reason, plan: null, primary: goOnButton({ variant: 'primary' }) };
+  if (asksItsPerson(item)) return { reason, plan: null, primary: linkButton({ href: safeUrl(own.pullRequest.url), label: `Open ${changeRequest(own.pullRequest.url, own.pullRequest.number).name}`, glyph: 'pull-request', variant: 'primary', linkOut: 'pr' }) };
+  return { reason, plan: null, primary: '' };
+}

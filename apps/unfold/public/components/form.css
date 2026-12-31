@@ -1,0 +1,71 @@
+.form {
+  container: form / inline-size;
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+  margin: 0;
+}
+
+.form-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.form-fields > :empty {
+  display: none;
+}
+
+.form-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.form-note {
+  flex: 1 1 16rem;
+  max-width: var(--prose-max);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+@container form (min-width: 34rem) {
+  .form-fields[data-columns="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-fields[data-columns="2"] > :is(.fieldset, .choices, .callout, .field:has(> textarea)) {
+    grid-column: 1 / -1;
+  }
+}
+
+.form[data-compact] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.form[data-compact] > .form-fields {
+  flex: 0 1 26rem;
+}
+
+.form[data-compact] > .form-fields:has(> .field[data-width="sm"]) {
+  flex-basis: 16rem;
+}
+
+.form[data-compact] > .form-fields:has(> .field[data-width="xs"]) {
+  flex-basis: 9rem;
+}

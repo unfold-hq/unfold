@@ -13,7 +13,6 @@ type Server = Awaited<ReturnType<typeof application>>;
 
 const vscode1150Offer = ['1.0.0', '0.10.0', '0.9.0'];
 const vscodeEditorWindow = { name: 'vscode-editor-window', title: 'VS Code' };
-const config = { repository: 'order-service', team: 'delivery', budgetUsd: 1 };
 const unconfirmed = ['vscode.recentFolders', 'vscode.pluginManagement', 'vscode.customizationCatalogManagement', 'vscode.sandboxRequirements', 'vscode.agentHost.restart', 'vscode.askDecisions'];
 const unsupportedRegistration = 'Unsupported action root/modelSourceRegisterRequested';
 const unsupportedRemoval = 'Unsupported action root/modelSourceRemoved';
@@ -77,7 +76,7 @@ const rootOf = (snapshots: Json[]): Json => snapshots.find(entry => entry.resour
 
 async function provisional(client: Awaited<ReturnType<typeof window>>['client'], title = 'VS Code 1.150'): Promise<string> {
   const session = `ahp-session:/${randomUUID()}`;
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { ...config, title } });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   return session;
 }
 

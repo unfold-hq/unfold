@@ -1,0 +1,112 @@
+---
+import { RELEASES_URL } from '../config/site.ts';
+import { RELEASES } from '../data/releases.ts';
+import type { Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
+import { dictionary } from '../i18n/index.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { longDate } from '../lib/dates.ts';
+import { leadAndRest, newsPerDay } from '../lib/releases.ts';
+import NoteText from './NoteText.astro';
+import SignupForm from './SignupForm.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { articles, meta, changes: t } = dictionary(locale);
+const days = newsPerDay(RELEASES);
+const oldest = days.at(-1);
+const count = days.reduce((total, { news }) => total + news.length, 0);
+const intro =
+  oldest && fill(t.intro, { count: String(count), date: longDate(new Date(oldest.day), locale) });
+---
+
+<BaseLayout
+  locale={locale}
+  routeKey="changes"
+  title={meta.changesTitle}
+  description={meta.changesDescription}
+>
+  <section class="section page-top" aria-labelledby="changes-title">
+    <div class="container">
+      <h1 id="changes-title">{t.title}</h1>
+      {intro && <p class="lede">{intro}</p>}
+      <div class="days">
+        {days.map(({ day, news }) => {
+          const { lead, rest } = leadAndRest(news);
+          return <section class="rail rail--ruled">
+            <h2 class="type-heading">
+              <time datetime={day}>{longDate(new Date(day), locale)}</time>
+            </h2>
+            <div>
+              <ul class="lead" role="list">
+                {lead.map(({ summary, detail }) => <li>
+                  <h3><NoteText text={summary} /></h3>
+                  {detail && <p><NoteText text={detail} /></p>}
+                </li>)}
+              </ul>
+              {rest.length > 0 && <details>
+                <summary>{fill(t.rest, { count: String(rest.length) })}</summary>
+                <ul class="rest">
+                  {rest.map(({ summary }) => <li><NoteText text={summary} /></li>)}
+                </ul>
+              </details>}
+            </div>
+          </section>;
+        })}
+      </div>
+      <p class="older"><a href={RELEASES_URL}>{t.older}</a></p>
+    </div>
+  </section>
+  <SignupForm locale={locale} title={t.ask} lead={articles.lead} submit={articles.submit} />
+</BaseLayout>
+
+<style>
+  .days {
+    margin-top: var(--space-7);
+  }
+
+  h2 {
+    font-size: var(--text-base);
+    line-height: var(--leading-body);
+  }
+
+  .lead {
+    display: grid;
+    gap: var(--space-5);
+    padding: 0;
+    list-style: none;
+  }
+
+  h3 + p {
+    margin-top: var(--space-2);
+    color: var(--fg-muted);
+  }
+
+  details {
+    margin-top: var(--space-4);
+  }
+
+  summary {
+    display: inline-block;
+    padding-block: var(--space-2);
+    font-stretch: var(--stretch-label);
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-underline-offset: 0.22em;
+  }
+
+  .rest {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    padding-inline-start: 1.35em;
+  }
+
+  .older {
+    margin-top: var(--space-6);
+  }
+</style>

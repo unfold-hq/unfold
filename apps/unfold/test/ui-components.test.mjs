@@ -28,9 +28,10 @@ test('every builder escapes hostile text in content and attributes', () => {
     count: ui.count(hostile, { label: attack }),
     card: ui.card({ id: attack, title: hostile, subtitle: hostile, tone: attack }),
     section: ui.section({ id: attack, title: hostile, description: hostile, count: hostile }),
-    pageHeader: ui.pageHeader({ overline: hostile, title: hostile, subtitle: hostile }),
+    pageHeader: ui.pageHeader({ title: hostile, subtitle: hostile }),
     emptyState: ui.emptyState({ title: hostile, icon: attack, tone: attack }),
     skeleton: ui.skeleton({ rows: attack, variant: attack }),
+    connectionsRefused: ui.connectionsRefused({ refused: { code: attack, message: hostile, install: hostile }, name: hostile, action: attack }),
     callout: ui.callout({ title: hostile, tone: attack, icon: attack }),
     meter: ui.meter({ settled: 1, authorized: 2, label: hostile }),
     meterUnknown: ui.meter({ label: hostile }),
@@ -70,6 +71,9 @@ test('links only render for in-app paths and safe http(s) URLs, and external lin
   assert(!ui.listRow({ title: 'x', href: 'javascript:alert(1)' }).includes('<a'));
   assert(!ui.stat({ label: 'x', value: 1, href: '//evil.example' }).includes('<a'));
   assert(!ui.button({ label: 'x', href: '//evil.example' }).includes('href='));
+  assert(!ui.button({ label: 'x', href: 'vscode://a.b/c' }).includes('href='), 'an address that opens an app needs opensApp');
+  assert.match(ui.button({ label: 'x', href: 'vscode://a.b/c?d=1&e=2', opensApp: true }), /href="vscode:\/\/a\.b\/c\?d=1&amp;e=2"/);
+  assert(!ui.button({ label: 'x', href: 'javascript:alert(1)', opensApp: true }).includes('href='));
   const pr = ui.button({ label: 'Open pull request', href: 'https://forge.example/pulls/4', external: true });
   assert.match(pr, /href="https:\/\/forge\.example\/pulls\/4" target="_blank" rel="noopener noreferrer"/);
   assert.match(pr, /opens in a new tab/);
@@ -204,7 +208,6 @@ test('state badges read the shared vocabulary', () => {
   assert.match(ui.stateBadge('leased'), /<span class="live-dot" aria-hidden="true"><\/span>Running/);
   assert(!ui.stateBadge('needs_human').includes('live-dot'));
   assert.match(ui.stateBadge('workItem:done'), />Done<\/span>$/, 'a kind prefix is accepted');
-  assert.match(ui.stateBadge('session:queued'), /data-state="queued">.*Ready to start<\/span>$/, 'a session prefix reads the session vocabulary');
   assert.match(ui.stateBadge('run:running'), /data-tone="live" data-state="running"><span class="live-dot"/, 'a run prefix reads the Run vocabulary');
   for (const key of Object.keys(workItemStates)) assert(ui.stateBadge(key).includes(icon(workItemStates[key].glyph)) || workItemStates[key].live, `${key} uses the glyph from states.js`);
   assert.match(ui.stateBadge('some_new_state'), /data-tone="neutral" data-state="some_new_state">.*Some new state<\/span>$/);
@@ -227,12 +230,11 @@ test('small builders keep unknown values honest and structure predictable', () =
   assert.match(empty, /<th scope="col" class="num">Spend<\/th>/);
   const filled = ui.table({ caption: 'Runs', columns: [{ key: 'a', label: 'A' }, { key: 'b', label: 'Spend', numeric: true }], rows: [{ a: '<b>1</b>', b: '2' }] });
   assert.match(filled, /<tr><td><b>1<\/b><\/td><td class="num">2<\/td><\/tr>/);
-  assert.match(ui.avatar({ name: 'Ryan Grippeling' }), /^<span class="avatar" data-tone="[a-z]+" role="img" aria-label="Ryan Grippeling" title="Ryan Grippeling">RG<\/span>$/);
+  assert.match(ui.avatar({ name: 'Ryan Grippeling' }), /^<span class="avatar" role="img" aria-label="Ryan Grippeling" title="Ryan Grippeling">RG<\/span>$/);
   assert.match(ui.avatar({ name: 'reviewer', kind: 'agent' }), /data-kind="agent"[^>]*aria-label="reviewer \(agent\)"[^>]*><svg class="icon"/);
-  assert.equal(ui.avatar({ name: 'Marit Vos' }), ui.avatar({ name: 'Marit Vos' }), 'the tone is stable per name');
   assert.match(ui.kbd('g n'), /^<span class="kbd-group"><kbd class="kbd">g<\/kbd><kbd class="kbd">n<\/kbd><\/span>$/);
   assert.match(ui.pageHeader({ title: 'Work' }), /<h1 class="page-title" tabindex="-1">Work<\/h1>/);
-  assert.equal(count(ui.pageHeader({ title: 'Work', subtitle: 'x', overline: 'y', actions: 'a', meta: 'm' }), /<h1/g), 1);
+  assert.equal(count(ui.pageHeader({ title: 'Work', subtitle: 'x', actions: 'a', meta: 'm' }), /<h1/g), 1);
   assert.match(ui.section({ id: 'waiting', title: 'Waiting', count: 3 }), /aria-labelledby="waiting-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="waiting-title">Waiting<span class="count">3<\/span><\/h2>/);
   assert.match(ui.card({ title: 'Shift', level: 3, flush: true }), /^<section class="card flush"><header class="card-header"><div class="card-heading"><h3 class="card-title">Shift<\/h3>/);
   assert.match(ui.card({ body: 'x' }), /^<div class="card"><div class="card-body">x<\/div><\/div>$/);
@@ -246,8 +248,7 @@ test('small builders keep unknown values honest and structure predictable', () =
   assert.match(ui.listRow({ title: 'Row', action: 'open', data: { id: 'x' } }), /^<button type="button" class="list-row" data-action="open" data-id="x">/);
   assert.match(ui.listRow({ title: 'Row' }), /^<div class="list-row">/);
   assert.match(ui.demoNote(), /<span class="demo-note-tag">Demo<\/span><span>Illustrative records · no model calls, no spend<\/span>/);
-  assert.match(ui.budgetInput({ id: 'b', name: 'budgetUsd', value: 5 }), /<span class="money-input"><span class="money-input-prefix" aria-hidden="true">US\$<\/span><input id="b" name="budgetUsd" type="text" inputmode="decimal"[^>]*value="5,00" required><\/span>/, 'a budget is prefilled in the number format in use');
-  assert.match(ui.ploegUnconfigured(), /Ploeg is not connected[^]*href="#settings\/environment"/);
+  assert.match(ui.ploegUnconfigured(), /Ploeg is not connected[^]*href="#settings\/ploegs"/);
   assert.equal(ui.toolbar(['a', 'b']), '<div class="toolbar">ab</div>');
 });
 

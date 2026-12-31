@@ -1,3 +1,10 @@
+{{- if not (include "unfold.installs" .) -}}
+install is false: this release checks the cluster and installs nothing.
+Run the check. It takes about half a minute and prints everything at the end:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }} --logs
+Remove it afterwards:
+  helm uninstall {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- else -}}
 Unfold {{ .Chart.AppVersion }} runs in {{ .Values.mode }} mode as {{ include "unfold.name" . }} in namespace {{ .Release.Namespace }}.
 {{- if eq .Values.mode "demo" }}
 This is the deterministic demo: it makes no model calls and spends nothing.
@@ -5,13 +12,31 @@ This is the deterministic demo: it makes no model calls and spends nothing.
 {{- if .Values.ploeg.enabled }}
 Ploeg runs beside it as {{ include "unfold.ploegFullname" . }}.
 {{- end }}
-{{- if include "unfold.workspaceUnsandboxed" . }}
 
-WARNING: agent workspaces run without a sandbox.
-{{ include "unfold.workspaceRuntimeClassValue" . }} is empty and workspaceAllowUnsandboxed is true, so
-code an agent writes or fetches runs on the node's default runtime, against the node's own kernel.
-Install Kata Containers or gVisor and set {{ include "unfold.workspaceRuntimeClassValue" . }}:
-https://github.com/unfold-hq/unfold/blob/development/docs/how-to/run-agent-code-in-a-sandbox-runtime.md
+Follow it until it is ready:
+  kubectl rollout status deployment/{{ include "unfold.name" . }} --namespace {{ .Release.Namespace }}
+{{- $address := .Values.baseUrl | default (ternary (printf "https://%s" .Values.ingress.host) "" (and .Values.ingress.enabled (ne .Values.ingress.host ""))) | trimSuffix "/" }}
+{{- if not $address }}
+{{- $address = printf "http://127.0.0.1:%v" .Values.service.port }}
+Make it reachable from this computer, and leave this running:
+  kubectl port-forward service/{{ include "unfold.name" . }} {{ .Values.service.port }} --namespace {{ .Release.Namespace }}
+{{- end }}
+{{- if and .Release.IsInstall (eq .Values.mode "live") }}
+Then sign in as an administrator and connect your repositories and boards:
+  {{ $address }}/#settings/connections
+{{- else if .Release.IsUpgrade }}
+Then it answers again at the same address, and a page that is open goes on by itself:
+  {{ $address }}
+{{- else }}
+Then open:
+  {{ $address }}
+{{- end }}
+{{- with fromJsonArray (include "unfold.valuesWithoutEffect" .) }}
+
+These values have no effect: {{ join ", " . }}.
+Unfold runs no agents of its own any more; Ploeg does. Remove them, and the namespaces Unfold used for its
+workspaces and its verifier once nobody needs what is in them:
+https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/upgrades.md#after-the-agent-engine-is-gone
 {{- end }}
 {{- if include "unfold.storeKeyOnDataVolume" . }}
 
@@ -20,4 +45,5 @@ storeKey.allowFileOnDataVolume is true and no store key Secret is set, so the ke
 links, sign-in grants and relay credentials sits in unfold.sqlite.key beside the database: one copy of
 the volume or of a backup opens them. Set storeKey.existingSecret or externalSecrets.storeKey:
 https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/storage.md#the-store-key
+{{- end }}
 {{- end }}

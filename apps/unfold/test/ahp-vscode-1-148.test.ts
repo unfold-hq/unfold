@@ -1,21 +1,16 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { application, request } from './api-support.ts';
 import { action, connect, defaultChatOf, type Json } from './ahp-support.ts';
-import { DemoRuntime } from '../src/runtime/demo.ts';
 import { testTimeout } from './timeframes.ts';
-import type { AgentRuntime, ExecutionContext, ExecutionResult, RuntimeKind } from '../src/types.ts';
 
 type Server = Awaited<ReturnType<typeof application>>;
 
 const vscode1148Offer = ['1.0.0', '0.10.0', '0.9.0'];
 const vscodeEditorWindow = { name: 'vscode-editor-window', title: 'VS Code' };
-const config = { repository: 'order-service', team: 'delivery', budgetUsd: 1 };
-const remoteSessionTools = ['create_dev_container', 'create_remote_session', 'send_remote_message', 'list_agent_hosts', 'get_remote_session'];
 const unadvertised = ['vscode.remoteSessions', 'vscode.upgradeMethod', 'vscode.build', 'vscode.devContainers', 'vscode.devContainerEnvironments', 'vscode.worktreeCleanup', 'tcpConnections', 'multipleChatProviders'];
 
 function vscode1148Meta(machineId: string = randomUUID(), deviceId: string = randomUUID()): Json {
@@ -27,17 +22,6 @@ function vscode1148Meta(machineId: string = randomUUID(), deviceId: string = ran
     'vscode.ahpSessionUris': true,
     'vscode.ahpChatUris': true,
   };
-}
-
-class CapturingRuntime extends DemoRuntime {
-  readonly contexts: string[] = [];
-  private resolveStarted!: () => void;
-  readonly started = new Promise<void>(resolve => { this.resolveStarted = resolve; });
-  override async execute(context: ExecutionContext): Promise<ExecutionResult> {
-    this.contexts.push(JSON.stringify({ ...context, signal: undefined, emit: undefined }));
-    this.resolveStarted();
-    return super.execute(context);
-  }
 }
 
 async function window(t: TestContext, server: Server, token: string, meta: Json = vscode1148Meta()) {
@@ -55,15 +39,15 @@ async function window(t: TestContext, server: Server, token: string, meta: Json 
   return { client, clientId, initialized, dispatch };
 }
 
-async function host(t: TestContext, runtime?: AgentRuntime) {
-  const server = await application('demo', undefined, runtime ? new Map<RuntimeKind, AgentRuntime>([['demo', runtime]]) : undefined);
+async function host(t: TestContext) {
+  const server = await application();
   t.after(() => server.close());
   const issued = await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'VS Code 1.148' } });
   return { server, token: issued.body.token as string };
 }
 
-async function attached(t: TestContext, runtime?: AgentRuntime) {
-  const { server, token } = await host(t, runtime);
+async function attached(t: TestContext) {
+  const { server, token } = await host(t);
   return { server, token, ...await window(t, server, token) };
 }
 
@@ -85,7 +69,7 @@ async function everythingStored(server: Server): Promise<string> {
 
 async function provisional(client: Awaited<ReturnType<typeof window>>['client'], title = 'VS Code 1.148'): Promise<string> {
   const session = `ahp-session:/${randomUUID()}`;
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { ...config, title } });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   return session;
 }
 
@@ -125,7 +109,6 @@ test('the unsent composer text a 1.148 editor window sends on a provisional sess
   assert.equal(JSON.stringify(bob.client.inbox).includes(text.slice(0, 20)), false, 'another person never sees the draft');
   assert.deepEqual(logged.filter(line => line.includes(text.slice(0, 20))), [], 'no log line carries it');
   assert.equal((await everythingStored(server)).includes(text.slice(0, 20)), false, 'no table, secret or file in the data directory holds it');
-  assert.deepEqual(server.app.store.listSessions(), [], 'a draft starts nothing');
 });
 
 test('four session/isArchivedChanged dispatched back to back on four sessions are each echoed and each change the session\'s summary', { timeout: testTimeout(60_000) }, async t => {
@@ -143,28 +126,6 @@ test('four session/isArchivedChanged dispatched back to back on four sessions ar
     assert.equal(changed.params.changes.status & archived, archived, `${session} is archived in its summary`);
     assert.equal((await client.rpc('subscribe', { channel: session })).snapshot.state.status & archived, archived, `${session} is archived in a fresh snapshot`);
   }
-});
-
-test('a client\'s published remote-session and Dev Container tools are stored as its active client and never offered to a Team', { timeout: testTimeout(60_000) }, async t => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'unfold-ahp-1-148-'));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
-  const runtime = new CapturingRuntime({ dataDir, delayMs: 5 });
-  const { client, clientId, dispatch } = await attached(t, runtime);
-  const session = await provisional(client, 'Published tools');
-  const chat = defaultChatOf(session);
-  await client.rpc('subscribe', { channel: session });
-  await client.rpc('subscribe', { channel: chat });
-  const tools = remoteSessionTools.map(name => ({ name, description: `VS Code's ${name}`, inputSchema: { type: 'object', properties: {} } }));
-  const activeClient = { clientId, displayName: 'VS Code', tools };
-  const set = await dispatch(session, { type: 'session/activeClientSet', activeClient });
-  assert.equal(set.params.rejectionReason, undefined, set.params.rejectionReason);
-  const state = (await client.rpc('subscribe', { channel: session })).snapshot.state;
-  assert.deepEqual(state.activeClients, [activeClient], 'the client is stored as the active client with the tools it published');
-  for (const name of remoteSessionTools) assert.equal(JSON.stringify(state.customizations).includes(name), false, `${name} is not among the session's customizations`);
-  const started = await dispatch(chat, { type: 'chat/turnStarted', turnId: randomUUID(), startedAt: new Date().toISOString(), message: { text: 'Reproduce the rounding regression and fix it with the tests intact.', origin: { kind: 'user' } } });
-  assert.equal(started.params.rejectionReason, undefined, started.params.rejectionReason);
-  await runtime.started;
-  for (const context of runtime.contexts) for (const name of remoteSessionTools) assert.equal(context.includes(name), false, `the Team's Run is not given ${name}`);
 });
 
 test('moveChat and createTcpConnection are refused as unknown methods and change nothing', { timeout: testTimeout(60_000) }, async t => {

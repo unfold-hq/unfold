@@ -1,6 +1,6 @@
 # Unfold site
 
-The public marketing site for [Unfold](../../README.md): a landing page with a demo walkthrough, the planned pricing model and a sign-up form, a privacy page, the form's thanks and problem pages and a 404, in English (`/`) and Dutch (`/nl`). It is a static [Astro](https://astro.build) build for Cloudflare Workers Static Assets with one small Worker that stores sign-ups in D1, released and deployed on its own `unfold-site-v…` train.
+The public marketing site for [Unfold](../../README.md): a home page with one question, your own answer and a sign-up form, a page for each of the twelve things Unfold does for people, an index that tells them as one working day, a page with a film, the demo and what Unfold works with, a page with what is new, a blog, a privacy page, the form's thanks and problem pages and a 404, in English (`/`) and Dutch (`/nl`). It is a static [Astro](https://astro.build) build for Cloudflare Workers Static Assets with one small Worker that stores sign-ups in D1, released on its own `unfold-site-v…` train and rebuilt from `development` every morning.
 
 ```sh
 mise install

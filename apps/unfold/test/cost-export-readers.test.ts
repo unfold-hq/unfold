@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import files from 'node:fs/promises';
 import https from 'node:https';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -14,6 +15,7 @@ import type { FactsRun, WorkItemFacts } from '../src/cards/facts.ts';
 import { CostExportReaders, costExportReaderSettings, kubernetesTokenReviewer, readerPrincipal, readerRoute, type CostExportReader, type TokenReviewer } from '../src/cost-export-readers.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { application, login, request } from './api-support.ts';
+import { minimalLive } from './chart-support.ts';
 
 const reader: CostExportReader = { id: 'billing', serviceAccount: 'billing/focus-reader', audience: 'unfold-cost-export', tenant: 'default', teams: ['delivery'] };
 const username = 'system:serviceaccount:billing:focus-reader';
@@ -24,16 +26,15 @@ const jwt = (name: string) => `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(name).toString
 test('costExportReaders accepts a reader for one service account, audience, Tenant and Teams, and refuses anything looser', () => {
   assert.deepEqual(costExportReaderSettings([reader], live), [reader]);
   assert.deepEqual(costExportReaderSettings([], { mode: 'demo' }), []);
+  assert.deepEqual(costExportReaderSettings([reader], { mode: 'live' }), [reader], 'a Ploeg may be connected later');
   const refused = (entry: Record<string, unknown>, config: Parameters<typeof costExportReaderSettings>[1] = live) => assert.throws(() => costExportReaderSettings([{ ...reader, ...entry }], config));
   refused({ serviceAccount: 'focus-reader' });
   refused({ serviceAccount: 'Billing/focus-reader' });
-  refused({ audience: 'unfold-relay' });
   refused({ audience: 'has space' });
   refused({ tenant: 'Not A Tenant' });
   refused({ teams: [] });
   refused({ role: 'admin' });
   refused({}, { mode: 'demo' });
-  refused({}, { mode: 'live' });
   refused({}, { mode: 'live', ploeg: { ...live.ploeg, teams: ['research'] } });
   assert.throws(() => costExportReaderSettings([reader, { ...reader, id: 'other' }], live), /serviceAccount billing\/focus-reader twice/);
   assert.throws(() => costExportReaderSettings([reader, { ...reader, serviceAccount: 'billing/other' }], live), /id billing twice/);
@@ -94,8 +95,8 @@ function run(id: string, finished: number): FactsRun {
 function facts(id: string, team: string, target: [string, string] | null, finished: number): WorkItemFacts {
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title: `Work Item ${id}`, state: 'done', team, createdAt: iso(finished - 86_400_000), updatedAt: iso(finished), trackerCreatedAt: null, estimateSeconds: null, target: target ? { forge: 'forgejo', owner: target[0], repo: target[1], baseBranch: 'main' } : null, epics: [], withdrawals: [] },
-    activityAt: iso(finished), shifts: [], runs: [run(`${id}0`, finished)], liveUsage: [], pullRequests: [], statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: [],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    activityAt: iso(finished), shifts: [], runs: [run(`${id}0`, finished)], liveUsage: [], pullRequests: [], statusTransitions: [], deployEnvironments: [], botLogins: [],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
   };
 }
 
@@ -110,6 +111,7 @@ test('a billing job reads the FOCUS export with its service account token: its T
     const send = (data: object) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
     if (req.url!.includes('/teams')) return send({ teams: ploegDemo.teams });
     if (req.url!.includes('/facts?')) return send({ facts: all, nextBefore: null });
+    if (req.url!.includes('/runs?')) return send({ runs: [], nextBefore: null });
     res.writeHead(404).end();
   });
   const reviews: { token: string; audiences: string[] }[] = [];
@@ -134,6 +136,8 @@ test('a billing job reads the FOCUS export with its service account token: its T
   await writeFile(join(directory, 'token'), 'workbench-token');
   await writeFile(join(directory, 'ca.crt'), 'unused-by-plain-http-fixture');
   const originalRequest = https.request;
+  const originalRead = files.readFile;
+  t.mock.method(files, 'readFile', ((path: string, ...options: []) => originalRead(String(path).replace('/var/run/secrets/kubernetes.io/serviceaccount', directory), ...options)) as typeof files.readFile);
   t.mock.method(https, 'request', (url: URL, options: RequestOptions, callback: (response: IncomingMessage) => void) => {
     const target = new URL(url);
     target.protocol = 'http:';
@@ -143,18 +147,20 @@ test('a billing job reads the FOCUS export with its service account token: its T
   for (const server of [ploeg, kubernetes]) { server.listen(0, '127.0.0.1'); await once(server, 'listening'); }
   t.after(async () => {
     https.request = originalRequest;
+    files.readFile = originalRead;
+    delete process.env.KUBERNETES_SERVICE_HOST;
+    delete process.env.KUBERNETES_SERVICE_PORT_HTTPS;
     syncBuiltinESMExports();
     for (const server of [ploeg, kubernetes]) { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
     await rm(directory, { recursive: true, force: true });
     delete process.env[env];
   });
   const port = (server: typeof ploeg) => (server.address() as { port: number }).port;
+  Object.assign(process.env, { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT_HTTPS: String(port(kubernetes)) });
   const app = await application('live', config => {
     config.ploeg = { url: `http://127.0.0.1:${port(ploeg)}`, tokenEnv: env };
-    config.repositories.push({ id: 'agency-site', name: 'Agency site', description: 'Owned by another Tenant', url: 'https://forge.example/agency/site', baseBranch: 'main', verify: [], tenant: 'agency' });
-    config.kubernetes = { namespace: 'unfold-workspaces', image: 'unused', storageSize: '1Gi', cpu: '1', memory: '1Gi', apiUrl: `https://127.0.0.1:${port(kubernetes)}`, tokenFile: join(directory, 'token'), caFile: join(directory, 'ca.crt'), workspaceRetentionDays: 0 };
+    config.repositories.push({ id: 'agency-site', name: 'Agency site', description: 'Owned by another Tenant', url: 'https://forge.example/agency/site', baseBranch: 'main', tenant: 'agency' });
     config.costExportReaders = [reader];
-    config.flags = { document: { flags: { 'audit.export': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(() => app.close());
   const as = (name: string) => ({ headers: { authorization: `Bearer ${jwt(name)}` }, csrf: false });
@@ -189,7 +195,7 @@ test('a billing job reads the FOCUS export with its service account token: its T
 
 test('the chart lets the workbench create TokenReviews for readers only when costExportReaders lists one', { skip: spawnSync('helm', ['version'], { stdio: 'ignore' }).status !== 0 && 'helm is unavailable' }, () => {
   const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
-  const render = (...extra: string[]) => spawnSync('helm', ['template', 'unfold', chart, '--set', 'ploeg.enabled=false', '--set', 'mode=live', '--set', 'workspacePodRuntimeClassName=kata', ...extra], { encoding: 'utf8' });
+  const render = (...extra: string[]) => spawnSync('helm', ['template', 'unfold', chart, '--namespace', 'default', ...minimalLive, ...extra], { encoding: 'utf8' });
   const configured = render('--set-json', `config.costExportReaders=${JSON.stringify([reader])}`);
   assert.equal(configured.status, 0, configured.stderr);
   assert.match(configured.stdout, /kind: ClusterRole\nmetadata:\n\s+name: default-unfold-reader-tokens\nrules:\n\s+- apiGroups: \[authentication\.k8s\.io\]\n\s+resources: \[tokenreviews\]\n\s+verbs: \[create\]/);
@@ -198,7 +204,7 @@ test('the chart lets the workbench create TokenReviews for readers only when cos
     assert.equal(none.status, 0, none.stderr);
     assert.doesNotMatch(none.stdout, /tokenreviews|reader-tokens/);
   }
-  const demo = render('--set', 'mode=demo', '--set-json', `config.costExportReaders=${JSON.stringify([reader])}`);
+  const demo = spawnSync('helm', ['template', 'unfold', chart, '--set', 'ploeg.enabled=false', '--set', 'mode=demo', '--set-json', `config.costExportReaders=${JSON.stringify([reader])}`], { encoding: 'utf8' });
   assert.notEqual(demo.status, 0);
   assert.match(demo.stderr, /costExportReaders needs mode live/);
 });

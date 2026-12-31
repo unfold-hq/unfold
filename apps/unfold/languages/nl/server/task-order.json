@@ -1,0 +1,14 @@
+{
+  "An agent has started on “{task}”, so it cannot wait any more. Check the order again.": "Een agent is begonnen aan “{task}”, dus die kan niet meer wachten. Bekijk de volgorde opnieuw.",
+  "Choose a List of this project.": "Kies een Lijst van dit project.",
+  "In {label}, “{after}” now waits on “{task}”. Check the order again.": "In {label} wacht “{after}” nu op “{task}”. Bekijk de volgorde opnieuw.",
+  "Put tasks after each other with POST.": null,
+  "Read what was found with GET and look through a List with POST.": null,
+  "These tasks are being put in order right now.": "Deze taken worden nu op volgorde gezet.",
+  "This Unfold does not compare the tasks of a List.": "Deze Unfold vergelijkt de taken van een Lijst niet.",
+  "This proposal is not here any more. Check the order again.": "Dit voorstel is er niet meer. Bekijk de volgorde opnieuw.",
+  "Unfold could not compare these tasks. Try again.": "Unfold kon deze taken niet vergelijken. Probeer het opnieuw.",
+  "Unfold is already looking through {name}.": "Unfold kijkt {name} al door.",
+  "{tracker} could not find one of these tasks with your account. Check the order again.": "{tracker} kon een van deze taken niet vinden met jouw account. Bekijk de volgorde opnieuw.",
+  "{tracker} does not let your account change tasks in this List. Ask for access there, or link another account.": "{tracker} laat je account geen taken wijzigen in deze Lijst. Vraag daar om toegang, of koppel een ander account."
+}

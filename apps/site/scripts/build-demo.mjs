@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const site = fileURLToPath(new URL('..', import.meta.url));
 const option = (name, fallback) => {
@@ -49,6 +49,11 @@ function insert(html, anchor, addition, where) {
   return html.replace(anchor, where === 'before' ? `${addition}${anchor}` : `${anchor}${addition}`);
 }
 
+function without(html, line) {
+  insert(html, line, '', 'after');
+  return html.replace(line, '');
+}
+
 const manifest = JSON.parse(await readFile(join(replayDir, 'manifest.json'), 'utf8'));
 const replay = await readFile(join(replayDir, 'replay.json'));
 const stale = [];
@@ -71,17 +76,13 @@ if (stale.length)
     `The demo replay was recorded against another Unfold UI. Run mise run demo-record.\n  ${stale.join('\n  ')}`,
   );
 
+const source = `${out}-source`;
+await rm(source, { recursive: true, force: true });
 await rm(out, { recursive: true, force: true });
-await mkdir(out, { recursive: true });
-for (const path of sources) {
-  const name = relative(unfoldPublic, path);
-  if (name === 'index.html') continue;
-  await mkdir(join(out, name, '..'), { recursive: true });
-  await cp(path, join(out, name));
-}
-await writeFile(join(out, 'replay', 'replay.json'), replay);
+await cp(unfoldPublic, source, { recursive: true });
+await writeFile(join(source, 'replay', 'replay.json'), replay);
 
-const banner = `<aside class="replay-banner" aria-label="About this replay"><p>Recorded replay of Unfold's deterministic demo at <code>${escape(manifest.commit)}</code> (recorded ${escape(manifest.recordedAt)}). Nothing runs here; run <code>mise run demo</code> locally.</p><div class="replay-banner-actions"><button type="button" class="replay-banner-button" data-replay-restart>Restart the replay</button><a class="replay-banner-link" href="/">Unfold home</a></div></aside>`;
+const banner = `<aside class="replay-banner" aria-label="About this replay"><p>Recorded replay of Unfold's deterministic demo at <code>${escape(manifest.commit)}</code> (recorded ${escape(manifest.recordedAt)}). No agent runs here; run <code>mise run demo</code> locally.</p><div class="replay-banner-actions"><button type="button" class="replay-banner-button" data-replay-restart>Restart the replay</button><a class="replay-banner-link" href="/">Unfold home</a></div></aside>`;
 let html = await readFile(join(unfoldPublic, 'index.html'), 'utf8');
 html = insert(
   html,
@@ -102,7 +103,19 @@ html = insert(
   'before',
 );
 html = insert(html, '<div id="app">', `${banner}\n  `, 'before');
-await writeFile(join(out, 'index.html'), html);
+html = without(html, '  <script src="core/ask-early.js"></script>\n');
+await writeFile(join(source, 'index.html'), html);
+
+const { buildHostedDemo } = await import(
+  pathToFileURL(join(dirname(unfoldPublic), 'scripts/build-hosted-demo.mjs')).href
+);
+await buildHostedDemo({ root: source, outDir: out });
+await rm(source, { recursive: true });
+const takenInByTheBuild = /\.(?:js|css|html|woff2)$/;
+for (const path of sources) {
+  const name = relative(unfoldPublic, path);
+  if (!takenInByTheBuild.test(name)) await cp(path, join(out, name));
+}
 process.stdout.write(
   `demo: Unfold ${manifest.unfoldVersion} at ${manifest.commit}, recorded ${manifest.recordedAt}, into ${relative(process.cwd(), out) || out}\n`,
 );

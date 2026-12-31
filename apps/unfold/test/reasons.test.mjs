@@ -4,15 +4,30 @@ import { test } from 'node:test';
 import { approvedToMerge, cloneFailure, closeReasonLabel, detailReason, listReason, needsYouBlocks, parseBudgetReason, failedRunsFault, infraFault, parseStuckReason, retryable, retryCaution, routingWarning, sessionDriven, withdrawnReason } from '../public/core/reasons.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { waitingGroup } from '../public/core/reasons.js';
+import { waitingQuestion } from '../public/core/blackboard.js';
+import { runFailure, runFailureText } from '../public/core/states.js';
 
 const space = ' ';
 const shift = closeReason => ({ id: '9', round: 2, branch: 'agent/x', budgetUsd: 3, spentUsd: 2.97, reservedUsd: 0.1, openedAt: '2026-09-30T09:00:00Z', closedAt: '2026-09-30T10:00:00Z', closeReason });
 const item = (closeReason, extra = {}) => ({ id: '28', provider: 'vikunja', externalId: '624', state: 'needs_human', title: 'Fix the README', url: 'https://tracker.test/tasks/624', attempts: 1, infraFailures: 0, target: { forge: 'forgejo', owner: 'acme', repo: 'unfold', baseBranch: 'main' }, latestShift: shift(closeReason), ...extra });
 const chip = (closeReason, extra) => listReason(item(closeReason, extra))?.chip;
 
+test('a Work Item that waits for a person’s Claude Code says so, offers no restart and quotes no reason code', () => {
+  const waitingForClient = { reason: 'start_from_claude_code', message: 'Start this from your Claude Code, op.', actsFor: 'op', handedBy: null, runId: '9', role: 'builder', round: 1, writes: true };
+  const open = { ...shift(''), closedAt: null };
+  const waiting = item('', { latestShift: open, waitingForClient });
+  assert.equal(listReason(waiting).code, 'start_from_claude_code');
+  assert.equal(listReason(item('start_from_claude_code')).code, 'start_from_claude_code');
+  assert.equal(retryable(listReason(waiting)), false);
+  const reason = detailReason({ item: waiting, shifts: [open], runs: [], events: [{ action: 'work_item.needs_human', at: '2026-09-30T09:00:00Z', detail: { reason: 'start_from_claude_code' } }] });
+  assert.deepEqual([reason.chip, reason.headline, reason.glyph], ['Waits for Claude Code', null, 'terminal']);
+  assert.notEqual(listReason({ ...waiting, waitingForClient: null }).code, 'start_from_claude_code');
+});
+
 test('every needs-human close reason code gets a chip, a sentence and an action that ends with re-assigning in the tracker', () => {
   const expected = {
     plan_exhausted: 'Every Round ran, no result',
+    nothing_changed: 'Answer for you',
     fix_round_cap_reached: 'Reviewer still wants changes',
     budget_exhausted_before_fix_round: 'Budget ran out',
     writing_run_failed_repeatedly: 'Writer kept failing',
@@ -59,6 +74,8 @@ test('a spent shared budget points at the budget in LiteLLM, not at the Team’s
   assert.equal(reason.run.text, 'the Team budget is spent');
   assert.match(reason.caution, /fails again until/);
   assert.equal(closeReasonLabel('shared_budget_spent'), 'A shared model budget is spent');
+  const named = detailReason({ item: item('shared_budget_spent'), shifts: [shift('shared_budget_spent')], runs: [{ ...run, summary: 'openhands stopped before it was done, because its last model call failed: the LiteLLM end user budget for ada is spent' }], events: [] });
+  assert.equal(named.sentence, 'The LiteLLM end user budget for ada is spent, so the model gateway refused the agent and Ploeg stopped instead of retrying.');
 });
 
 test('plan_exhausted in needs_human names both causes, never "out of attempts"', () => {
@@ -76,8 +93,15 @@ test('prefixed close reasons are parsed for their numbers and Role', () => {
   assert.equal(listReason(item('Budget Exhausted: pool 1')).code, 'budget_exhausted');
   assert.deepEqual(parseStuckReason('run stuck: reviewer round 2'), { role: 'reviewer', round: 2 });
   assert.deepEqual(parseStuckReason('run stuck: implementer'), { role: 'implementer', round: null });
+  assert.deepEqual(parseStuckReason('run stuck:  round 1'), { role: null, round: 1 }, 'a Team without a plan has no Roles');
   assert.equal(listReason(item('run stuck: reviewer round 2')).sentence, 'The reviewer reported that it cannot finish in Round 2 without a person.');
   assert.equal(listReason(item('run stuck: ')).sentence, 'An agent reported that it cannot finish without a person.');
+});
+
+test('work without a ticket never blames the ticket when its agent is stuck', () => {
+  const guide = listReason(item('run stuck: round 1', { provider: 'manual', externalId: 'unfold:prepare-1', title: 'Add AGENTS.md to acme/unfold' }));
+  assert.deepEqual([guide.chip, guide.fix, guide.action], ['Agent is stuck', 'Open it to read what stopped it and to try again.', 'Open it to read what stopped it and to try again.']);
+  assert.match(listReason(item('run stuck: round 1')).fix, /the ticket needs clarifying/);
 });
 
 test('a writer killed by the cluster is explained as not the Work Item’s fault, with the count when known', () => {
@@ -271,6 +295,16 @@ test('the detail counts the killed writer Runs when the Work Item does not', () 
   assert.match(reason.sentence, /stopped the writer 4 times/);
 });
 
+test('a writer the forge kept out ten times points at the forge, not at the cluster', () => {
+  const read = summary => detailReason({ item: item('writing_run_killed_repeatedly'), shifts: [shift('writing_run_killed_repeatedly')], runs: Array.from({ length: 10 }, (_, index) => ({ id: String(index + 1), shiftId: '9', role: 'implementer', round: 1, writes: true, state: 'finished', outcome: 'failed', failureReason: 'infra_node', stuckReason: '', summary })), events: [{ id: '1', action: 'work_item.needs_human', at: '2026-09-20T10:00:00Z', detail: { reason: 'look at the cluster (evictions, node pressure, image pulls), not the ticket' } }] });
+  const refused = read('could not mint a push credential');
+  assert.equal(refused.sentence, 'Not the Work Item’s fault: Ploeg could not get into the forge 10 times, so the work was never really tried.');
+  assert.match(refused.action, /^Check that the forge is up and still accepts the password, token or App Ploeg uses there\./);
+  assert.equal(refused.headline, null, 'Ploeg’s own sentence sends people to the cluster');
+  assert.match(read('could not clone the repository, because the forge did not answer: fatal').sentence, /: the forge did not answer 10 times, /);
+  assert.match(read('exec run was terminated mid-run (pod shutdown)').sentence, /the cluster stopped the writer 10 times/);
+});
+
 test('a Shift close reason reads in a few plain words, never as a raw code', () => {
   assert.equal(closeReasonLabel('plan_exhausted'), 'Every planned Round ran');
   assert.equal(closeReasonLabel('review_approved'), 'An agent reviewer approved');
@@ -289,6 +323,7 @@ test('a Shift close reason reads in a few plain words, never as a raw code', () 
   assert.equal(withdrawnReason('withdrawn_unassigned'), 'The task was unassigned from the Team.');
   assert.equal(withdrawnReason('withdrawn_by_operator'), 'An operator cancelled it.');
   assert.equal(withdrawnReason('withdrawn_session_ended'), 'An operator closed it after its Unfold session ended.');
+  assert.equal(withdrawnReason('another_version_merged'), 'Another version of this task was merged.');
   assert.equal(withdrawnReason('plan_exhausted'), null);
   assert.equal(withdrawnReason(undefined), null);
 });
@@ -356,43 +391,25 @@ test('a reason code this Unfold does not know is named as unrecognised, never hi
   assert.equal(listReason(item('operator abort')).code, 'unknown', 'free text stays a recorded sentence');
 });
 
-test('a Work Item an Unfold session drives never offers a restart in its tracker, whatever its Shift says', () => {
+test('work a session of the removed agent engine left behind says so, offers no restart and points at Cancel, whatever Ploeg recorded', () => {
   const sessionShift = extra => ({ ...shift(''), branch: 'operator/2c9a3315', ...extra });
-  const open = listReason(item('', { latestShift: sessionShift({ closedAt: null }) }));
-  assert.deepEqual([open.code, open.chip, open.requeue, open.action], ['operator_stopped', 'Session stopped', '', open.fix]);
-  assert.match(open.fix, /linked session/);
-  assert.equal(open.glyph, 'sessions');
-  assert.equal(listReason(item('', { latestShift: sessionShift({ closeReason: 'Illustrative free text.' }) })).code, 'operator_stopped');
-  assert.equal(listReason(item('', { latestShift: sessionShift({ closeReason: 'operator_failed' }) })).code, 'operator_failed', 'a session code keeps its own words');
-  assert.equal(listReason({ id: '245', state: 'needs_human', closeReason: null, latestShift: { round: 0, branch: 'operator/2c9a3315', closeReason: '', budgetUsd: 1, spentUsd: 0, reservedUsd: 0.25, closedAt: null } }).requeue, '', 'a Now row offers no Try again');
+  const left = [
+    item('', { latestShift: sessionShift({ closedAt: null }) }),
+    item('', { latestShift: sessionShift({ closeReason: 'Illustrative free text.' }) }),
+    item('', { latestShift: sessionShift({ closeReason: 'operator_failed' }) }),
+    { id: '245', state: 'needs_human', closeReason: null, latestShift: { round: 0, branch: 'operator/2c9a3315', closeReason: '', budgetUsd: 1, spentUsd: 0, reservedUsd: 0.25, closedAt: null } },
+  ];
+  for (const entry of left) {
+    const reason = listReason(entry);
+    assert.deepEqual([reason.code, reason.chip, reason.requeue, reason.action, retryable(reason)], ['session_ended', 'Left behind by a session', '', reason.fix, false]);
+    assert.match(reason.fix, /^Cancel this work\./);
+  }
+  const open = sessionShift({ closedAt: null });
+  assert.equal(detailReason({ item: item('', { latestShift: open }), shifts: [open], runs: [], events: [{ id: '5', action: 'work_item.needs_human', detail: { reason: 'operator_expired' } }] }).code, 'session_ended', 'its page says the same');
   assert.equal(listReason(item('', { latestShift: { ...shift(''), closedAt: null } })).code, 'unknown', 'an agent Shift still reads as stopped');
   assert.equal(sessionDriven(item('', { latestShift: sessionShift({}) })), true);
   assert.equal(sessionDriven(item('')), false);
   assert.equal(sessionDriven({ latestShift: null }), false);
-});
-
-test('an open session Shift reads as the session code Ploeg recorded in the detail', () => {
-  const open = { ...shift(''), branch: 'operator/2c9a3315', closedAt: null };
-  const detail = code => detailReason({ item: item('', { latestShift: open }), shifts: [open], runs: [], events: [{ id: '5', action: 'work_item.needs_human', detail: { reason: code } }] });
-  assert.deepEqual([detail('operator_expired').code, detail('operator_expired').chip, detail('operator_expired').requeue], ['operator_expired', 'Session lost contact', '']);
-  assert.equal(detail('plan_exhausted').code, 'operator_stopped', 'a non-session code cannot make a session item restartable');
-});
-
-test('an open Shift whose needs-human event carries an operator code reads as that code in the detail', () => {
-  const open = { ...shift(''), closedAt: null };
-  const detail = code => detailReason({ item: item('', { latestShift: open }), shifts: [open], runs: [], events: [{ id: '5', action: 'work_item.needs_human', detail: { reason: code } }] });
-  const interrupted = detail('operator_interrupted');
-  assert.deepEqual([interrupted.code, interrupted.chip, interrupted.headline], ['operator_interrupted', 'Session interrupted', null]);
-  assert.match(interrupted.fix, /deliver work its reviewer approved, run it again, or cancel it/);
-  assert.equal(detail('operator_expired').chip, 'Session lost contact');
-  assert.equal(detail('operator_paused').chip, 'Session paused');
-  assert.equal(detail('operator_waiting_input').chip, 'Session needs an answer');
-  const failed = detail('operator_failed');
-  assert.deepEqual([failed.chip, failed.requeue, failed.action], ['Session failed', '', failed.fix], 'the session page starts it again, so no tracker step follows');
-  assert.match(failed.fix, /try it again, start it over as a new session, or close this Work Item/);
-  assert.equal(detail('operator_interrupted').requeue, '');
-  assert.deepEqual([detail('operator_vanished').code, detail('operator_vanished').chip], ['unrecognised', 'Unrecognised: operator_vanished']);
-  assert.equal(detail('A person should look at this.').headline, 'A person should look at this.', 'free text stays a quoted headline');
 });
 
 test('an approved Work Item whose pull request is still open waits for your merge, not for a closed pull request', () => {
@@ -410,6 +427,23 @@ test('an approved Work Item whose pull request is still open waits for your merg
   const approved = { item: item('review_approved'), shifts: [], runs: [], events: [{ id: '9', action: 'work_item.needs_human', detail: { reason: 'the reviewer approved; a person is asked to merge' } }] };
   assert.equal(detailReason(approved).chip, 'Approved: merge it', 'the Work Item page reads Ploeg\'s own words');
   assert.equal(detailReason(approved).headline, null);
+});
+
+test('a pull request that merged after Ploeg stopped reads Merged whatever stopped the work, and asks for nothing that spends', () => {
+  const merged = { pullRequest: { mergedAt: '2026-09-30T11:00:00Z' } };
+  for (const closeReason of ['run stuck: builder round 2', 'question_for_person', 'fix_round_cap_reached', 'budget exhausted: pool $1.00, spent $0.90, reserved $0.05', 'ci_not_passed']) {
+    const reason = listReason(item(closeReason, merged));
+    assert.deepEqual([reason.code, reason.chip, reason.requeue, retryable(reason)], ['merged_untracked', 'Merged', '', false], closeReason);
+  }
+  assert.equal(chip('run stuck: builder round 2', { ...merged, question: { typed: true } }), 'Merged', 'an open question no longer matters');
+  assert.equal(chip('credential_leak', merged), 'Credential leaked', 'a leaked credential still has to be rotated');
+  assert.equal(chip('run stuck: builder round 2', { pullRequest: { mergedAt: '2026-09-30T08:00:00Z' } }), 'Agent is stuck', 'work started again after the merge stopped for its own reason');
+  assert.equal(chip('run stuck: builder round 2', { pullRequest: {} }), 'Agent is stuck');
+
+  const stuck = { item: item('run stuck: builder round 2', merged), shifts: [shift('run stuck: builder round 2')], runs: [{ id: '4', shiftId: '9', role: 'builder', round: 2, writes: true, state: 'finished', outcome: 'stuck', stuckReason: 'the rebase conflicts' }], events: [{ id: '9', action: 'work_item.needs_human', detail: { reason: 'shift stopped: builder reported stuck in round 2' } }] };
+  const reason = detailReason(stuck);
+  assert.deepEqual([reason.chip, reason.headline, reason.run], ['Merged', null, null]);
+  assert.equal(waitingQuestion(stuck, reason), null, 'Now and the Work Item page offer no Answer');
 });
 
 const cloneOutput = 'Cloning into \'/mnt/ci-shared/work/28\'...\nfatal: unable to access \'https://forge.test/acme/unfold.git/\': Resolving timed out after 300003 milliseconds';
@@ -431,6 +465,81 @@ test('a clone failure is told from Ploeg’s own words only, and its cause from 
   assert.equal(cloneFailure({ stuckReason: 'I tried to vendor the submodule but git clone failed with Could not resolve host. Should I skip it?', summary: 'The submodule cannot be fetched.' }, 'shift stopped: builder reported stuck in round 1 — The submodule cannot be fetched.'), null, 'an agent’s own prose about a clone stays a question');
   assert.equal(cloneFailure({ stuckReason: 'The acceptance criteria contradict each other.', summary: '' }), null);
   assert.equal(cloneFailure(null), null);
+});
+
+const brokenAgent = (summary, stuckReason, { role = 'builder', failureReason = 'agent_error' } = {}) => ({
+  item: item(`run stuck: ${role} round 1`),
+  shifts: [shift(`run stuck: ${role} round 1`)],
+  runs: [{ id: '52', shiftId: '9', role, round: 1, writes: true, state: 'finished', outcome: 'stuck', stuckReason, summary, failureReason }],
+  events: [{ id: '3', action: 'work_item.needs_human', detail: { reason: `shift stopped: ${role} reported stuck in round 1 — ${summary}` } }],
+});
+
+test('an agent that the system killed is no question to a person: it needs memory', () => {
+  const ploeg = 'The system killed the agent before it finished. The usual cause is memory.';
+  const detail = brokenAgent('openhands run was killed before it finished', `${ploeg}\n\nnpm test\nrunning 400 tests`);
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip, reason.variant, reason.headline], ['run_stuck', 'Agent is stuck', 'agent_failed', null]);
+  assert.equal(reason.sentence, 'The builder’s Run stopped in Round 1: the system killed the agent. It asks you nothing, and an answer cannot fix it.');
+  assert.match(reason.fix, /more memory: executor\.workerResources/);
+  assert.match(reason.caution, /until the agent may use more memory/);
+  assert.equal(waitingQuestion(detail, reason), null);
+  assert.deepEqual(runFailureText(detail.runs[0]), { reason: ploeg, output: 'npm test\nrunning 400 tests', outputLabel: 'Last lines it printed' });
+  assert.equal(runFailure({ ...detail.runs[0], summary: 'acp agent was killed before answering the prompt' }).label, 'The system killed the agent');
+});
+
+test('an agent that broke is no question to a person, and a Team without Roles reads right', () => {
+  const crashed = brokenAgent('exec run failed', 'Segmentation fault', { role: '' });
+  const reason = detailReason(crashed);
+  assert.equal(reason.sentence, 'The Run stopped in Round 1: the agent exited with an error. It asks you nothing, and an answer cannot fix it.');
+  assert.equal(reason.caution, '');
+  assert.equal(waitingQuestion(crashed, reason), null);
+  const silent = detailReason(brokenAgent('openhands run was stopped', 'no output for 10m', { failureReason: 'idle' }));
+  assert.match(silent.sentence, /the agent went silent/);
+  const asked = brokenAgent('Needs a decision.', 'Should the export include archived rows?', { failureReason: null });
+  assert.equal(waitingQuestion(asked, detailReason(asked)).text, 'Should the export include archived rows?');
+});
+
+test('a repository Ploeg refuses is no question to a person: the page says what is wrong with it', () => {
+  const detail = brokenAgent('target not ready', 'target "app" is not ready: acme/app is archived', { role: 'reviewer', failureReason: null });
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip, reason.variant, reason.headline], ['run_stuck', 'Agent is stuck', 'repository_refused', null]);
+  assert.equal(reason.sentence, 'Ploeg did not start the reviewer in Round 1: acme/app is archived. It asks you nothing, and an answer cannot fix it.');
+  assert.match(reason.fix, /Repair the repository on the forge/);
+  assert.match(reason.caution, /until the repository is repaired/);
+  assert.equal(waitingQuestion(detail, reason), null);
+  const quoted = brokenAgent('Needs a decision.', 'target "app" is not ready: should I wait?', { failureReason: null });
+  assert.equal(detailReason(quoted).variant, null);
+  assert.match(waitingQuestion(quoted, detailReason(quoted)).text, /should I wait/);
+});
+
+test('a Run after which Ploeg could not read the forge is no question to a person, with and without a failure reason', () => {
+  for (const failureReason of [null, 'infra_node']) {
+    const detail = brokenAgent('Ploeg could not confirm what the writer delivered', 'Ploeg could not read the forge, so whether this Run pushed or opened a pull request is unknown: no such host', { failureReason });
+    const reason = detailReason(detail);
+    assert.deepEqual([reason.code, reason.variant, reason.headline], ['run_stuck', 'agent_failed', null]);
+    assert.equal(reason.sentence, 'The builder’s Run stopped in Round 1: Ploeg could not read the forge after the Run. It asks you nothing, and an answer cannot fix it.');
+    assert.match(reason.fix, /at the address Ploeg uses\. Then look there for a pull request/);
+    assert.match(reason.caution, /until Ploeg can read the forge/);
+    assert.equal(waitingQuestion(detail, reason), null);
+  }
+});
+
+test('a change that never reached a person is no question: the page says where it got lost and what to do', () => {
+  const lost = (summary, stuckReason) => { const detail = brokenAgent(summary, stuckReason, { failureReason: null }); const reason = detailReason(detail); assert.deepEqual([reason.code, reason.variant, reason.headline, waitingQuestion(detail, reason), retryable(reason)], ['run_stuck', 'not_delivered', null, null, true], summary); return reason; };
+  const left = lost('the writer changed the checkout but delivered none of it', 'the writer opened no pull request, but its checkout differs from 0efd3c10fd82 and branch agent/T-1 on the forge did not move. 1 commit(s) not on the forge: d6622b8 feat: free delivery');
+  assert.equal(left.sentence, 'The builder changed the code in Round 1 but never handed the change in, so there is nothing new to review. A new attempt makes the change again.');
+  assert.equal(left.action, 'Nothing on the task has to change. Then assign the task to the Team again in Vikunja.');
+  assert.equal(left.caution, '');
+  const refused = lost("the writer's push was refused", "the writer's last push did not arrive, the forge refused it: the subject must end with the ticket. For example (T-1) (pre-receive hook declined). The writer opened no pull request, but its checkout differs from 0efd3c10fd82 and branch agent/T-1 on the forge did not move. 1 commit(s) not on the forge: d6622b8 feat");
+  assert.equal(refused.sentence, 'The builder made a change in Round 1, but the forge refused it: the subject must end with the ticket. For example (T-1) (pre-receive hook declined). There is nothing new to review.');
+  assert.match(refused.caution, /refused again/);
+  assert.match(lost('the writer pushed its branch but opened no pull request', 'the work is on branch agent/T-1 at commit d6622b8, but no pull request was opened for it, so there is nothing to review yet.').sentence, /on branch agent\/T-1 but opened no pull request/);
+  assert.match(lost('the writer opened a pull request without a change', 'the pull request is empty: branch agent/T-1 is still at d6622b8, where the writer started.').fix, /close the pull request and the task/);
+  const elsewhere = lost('the pull request targets another branch than this work', 'pull request 7 (https://forge.test/acme/app/-/merge_requests/7) merges agent/T-1 into release/1.2, but this work is for main. No agent started: it would work from main.');
+  assert.deepEqual([elsewhere.sentence, elsewhere.fix], ['Pull request #7 merges into release/1.2, but this work is for main.', 'Point the pull request at main, or finish it yourself.']);
+  const own = brokenAgent('the writer needs a price', 'the work is on branch agent/T-1 at commit d6622b8: which price?', { failureReason: null });
+  assert.equal(detailReason(own).variant, null);
+  assert.match(waitingQuestion(own, detailReason(own)).text, /which price/);
 });
 
 test('a stuck Run whose clone failed says the Work Item is not at fault, names the cause and keeps the list’s chip', () => {
@@ -455,7 +564,7 @@ test('Try again is offered for a reason that names a restart, never for one its 
   const stopped = code => listReason({ id: '1', state: 'needs_human', provider: 'vikunja', closeReason: code });
   for (const code of ['plan_exhausted', 'fix_round_cap_reached', 'budget_exhausted_before_fix_round', 'checks_not_passed', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'run stuck: builder in round 1']) assert.equal(retryable(stopped(code)), true, code);
   assert.equal(retryable(listReason({ id: '1', state: 'stale', attempts: 3 })), true, 'a Work Item Ploeg stopped retrying');
-  for (const code of ['question_for_person', 'taken_over', 'operator_failed', 'operator_interrupted', 'operator_paused']) assert.equal(retryable(stopped(code)), false, code);
+  for (const code of ['question_for_person', 'taken_over']) assert.equal(retryable(stopped(code)), false, code);
   assert.equal(retryable(listReason({ id: '1', state: 'needs_human', closeReason: 'review_approved', pullRequestState: 'open' })), false, 'approved: merging finishes it');
   assert.equal(retryable(listReason({ id: '1', state: 'needs_human', closeReason: 'review_approved', pullRequestState: 'merged' })), false, 'merged: closing the task finishes it');
   assert.equal(retryable(listReason({ id: '1', state: 'needs_human', closeReason: 'plan_exhausted', latestShift: { branch: 'operator/s1', closeReason: 'plan_exhausted', closedAt: '2026-10-01T10:00:00Z' } })), false, 'a session drives it');

@@ -5,7 +5,7 @@
 - [x] 1.1 `src/outbound/catalogue.ts`: event types, data schemas, filters, CloudEvent builder
 - [x] 1.2 `src/outbound/signing.ts`: Standard Webhooks signing and verification
 - [x] 1.3 `src/outbound/address.ts`: SSRF guard and allowlist
-- [x] 1.4 `src/outbound/store.ts`: subscriptions, outbox, cursors, Sign-off triggers
+- [x] 1.4 `src/outbound/store.ts`: subscriptions, outbox, cursors
 - [x] 1.5 `src/outbound/service.ts`: sources, dispatcher, retries, admin API
 - [x] 1.6 `events.webhooks` flag and `outboundEvents` setting
 - [x] 1.7 Webhooks Settings page

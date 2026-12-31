@@ -6,14 +6,9 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PloegClient, PloegContractIncompatible, PloegError } from '../src/ploeg.ts';
 import { PloegCompatibilityMonitor, legacyServed, missingContracts, ploegExpectationsUrl, ploegRequirements, type PloegContractGate, type PloegServed } from '../src/ploeg-compatibility.ts';
-import { ExecutionAuthority } from '../src/execution-authority.ts';
-import { DeliveryService } from '../src/delivery.ts';
-import { lookupTaskBinding } from '../src/task-binding.ts';
 import { LinkedHandoff } from '../src/linked-handoff.ts';
 import type { LinkedSessions } from '../src/linked-sessions.ts';
-import type { Store } from '../src/store.ts';
-import type { AppConfig, Session } from '../src/types.ts';
-import type { TaskSnapshot } from '../src/tasks.ts';
+import type { AppConfig } from '../src/types.ts';
 import { application, configuration, login, request } from './api-support.ts';
 
 const unfold = resolve(import.meta.dirname, '..');
@@ -125,7 +120,7 @@ test('while Ploeg is incompatible Unfold stays ready, shows the mismatch, keeps 
   ploeg.serve(withoutOperatorApiV1());
   const server = await application('live', config => { config.ploeg = { ...ploeg.config, userTeams: {} }; });
   t.after(() => server.close());
-  const monitor = server.app.ploegCompatibility;
+  const monitor = server.app.ploegs.links[0]?.monitor;
   assert(monitor, 'a configured Ploeg gets a compatibility monitor');
   await monitor.check();
   assert.equal(monitor.status.state, 'incompatible');
@@ -145,6 +140,10 @@ test('while Ploeg is incompatible Unfold stays ready, shows the mismatch, keeps 
   assert.deepEqual(status.body.ploegContract.missing, [{ contract: 'operator-api', version: 1 }]);
   assert.equal(status.body.checks.find((check: { id: string }) => check.id === 'ploeg').state, 'down');
   assert.equal((await request(server.url, '/api/sessions', { cookie })).status, 200, 'Unfold\'s own data stays readable');
+
+  const versions = (await request(server.url, '/api/health', { cookie })).body.ploeg;
+  assert.equal(versions.version, '0.3.0', 'Environment can name the Ploeg that runs');
+  assert.match(versions.testedWith, /^\d+\.\d+\.\d+/);
 
   const before = callsBesideTheProbe(ploeg.paths).length;
   const refused = await request(server.url, '/api/ploeg/teams?fresh=1', { cookie });
@@ -178,34 +177,22 @@ test('the Ploeg client refuses an incompatible Ploeg with a typed error before s
   assert(ploeg.paths.includes('/api/v1/operator/teams'));
 });
 
-test('execution authority, delivery, task binding and the linked hand-off refuse an incompatible Ploeg before sending', async t => {
+test('the linked hand-off refuses an incompatible Ploeg before sending', async t => {
   const ploeg = await fakePloeg(t);
   process.env[ploeg.config.tokenEnv] = randomBytes(32).toString('hex');
-  const config = { ...configuration('/unused', 'live'), ploeg: { ...ploeg.config, userTeams: {} }, execution: { team: 'delivery' }, delivery: { policies: [] } } as unknown as AppConfig;
-  const secrets = new Map<string, unknown>();
-  const store = { getSecret: (id: string) => secrets.get(id), setSecret: (id: string, value: unknown) => { secrets.set(id, value); }, deleteSecret: (id: string) => { secrets.delete(id); } } as unknown as Store;
-  const session = { id: 'session-1', ownerId: 'admin', repositoryId: 'order-service', title: 'Fix rounding', objective: 'Fix it.', runtime: 'opencode', budgetUsd: 1, execution: { id: 'a'.repeat(32) } } as unknown as Session;
-
-  await assert.rejects(new ExecutionAuthority(store, config, incompatible).admit(session), (error: unknown) => namesBothVersions(error) && (error as { failure?: { cause: string } }).failure?.cause === 'incompatible');
-  const delivery = new DeliveryService(config, store);
-  delivery.useContract(incompatible);
-  await assert.rejects((delivery as unknown as { exchange(session: Session): Promise<unknown> }).exchange(session), namesBothVersions);
-  await assert.rejects(lookupTaskBinding(config, { id: '7', sourceId: 'vikunja' } as unknown as TaskSnapshot, incompatible), namesBothVersions);
+  const config = { ...configuration('/unused', 'live'), ploeg: { ...ploeg.config, userTeams: {} } } as unknown as AppConfig;
   const claim = { userId: 'admin', workItemId: '7', runToken: 'run-token', controlToken: null, workerId: null, environmentId: 'env', baseBranch: 'main', title: 'Fix', reference: 'ref', deadline: '2026-10-24T09:00:00Z' };
   let handoffFetches = 0;
   const handoff = new LinkedHandoff({} as LinkedSessions, new PloegClient(config, incompatible), { getSecret: <T>() => claim as T, setSecret: () => undefined, deleteSecret: () => undefined, secretIds: () => [] }, config, { fetch: async () => { handoffFetches++; return new Response(null, { status: 204 }); } });
   await assert.rejects(handoff.recordSession({ id: 'admin', name: 'admin', role: 'admin' }, '7', { runId: '12', sessionId: 'session_abcdef' }), namesBothVersions);
   assert.equal(handoffFetches, 0);
   assert.equal(ploeg.paths.length, 0, 'nothing reached Ploeg');
-
-  await assert.rejects(new ExecutionAuthority(store, config, compatible).admit(session), (error: unknown) => error instanceof PloegError && !(error instanceof PloegContractIncompatible));
-  assert(ploeg.paths.includes('/api/v1/operator/executions'), 'a compatible Ploeg receives the admission');
 });
 
 test('the demo without a Ploeg has no compatibility monitor', async t => {
   const server = await application('demo');
   t.after(() => server.close());
-  assert.equal(server.app.ploegCompatibility, undefined);
+  assert.deepEqual(server.app.ploegs.links, []);
 });
 
 test('the expectation set names this release line and requires only contracts Ploeg publishes', () => {
@@ -247,9 +234,12 @@ test('the expectation set records every operator route Unfold calls', () => {
   const client = readFileSync(join(unfold, 'src/ploeg.ts'), 'utf8');
   const called = [...client.matchAll(/this\.request\(\s*(['`])(.*?)\1/g)].map(match => `/api/v1/operator/${match[2].split('?')[0].replace(/\$\{[^}]*\}/g, '{}')}`);
   assert(called.length > 20, 'the scan of src/ploeg.ts found too few requests; update this test with the client');
-  for (const path of new Set(called)) assert(covers('*', path), `src/ploeg.ts requests ${path}, which src/ploeg-expectations.json does not record. Record it, with what Unfold reads, so Ploeg's CI keeps it working.`);
-  for (const [file, path] of [['src/task-binding.ts', '/api/v1/operator/work-items/lookup'], ['src/delivery.ts', '/api/v1/operator/executions/{}/delivery'], ['src/execution-authority.ts', '/api/v1/operator/executions']] as const) {
-    assert(readFileSync(join(unfold, file), 'utf8').includes(path.replace(/\{\}.*$/, '')), `${file} no longer calls ${path}; update this test`);
-    assert(covers('*', path), `${file} calls ${path}, which src/ploeg-expectations.json does not record`);
+  for (const file of ['src/ploeg-connection-api.ts', 'src/forge-connections.ts', 'src/gitlab-connections.ts']) {
+    const source = readFileSync(join(unfold, file), 'utf8');
+    const connecting = [...source.matchAll(/(?:operatorCall|\.(?:call|attempt|pages?))\(user, (['`])(.*?)\1/g), ...source.matchAll(/const path = ()(`teams\/.*?)`;/g)]
+      .map(match => match[2].replace(/^`/, '').split('?')[0].replace(/\$\{[^}]*\}/g, '{}').replace(/\$\{.*$/, '')).filter(path => !path.startsWith('{}'));
+    assert(connecting.length > 1, `the scan of ${file} found too few requests; update this test with it`);
+    for (const path of new Set(connecting)) assert(covers('*', `/api/v1/operator/${path}`), `${file} requests ${path}, which src/ploeg-expectations.json does not record. Record it, with what Unfold reads, so Ploeg's CI keeps it working.`);
   }
+  for (const path of new Set(called)) assert(covers('*', path), `src/ploeg.ts requests ${path}, which src/ploeg-expectations.json does not record. Record it, with what Unfold reads, so Ploeg's CI keeps it working.`);
 });
