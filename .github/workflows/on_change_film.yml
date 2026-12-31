@@ -20,6 +20,9 @@ jobs:
     if: github.repository == 'unfold-hq/unfold'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      film-url: ${{ steps.film.outputs.film-url }}
+      page-url: ${{ steps.film.outputs.page-url }}
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
     steps:
@@ -35,7 +38,25 @@ jobs:
           chrome=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome-headless-shell | head -n 1)
           test -n "$chrome"
           echo "CHANGEPROOF_CHROME=$chrome" >> "$GITHUB_ENV"
-      - uses: webgrip/changeproof@20067a12c8396b44de887a26b739dc1cb44c442f # v2.1.2
+      - uses: webgrip/changeproof@0d5703f803452f65930d69f1fe7ec848492dfcc2 # v2.4.0
+        id: film
         with:
-          version: v2.1.2
+          version: v2.4.0
           publish: 'false'
+
+  comment:
+    name: Put the film on the pull request
+    needs: film
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && needs.film.outputs.film-url != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: webgrip/changeproof/comment@0d5703f803452f65930d69f1fe7ec848492dfcc2 # v2.4.0
+        with:
+          version: v2.4.0
+          film-url: ${{ needs.film.outputs.film-url }}
+          page-url: ${{ needs.film.outputs.page-url }}
+          media-branch: changeproof-pictures
