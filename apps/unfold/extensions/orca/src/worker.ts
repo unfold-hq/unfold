@@ -6,6 +6,7 @@ import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/
 import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, projectsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Changes } from './changes.ts';
 import { Computer, type Docker, type News } from './computer.ts';
+import { Gateway } from './gateway.ts';
 import { Connection, credentialFile, serverAddress, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
 import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectHere, ProjectView, Requests, StartInput, TakenTicket, TicketRef, Tone } from './contract.ts';
 import { fitted, longest, type OrcaHost } from './host.ts';
@@ -54,6 +55,7 @@ export class UnfoldPlugin {
   #looks = new Looks();
   #changes: Changes;
   #connection!: Connection;
+  #gateway: Gateway;
   #openings: Openings;
   #lookEveryMs: number;
   #answerEveryMs: number;
@@ -84,6 +86,7 @@ export class UnfoldPlugin {
       orca = { ...orca, storage: { get: key => storage.get(prefix + '.' + key), set: (key, value) => storage.set(prefix + '.' + key, value) } };
     }
     this.#orca = orca;
+    this.#gateway = new Gateway(orca);
     this.#run = options.run ?? runProgram;
     this.#workspaces = new Workspaces(orca, this.#run);
     this.#changes = new Changes(this.#workspaces, this.#looks, message => orca.log(message));
@@ -108,7 +111,7 @@ export class UnfoldPlugin {
   }
 
   async #begin({ vault, claudeCodeServer = serverOfClaudeCode, fetch, wait }: PluginOptions): Promise<void> {
-    this.#connection = new Connection({ vault: vault ?? await vaultOf(this.#orca), changed: () => this.#connectionChanged(), ...(fetch ? { fetch } : {}), ...(wait ? { wait } : {}) });
+    this.#connection = new Connection({ vault: vault ?? await vaultOf(this.#orca), changed: () => this.#connectionChanged(), ...(fetch ? { fetch } : {}), ...(wait ? { wait } : {}) }, this.#gateway);
     const chosen = String(await this.#orca.settings.get('server') ?? '');
     this.#suggested = this.#address || chosen || await claudeCodeServer();
     this.#focused(await this.#orca.host.call('workspace.readContext').catch(() => null));
@@ -150,6 +153,7 @@ export class UnfoldPlugin {
       if (!child) throw new Error('This Unfold server is disconnected.');
       if (action === 'remove') {
         await child.#connection.signOut();
+        await child.#gateway.forget(server);
         child.stop();
         this.#spaces.delete(key);
         await this.#saveSpaces();
@@ -203,6 +207,14 @@ export class UnfoldPlugin {
         return scopedAnswer(key, name, await child.#handlers.get(name)!(local));
       });
     };
+    handle('space-gateway', async input => {
+      const server = serverAddress(input.server);
+      const target = server === this.#connection.view.server ? this : this.#spaces.get(spaceKey(server));
+      if (!target || this.#changing) throw new Error('Connect to this server first.');
+      this.#changing = true;
+      try { return await target.#gateway.change(server, input); }
+      finally { this.#changing = false; }
+    });
     handle('space-connect', input => this.#manage('connect', input));
     handle('space-password', input => this.#manage('password', input));
     handle('space-remove', input => this.#manage('remove', input));

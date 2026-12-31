@@ -145,6 +145,7 @@ export type WorkChange = Pick<WorkView, 'id' | 'title' | 'page' | 'repository' |
 /** Every request the panel makes of the worker, by name. */
 export type Requests = {
   state: { output: PanelState };
+  'space-gateway': { input: { server: string; name?: string; value?: string }; output: string[] };
   'space-connect': { input: { server: string }; output: PanelState };
   'space-password': { input: { server: string; name: string; password: string }; output: PanelState };
   'space-remove': { input: { server: string }; output: PanelState };

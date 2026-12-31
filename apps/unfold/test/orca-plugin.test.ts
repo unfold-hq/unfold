@@ -394,3 +394,60 @@ test('the connected desktop can grant and withdraw consent without sharing any c
   await assert.rejects(ask('desktop-samples', { revision, samples }));
   assert.equal(server.app.store.db.prepare('SELECT count(*) n FROM desktop_sample').get()?.n, 0);
 });
+
+test('gateway credentials are encrypted, scoped to one origin and forgotten on removal', async t => {
+  const orca = fakeOrca({ protection: 'os-keyring' });
+  const server = 'https://other.example';
+  const received: string[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const value = new Headers(init?.headers).get('x-example-access');
+    if (value) received.push(url.origin + '/' + init?.redirect + '/' + value);
+    if (url.origin === server && !value) return new Response(null, { status: 302, headers: { location: 'https://gate.example/' } });
+    return url.pathname === '/api/bootstrap' ? answered(200, { user: { name: 'Ada' } }) : answered(404, {});
+  };
+  const { ask } = await plugin(t, orca, { fetch: fetcher });
+  await ask('connect', { server: 'https://first.example' });
+  await ask('space-connect', { server });
+  const name = 'X-Example-Access';
+  assert.deepEqual(await ask('space-gateway', { server, name, value: 'sample-only' }), [name]);
+  assert.deepEqual(await ask('space-gateway', { server }), [name]);
+  await assert.rejects(ask('space-gateway', { server, name: 'Cookie', value: 'invalid' }));
+  await assert.rejects(ask('space-gateway', { server, name, value: 'a\r\nb' }));
+  const state = await ask('space-connect', { server });
+  assert.equal(state.spaces?.[0]?.connection.phase, 'ready');
+  await ask('refresh');
+  assert.ok(received.length > 0);
+  assert.deepEqual([...new Set(received)], [server + '/manual/sample-only']);
+  assert.ok(!JSON.stringify([state, orca.posted, orca.logged, [...orca.kept]]).includes('sample-only'));
+  await ask('space-remove', { server });
+  assert.ok(!JSON.stringify([...orca.secrets]).includes('sample-only'));
+});
+
+test('gateway headers require the system keychain and never fall back to a file', async t => {
+  const orca = fakeOrca({ protection: 'unavailable' });
+  const { ask } = await plugin(t, orca, { fetch: async () => answered(403, {}) });
+  const server = 'https://locked.example';
+  await ask('connect', { server });
+  await assert.rejects(ask('space-gateway', { server, name: 'X-Test', value: 'sample' }), /keychain/);
+  assert.equal(orca.secrets.size, 0);
+});
+
+test('gateway headers survive a restart and never follow a redirect or change of port', async () => {
+  const { Gateway } = await import('../extensions/orca/src/gateway.ts');
+  const { host } = fakeOrca({ protection: 'os-keyring' });
+  const server = 'https://one.example';
+  const first = new Gateway(host);
+  await first.change(server, { name: 'X-Example', value: 'old' });
+  await first.change(server, { name: 'x-example', value: 'replacement' });
+  const restored = new Gateway(host);
+  const send = restored.forServer(server, async (_, init) => {
+    assert.equal(new Headers(init?.headers).get('x-example'), 'replacement');
+    assert.equal(init?.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } });
+  });
+  assert.equal((await send(server)).status, 302);
+  await assert.rejects(send(server + ':8443'), /Unexpected/);
+  assert.deepEqual(await restored.change(server, { name: 'X-Example' }), []);
+  assert.deepEqual(await new Gateway(host).change(server, {}), []);
+});
