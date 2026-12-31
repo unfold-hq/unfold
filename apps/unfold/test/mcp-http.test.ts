@@ -6,6 +6,8 @@ import { createHash, createHmac, generateKeyPairSync, randomBytes, sign, type Ke
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { Auth } from '../src/auth.ts';
 import { application, request } from './api-support.ts';
+import { gateway, member } from '../scripts/check-postgres-gateway.mjs';
+import type { AppConfig } from '../src/types.ts';
 import { listedTools } from './mcp-tools-listed.ts';
 import { AccessTokenVerifier, TokenRefused, mcpHttpSettings, metadataDocumentClientId, resourceMetadata, type McpHttpSettings } from '../src/mcp-auth.ts';
 import { createMcpHttp } from '../src/mcp-http.ts';
@@ -967,7 +969,7 @@ async function streamedCall(url: string, message: Record<string, any>, access: s
   return { status: response.status, contentType: response.headers.get('content-type'), next, abort: () => controller.abort() };
 }
 
-test('a 2025-11-25 client that declared elicitation confirms an action on a stream of its tools/call, and acts once only after it accepts', async t => {
+async function confirmationFixture(t: TestContext) {
   const rsa = rsaSigner();
   const idp = await identityProvider([{ publicKey: rsa.publicKey, kid: 'rsa-1' }]);
   t.after(() => idp.close());
@@ -991,12 +993,13 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   t.after(() => new Promise<void>(done => { ploeg.closeAllConnections(); ploeg.close(() => done()); }));
   const personId = subjectUserId(browserIssuer, 'person-sub');
   const otherId = subjectUserId(browserIssuer, 'other-sub');
-  const unfold = await application('live', config => {
+  const configure = (config: AppConfig) => {
     config.baseUrl = undefined;
     (config.auth as any).oidc = { issuer: browserIssuer, clientId: 'unfold', scopes: ['openid'], displayName: 'Authentik', roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: ['unfold-admins'], operator: ['unfold-operators'], viewer: ['unfold-viewers'] } };
     config.mcp = settingsFor(idp.issuer);
     config.ploeg = { url: `http://127.0.0.1:${(ploeg.address() as { port: number }).port}`, tokenEnv: env, userTeams: { [personId]: ['delivery'], [otherId]: ['delivery'] } };
-  });
+  };
+  const unfold = await application('live', configure);
   t.after(() => unfold.close());
   const addPeople = () => {
     if (!unfold.app.store.getUser(personId)) unfold.app.store.addUser({ id: personId, name: 'person@example.com', role: 'operator', passwordHash: '' });
@@ -1004,6 +1007,68 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   };
   addPeople();
   const access = (claims: Record<string, unknown> = {}) => jwt(rsa.signer, claimsFor(idp.issuer, claims));
+  return { unfold, configure, decided, addPeople, access, personId };
+}
+
+test('MCP gateway keeps a streamed confirmation with its replica and accepts exactly one matching answer', {
+  skip: process.env.UNFOLD_TEST_POSTGRES !== '1' || !process.env.UNFOLD_TEST_ENVOY_IMAGE,
+  timeout: 45000
+}, async t => {
+  assert.ok(process.env.PGHOST?.startsWith('/'));
+  assert.equal(process.env.PGDATABASE, 'mcp_gateway');
+  process.env.UNFOLD_STORAGE = 'postgres';
+  process.env.UNFOLD_STORE_KEY = randomBytes(32).toString('base64');
+  process.env.UNFOLD_POSTGRES_BOOTSTRAP = 'empty';
+  const { unfold, configure, decided, access } = await confirmationFixture(t);
+  delete process.env.UNFOLD_POSTGRES_BOOTSTRAP;
+  const ports = [Number(new URL(unfold.url).port)];
+  for (let i = 0; i < 2; i++) {
+    const replica = await application('live', configure);
+    t.after(() => replica.close());
+    ports.push(Number(new URL(replica.url).port));
+  }
+  const proxy = await gateway(ports, { mcp: true });
+  t.after(() => proxy.close());
+  const agent = 'MCP gateway test';
+  const token = access();
+  const version = '2025-11-25';
+  const headers = { 'user-agent': agent };
+  const start = await post(proxy.origin, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+    protocolVersion: version, capabilities: { elicitation: { form: {} } }, clientInfo: { name: agent, version: '1' }
+  } }, { token, version: null, headers });
+  assert.equal(start.status, 200);
+  const owner = member(start);
+  assert.ok(ports.includes(owner));
+  for (let id = 3; id <= 8; id++) {
+    const list = await post(proxy.origin, { jsonrpc: '2.0', id, method: 'tools/list' }, { token, version, headers });
+    assert.equal(list.status, 200);
+    assert.equal(member(list), owner);
+  }
+  const pending = await streamedCall(proxy.origin, { jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'unfold_approve_work', arguments: { id: '106' } }
+  }, token, agent);
+  t.after(() => pending.abort());
+  assert.match(pending.contentType ?? '', /^text\/event-stream/);
+  const question = await pending.next();
+  assert.equal(question.method, 'elicitation/create');
+  const reply = (bearer: string) => post(proxy.origin, { jsonrpc: '2.0', id: question.id,
+    result: { action: 'accept', content: { confirm: true } }
+  }, { token: bearer, version, headers });
+  const other = access({ sub: 'other-sub', email: 'other@example.com' });
+  assert.equal((await reply(other)).status, 400);
+  assert.equal(decided.length, 0);
+  const accepted = await reply(token);
+  assert.equal(member(accepted), owner);
+  assert.equal(accepted.status, 202);
+  assert.equal((await pending.next()).result.structuredContent.done, true);
+  assert.equal(await pending.next(), undefined);
+  assert.equal((await reply(token)).status, 400);
+  assert.equal(decided.length, 1);
+  console.log(JSON.stringify({ event: 'mcp.gateway.verified', replicas: ports.length, actions: decided.length }));
+});
+
+test('a 2025-11-25 client that declared elicitation confirms an action on a stream of its tools/call, and acts once only after it accepts', async t => {
+  const { unfold, decided, addPeople, access, personId } = await confirmationFixture(t);
   const other = () => access({ sub: 'other-sub', email: 'other@example.com' });
   const agent = 'Code/1.147.0 (vscode)';
   const initialize = (capabilities: Record<string, unknown>) => post(unfold.url, { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities, clientInfo: { name: 'Visual Studio Code', version: '1.147.0' } } }, { token: access(), version: null, headers: { 'user-agent': agent } });

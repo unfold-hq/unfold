@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', timeout: 30000 }).trim();
 const endpoint = (address, port) => ({ socket_address: { address, port_value: port } });
 
-export async function gateway(ports, { handoff = false } = {}) {
+export async function gateway(ports, { handoff = false, mcp = false } = {}) {
   const image = process.env.UNFOLD_TEST_ENVOY_IMAGE;
   assert.match(image, /^(?:[a-z0-9.-]+\/)?envoyproxy\/envoy@sha256:[0-9a-f]{64}$/);
   let response;
@@ -21,6 +21,7 @@ export async function gateway(ports, { handoff = false } = {}) {
         endpoints: [{ lb_endpoints: members.map(port => ({ endpoint: { address: endpoint('host.docker.internal', port) } })) }]
       }
     };
+    if (mcp) cluster.lb_policy = 'MAGLEV';
     if (handoff) cluster.typed_extension_protocol_options = {
       'envoy.extensions.upstreams.http.v3.HttpProtocolOptions': {
         '@type': 'type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions',
@@ -31,6 +32,8 @@ export async function gateway(ports, { handoff = false } = {}) {
     response = JSON.stringify({ version_info: String(++version), resources: [cluster] });
   }
   route(ports);
+  const upstream = { cluster: 'unfold', timeout: '12s' };
+  if (mcp) upstream.hash_policy = [{ header: { header_name: 'authorization' } }];
   const http = {
     '@type': 'type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager',
     stat_prefix: 'requests',
@@ -39,7 +42,7 @@ export async function gateway(ports, { handoff = false } = {}) {
       virtual_hosts: [{
         name: 'unfold', domains: ['*'],
         response_headers_to_add: [{ header: { key: 'x-test-member', value: '%UPSTREAM_HOST%' } }],
-        routes: [{ match: { prefix: '/' }, route: { cluster: 'unfold', timeout: '12s' } }]
+        routes: [{ match: { prefix: '/' }, route: upstream }]
       }]
     },
     http_filters: [{ name: 'envoy.filters.http.router', typed_config: { '@type': 'type.googleapis.com/envoy.extensions.filters.http.router.v3.Router' } }]

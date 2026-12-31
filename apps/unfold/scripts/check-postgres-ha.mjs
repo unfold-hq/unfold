@@ -61,6 +61,14 @@ try {
   execFileSync(process.execPath, ['--test', '--test-force-exit', 'test/postgres-ha.test.ts', 'test/postgres-migration.test.ts'], {
     env: { ...env, ...gateway, UNFOLD_TEST_POSTGRES: '1' }, stdio: 'inherit', timeout: 90000
   });
+  if (gateway.UNFOLD_TEST_ENVOY_IMAGE) {
+    await primary.query('CREATE DATABASE mcp_gateway');
+    const result = execFileSync(process.execPath, ['--test', '--test-force-exit', '--test-name-pattern=^MCP gateway', 'test/mcp-http.test.ts'], {
+      env: { ...env, ...gateway, PGDATABASE: 'mcp_gateway', UNFOLD_TEST_POSTGRES: '1' }, encoding: 'utf8', timeout: 60000
+    });
+    assert.ok(result.includes('mcp.gateway.verified'), 'The MCP gateway test did not run');
+    process.stdout.write(result);
+  }
   await primary.query('CREATE TABLE acknowledged (id int PRIMARY KEY); INSERT INTO acknowledged VALUES (1)');
   await clients[2].end();
   stop(2);

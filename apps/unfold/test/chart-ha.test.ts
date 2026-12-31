@@ -86,6 +86,16 @@ test('the Envoy handoff policy limits upstream reuse only for the bridge', () =>
   assert.equal(policy.spec.retry, undefined);
 });
 
+test('the dedicated MCP route keeps a bearer on one replica without retrying an action', () => {
+  const policy = parse(readFileSync('ops/cluster/envoy-mcp/affinity.yaml', 'utf8'));
+  assert.equal(policy.kind, 'BackendTrafficPolicy');
+  assert.deepEqual(policy.spec.targetRefs, [{ group: 'gateway.networking.k8s.io', kind: 'HTTPRoute', name: 'unfold-mcp' }]);
+  assert.deepEqual(policy.spec.loadBalancer, {
+    type: 'ConsistentHash', consistentHash: { type: 'Headers', headers: [{ name: 'Authorization' }] }
+  });
+  assert.equal(policy.spec.retry, undefined);
+});
+
 test('the optional operator patch keeps controllers on separate hosts with an eviction budget', () => {
   const read = (file: string) => parse(readFileSync('ops/cluster/cloudnative-pg-ha/' + file, 'utf8'));
   const controller = read('controller.patch.yaml');
