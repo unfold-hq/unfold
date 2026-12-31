@@ -20,7 +20,7 @@ if (import.meta.main) {
   const selected = shard ? divideTests(files, seconds)[Number(shard) - 1] : files;
   if (!selected?.length) throw new Error('No tests selected for this shard');
   const result = spawnSync(process.execPath, [
-    '--test', '--test-timeout=120000', '--test-force-exit',
+    '--test', '--test-timeout=120000',
     ...(concurrency ? ['--test-concurrency=' + concurrency] : []),
     ...selected.map(file => 'test/' + file),
   ], { stdio: 'inherit' });
