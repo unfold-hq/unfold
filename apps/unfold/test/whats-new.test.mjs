@@ -51,3 +51,9 @@ test('the update notice names the deployed version and offers a reload', () => {
   assert.match(html, /data-action="reload-app"/);
   assert.match(html, /data-action="dismiss-update"/);
 });
+
+test('Show me opens an escaped example only on notes with examples', () => {
+  const render = extra => whatsNewMarkup({ version: '1.0.0', releases: [], unreleased: [{ ...note('logs', 'added'), ...extra }] }, null);
+  assert.doesNotMatch(render({}), /Show me/);
+  assert.match(render({ example: 'Find <trace>.' }), /Show me[\s\S]*Find &lt;trace&gt;\./);
+});

@@ -40,3 +40,9 @@ A release adds a tag and no commit ([CI and release workflows](../../../../docs/
 - publication runs `changelog.ts resolve` on a full checkout of the tag before it builds the image, which writes `changes/released.json` (ignored by Git) beside the fragments. The server reads both and answers `GET /api/changelog`; without the index, as in development and the demo, every fragment is listed as not released yet.
 
 To correct a note after its release, edit the fragment: the next image shows the new wording. The GitHub release keeps the text it was published with until someone edits it there.
+
+## Show a change in use
+
+Start with the task that got easier. In the front matter, add an optional `example` (up to 320 characters) with a starting situation, one action and an observable result. Use fictional data. Keep test results and links to reviewed, shareable recordings in the details. Never imply a recording exists when the example is text.
+
+For Dutch readers add `nl` (summary, up to 160 characters) and `examplenl` (translated example). Use plain text on one line per field. See [pod logs](../../changes/compact-pod-logs.md). What’s new uses the page language and falls back to English. GitHub includes both versions. Add the example when the feature ships, since editing an older fragment only updates the workbench.
