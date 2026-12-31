@@ -162,6 +162,7 @@ export type Requests = {
   'agent-preview': { input: { id: string }; output: Preview };
   project: { input: { id: string }; output: ProjectView };
   show: { input: { id: string }; output: PanelState };
+  'desktop-chats': { input: { id: string; version: 1; op: string; [key: string]: unknown }; output: Record<string, unknown> };
   'project-here': { input: { path: string; name: string; chosen: string }; output: ProjectHere };
   'project-tickets': { input: { id: string }; output: { lists: TicketList[] } };
   ticket: { input: TicketRef; output: TicketView };

@@ -230,6 +230,11 @@ export class UnfoldPlugin {
     handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
     handle('project', ({ id }) => this.#project(id));
     handle('show', ({ id }) => { this.#asked = { view: id ? 'work' : 'board', id, started: false, at: Date.now() }; this.#publish(); return this.#state(); });
+    handle('desktop-chats', async input => {
+      if (input.version !== 1 || !input.id) throw new Error('Unsupported Desktop chat version.');
+      const answer = await this.#unfold.post('/api/desktop-chats', input);
+      return { ...answer, page: this.#unfold.base + '/#settings/agent-sessions' };
+    });
     handle('project-here', asked => this.#projectHere(asked));
     handle('project-tickets', async ({ id }) => ({ lists: await readTickets(this.#unfold, id, this.#standing) }));
     handle('ticket', ref => readTicket(this.#unfold, ref, this.#standing));
