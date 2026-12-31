@@ -1,0 +1,41 @@
+name: '[Workflow] On Change Film'
+
+on:
+  pull_request:
+    paths:
+      - 'apps/unfold/proof/**'
+      - 'changeproof.toml'
+      - '.github/workflows/on_change_film.yml'
+
+concurrency:
+  group: change-film-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  film:
+    name: Film the change with its own browser proofs
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install ffmpeg and point changeproof at the image's Chromium
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          apt-get update
+          apt-get install --yes --no-install-recommends ffmpeg
+          chrome=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome-headless-shell | head -n 1)
+          test -n "$chrome"
+          echo "CHANGEPROOF_CHROME=$chrome" >> "$GITHUB_ENV"
+      - uses: webgrip/changeproof@20067a12c8396b44de887a26b739dc1cb44c442f # v2.1.2
+        with:
+          version: v2.1.2
+          publish: 'false'

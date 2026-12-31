@@ -587,6 +587,7 @@
     ],
     "rules": [
       {"entries": "on_agent_standards.yml", "step": "upkeep.decisions.outside-rules"},
+      {"entries": "on_change_film.yml", "step": "ship.change.queue"},
       {"entries": "on_desktop_installers.yml", "outside": "Installs and starts Unfold Desktop, a program of its own, from the files other people install it with"},
       {"entries": "on_dns_change.yml", "step": "upkeep.publish-pages.dns"},
       {"entries": "on_docs_change.yml", "step": "upkeep.publish-pages.put-online"},

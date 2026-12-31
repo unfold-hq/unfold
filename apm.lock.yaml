@@ -46,7 +46,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:aaf0f2678164831e62aa434285596f3ecb9aa8f308287f2b21676e0eb471edef
+  content_hash: sha256:dd235a80074593482ff3f631c247b163086cd06c087483506c893f5b1716c256
 - kind: project-relative
   target: claude
   value: .claude/rules/repo.md
@@ -470,7 +470,7 @@ local_deployed_file_hashes:
   .claude/rules/apps-site.md: sha256:f1efc553769d912a437f413a75d605979d548b067c0e91101fbcab3fe5a91de7
   .claude/rules/apps-unfold.md: sha256:2bbca0dd73610b1079883eac544d7f8834d70c7393cd4fbe9eacc806de4a164f
   .claude/rules/conventions.md: sha256:1d39328a50aa4f885fa78c2ff4ae024a9eee75b9f865f6c9ab86030483aed8a3
-  .claude/rules/github.md: sha256:aaf0f2678164831e62aa434285596f3ecb9aa8f308287f2b21676e0eb471edef
+  .claude/rules/github.md: sha256:dd235a80074593482ff3f631c247b163086cd06c087483506c893f5b1716c256
   .claude/rules/repo.md: sha256:15ae26dd1bb93a161f80ba7433e2ef4bfaa1ab64ea07bf4d291dc0f3a1b0da8d
   .claude/skills/explain-a-dependency-update/SKILL.md: sha256:7a92ec71d066abb55c38d6ee4aff32b6b3e27c0fb76b59805bdad45bc547910a
   .claude/skills/expressive-product-sites/SKILL.md: sha256:57a3add9d93e378fa65c6e0eaf220cefcb041e7dc041e1dee100c5e3908770ca
