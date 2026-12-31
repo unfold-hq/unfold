@@ -122,6 +122,14 @@ Open a ticket and choose who does it:
 
 Something else that comes up while you talk to your agent can become a ticket without leaving your session: the app makes it in the List of the project, with your own account in the tracker where you linked one, and no agent starts on it.
 
+### The plane at the edge of your screen
+
+See something wrong outside the app, such as on a page in your browser? While Unfold Desktop is not in front, a small paper plane waits at the edge of your screen. Drag it to the place you mean and let go. Press it without dragging when you mean the whole screen. A card opens there with a picture of that part of your screen. Say what is wrong, and choose **Start agents** to give it to agents or **Only a ticket** to keep it for later. **Never mind** and Escape send nothing.
+
+The picture goes to the ticket and, with **Start agents**, to the agents as well. Take it off when it shows something others should not see: anybody who can read the ticket can see it. Unfold attaches pictures in ClickUp, Jira, Vikunja and Forgejo. GitHub takes none, so a ticket there has your words only, and the app says so. Your Unfold must be at least as new as this guide; an older one makes the ticket without the picture.
+
+The plane tells you what happened with it: the ticket is made, agents work on it, and it is ready for you to look at. Drag it to another side of the screen to keep it there. To hide it, right-click it; the switch **Plane at the edge of your screen** in **Settings**, **Experimental** brings it back.
+
 A conversation can become the ticket itself. Choose **Hand over** in the message box and the ticket stands beside your session:
 
 * Your own agent writes it from what you said, with your own account, and adds to it while you talk on. Point at a line to see which message it came from. Change a line, take it out, or add one of your own; what you wrote stays as you wrote it.

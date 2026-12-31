@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { json } from 'node:stream/consumers';
+import { buffer, json } from 'node:stream/consumers';
 import type { TestContext } from 'node:test';
 import type { AppConfig } from '../src/types.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
@@ -22,9 +22,16 @@ export async function listening(t: TestContext, server: Server): Promise<string>
   return `http://127.0.0.1:${address.port}`;
 }
 
-/** The address of a Vikunja whose every task is open, in project 42 and called "Round half up". It keeps the tasks somebody makes in `made`. */
+/** The address of a Vikunja whose every task is open, in project 42 and called "Round half up". It keeps the tasks somebody makes in `made`, and the names of the files they add. */
 export async function openTasks(t: TestContext, made: Json[] = []): Promise<string> {
   const tracker = createServer(async (req, res) => {
+    const attachedTo = req.method === 'PUT' && /\/tasks\/(\d+)\/attachments$/.exec(req.url!)?.[1];
+    if (attachedTo) {
+      const sent = (await buffer(req)).toString('latin1'), [name, type] = [/filename="([^"]+)"/, /Content-Type: (\S+)/].map(what => what.exec(sent)?.[1]);
+      made.push({ path: req.url, name, type });
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+      return;
+    }
     if (req.method === 'PUT') {
       made.push({ path: req.url, ...await json(req) as Json });
       res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 30 + made.length }));
@@ -124,6 +131,12 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body });
       return send(200, { note: { id: '1', workItemId: noted, commandId: body.commandId, shiftId: null, replayed: false } });
+    }
+    const shownTo = /^work-items\/(\d+)\/context$/.exec(path)?.[1];
+    if (shownTo && details[shownTo] && req.method === 'POST') {
+      const content = Buffer.concat(chunks), name = url.searchParams.get('name'), note = url.searchParams.get('note') ?? '';
+      calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body: { name, bytes: content.length } });
+      return send(201, { context: { id: 'ctx_1', workItemId: shownTo, name, mediaType: 'image/png', sha256: createHash('sha256').update(content).digest('hex'), bytes: content.length, files: 1, note, addedBy: String(req.headers['x-ploeg-actor']), addedAt: '2026-12-30T09:00:00Z', phase: 'before_start' } });
     }
     const [, agentsOf, ask] = /^work-items\/(\d+)\/(take-over|requeue)$/.exec(path) ?? [];
     if (agentsOf && details[agentsOf] && req.method === 'POST') {

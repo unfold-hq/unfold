@@ -8,11 +8,12 @@ import { application, login, request } from './api-support.ts';
 import { listening } from './own-work-support.ts';
 
 const list = { id: 'board', name: 'Webshop backlog', provider: 'vikunja', project: '42', repositoryId: 'order-service', token: 'unused', executionOwner: 'interactive' } as const;
+const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200_000)]);
 const at = (path: string) => `/api/task-sources/${path}/tasks`;
 
-async function withList(t: test.TestContext, status: number, change: Record<string, unknown> = {}) {
+async function withList(t: test.TestContext, status: number, change: Record<string, unknown> = {}, { attachments = status } = {}) {
   const asked: string[] = [];
-  const tracker = createServer((req, res) => { asked.push(`${req.method} ${req.url}`); res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 31 })); });
+  const tracker = createServer((req, res) => { asked.push(`${req.method} ${req.url}`); res.writeHead(req.url!.endsWith('/attachments') ? attachments : status, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 31 })); });
   const baseUrl = `${await listening(t, tracker)}/api/v1`;
   const server = await application('live', config => { config.taskSources = [{ ...list, baseUrl, ...change }] as AppConfig['taskSources']; });
   t.after(() => server.close());
@@ -46,4 +47,17 @@ test('a tracker Unfold cannot write to says so before anything is sent', async t
   const { make, asked } = await withList(t, 201, { provider: 'demo', project: '1' });
   const { status, body } = await make({ title: 'Fine' });
   assert.deepEqual([status, body.error.code, asked], [422, 'ticket_unsupported', []]);
+});
+
+test('a picture goes along with a ticket once the ticket is there', async t => {
+  const { make, asked } = await withList(t, 201);
+  for (const picture of ['', 7, 'not a picture', Buffer.from('<svg/>').toString('base64'), Buffer.concat([png.subarray(0, 8), Buffer.alloc(3 * 1024 * 1024)]).toString('base64')]) assert.deepEqual([(await make({ title: 'Fine', picture })).body.error.code, asked], ['ticket_invalid', []]);
+  const { status, body } = await make({ title: 'Fine', picture: png.toString('base64') });
+  assert.deepEqual([status, body.warnings, asked], [201, [], ['PUT /api/v1/projects/42/tasks', 'PUT /api/v1/tasks/31/attachments']]);
+});
+
+test('a ticket stands when the tracker does not take its picture, and says so', async t => {
+  const { make } = await withList(t, 201, {}, { attachments: 413 });
+  const { status, body } = await make({ title: 'Fine', picture: png.toString('base64') });
+  assert.deepEqual([status, body.task.id, body.warnings], [201, '31', ['Vikunja did not take the picture, so the ticket has none.']]);
 });

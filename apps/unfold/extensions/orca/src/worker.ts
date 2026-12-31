@@ -133,7 +133,7 @@ export class UnfoldPlugin {
     handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
     handle('ticket-make', ticket => makeTicket(this.#unfold, ticket));
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
-    handle('ticket-give', ({ project, team, revision, doneWhen, note, work, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}) }));
+    handle('ticket-give', ({ project, team, revision, doneWhen, note, work, picture, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}), ...(picture ? { picture } : {}) }));
     handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));
     handle('work-look', async ({ id }) => this.#looks.read(this.#unfold, await this.#detail(id), this.#listed(id), this.#viewer));
     handle('work-say', ({ id, text, questionId }) => this.#andLook(sayToAgents(this.#unfold, id, text, questionId, this.#viewer)));

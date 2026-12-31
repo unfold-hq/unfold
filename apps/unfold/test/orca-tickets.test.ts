@@ -2,7 +2,8 @@ import './trackers-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TicketList } from '../extensions/orca/src/contract.ts';
-import { sourcesOf } from '../extensions/orca/src/tickets.ts';
+import { makeTicket, sourcesOf } from '../extensions/orca/src/tickets.ts';
+import { Unfold } from '../extensions/orca/shared/extensions/acp-agent/lib/unfold.mjs';
 import { definitionOfReady } from '../public/core/ticket-ready.js';
 import type { AppConfig } from '../src/types.ts';
 import { application } from './api-support.ts';
@@ -97,6 +98,31 @@ test('something that comes up becomes a ticket in the List, and no agent starts 
   assert.deepEqual(filed, [{ path: '/api/v1/projects/42/tasks', title: 'Show the total on the button', description: '<p>Seen in <strong>checkout</strong>.</p>' }]);
   assert.deepEqual(ploeg.calls, []);
   await assert.rejects(ask('ticket-make', { source: 'board', title: ' ', text: '' }), /Say in a few words what the ticket is about/);
+});
+
+const picture = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300_000)]);
+
+test('a picture goes along with a new ticket and to the agents that get it, before they start', async t => {
+  const { ask, ploeg, project, filed } = await atWork(t), shown = picture.toString('base64');
+  const ticket = await ask('ticket-make', { source: 'board', title: 'Show the total on the button', text: '', picture: shown });
+  assert.deepEqual([ticket.problem, filed.at(-1)], [undefined, { path: '/api/v1/tasks/31/attachments', name: 'picture.png', type: 'image/png' }]);
+  const given = await ask('ticket-give', { source: 'board', id: '31', project, team: 'delivery', revision: '', doneWhen: '', picture: shown });
+  assert.equal(given.said, 'Team delivery has it.');
+  assert.deepEqual(ploeg.calls.map(({ path }) => path), ['own-work', 'work-items/900/context', 'work-items/900/own-work/hand-over']);
+  assert.deepEqual(ploeg.calls[1]!.body, { name: 'what-they-saw.png', bytes: picture.length });
+});
+
+test('an Unfold that takes no pictures yet still gets the ticket, and the plugin says the picture stayed behind', async t => {
+  for (const refuses of [true, false]) {
+    const asked: string[][] = [];
+    const older = (async (_input, init) => {
+      const sent = Object.keys(JSON.parse(String(init!.body)));
+      asked.push(sent);
+      return refuses && sent.includes('picture') ? Response.json({ error: { code: 'body_too_large', message: 'Too large.' } }, { status: 413 }) : Response.json({ task: { id: '31', url: '' } }, { status: 201 });
+    }) as typeof fetch;
+    const made = await makeTicket(new Unfold({ url: 'http://unfold.invalid', fetch: older }), { source: 'board', title: 'Fine', text: '', picture: picture.toString('base64') });
+    assert.deepEqual([made.id, made.problem, asked.length], ['31', 'Your Unfold takes no pictures for a ticket yet, so this one has none.', refuses ? 2 : 1]);
+  }
 });
 
 test('a List that cannot be read says why and leaves the panel working', async t => {
