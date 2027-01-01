@@ -35,8 +35,8 @@ const runShell = (script, env) => {
 };
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
-test('the repository runs CI only on GitHub Actions, through the eighteen entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_change_film.yml', 'on_desktop_alpha.yml', 'on_desktop_installers.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
+test('the repository runs CI only on GitHub Actions, through the nineteen entry points this test knows', () => {
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_change_film.yml', 'on_desktop_alpha.yml', 'on_desktop_installers.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_personal_transfer.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -46,6 +46,8 @@ test('every job runs only in unfold-hq/unfold, on a GitHub-hosted runner, so the
     if (file === 'on_release_published.yml' && name === 'unfold-release-build') {
       assert.equal(job['runs-on'], '${{ matrix.runner }}', name);
       assert.deepEqual(job.strategy.matrix.include.filter(entry => entry.runner).map(entry => [entry.arch, entry.runner]), [['amd64', 'ubuntu-24.04'], ['arm64', 'ubuntu-24.04-arm']], 'each platform builds natively on its own GitHub-hosted runner');
+    } else if (file === 'on_personal_transfer.yml' && name === 'pickup') {
+      assert.equal(job['runs-on'], 'windows-2025', 'the transfer must restore on Windows');
     } else if (file === 'on_desktop_installers.yml') {
       assert.equal(job['runs-on'], { linux: 'ubuntu-24.04', fedora: 'ubuntu-24.04', homebrew: 'macos-26', windows: 'windows-2025' }[name], `${name} starts the app on its own system`);
     } else {

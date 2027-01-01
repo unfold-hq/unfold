@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { linkedHost, freeze, publish, restore, recover } from '../extensions/claude-code/scripts/unfold-transfer.mjs';
+import { linkedHost, freeze, publish, restore, recover, pickup } from '../extensions/claude-code/scripts/unfold-transfer.mjs';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -342,7 +342,7 @@ test('rollback cancels waiting messages and does not restore dispatch when write
   resumed.close();
 });
 
-async function portableFixture() {
+async function portableFixture(kind = 'kubernetes') {
   const fixtureState = fixture({ portable: true });
   const { ask } = fixtureState;
   const source = (await ask('link', { confirmed: true })).generation;
@@ -351,7 +351,7 @@ async function portableFixture() {
   const call = (action: string, generation = source, fields: Record<string, unknown> = {}) =>
     ask('portable', { protocol: 1, action, generation, chat, epoch: 1, operation: action, ...fields }, first, generation === target ? 'host2' : 'host1');
   await call('register', source, { kind: 'local', confirmed: true });
-  await call('register', target, { kind: 'kubernetes', confirmed: true });
+  await call('register', target, { kind, confirmed: true });
   await call('enroll', source, { confirmed: true });
   return { ...fixtureState, call, source, target, chat };
 }
@@ -637,4 +637,82 @@ test('explicit mobile access preserves Desktop delivery, revocation and session 
   await assert.rejects(phone('steer', { ...command, epoch: 1 }), { status: 404 });
   revoke();
   await assert.rejects(phone('sessions'), { status: 404 });
+});
+
+test('Windows picks up an approved local transfer without contacting the source', async t => {
+  const { call, source, target, chat, ask, advance, revoke } = await portableFixture('local');
+  const root = mkdtempSync(join(tmpdir(), 'two computers '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'mac');
+  const clone = join(root, 'windows');
+  const dest = join(root, 'picked up');
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  git(root, 'init', '-q', repo);
+  git(repo, 'config', 'core.autocrlf', 'false');
+  git(repo, 'remote', 'add', 'origin', 'https://example.org/repo.git');
+  writeFileSync(join(repo, 'a.txt'), 'original\n');
+  git(repo, 'add', '--', 'a.txt');
+  git(repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base');
+  git(root, 'clone', '-q', '--no-local', repo, clone);
+  git(clone, 'remote', 'set-url', 'origin', 'https://example.org/repo.git');
+  git(clone, 'config', 'core.autocrlf', 'true');
+  writeFileSync(join(repo, 'a.txt'), 'index\n');
+  git(repo, 'add', '--', 'a.txt');
+  writeFileSync(join(repo, 'a.txt'), 'working\n');
+  writeFileSync(join(repo, 'new file.txt'), 'extra\n');
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const session = { project: context.id, source, target, chat, epoch: 1 };
+  const notes = { conversation: 'Summary', decisions: 'Keep', tasks: 'Test' };
+  const from = (action: string, fields: Record<string, unknown>) => call(action, source, fields);
+  const to = (action: string, fields: Record<string, unknown>) => call(action, target, fields);
+  const drained = async () => true;
+  const preview = await freeze(repo, session, notes, publicKey, from, drained);
+  assert.deepEqual((await call('incoming', target)).transfers, []);
+  await publish(repo, session, notes, publicKey, from, preview.digest, drained);
+  rmSync(repo, { recursive: true });
+  advance(5 / 1440);
+  assert.deepEqual((await call('incoming', source)).transfers, []);
+  await assert.rejects(ask('portable', { protocol: 1, action: 'incoming', generation: target }, second, 'host2'), { status: 404 });
+  await assert.rejects(ask('portable', { protocol: 1, action: 'incoming', generation: target }, first, 'host1'), { status: 404 });
+  const { transfers } = await call('incoming', target);
+  assert.deepEqual(transfers, [{ session, expires: (await call('inspect', target)).expires }]);
+  const receive = (approve: boolean) => pickup(clone, dest, transfers[0].session, privateKey, to, async (preview: { notes: typeof notes; paths: string[]; nativeResume: boolean }) => {
+    assert.deepEqual(preview.notes, notes);
+    assert.deepEqual(preview.paths, ['a.txt', 'new file.txt']);
+    assert.equal(preview.nativeResume, false);
+    return approve;
+  });
+  assert.equal(await receive(false), undefined);
+  assert.equal((await call('inspect', target)).phase, 'restoring');
+  const result = await receive(true);
+  assert.ok(result);
+  await assert.rejects(receive(true));
+  assert.equal(result.grant, true);
+  assert.deepEqual(result.notes, notes);
+  assert.equal(git(dest, 'show', ':a.txt'), 'index\n');
+  assert.equal(readFileSync(join(dest, 'a.txt'), 'utf8'), 'working\n');
+  assert.equal(readFileSync(join(dest, 'new file.txt'), 'utf8'), 'extra\n');
+  assert.equal(git(clone, 'config', 'core.autocrlf').trim(), 'true');
+  assert.deepEqual((await call('incoming', target)).transfers, []);
+  await assert.rejects(call('move', source, { target, confirmed: true }), { status: 409 });
+  revoke();
+  await assert.rejects(call('incoming', target), { status: 404 });
+});
+
+test('the pilot restricts registration and discovery to one project and tenant', async () => {
+  const { ask } = fixture({ portable: true, pilot: { project: 'project1', tenant: 'tenant1' } });
+  for (const id of ['project1', 'project2']) {
+    const { generation } = await ask('link', { id, confirmed: true });
+    const register = () => ask('portable', { id, generation, protocol: 1, action: 'register', kind: 'local', confirmed: true });
+    if (id === 'project1') await register();
+    else {
+      assert.equal((await ask('status', { id })).personal, undefined);
+      await assert.rejects(register(), { status: 404 });
+      await assert.rejects(ask('portable', { id, protocol: 1, action: 'sessions' }), { status: 404 });
+    }
+  }
+  const { hosts } = await ask('portable', { protocol: 1, action: 'directory' });
+  assert.deepEqual(hosts.map((host: { project: string }) => host.project), ['project1']);
+  const other = fixture({ portable: true, pilot: { project: 'project1', tenant: 'tenant2' } });
+  await assert.rejects(other.ask('portable', { protocol: 1, action: 'sessions' }), { status: 404 });
 });
