@@ -208,6 +208,35 @@ test('credential material in opaque native revisions or returned links rejects t
   finally { await gitlab.close(); }
 });
 
+test('ClickUp preserves a native Ready column without inventing a tag or opening a closed task', async () => {
+  let raw = issue('clickup', { status: { type: 'unstarted', status: ' Ready ' } });
+  const remote = await fixture((_request, response) => json(response, raw));
+  try {
+    const read = () => getTask(source('clickup', remote.origin), 'abc17');
+    const ready = await read();
+    assert.equal(ready.status, 'open');
+    assert.equal(ready.boardReadiness, 'ready');
+    assert.equal(ready.labels, undefined);
+    for (const status of ['backlog', 'Needs you', 'In progress', 'In review']) {
+      raw = issue('clickup', { status: { type: 'custom', status }, tags: [{ name: 'ready' }] });
+      const held = await read();
+      assert.equal(held.boardReadiness, 'hold');
+      assert.equal(held.labels?.[0].name, 'ready');
+    }
+    raw = issue('clickup', { status: { type: 'open', status: 'To Do' } });
+    assert.equal((await read()).boardReadiness, undefined);
+    raw = issue('clickup', { status: { type: 'closed', status: 'Ready' } });
+    assert.equal((await read()).status, 'closed');
+    assert.equal((await read()).boardReadiness, undefined);
+    raw = issue('clickup', { status: { type: 'unstarted', status: 'Ready' }, archived: true });
+    assert.equal((await read()).status, 'closed');
+    assert.equal((await read()).boardReadiness, undefined);
+    raw = issue('clickup', { status: { type: 'invented', status: 'Ready' } });
+    assert.equal((await read()).status, 'unknown');
+    assert.equal((await read()).boardReadiness, undefined);
+  } finally { await remote.close(); }
+});
+
 test('closed tasks remain readable, unknown states fail closed, and pull requests cannot become tasks', async () => {
   for (const provider of ['forgejo', 'github', 'gitlab', 'clickup', 'vikunja'] as const) {
     let raw = issue(provider, provider === 'vikunja' ? { done: true } : provider === 'clickup' ? { status: { type: 'done' } } : { state: 'closed' });

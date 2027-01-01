@@ -19,7 +19,7 @@ export type HeldConnection = { connection: string; member: string; binding?: { t
 /** A source whose tasks Unfold reads through Ploeg. */
 export type HeldSource = TaskSourceConfig & { held: HeldConnection };
 /** `titleOnly` marks a list row read without its description and labels, which come with the task itself. */
-export type TaskSnapshot = { key: string; sourceId: string; provider: TaskProvider; id: string; revision: string; title: string; description: string; url: string; status: 'open' | 'closed' | 'unknown'; updatedAt?: string; repositoryId: string; nativeRevision?: string; scope?: string; ploeg?: PloegTaskSource; bindingConfig?: string; bindingRevision?: string; ploegUnavailable?: { code: string; message: string }; labels?: TaskLabel[]; assignees?: TaskAssignee[]; priority?: number; dueAt?: string; identifier?: string; descriptionTruncated?: true; titleOnly?: true };
+export type TaskSnapshot = { key: string; sourceId: string; provider: TaskProvider; id: string; revision: string; title: string; description: string; url: string; status: 'open' | 'closed' | 'unknown'; updatedAt?: string; repositoryId: string; nativeRevision?: string; scope?: string; ploeg?: PloegTaskSource; bindingConfig?: string; bindingRevision?: string; ploegUnavailable?: { code: string; message: string }; boardReadiness?: 'ready' | 'hold'; labels?: TaskLabel[]; assignees?: TaskAssignee[]; priority?: number; dueAt?: string; identifier?: string; descriptionTruncated?: true; titleOnly?: true };
 export type TaskLabel = { name: string; color?: string };
 export type TaskAssignee = { username: string; name?: string };
 export type TaskPage = { tasks: TaskSnapshot[]; nextPage?: number };
@@ -194,7 +194,7 @@ function snapshot(source: TaskSourceConfig, raw: unknown, truncate = false): Tas
   const value = record(raw);
   const adapter = taskProvider(source.provider);
   const parsed = adapter.parse(source, value, truncate ? maxResponseBytes : maxDescription);
-  const { id, status, updatedAt, nativeRevision, project } = parsed;
+  const { id, status, boardReadiness, updatedAt, nativeRevision, project } = parsed;
   let { title, description } = parsed;
   const secret = sourceSecret(source);
   if (secret) {
@@ -212,7 +212,7 @@ function snapshot(source: TaskSourceConfig, raw: unknown, truncate = false): Tas
   const truncated = description.length > maxDescription;
   if (truncated) description = description.slice(0, maxDescription).replace(/[\ud800-\udbff]$/, '');
   const details = Object.fromEntries(Object.entries(adapter.details(source, value, detailReaders(source))).filter(([, entry]) => entry !== undefined && !(Array.isArray(entry) && !entry.length)));
-  const result = { key, sourceId: source.id, provider: source.provider, id, revision, title, description, url, status, ...(updatedAt ? { updatedAt } : {}), ...(nativeRevision ? { nativeRevision, scope: project } : {}), repositoryId: source.repositoryId, ...details, ...(truncated ? { descriptionTruncated: true as const } : {}) };
+  const result = { key, sourceId: source.id, provider: source.provider, id, revision, title, description, url, status, ...(boardReadiness ? { boardReadiness } : {}), ...(updatedAt ? { updatedAt } : {}), ...(nativeRevision ? { nativeRevision, scope: project } : {}), repositoryId: source.repositoryId, ...details, ...(truncated ? { descriptionTruncated: true as const } : {}) };
   if (secret && Object.values(result).some(value => typeof value === 'string' && value.includes(secret))) throw new TaskError(502, 'task_sensitive_response', 'The task service returned credential material in a task identity, revision or link. This snapshot cannot be imported.');
   return result;
 }
