@@ -13,9 +13,10 @@ function check(ok) {
 }
 
 function git(cwd, args, input) {
-  const result = spawnSync('git', ['--no-pager', '-c', 'core.hooksPath=/dev/null', ...args], {
+  const result = spawnSync('git', ['--no-pager', '-c', 'core.hooksPath=/dev/null',
+    '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', ...args], {
     cwd, input, maxBuffer: limit, timeout: 30000,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1' },
+    env: { SystemRoot: process.env.SystemRoot, USERPROFILE: process.env.USERPROFILE, PATH: process.env.PATH, HOME: process.env.HOME, GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1' },
   });
   check(!result.error && (result.status === 0 || (args.includes('--no-index') && result.status === 1)));
   return new TextDecoder('utf-8', { fatal: true }).decode(result.stdout);
@@ -79,7 +80,8 @@ function open(packet, key, session) {
   cipher.setAuthTag(tag);
   const data = JSON.parse(Buffer.concat([cipher.update(body), cipher.final()]).toString());
   check(data.version === 1 && data.recipient === fingerprint(createPublicKey(key)));
-  check(JSON.stringify(data.session) === JSON.stringify(session));
+  check(Object.keys(data.session).sort().join() === 'chat,epoch,project,source,target' &&
+    Object.keys(data.session).every(field => data.session[field] === session[field]));
   return data;
 }
 
@@ -130,6 +132,14 @@ export async function download(session, send) {
   return (await request(send, session, 'download')).packet;
 }
 
+export async function pickup(repo, destination, session, key, send, confirm) {
+  const packet = await download(session, send);
+  const data = open(packet, key, session);
+  check(data.origin === git(repo, ['remote', 'get-url', 'origin']).trim());
+  if (await confirm({ ...data, nativeResume: false, excluded: ['terminals', 'credentials', 'provider state'] }) !== true) return;
+  return restore(repo, destination, session, key, send, packet);
+}
+
 export async function restore(repo, destination, session, key, send, packet) {
   if (packet === undefined) packet = await download(session, send);
   const state = await request(send, session, 'inspect');
@@ -148,7 +158,7 @@ export async function restore(repo, destination, session, key, send, packet) {
 
 export async function recover(destination, session, key, send, packet) {
   const data = open(packet, key, session);
-  const verified = capture(destination, session, data.notes, createPublicKey(key));
+  const verified = capture(destination, data.session, data.notes, createPublicKey(key));
   check(verified.digest === hash(JSON.stringify(data)));
   const result = await request(send, session, 'ready', { verified: true, checkpoint: hash(packet) });
   check(result.phase === 'active' && result.holder === session.target && result.epoch === session.epoch + 1);

@@ -20,6 +20,7 @@ type Options = {
   guard: DatabaseSync;
   readOnly?: boolean;
   portable?: boolean;
+  pilot?: { project: string; tenant: string };
   valid?: (link: Link) => boolean;
   projectTeam?: (project: string) => string | undefined;
   evidence?: (user: User, project: string, alias: string, workItem?: string) => { estimate?: number; handoff: boolean } | undefined;
@@ -153,9 +154,14 @@ export class DesktopChats {
   }
   close() { for (const control of this.running.values()) control.abort(); this.db.close(); this.options.guard.close(); }
 
+  private included(project: string, tenant: string) {
+    const pilot = this.options.pilot;
+    return !pilot || (project === pilot.project && tenant === pilot.tenant);
+  }
+
   private directory(user: User) {
     return this.links(user.id).flatMap(({ link }) =>
-      link.personal && link.owner === user.id && this.options.tenant(user, link.project) === link.tenant
+      link.personal && this.included(link.project, link.tenant) && link.owner === user.id && this.options.tenant(user, link.project) === link.tenant
         ? [{ project: link.project, kind: link.personal.kind, seen: link.personal.seen }] : []);
   }
 
@@ -165,7 +171,7 @@ export class DesktopChats {
     if (data.action === 'directory') return { protocol: 1, hosts: this.directory(user) };
     if (!device || !project) return missing();
     const tenant = this.options.tenant(user, project);
-    if (!tenant) return missing();
+    if (!tenant || !this.included(project, tenant)) return missing();
     const rows = this.links(user.id).filter(({ link }) => link.owner === user.id && link.project === project && link.tenant === tenant);
     if (data.action === 'sessions') {
       const hosts = new Map(rows.map(({ link }) => [link.generation, link.personal?.kind]));
@@ -200,6 +206,18 @@ export class DesktopChats {
     if (!steering && data.action !== 'history' && !actor?.link.personal) return missing();
     const hosts = rows.map(row => row.link).filter(link => link.personal);
     if (data.action === 'hosts') return { protocol: 1, hosts: hosts.map(link => ({ generation: link.generation, ...link.personal })) };
+    if (data.action === 'incoming' && actor) {
+      const target = actor.link.generation;
+      const transfers = hosts.flatMap(link => link.chats.flatMap(item => {
+        const control = link.controls?.[item.chat];
+        if (item.team || item.access || control?.phase !== 'restoring' || control.target !== target ||
+            !control.packet || !control.expires || control.expires <= now ||
+            !hosts.some(host => host.generation === control.holder)) return [];
+        const session = { source: control.holder, target, chat: item.chat, epoch: control.epoch, project };
+        return [{ session, expires: control.expires }];
+      }));
+      return { protocol: 1, transfers };
+    }
     const origin = rows.find(({ link }) => link.chats.some(chat => chat.chat === data.chat && !chat.team));
     if (!origin || !origin.link.personal) return missing();
     const chat = origin.link.chats.find(item => item.chat === data.chat)!;
@@ -310,7 +328,7 @@ export class DesktopChats {
         for (const chat of found.link.chats) chat.analytics = false;
         this.save(found.link, found.secret);
       }
-      const personal = this.options.portable && !this.options.readOnly && found ? {
+      const personal = this.options.portable && !this.options.readOnly && found && this.included(project, found.link.tenant) ? {
         protocol: 1,
         registered: !!found.link.personal,
         mobileSharing: 1,
@@ -605,8 +623,11 @@ export function desktopStorage(options: Omit<Options, 'guard'>) {
   if (!isAbsolute(ledger) || resolve(ledger) === resolve(path)) throw new Error('UNFOLD_DESKTOP_CHAT_LEDGER requires a separate absolute path');
   if (!isAbsolute(path)) throw new Error('UNFOLD_DESKTOP_CHAT_DB requires an absolute path');
   if (existsSync(path) && !existsSync(ledger)) throw new Error('Desktop chat ledger unavailable.');
+  const raw = process.env.UNFOLD_PERSONAL_HOST_PILOT;
+  const scope = raw === undefined ? undefined : JSON.parse(raw);
+  const pilot = raw === undefined ? undefined : { project: token(scope?.project), tenant: token(scope?.tenant) };
   const db = new DatabaseSync(path);
-  const chats = new DesktopChats(db, key, parsedStoreKey('UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS', process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS), { ...options, guard: new DatabaseSync(ledger), portable: process.env.UNFOLD_PERSONAL_HOSTS === '1', readOnly: process.env.UNFOLD_DESKTOP_CHAT_READ_ONLY === '1' });
+  const chats = new DesktopChats(db, key, parsedStoreKey('UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS', process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS), { ...options, guard: new DatabaseSync(ledger), pilot, portable: process.env.UNFOLD_PERSONAL_HOSTS === '1' || !!pilot, readOnly: process.env.UNFOLD_DESKTOP_CHAT_READ_ONLY === '1' });
   const timer = setInterval(() => chats.purge(), 60000);
   timer.unref();
   return { chats, close: () => { clearInterval(timer); chats.close(); } };
