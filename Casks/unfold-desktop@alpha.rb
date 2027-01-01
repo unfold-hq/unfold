@@ -1,6 +1,6 @@
 cask "unfold-desktop@alpha" do
-  version "0.1.0-alpha.5"
-  sha256 "50f1fdde9c245fe016e4ca0dda8d5393a6d872b6f0fe0dde2c5e76b1fa65b034"
+  version "0.1.0-alpha.20"
+  sha256 "2ef59376320b369e6ef0f4c47b85acb7539b57a63da34909d64dea2c782f6701"
 
   url "https://github.com/unfold-hq/unfold-client/releases/download/v#{version}/Unfold-Desktop-#{version}-mac-arm64.zip"
   name "Unfold Desktop Alpha"
