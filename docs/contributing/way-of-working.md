@@ -41,11 +41,13 @@ Work is pulled, not pushed. Take the top task of **Ready**, never one from Backl
 
 To give a task to agents, assign the ClickUp member **Unfold**, the user Unfold hands tasks off as, or choose **Hand to** on Unfold's Now page, which does the same. Ploeg's Team silver picks it up, works on a branch named after the task, and moves the card. Unassigning **Unfold** before a worker starts takes it back. Only that member starts work: assigning yourself or a colleague starts nothing. [Working with Unfold from ClickUp](../../apps/unfold/docs/operations/working-from-clickup.md) covers following, reviewing and stopping the work.
 
-Which Domain, outcome epic and tags a ticket gets is in [How the backlog is structured](backlog-structure.md).
+Follow [How the backlog is structured](backlog-structure.md) for classification. Use ClickUp priority for order. **Ready** is the column for independently actionable work. An unresolved prerequisite, a stale premise or an open design decision sends the task back to **Backlog**.
+
+Reserve `agent-ready` for a Ready task that fits a day, has at most medium effort and uncertainty, and names its approach, runnable checks, protected areas and stop conditions. Keep sensitive changes and cross-repository decisions with a person. Remove the qualification when a prerequisite opens or the task leaves Ready. For connections that still depend on labels, mirror the column with `ready` and clear it on exit. Verify the deployed reader supports the native column before retiring that mirror.
 
 When the agents need a person, Ploeg moves the card to **Needs you** and comments the question or reason; Unfold's Now page lists it under **Needs you** too. A premise question is answered by editing the description. Then unassign **Unfold** and assign it again: a new assignment starts the task over.
 
-A task tagged with another repository is worked in that repository instead of this one. Tasks in the Ploeg Space are not picked up by agents, because its repository is on GitHub; change Ploeg by hand in `ploeg-hq/ploeg`.
+Check the target repository and Team before handoff. An active List binding or the board's routing rule determines the destination. On a multi-repository board that rule may use a default or an allowed `repo/<key>` label. A descriptive `repo:…` tag does not select a target. Stop on a mismatch. The Ploeg Space uses **To Do** and **Complete** for human work in `ploeg-hq/ploeg`. It has no agent pickup queue.
 
 ## Branch rules
 
