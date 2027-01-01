@@ -228,6 +228,42 @@ deployments:
   active_owner: .
   content_hash: sha256:e261f65954eca0fb3bfdc2ba192f1d471b349ddb6bbd516fcbc938cc5bf62614
 - kind: project-relative
+  target: claude
+  value: .claude/skills/pipeline-speed
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/pipeline-speed/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:a567b2df10a195e01f88995b235763ab5a334a6dcb13927ce39917bed4378ab1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/pipeline-speed/evals/evals.json
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:5cf6948d9e34decf833cb632f0bc007c4918db652891e7304b6117d8835e056b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/pipeline-speed/timings.py
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:0aa257b317548fa1f852f81032ff2f451260e7f0e747001ffa7878c0d1050afe
+- kind: project-relative
   target: codex
   value: .agents/skills/explain-a-dependency-update
   runtime: null
@@ -399,6 +435,42 @@ deployments:
   active_owner: .
   content_hash: sha256:e261f65954eca0fb3bfdc2ba192f1d471b349ddb6bbd516fcbc938cc5bf62614
 - kind: project-relative
+  target: codex
+  value: .agents/skills/pipeline-speed
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pipeline-speed/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:a567b2df10a195e01f88995b235763ab5a334a6dcb13927ce39917bed4378ab1
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pipeline-speed/evals/evals.json
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:5cf6948d9e34decf833cb632f0bc007c4918db652891e7304b6117d8835e056b
+- kind: project-relative
+  target: codex
+  value: .agents/skills/pipeline-speed/timings.py
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:0aa257b317548fa1f852f81032ff2f451260e7f0e747001ffa7878c0d1050afe
+- kind: project-relative
   target: opencode
   value: .opencode/commands/unfold-review.md
   runtime: null
@@ -428,6 +500,10 @@ local_deployed_files:
 - .agents/skills/openspec-sync-specs/SKILL.md
 - .agents/skills/openspec-update-change
 - .agents/skills/openspec-update-change/SKILL.md
+- .agents/skills/pipeline-speed
+- .agents/skills/pipeline-speed/SKILL.md
+- .agents/skills/pipeline-speed/evals/evals.json
+- .agents/skills/pipeline-speed/timings.py
 - .claude/commands/unfold-review.md
 - .claude/rules/apps-site.md
 - .claude/rules/apps-unfold.md
@@ -453,6 +529,10 @@ local_deployed_files:
 - .claude/skills/openspec-sync-specs/SKILL.md
 - .claude/skills/openspec-update-change
 - .claude/skills/openspec-update-change/SKILL.md
+- .claude/skills/pipeline-speed
+- .claude/skills/pipeline-speed/SKILL.md
+- .claude/skills/pipeline-speed/evals/evals.json
+- .claude/skills/pipeline-speed/timings.py
 - .opencode/commands/unfold-review.md
 local_deployed_file_hashes:
   .agents/skills/explain-a-dependency-update/SKILL.md: sha256:7a92ec71d066abb55c38d6ee4aff32b6b3e27c0fb76b59805bdad45bc547910a
@@ -466,6 +546,9 @@ local_deployed_file_hashes:
   .agents/skills/openspec-propose/SKILL.md: sha256:28bd064223cf575e7fe91a38809fd0719ccfbc3880db5bcd89beb53628b6dbd0
   .agents/skills/openspec-sync-specs/SKILL.md: sha256:e8e8ea7d95be96114f14974710624a7fe12b1d7fb1a92b0369a3c3721053f5f4
   .agents/skills/openspec-update-change/SKILL.md: sha256:e261f65954eca0fb3bfdc2ba192f1d471b349ddb6bbd516fcbc938cc5bf62614
+  .agents/skills/pipeline-speed/SKILL.md: sha256:a567b2df10a195e01f88995b235763ab5a334a6dcb13927ce39917bed4378ab1
+  .agents/skills/pipeline-speed/evals/evals.json: sha256:5cf6948d9e34decf833cb632f0bc007c4918db652891e7304b6117d8835e056b
+  .agents/skills/pipeline-speed/timings.py: sha256:0aa257b317548fa1f852f81032ff2f451260e7f0e747001ffa7878c0d1050afe
   .claude/commands/unfold-review.md: sha256:ceda8bf0253792d6be1d8d5022f6c437e3c7c91cf0930592254738bdb33cb700
   .claude/rules/apps-site.md: sha256:f1efc553769d912a437f413a75d605979d548b067c0e91101fbcab3fe5a91de7
   .claude/rules/apps-unfold.md: sha256:2bbca0dd73610b1079883eac544d7f8834d70c7393cd4fbe9eacc806de4a164f
@@ -483,4 +566,7 @@ local_deployed_file_hashes:
   .claude/skills/openspec-propose/SKILL.md: sha256:28bd064223cf575e7fe91a38809fd0719ccfbc3880db5bcd89beb53628b6dbd0
   .claude/skills/openspec-sync-specs/SKILL.md: sha256:e8e8ea7d95be96114f14974710624a7fe12b1d7fb1a92b0369a3c3721053f5f4
   .claude/skills/openspec-update-change/SKILL.md: sha256:e261f65954eca0fb3bfdc2ba192f1d471b349ddb6bbd516fcbc938cc5bf62614
+  .claude/skills/pipeline-speed/SKILL.md: sha256:a567b2df10a195e01f88995b235763ab5a334a6dcb13927ce39917bed4378ab1
+  .claude/skills/pipeline-speed/evals/evals.json: sha256:5cf6948d9e34decf833cb632f0bc007c4918db652891e7304b6117d8835e056b
+  .claude/skills/pipeline-speed/timings.py: sha256:0aa257b317548fa1f852f81032ff2f451260e7f0e747001ffa7878c0d1050afe
   .opencode/commands/unfold-review.md: sha256:ceda8bf0253792d6be1d8d5022f6c437e3c7c91cf0930592254738bdb33cb700

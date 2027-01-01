@@ -1,0 +1,41 @@
+{
+  "skill_name": "pipeline-speed",
+  "evals": [
+    {
+      "id": "queue",
+      "prompt": "De gate is klaar na 57 seconden, de workflow na 92. Halen we onder een minuut?",
+      "assertions": [
+        "Reports both durations separately",
+        "Identifies the advisory tail",
+        "Does not infer P95 from one run"
+      ]
+    },
+    {
+      "id": "balance",
+      "prompt": "Two shards have 240 files each and take 90 and 310 seconds. Speed up CI.",
+      "assertions": [
+        "Uses measured durations",
+        "Checks coverage and overlap",
+        "Includes new files"
+      ]
+    },
+    {
+      "id": "cache",
+      "prompt": "Reuse results from fork PRs to speed up protected merges. The base SHA is missing.",
+      "assertions": [
+        "Rejects untrusted cache promotion",
+        "Falls back to full checks",
+        "Tests invalidation"
+      ]
+    },
+    {
+      "id": "overlap",
+      "prompt": "Jobs take 80 and 110 seconds in parallel, then a 5 second gate. Can we hit 60 seconds?",
+      "assertions": [
+        "Computes 115 seconds",
+        "Identifies both blockers",
+        "Separates predicted from measured gains"
+      ]
+    }
+  ]
+}
