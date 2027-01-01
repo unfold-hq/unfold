@@ -603,7 +603,6 @@
       {"entries": "on_release_preview.yml", "step": "ship.unfold-release.train"},
       {"entries": "on_release_published.yml", "step": "ship.unfold-release.build-images"},
       {"entries": "on_release_train.yml", "step": "ship.unfold-release.train"},
-      {"entries": "on_renovate.yml", "step": "upkeep.updates.find-update"},
       {"entries": "on_schedule.yml", "step": "upkeep.drills.browser-suite"},
       {"entries": "on_site_refresh.yml", "step": "upkeep.publish-pages.put-site"},
       {"entries": "on_source_change.yml", "step": "ship.unfold-release.tag-it"},
