@@ -598,6 +598,7 @@
       {"entries": "on_dns_change.yml", "step": "upkeep.publish-pages.dns"},
       {"entries": "on_docs_change.yml", "step": "upkeep.publish-pages.put-online"},
       {"entries": "on_nightly.yml", "step": "upkeep.drills.browser-suite"},
+      {"entries": "on_personal_transfer.yml", "step": "ship.change.queue"},
       {"entries": "on_ploeg_pin.yml", "step": "ship.ploeg-release.merge-pin"},
       {"entries": "on_pull_request.yml", "step": "ship.change.queue"},
       {"entries": "on_release_preview.yml", "step": "ship.unfold-release.train"},
