@@ -15,7 +15,7 @@ export type ProjectSettings = { goal?: string; brief?: string; targets?: string[
 /** A List a person chose for a Client Project whose repository was not ready yet, so Ploeg does not know it. It is linked when a person finishes the project. */
 export type WaitingList = { tracker: string; connection: string; id: string; name: string };
 /** A Client Project (system ADR-0048): a grouping inside one Client, or inside the Tenant's own work when it has no Client. */
-export type ClientProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; createdAt: string; createdBy: string; updatedAt?: string; updatedBy?: string; waiting?: WaitingList[]; notes?: ProjectNote[] } & ProjectSettings;
+export type ClientProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; createdAt: string; createdBy: string; ownerId?: string; updatedAt?: string; updatedBy?: string; waiting?: WaitingList[]; notes?: ProjectNote[] } & ProjectSettings;
 /** Something people decided in a Client Project, which every Work Item started there gets. */
 export type ProjectNote = { id: string; text: string; by: string; at: string };
 /** A file kept on a Client Project, without its content. */
@@ -41,6 +41,7 @@ const tables = `
   CREATE TABLE IF NOT EXISTS client_project_files (id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), name TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL, added_at TEXT NOT NULL, added_by TEXT NOT NULL, UNIQUE (client_project_id, name));
   CREATE TABLE IF NOT EXISTS client_project_work (work_item_id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), started_at TEXT NOT NULL, started_by TEXT NOT NULL, list TEXT NOT NULL DEFAULT '');
   CREATE INDEX IF NOT EXISTS client_project_work_project ON client_project_work(client_project_id, started_at);
+  CREATE TABLE IF NOT EXISTS project_rooms (client_project_id TEXT PRIMARY KEY, revision TEXT NOT NULL, body TEXT NOT NULL);
   ${coordinationTables}
   CREATE TABLE IF NOT EXISTS start_permissions (client_project_id TEXT NOT NULL, user_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (client_project_id, user_id));
 `;
@@ -240,12 +241,12 @@ export class ClientProjects {
   }
 
   /** Creates a Client Project without a Client in `tenant`. Its slug follows its name, with a number when that slug is taken. */
-  create(tenant: string, name: string, settings: ProjectSettings, by: string, at: string): ClientProject {
+  create(tenant: string, name: string, settings: ProjectSettings, by: string, at: string, ownerId?: string): ClientProject {
     const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'project';
     const taken = new Set(this.list(tenant).filter(entry => !entry.client).map(entry => entry.slug));
     let slug = base;
     for (let number = 2; taken.has(slug); number += 1) slug = `${base}-${number}`;
-    const project: ClientProject = { id: newId('cp'), tenant, slug, name, isDefault: false, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by, ...settings };
+    const project: ClientProject = { id: newId('cp'), tenant, slug, name, isDefault: false, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by, ...settings, ownerId };
     this.db.prepare('INSERT INTO client_projects(id,tenant,client,slug,is_default,created_at,body) VALUES(?,?,NULL,?,0,?,?)').run(project.id, tenant, slug, at, JSON.stringify(project));
     return project;
   }
@@ -262,7 +263,7 @@ export class ClientProjects {
   /** Removes a Client Project with its files, its start permissions and its list of started work. The Work Items themselves stay in Ploeg. */
   remove(id: string): void {
     transaction(this.db, () => {
-      for (const table of ['client_project_files', 'client_project_work', 'start_permissions', 'project_coordination', 'project_messages', 'project_told']) this.db.prepare(`DELETE FROM ${table} WHERE client_project_id=?`).run(id);
+      for (const table of ['client_project_files', 'client_project_work', 'start_permissions', 'project_coordination', 'project_messages', 'project_told', 'project_rooms']) this.db.prepare(`DELETE FROM ${table} WHERE client_project_id=?`).run(id);
       this.db.prepare('DELETE FROM client_projects WHERE id=?').run(id);
     });
   }

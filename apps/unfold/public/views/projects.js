@@ -72,7 +72,7 @@ function renderTalk() {
 
 function renderSettled(body) {
   const name = view.detail?.project.name ?? 'Project';
-  renderHtml(shell(body, { title: name, actions: view.detail ? button({ label: 'Settings', href: `#projects/${view.id}/settings` }) : '', back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name }] }));
+  renderHtml(shell(body, { title: name, actions: view.detail ? button({ label: 'Team conversation', href: `#projects/${view.id}/room` }) + button({ label: 'Settings', href: `#projects/${view.id}/settings` }) : '', back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name }] }));
 }
 
 const renderProjects = () => !view.id ? renderList() : view.settings ? renderSettings() : renderTalk();

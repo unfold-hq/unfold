@@ -72,6 +72,7 @@ import { readCourseAlertSummary } from './run-health/alert-summary.ts';
 import { CourseAlerts } from './run-health/alerts.ts';
 import { Answerer } from './coordination/answerer.ts';
 import { ProjectConversations, projectConversationRoute } from './conversation/desk.ts';
+import { ProjectRoom } from './project-room.ts';
 import { CoordinationDesk, coordinationRoute, mayRead } from './coordination/desk.ts';
 import { approvedSources } from './coordination/approved.ts';
 import { Coordinator, coordinatorLimits } from './coordination/service.ts';
@@ -663,6 +664,11 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     approved: project => approvedSources(refinementStore.list([project.tenant]).filter(refinement => refinement.projectId === project.id)),
     ...(askAuthority && config.litellm?.baseUrl ? { answerer: new Answerer(askAuthority, { gatewayUrl: config.litellm.baseUrl, secrets }) } : {}),
   });
+  const roomAccounts = identityAccounts(store.db);
+  const rooms = new ProjectRoom(store.db, projectDesk, id => {
+    const record = store.getUser(id);
+    return record && !roomAccounts.disabled(id) ? signedInUser(record) : undefined;
+  }, name => store.getUserByName(name)?.id, config.tenancy?.enforce === true);
   const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, talks: id => coordinator.talks(id), projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
   const comparing = config.refiner?.checker ?? config.refiner;
   const taskOrder = new TaskOrderDesk({
@@ -1316,6 +1322,15 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isClientProjectRoute(path)) {
+          const room = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/room$/.exec(path);
+          if (room) {
+            if (auth.scope(req) !== 'browser') fault(403, 'browser_only', 'Open the team conversation in your browser.');
+            const input = method === 'POST' || method === 'PUT' ? await body(req) : {};
+            const current = auth.user(req);
+            if (!current || current.id !== user.id) return fault(401, 'unauthenticated', 'Sign in to your workbench.');
+            const answer = rooms.visit(current, room[1], method, input);
+            return json(res, method === 'POST' ? 201 : 200, sanitize(answer));
+          }
           const connected = await projectSetupRoute(projectSetup, { method, path, user, body: () => body(req) });
           if (connected) { if (connected.location) res.setHeader('Location', connected.location); return json(res, connected.status, sanitize(connected.body)); }
           const permitted = await startPermissionRoute(startPermissionDesk, { method, path, user, body: () => body(req) });

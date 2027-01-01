@@ -72,6 +72,8 @@ const phrases = [
   ['POST', `client-projects/${id}/conversation/offers/${id}`, 'decided on what Unfold offered in a project'],
   ['POST', `client-projects/${id}/start-permissions`, 'let AI clients start work in a project'],
   ['DELETE', `client-projects/${id}/start-permissions/${id}`, 'stopped AI clients from starting work in a project'],
+  ['PUT', `client-projects/${id}/room`, 'changed who can join a team conversation'],
+  ['POST', `client-projects/${id}/room`, 'shared a message in a team conversation'],
   ['PUT', `client-projects/${id}/coordination`, 'let the agents of a project work together'],
   ['DELETE', `client-projects/${id}/coordination`, 'stopped the agents of a project from working together'],
   ['POST', `client-projects/${id}/coordination/messages`, 'told every agent of a project something'],
