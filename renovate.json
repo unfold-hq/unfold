@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Unfold's whole Renovate policy, with no shared preset. Third-party minor, patch, digest and pin updates share one branch that merges itself on green after a release-age soak; dependencies that never ship merge themselves in a branch of their own; security fixes merge themselves; majors, Go toolchain minors and the always-review list wait for a dashboard tick. platformAutomerge hands a green automerging pull request to the forge's own auto-merge.",
+  "description": "Unfold's whole Renovate policy, with no shared preset. Review third-party minor, patch and pin updates together. Digests and CI actions merge on green. Dependencies that never ship merge themselves in a branch of their own; security fixes merge themselves; majors, Go toolchain minors and the always-review list wait for a dashboard tick. platformAutomerge hands a green automerging pull request to the forge's own auto-merge.",
   "extends": [
     "config:recommended",
     "abandonments:recommended",
@@ -387,16 +387,13 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "Non-major updates share one branch and merge themselves once its checks are green. One grouped branch per run instead of one per dependency: every open branch costs a full CI run each time it is rebased, and a small runner pool cannot absorb twenty of them per push. The branch rebases when it falls behind, at most once per Renovate run.",
+      "description": "Digest updates may merge after CI. Runtime library updates remain subject to review.",
       "matchUpdateTypes": [
-        "minor",
-        "patch",
         "digest",
-        "pin",
         "pinDigest"
       ],
-      "groupName": "all non-major dependencies",
-      "groupSlug": "all-non-major",
+      "groupName": "digests and CI actions",
+      "groupSlug": "digests-and-ci-actions",
       "dependencyDashboardApproval": false,
       "automerge": true,
       "automergeType": "pr",
@@ -404,6 +401,28 @@
         "automerge"
       ],
       "rebaseWhen": "behind-base-branch"
+    },
+    {
+      "description": "Group GitHub Actions updates with digests after CI.",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "digests and CI actions",
+      "groupSlug": "digests-and-ci-actions",
+      "dependencyDashboardApproval": false,
+      "automerge": true,
+      "automergeType": "pr",
+      "addLabels": [
+        "automerge"
+      ],
+      "rebaseWhen": "behind-base-branch",
+      "matchManagers": [
+        "github-actions"
+      ]
     },
     {
       "description": "With minor and patch combined, Renovate offers only the highest non-major Go version, a minor that waits for approval, so the toolchain patch would never be proposed. Go keeps them apart.",
