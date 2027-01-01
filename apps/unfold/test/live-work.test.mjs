@@ -18,6 +18,17 @@ test('a brief lists the items under its acceptance heading as conditions and kee
   assert.deepEqual(briefOf(explained), { text: explained, conditions: ['it ships'] }, 'a section with more than its list stays in the text');
 });
 
+test('a tracker can split checkboxes across lines or escape a list under a plain acceptance heading', () => {
+  const split = '#### Acceptance criteria\n*   \\[ \\]\n\nThe totals match.\n*   \\[ \\]\n\nThe item stays open.\n\n#### Verification\n- Read the report.';
+  assert.deepEqual(briefOf(split), { conditions: ['The totals match.', 'The item stays open.'], text: '#### Verification\n- Read the report.' });
+  assert.deepEqual(briefOf('Acceptance criteria\n\\- A file opens\n\\- A link works\n\nVerification\n- Check both.'), { conditions: ['A file opens', 'A link works'], text: 'Verification\n- Check both.' });
+  assert.deepEqual(briefOf('Acceptatiecriteria\n• De lijst opent.\n• De tekst past.').conditions, ['De lijst opent.', 'De tekst past.']);
+  assert.deepEqual(briefOf('No heading\n• Keep this note.').conditions, []);
+  assert.deepEqual(briefOf('## Acceptance\n*   \\[ \\]\n\nIt works.\n\n* * *\n\nContext.'), { conditions: ['It works.'], text: '* * *\n\nContext.' });
+  const empty = '## Acceptance\n*   \\[ \\]\n\n## Verification\nRun one test.';
+  assert.deepEqual(briefOf(empty), { text: empty, conditions: [] });
+});
+
 test('a brief in Dutch and a brief with bold headings list their acceptance conditions too', () => {
   const dutch = briefOf('## Probleem\n\nHet laden duurt lang.\n\n## Klaar als\n\n*   De lijst laadt in één aanroep.\n*   Er is een test.\n\n## Niet doen\n\n*   Nieuwe pakketten toevoegen.');
   assert.deepEqual(dutch.conditions, ['De lijst laadt in één aanroep.', 'Er is een test.']);
