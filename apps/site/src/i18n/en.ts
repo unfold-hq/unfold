@@ -21,7 +21,7 @@ export const en = {
     tryTitle: 'See Unfold work, and try it yourself',
     tryDescription:
       'Watch how an idea becomes a change that you approve. Then try Unfold in your browser or on your own computer, with made-up work and at no cost.',
-    desktopPrivacyTitle: 'Privacy of Unfold Desktop Remote',
+    desktopPrivacyTitle: 'Privacy of Unfold Remote',
     desktopPrivacyDescription:
       'What the phone app of Unfold Desktop does with your data. It has no account, keeps no usage statistics and talks to no server of ours.',
     desktopTitle: 'Unfold Desktop, the cockpit of Unfold',
@@ -660,13 +660,13 @@ export const en = {
     proof: 'This is Unfold Desktop, with made-up work.',
     phone: {
       title: 'You are on the couch. Your agent has a question.',
-      text: 'Unfold Desktop Remote is the app for your phone. You read what the agent asks and answer it, and it goes on working on your computer.',
+      text: 'Unfold Remote is the app for your phone. You read what the agent asks and answer it, and it goes on working on your computer.',
       how: 'The app talks to your own computer, over your own network. There is no account and no server in between. An alert reaches you only while the app is connected.',
       state: 'It is coming. As soon as you can get it, it says so here.',
       privacy: 'What the app does with your data',
       still:
-        'Unfold Desktop Remote on a phone: the agent wants to know whether the delivery fee goes back too, and the answer is typed below it: “No, the delivery fee stays with us.”',
-      proof: 'This is Unfold Desktop Remote, with made-up work.',
+        'Unfold Remote on a phone: the agent wants to know whether the delivery fee goes back too, and the answer is typed below it: “No, the delivery fee stays with us.”',
+      proof: 'This is Unfold Remote, with made-up work.',
     },
     soon: {
       state: 'You cannot download it yet.',
@@ -1207,15 +1207,21 @@ export const en = {
     contact: 'If it keeps failing, send an email to',
   },
   desktopPrivacy: {
-    title: 'Privacy: Unfold Desktop Remote',
-    version: 'Version of 30 December 2026',
+    title: 'Privacy: Unfold Remote',
+    version: 'Version of 1 January 2027',
     intro:
-      'Unfold Desktop Remote is the phone app that goes with Unfold Desktop. We do not receive your data: the app has no account, no usage statistics and no server of ours to talk to.',
+      'You can pair Unfold Remote with Unfold Desktop without an account. On Android you can also sign in to an Unfold server to view projects.',
     sections: [
+      {
+        title: 'Signing in on Android',
+        text: [
+          'Your chosen Unfold server processes your sign-in and requests for projects, computers and sessions over HTTPS. Your phone saves the server address and an access token in secure storage. Signing out clears both from your phone and asks the server to revoke the token. Ask the server operator how long it keeps your data.',
+        ],
+      },
       {
         title: 'What stays between your phone and your computer',
         text: [
-          'Everything you see and type in the app comes from your own computer or goes to it: project names, conversations with agents, terminal output, code, photos you attach and text you dictate. It travels over your own network, encrypted from your phone to your computer.',
+          'When you use a paired computer, your phone exchanges data with that computer: project names, conversations with agents, terminal output, code, photos you attach and text you dictate. It travels over your own network, encrypted from your phone to your computer.',
           'Your phone keeps the pairing with each computer and your settings. Remove a computer in the app, or remove the app, and they are gone from your phone. On your computer you can remove a paired phone under Settings, Mobile.',
         ],
       },

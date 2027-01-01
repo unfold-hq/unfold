@@ -23,7 +23,7 @@ export const nl: Dictionary = {
     tryTitle: 'Zie Unfold werken en probeer het zelf',
     tryDescription:
       'Bekijk hoe een idee een wijziging wordt die jij goedkeurt. Probeer Unfold daarna in je browser of op je eigen computer, met verzonnen werk en zonder kosten.',
-    desktopPrivacyTitle: 'Privacy van Unfold Desktop Remote',
+    desktopPrivacyTitle: 'Privacy van Unfold Remote',
     desktopPrivacyDescription:
       'Wat de telefoon-app van Unfold Desktop met je gegevens doet. Hij heeft geen account, houdt geen gebruik bij en praat niet met een server van ons.',
     desktopTitle: 'Unfold Desktop, de cockpit van Unfold',
@@ -662,13 +662,13 @@ export const nl: Dictionary = {
     proof: 'Dit is Unfold Desktop, met verzonnen werk.',
     phone: {
       title: 'Je zit op de bank. Je agent heeft een vraag.',
-      text: 'Unfold Desktop Remote is de app voor je telefoon. Je leest wat de agent vraagt en geeft antwoord, en hij werkt verder op je computer.',
+      text: 'Unfold Remote is de app voor je telefoon. Je leest wat de agent vraagt en geeft antwoord, en hij werkt verder op je computer.',
       how: 'De app praat met je eigen computer, over je eigen netwerk. Er is geen account en er zit geen server tussen. Je krijgt alleen een melding zolang de app verbonden is.',
       state: 'Hij komt eraan. Zodra je hem kunt krijgen, staat het hier.',
       privacy: 'Wat de app met je gegevens doet',
       still:
-        'Unfold Desktop Remote op een telefoon: de agent wil weten of ook de bezorgkosten teruggaan, en daaronder staat het antwoord al getypt: “No, the delivery fee stays with us.”',
-      proof: 'Dit is Unfold Desktop Remote, met verzonnen werk.',
+        'Unfold Remote op een telefoon: de agent wil weten of ook de bezorgkosten teruggaan, en daaronder staat het antwoord al getypt: “No, the delivery fee stays with us.”',
+      proof: 'Dit is Unfold Remote, met verzonnen werk.',
     },
     soon: {
       state: 'Je kunt hem nog niet downloaden.',
@@ -1216,15 +1216,21 @@ export const nl: Dictionary = {
     contact: 'Lukt het steeds niet, mail dan naar',
   },
   desktopPrivacy: {
-    title: 'Privacy: Unfold Desktop Remote',
-    version: 'Versie van 30 december 2026',
+    title: 'Privacy: Unfold Remote',
+    version: 'Versie van 1 januari 2027',
     intro:
-      'Unfold Desktop Remote is de telefoon-app bij Unfold Desktop. Wij krijgen je gegevens niet: de app heeft geen account, houdt geen gebruik bij en praat niet met een server van ons.',
+      'Je kunt Unfold Remote zonder account koppelen aan Unfold Desktop. Op Android kun je ook inloggen op een Unfold-server om projecten te bekijken.',
     sections: [
+      {
+        title: 'Inloggen op Android',
+        text: [
+          'De Unfold-server die je kiest, verwerkt je aanmelding en je verzoeken om projecten, computers en sessies te bekijken via HTTPS. Je telefoon bewaart het serveradres en een toegangstoken in beveiligde opslag. Als je uitlogt, verwijdert de app beide van je telefoon en vraagt de server om het token in te trekken. Vraag de serverbeheerder hoe lang die je gegevens bewaart.',
+        ],
+      },
       {
         title: 'Wat tussen je telefoon en je computer blijft',
         text: [
-          'Alles wat je in de app ziet en typt, komt van je eigen computer of gaat ernaartoe: projectnamen, gesprekken met agents, terminaluitvoer, code, foto’s die je meestuurt en tekst die je inspreekt. Dat gaat over je eigen netwerk, versleuteld van telefoon tot computer.',
+          'Bij een directe koppeling wisselt je telefoon gegevens uit met je computer: projectnamen, gesprekken met agents, terminaluitvoer, code, foto’s die je meestuurt en tekst die je inspreekt. Dat gaat over je eigen netwerk, versleuteld van telefoon tot computer.',
           'Je telefoon bewaart de koppeling met elke computer en je instellingen. Haal je een computer uit de app weg, of verwijder je de app, dan staat het niet meer op je telefoon. Op je computer verwijder je een gekoppelde telefoon bij Settings, Mobile.',
         ],
       },
