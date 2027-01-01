@@ -5313,7 +5313,7 @@ standards:
     date: '2026-11-20'
     url: https://github.com/agent-substrate/substrate/releases/tag/v1.0.1
   watch:
-  - {kind: github-releases, ref: agent-substrate/substrate, current: "v1.0.1"}
+  - {kind: github-releases, ref: agent-substrate/substrate, current: "v1.1.0"}
   adoption:
   - 'GKE: Agent Substrate GA for GKE Standard on 1.37 or later, 2026-11-09: https://docs.cloud.google.com/kubernetes-engine/docs/release-notes'
   - 'kagent 1.x runs every agent as a Substrate actor, built against the kagent-dev fork through a Go replace: https://github.com/kagent-dev/kagent/blob/v1.0.2/go/go.mod'
