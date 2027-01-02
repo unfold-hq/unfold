@@ -10,7 +10,7 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, alreadyAsks, together, withPutBack, withSentence, type AnswerFound, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, pointsOfPart, Refiner, alreadyAsks, together, withPutBack, withSentence, type AnswerFound, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
@@ -74,7 +74,7 @@ const stillDoes = ({ kind, stories }: Clash, { id, want, acceptance }: Story) =>
 const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`;
 
 /**
- * The text a model wrote for a Story, or for the parts it split it into, with what the Story held and no text names. Parts do the work of the Story together, so such a point or answer stays with the first.
+ * The text a model wrote for a Story, or for the parts it split it into, with what the Story held and no text names. Parts do the work of the Story together, so such a point or answer stays with the first, and a part that names no point shares those of the Story.
  * A remark on a Story that stays whole can take something out: there the list in its text counts, unless that is empty. A Story that was brought up to date with its answers goes by all of them still. A text without places of its own keeps those of the Story.
  */
 function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
@@ -83,7 +83,8 @@ function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
     const [first] = bodies, named = new Set(bodies.flatMap(body => body[of]));
     return all || !first[of].length ? [...first[of], ...story[of].filter(id => !named.has(id))] : first[of];
   };
-  return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
+  const points = (covers: string[]) => split ? pointsOfPart(covers, story.covers) : covers;
+  return bodies.map((body, place) => ({ ...body, covers: points(place ? body.covers : kept('covers', split)), ...(place ? {} : { assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
 }
 
 /** What has to work first, with other words for the lines that `value` names. A line that gets no words is taken out. */

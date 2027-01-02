@@ -530,6 +530,14 @@ const goesBy = ({ ask, state, answer, proposal }: Question) => `${ask} We go by:
 
 const pointsNamedIn = (story: Story, essence: Essence) => [...corePoints(essence), ...pointsToDeliver(essence)].filter(({ id }) => story.covers.includes(id)).map(({ id, what }) => `- ${id} ${what}`).join('\n');
 
+const pointIs = (kind: 'c' | 's') => (id: string) => id.startsWith(`${kind}-`);
+/** What a part of a Story delivers. One that names no screen or hidden work of its own works on the screens of the whole. One that names nothing where the whole has no screen shares every point: without any it reads as an idea of the model, and a client never hears that it was left out. */
+export function pointsOfPart(own: string[], whole: string[]): string[] {
+  if (!own.every(pointIs('c'))) return own;
+  const screens = whole.filter(pointIs('s'));
+  return screens.length ? [...own, ...screens] : own.length ? own : whole;
+}
+
 const nextEpic = (epics: Epic[]) => `e-${Math.max(0, ...epics.map(({ id }) => Number(id.slice(2)) || 0)) + 1}`;
 
 /** A Story nobody wrote out yet. */
@@ -1386,7 +1394,7 @@ export class Refiner {
     }));
   }
 
-  /** Splits written Stories that hold too many checks for one change. Every check and point goes to exactly one part; those the model gave no part, or a part with nothing else, stay with the first. The first part takes the place of the Story and the others wait on it. */
+  /** Splits written Stories that hold too many checks for one change. Every check goes to exactly one part; those the model gave no part, or a part with nothing else, stay with the first. So does every point, but a part without one shares those of the whole. The first part takes the place of the Story and the others wait on it. */
   async sized(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<{ story: Story; bodies: StoryBody[] }[]> {
     const large = refinement.stories.filter(story => story.written && story.state === 'proposed' && story.acceptance.length > mostAcceptance);
     if (!large.length) return [];
@@ -1415,7 +1423,7 @@ export class Refiner {
         const said = [part.title, part.want, ...acceptance].join(' ').toLowerCase();
         const changed = story.check?.changed.filter(({ now }) => acceptance.includes(now) || (!index && !story.acceptance.includes(now)));
         return {
-          ...part, acceptance, value: story.value, worth: story.worth, clarity: story.clarity, evidence: story.evidence, assumes: story.assumes, outOfScope: index ? [] : story.outOfScope,
+          ...part, covers: pointsOfPart(part.covers, story.covers), acceptance, value: story.value, worth: story.worth, clarity: story.clarity, evidence: story.evidence, assumes: story.assumes, outOfScope: index ? [] : story.outOfScope,
           systems: story.systems.filter(system => !index || said.includes(system.toLowerCase())), dependsOn: index ? [story.id, ...story.dependsOn] : story.dependsOn, ...(story.check ? { check: { ...story.check, changed: changed! } } : {}),
         };
       }) }];
