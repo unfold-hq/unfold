@@ -110,7 +110,7 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'usage-markups', table: 'usage_markups', scope: byTenant('tenant'), description: 'The markup on Linked Session estimates each Tenant and Client is billed at, from the day each starts.' },
   { entity: 'billing-lines', table: 'billing_lines', scope: byTenant('tenant'), json: ['body'], description: 'One billing line per accepted Work Item and per reversal, with its state and what the billing tool answered.' },
   { entity: 'account-states', table: 'account_states', scope: person('user_id'), description: 'Accounts that were disabled, by whom and why.' },
-  { entity: 'scim-users', table: 'scim_users', scope: person('user_id'), json: ['emails'], collect: 'id', description: 'People the identity provider provisioned through SCIM, and the account each is linked to.' },
+  { entity: 'scim-users', table: 'scim_users', scope: person('user_id'), json: ['emails', 'presented'], collect: 'id', description: 'People the identity provider provisioned through SCIM, and the account each is linked to.' },
   { entity: 'scim-groups', table: 'scim_groups', scope: installation, description: 'Groups the identity provider provisioned through SCIM.' },
   { entity: 'scim-group-members', table: 'scim_group_members', scope: { by: 'parent', parent: 'scim-users', column: 'member_id' }, description: 'Which SCIM group each provisioned person is in.' },
   { entity: 'scim-group-mappings', table: 'scim_group_mappings', scope: byTenant('tenant'), json: ['clients'], description: 'The customer group names or externalIds the Tenant maps to an Access Role and Client memberships.' },

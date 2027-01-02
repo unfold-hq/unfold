@@ -55,7 +55,7 @@ test('SCIM creates, reads, filters, pages, replaces and patches a User', async t
   assert.equal(created.headers.get('location'), `/scim/v2/Users/${id}`);
   assert.equal(created.body.displayName, 'Pat Person');
   assert.equal(created.body.active, true);
-  assert.deepEqual(created.body.emails, [{ value: 'person@example.com', primary: true }]);
+  assert.deepEqual(created.body.emails, [{ value: 'person@example.com', type: 'work', primary: true }]);
   assert.equal(created.body.meta.resourceType, 'User');
   const userId = subjectUserId(server.config.auth.oidc!.issuer, subject);
   assert.equal(server.app.store.getUser(userId)?.name, 'person@example.com', 'the User names the account single sign-on signs in as');
@@ -95,6 +95,23 @@ test('SCIM creates, reads, filters, pages, replaces and patches a User', async t
   assert.equal(patched.status, 200, JSON.stringify(patched.body));
   assert.equal(patched.body.displayName, 'Patricia');
   assert.equal((await scim(server.url, '/Users/00000000-0000-0000-0000-000000000000')).status, 404);
+});
+
+test('SCIM answers with the name and email types it was sent, so a sync that compares them has nothing to write', async t => {
+  const { server } = await identityBench(t);
+  const sent = { schemas: [userSchema], userName: 'scim-ada', externalId: subject, displayName: 'Ada Tester', name: { formatted: 'Ada Tester', givenName: 'Ada', familyName: 'Tester' }, emails: [{ value: 'Ada@Example.com', type: 'other', primary: true }], active: true };
+  const created = await scim(server.url, '/Users', { method: 'POST', body: sent });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const path = `/Users/${created.body.id}`;
+  const shown = async () => (await scim(server.url, path)).body;
+  for (const [attribute, value] of Object.entries(sent)) assert.deepEqual((await shown())[attribute], value, attribute);
+  assert.equal((await scim(server.url, `/Users?filter=${encodeURIComponent('emails eq "ada@example.com"')}`)).body.totalResults, 1, 'an email still matches without regard to case');
+  await scim(server.url, path, { method: 'PATCH', body: { schemas: [patchSchema], Operations: [{ op: 'replace', path: 'name.givenName', value: 'Adah' }, { op: 'replace', path: 'active', value: false }] } });
+  assert.deepEqual((await shown()).name, { ...sent.name, givenName: 'Adah' }, 'a PATCH of one part keeps the others');
+  assert.deepEqual((await shown()).emails, sent.emails);
+  await scim(server.url, path, { method: 'PUT', body: { schemas: [userSchema], userName: 'scim-ada', externalId: subject, emails: [{ value: 'ada@example.com' }] } });
+  assert.equal((await shown()).name, undefined, 'a PUT without a name removes it');
+  assert.deepEqual((await shown()).emails, [{ value: 'ada@example.com', primary: true }]);
 });
 
 test('deactivating a User through SCIM ends every credential at once and refuses its next sign-in', async t => {

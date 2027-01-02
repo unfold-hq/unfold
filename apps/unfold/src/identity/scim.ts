@@ -4,7 +4,7 @@ import type { Store } from '../store.ts';
 import { entitledRole, subjectUserId, type OidcSettings } from '../oidc.ts';
 import { membershipsFromGroups, unionMemberships, type Membership } from '../tenancy.ts';
 import type { UserRole } from '../types.ts';
-import type { DisabledBy, GroupMapping, IdentityAccounts, ScimGroupRecord, ScimScope, ScimUserRecord } from './accounts.ts';
+import type { DisabledBy, GroupMapping, IdentityAccounts, ScimGroupRecord, ScimName, ScimPresented, ScimScope, ScimUserRecord } from './accounts.ts';
 import type { ScimSettings } from './settings.ts';
 
 /** Where the SCIM service provider is served. */
@@ -153,29 +153,50 @@ function bool(value: unknown, label: string): boolean {
   return fail(400, `${label} must be true or false.`, 'invalidValue');
 }
 
-function emailsOf(value: unknown): string[] {
+function emailsOf(value: unknown): { value: string; type?: string }[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > 20) return fail(400, 'emails must be a list of at most 20 addresses.', 'invalidValue');
   const entries = value.map(entry => {
     const address = typeof entry === 'string' ? entry : (entry as { value?: unknown })?.value;
     if (typeof address !== 'string' || !/^[^\s@]{1,200}@[^\s@]{1,200}$/.test(address)) return fail(400, 'Each email needs a value that is an address.', 'invalidValue');
-    return { address: address.toLowerCase(), primary: typeof entry === 'object' && entry !== null && bool((entry as { primary?: unknown }).primary ?? false, 'emails.primary') };
+    const type = text((entry as { type?: unknown })?.type, 'emails.type', false);
+    return { shown: { value: address, ...(type ? { type } : {}) }, primary: typeof entry === 'object' && entry !== null && bool((entry as { primary?: unknown }).primary ?? false, 'emails.primary') };
   });
-  return [...new Set([...entries.filter(entry => entry.primary), ...entries.filter(entry => !entry.primary)].map(entry => entry.address))];
+  const ordered = [...entries.filter(entry => entry.primary), ...entries.filter(entry => !entry.primary)].map(entry => entry.shown);
+  return ordered.filter((entry, index) => ordered.findIndex(other => sameAddress(other.value, entry.value)) === index);
 }
 
-type UserFields = { userName: string; externalId: string | null; displayName: string | null; emails: string[]; active: boolean };
+function sameAddress(left: string, right: string): boolean { return left.toLowerCase() === right.toLowerCase(); }
+
+const nameParts = ['formatted', 'givenName', 'familyName'] as const;
+
+function nameOf(value: unknown, base: ScimName | undefined): ScimName | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const sent = Object.entries(value);
+  const kept: ScimName = { ...base };
+  for (const part of nameParts) {
+    const found = sent.find(([key]) => key.toLowerCase() === part.toLowerCase())?.[1];
+    if (typeof found === 'string') kept[part] = text(found, `name.${part}`, false) ?? undefined;
+  }
+  return Object.values(kept).some(part => part !== undefined) ? kept : undefined;
+}
+
+type UserFields = { userName: string; externalId: string | null; displayName: string | null; emails: string[]; presented?: ScimPresented; active: boolean };
 
 function userFields(data: Record<string, unknown>, base?: UserFields): UserFields {
   const read = (key: string) => Object.entries(data).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
   const name = read('name') as { formatted?: unknown; givenName?: unknown; familyName?: unknown } | undefined;
   const composed = name && typeof name === 'object' ? (typeof name.formatted === 'string' ? name.formatted : [name.givenName, name.familyName].filter(part => typeof part === 'string' && part).join(' ')) : '';
   const displayName = read('displayName') !== undefined ? text(read('displayName'), 'displayName', false) : composed ? text(composed, 'name', false) : base?.displayName ?? null;
+  const emails = read('emails') !== undefined ? emailsOf(read('emails')) : undefined;
+  const shownName = name !== undefined ? nameOf(name, base?.presented?.name) : base?.presented?.name;
+  const shownEmails = emails ?? base?.presented?.emails;
   return {
     userName: read('userName') !== undefined ? text(read('userName'), 'userName', true)! : base?.userName ?? text(undefined, 'userName', true)!,
     externalId: read('externalId') !== undefined ? text(read('externalId'), 'externalId', false) : base?.externalId ?? null,
     displayName,
-    emails: read('emails') !== undefined ? emailsOf(read('emails')) : base?.emails ?? [],
+    emails: emails?.map(entry => entry.value.toLowerCase()) ?? base?.emails ?? [],
+    presented: { ...(shownName ? { name: shownName } : {}), ...(shownEmails ? { emails: shownEmails } : {}) },
     active: read('active') !== undefined ? bool(read('active'), 'active') : base?.active ?? true,
   };
 }
@@ -221,6 +242,12 @@ function operations(data: Record<string, unknown>): Operation[] {
     if (entry.path !== undefined && (typeof entry.path !== 'string' || entry.path.length > 512)) return fail(400, 'An operation path must be text.', 'invalidPath');
     return { op, ...(entry.path !== undefined ? { path: entry.path } : {}), ...(entry.value !== undefined ? { value: entry.value } : {}) };
   });
+}
+
+function withoutNamePart(presented: ScimPresented | undefined, path: string): ScimPresented {
+  const { name, ...rest } = presented ?? {};
+  const kept = Object.fromEntries(Object.entries(name ?? {}).filter(([part]) => `name.${part}`.toLowerCase() !== path));
+  return Object.keys(kept).length ? { ...rest, name: kept } : rest;
 }
 
 const userAttributes: Record<string, string> = { username: 'userName', externalid: 'externalId', displayname: 'displayName', active: 'active', emails: 'emails', 'name.formatted': 'name', 'name.givenname': 'name', 'name.familyname': 'name' };
@@ -381,7 +408,7 @@ class ScopedScim {
   }
 
   private patchUser(existing: ScimUserRecord, ops: Operation[]): ScimUserRecord {
-    const current: UserFields = { userName: existing.userName, externalId: existing.externalId, displayName: existing.displayName, emails: existing.emails, active: existing.active };
+    const current: UserFields = { userName: existing.userName, externalId: existing.externalId, displayName: existing.displayName, emails: existing.emails, ...(existing.presented ? { presented: existing.presented } : {}), active: existing.active };
     let fields = current;
     for (const op of ops) {
       if (op.path === undefined) {
@@ -395,7 +422,7 @@ class ScopedScim {
       if (!attribute) continue;
       if (op.op === 'remove') {
         if (attribute === 'userName' || attribute === 'active') fail(400, `${attribute} cannot be removed.`, 'mutability');
-        fields = { ...fields, ...(attribute === 'emails' ? { emails: [] } : attribute === 'name' ? {} : { [attribute]: null }) };
+        fields = { ...fields, ...(attribute === 'emails' ? { emails: [], presented: { ...fields.presented, emails: [] } } : attribute === 'name' ? { presented: withoutNamePart(fields.presented, path) } : { [attribute]: null }) };
         continue;
       }
       if (attribute === 'name') { fields = userFields({ name: { [op.path.split('.')[1]]: op.value } }, fields); continue; }
@@ -580,8 +607,9 @@ class ScopedScim {
       ...(user.externalId !== null ? { externalId: user.externalId } : {}),
       userName: user.userName,
       ...(user.displayName !== null ? { displayName: user.displayName } : {}),
+      ...(user.presented?.name ? { name: user.presented.name } : {}),
       active: user.active,
-      emails: user.emails.map((value, index) => ({ value, primary: index === 0 })),
+      emails: user.emails.map((value, index) => ({ value, ...user.presented?.emails?.[index], primary: index === 0 })),
       groups: groups.map(group => ({ value: group.id, display: group.displayName, $ref: this.where('Groups', group.id) })),
       meta: { resourceType: 'User', created: user.createdAt, lastModified: user.updatedAt, location: this.where('Users', user.id), version: `W/"${user.version}"` },
     };
@@ -633,8 +661,9 @@ function schemas() {
       attributes: [
         attribute('userName', 'string', { required: true, uniqueness: 'server' }),
         attribute('displayName', 'string'),
+        attribute('name', 'complex', { subAttributes: [attribute('formatted', 'string'), attribute('givenName', 'string'), attribute('familyName', 'string')] }),
         attribute('active', 'boolean'),
-        attribute('emails', 'complex', { multiValued: true, subAttributes: [attribute('value', 'string'), attribute('primary', 'boolean')] }),
+        attribute('emails', 'complex', { multiValued: true, subAttributes: [attribute('value', 'string'), attribute('type', 'string'), attribute('primary', 'boolean')] }),
         attribute('groups', 'complex', { multiValued: true, mutability: 'readOnly', subAttributes: [attribute('value', 'string', { mutability: 'readOnly' }), attribute('display', 'string', { mutability: 'readOnly' })] }),
       ],
       meta: { resourceType: 'Schema', location: `${scimBase}/Schemas/${userSchema}` },
