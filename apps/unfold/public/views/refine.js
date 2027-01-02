@@ -14,6 +14,7 @@ import { doneOffer } from '../core/push-offer.js';
 import { offerText, scopeText } from '../core/refine-proposal.js';
 import { returnedToProject } from '../core/project-draft.js';
 import { noKnowledge } from '../core/refine-knowledge.js';
+import { wishName } from '../core/refine-wishes.js';
 import { comparePage } from '../screens/refine/compare.js';
 import { contractSheet } from '../screens/refine/contract.js';
 import { epicForm, exportForm, fileSheet, storyForm, summaryForm } from '../screens/refine/dialogs.js';
@@ -433,6 +434,11 @@ function read() {
   if (!view.refinement.readAt) return startReading();
   confirmAction('Read everything again?', 'The questions and stories are made again. Answers you gave are kept.', 'Read again', startReading);
 }
+function removeWish({ dataset: { id } }) {
+  const wish = view.refinement.wishes.find(entry => entry.id === id), drop = () => change(api(address(view.id, `/wishes/${id}`), { method: 'DELETE' }));
+  if (!wish?.stories.length) return drop();
+  confirmAction('Remove this wish?', `“${wishName(wish)}” goes, with what was worked out for it.`, 'Remove', drop, { tone: 'danger' });
+}
 const write = () => change(post(address(view.id, '/write')), { step: 'stories' });
 const again = () => confirmAction('Divide the work again?', 'Every epic and story here is replaced, also the ones you changed.', 'Divide again', () => change(post(address(view.id, '/write'), { again: true })), { tone: 'danger' });
 
@@ -730,7 +736,7 @@ export default {
     'refine-wish-again': ({ dataset: { id } }) => workOutWish(`/wishes/${id}/answer`, {}),
     'refine-wish-choose': ({ dataset: { id, answer } }) => workOutWish(`/wishes/${id}/answer`, { answer }),
     'refine-wish-decide': decideWish,
-    'refine-wish-remove': ({ dataset: { id } }) => change(api(address(view.id, `/wishes/${id}`), { method: 'DELETE' })),
+    'refine-wish-remove': removeWish,
     'refine-filter': ({ dataset: { id } }) => { view.filter = id; renderDetail(); },
     'refine-decide': decideOne,
     'refine-bring': ({ dataset: { id } }) => decide(view.refinement.stories.filter(story => story.heldBy === id).map(story => story.id), 'proposed'),
