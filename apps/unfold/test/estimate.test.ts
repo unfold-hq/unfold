@@ -138,12 +138,28 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.core, ['Every order arrives']);
 });
 
-test('whom the texts of an offer call by name stands in it with their part in the work, and a contract opened without names stays the same', () => {
-  const people = [{ name: 'Planner', who: ['Anna Berg', 'Bo'], needs: '' }, { name: 'Driver', who: ['Mevr. De Vries'], needs: '' }, { name: 'Client', needs: '' }], work = shownWork.map(entry => ({ ...entry, assumes: ['q1'] }));
-  const shown = (proposal: string) => { const asked = sheet(work, { essence: { ...essence, people }, questions: [question('q1', { proposal })] }); return offer(asked, estimate(asked, calibration, terms()), terms()); };
-  const calling = shown('Anna approves every order'), silent = shown('De planner approves every order. Both can');
-  assert.deepEqual(calling.named, [{ who: 'Anna Berg', part: 'Planner' }]);
-  assert.deepEqual(shown('De route van mevrouw De Vries').named, [{ who: 'Mevr. De Vries', part: 'Driver' }]);
+const people = [{ name: 'Planner', who: ['Anna Berg'], needs: '' }, { name: 'Driver', who: ['Kim', 'Bo'], needs: '' }, { name: 'Client', needs: '' }];
+
+test('an offer speaks of people by their part in the work, also where a Story, an answer or the client has their name', () => {
+  const [first, second, ...others] = shownWork as [SheetStory, SheetStory, ...SheetStory[]];
+  const stories = [{ ...first, title: 'Anna sees every order', value: { outcome: 'Anna loses no order', basis: 'client' as const } }, { ...second, title: 'Books: send every invoice to Anna' }, ...others].map(entry => ({ ...entry, assumes: ['q1', 'q2'] }));
+  const asked = sheet(stories, {
+    epics: [{ id: 'ep-1', title: 'Orders for Anna', outcome: 'Every order reaches Anna Berg' }, { id: 'ep-2', title: 'Invoices', outcome: 'Kim signs on the road' }],
+    essence: { ...essence, people, setAside: [{ id: 'x-1', what: 'Portal for Kim', why: 'Kim named it for later. Kim: “One day. Perhaps.”', instead: 'Anna sends a mail per order', evidence: [], keep: false }] },
+    questions: [question('q1', { ask: 'Who corrects an order?', proposal: 'Anna, the planner, does' }), question('q2', { ask: 'Does Bo drive at night?', state: 'for_client' })],
+  });
+  const shown = offer(asked, estimate(asked, calibration, terms()), terms());
+  assert.doesNotMatch(JSON.stringify(shown), /Anna|Kim|Bo\b|Perhaps/);
+  assert.deepEqual(shown.parts.map(({ title, outcome, work, screens }) => [title, outcome, work[0], screens[0]!.gives]), [['Orders for the planner', 'Every order reaches the planner', 'The planner sees every order', ['The planner loses no order']], ['Invoices', 'A driver signs on the road', 'Story st-4', []]]);
+  assert.deepEqual(shown.unseen, ['Books: send every invoice to the planner; fetch the payments']);
+  assert.deepEqual(shown.postponed, [{ what: 'Portal for a driver', why: 'A driver named it for later.', instead: 'The planner sends a mail per order' }]);
+  assert.deepEqual([shown.assumes, shown.open], [[{ ask: 'Who corrects an order?', answer: 'The planner does' }], ['Does a driver drive at night?']]);
+});
+
+test('whom an offer still calls by name stands in it with their part in the work, and a contract opened without names stays the same', () => {
+  const shown = (proposal: string) => { const asked = sheet(shownWork.map(entry => ({ ...entry, assumes: ['q1'] })), { essence: { ...essence, people }, questions: [question('q1', { proposal })] }); return offer(asked, estimate(asked, calibration, terms()), terms()); };
+  const calling = shown('Kim and Bo drive together, and Anna plans'), silent = shown('Anna approves every order');
+  assert.deepEqual([calling.assumes[0]!.answer, calling.named], ['Kim and Bo drive together, and the planner plans', [{ who: 'Kim', part: 'Driver' }, { who: 'Bo', part: 'Driver' }]]);
   assert.equal('named' in silent, false);
   assert.notEqual(contractTerms(calling)!.work, contractTerms({ ...calling, named: undefined })!.work);
   assert.equal(contractTerms(silent)!.work, contractTerms({ ...silent, named: undefined })!.work);

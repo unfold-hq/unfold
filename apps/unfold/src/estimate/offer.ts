@@ -1,5 +1,6 @@
 import { corePoints } from '../../public/core/refine-scope.js';
 import type { LeftOut, SheetStory, SheetWish, StorySheet } from '../refinement/types.ts';
+import { peopleByPart } from '../refinement/people-by-part.ts';
 import { unsettled } from '../refinement/sheet.ts';
 import { questionsFor, stepFor, type Estimate, type Post, type Terms, type WishPrice } from './estimate.ts';
 import { outsideSystems } from './risks.ts';
@@ -11,7 +12,7 @@ export type OfferPart = { title: string; outcome: string; from: number | null; t
  * shows, what comes later and why, what is not included, what it assumes and what they still have to answer. `amountCents` is
  * one amount when `low` and `high` are equal, and null while no Story is settled. `core` is empty when a Story the goal cannot do
  * without was left out, because it would promise too much, and never holds what is in no Story. `mostUnseen` says that work no screen shows is more than half of it.
- * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. `later` names what `postponed` also gives the reasons for, and `named` says which part in the work the people have whom these texts call by name. It carries no hours and no rate, and of a Story only what it is called.
+ * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. `later` names what `postponed` also gives the reasons for, and `named` says which part in the work the people have whom these texts still call by name: every text speaks of people by that part where it is sure of it. It carries no hours and no rate, and of a Story only what it is called.
  */
 export type Offer = {
   name: string; client: string; from: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
@@ -66,16 +67,6 @@ function comesLater(sheet: StorySheet, kept: readonly SheetStory[], out: readonl
   ];
 }
 
-const beforeAName = new Set(['de', 'het', 't', 'van', 'der', 'den', 'ten', 'ter', 'te', 'von', 'zu', 'la', 'le', 'el', 'al', 'da', 'di', 'du', 'dhr', 'mevr', 'mw', 'mr', 'mrs', 'ms', 'dr', 'meneer', 'mevrouw', 'herr', 'frau']);
-/** The word a text calls somebody by: the first name, and without one the surname, past titles, initials and the little words before it. */
-const calledBy = (who: string) => who.match(/\p{L}{2,}/gu)?.find(word => !beforeAName.has(word.toLowerCase())) ?? '';
-/** The people whom the texts call by their name, with their part in the work: a name alone says nothing to whoever reads a contract later. */
-function namedIn(sheet: StorySheet, said: readonly string[]): Pick<Offer, 'named'> {
-  const called = new Set(said.flatMap(text => text.match(/\p{L}+/gu) ?? []));
-  const named = (sheet.essence?.people ?? []).flatMap(({ name, who = [] }) => who.filter(one => called.has(calledBy(one))).map(one => ({ who: one, part: name })));
-  return named.length ? { named } : {};
-}
-
 /** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range runs from what is expected, open work included, to the amount that carries the risk: a client remembers the lowest figure, so it is never below what the agency expects itself. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const left = new Set(terms.dropped), kept = sheet.stories.filter(story => !left.has(story.id));
@@ -85,10 +76,15 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase])), screens = screensByEpic(sheet, kept);
   const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), shows = (story: SheetStory) => story.covers.some(id => screenIds.has(id));
   const hours = new Map(made.stories.map(story => [story.storyId, story.hours.expected])), hoursOf = (stories: readonly SheetStory[]) => stories.reduce((total, story) => total + (hours.get(story.id) ?? 0), 0);
-  const postponed = comesLater(sheet, kept, out, terms.laterPrices ? made.wishes : []);
   const asksClient = questionsFor(sheet, kept).filter(question => question.state === 'for_client' || (question.weight === 'high' && unsettled(question))).map(question => question.ask);
-  const open = [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])];
-  const parts = sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [], work: built.filter(story => story.epicId === epic.id).map(story => story.title) }));
+  const asks = [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])], later = comesLater(sheet, kept, out, terms.laterPrices ? made.wishes : []), epics = sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id));
+  const { mend, reason, named } = peopleByPart({
+    people: sheet.essence?.people ?? [], client: sheet.refinement.client, language: sheet.refinement.language,
+    said: [...epics.flatMap(({ title, outcome }) => [title, outcome]), ...kept.flatMap(({ title, value }) => [title, value.outcome]), ...later.flatMap(({ what, why, instead = '' }) => [what, why, instead]), ...made.assumed.flatMap(({ ask, answer }) => [ask, answer]), ...asks],
+  });
+  const parts = epics.map(epic => ({ title: mend(epic.title), outcome: mend(epic.outcome), from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: (screens.get(epic.id) ?? []).map(({ name, gives }) => ({ name, gives: gives.map(mend) })), work: built.filter(story => story.epicId === epic.id).map(story => mend(story.title)) }));
+  const postponed = later.map(one => ({ ...one, what: mend(one.what), why: reason(one.why), ...(one.instead ? { instead: mend(one.instead) } : {}) })), assumes = made.assumed.map(({ ask, answer }) => ({ ask: mend(ask), answer: mend(answer) })), open = asks.map(mend);
+  const byName = named([...parts.flatMap(({ title, outcome, work }) => [title, outcome, ...work]), ...postponed.flatMap(({ what, instead = '' }) => [what, instead]), ...assumes.flatMap(({ ask, answer }) => [ask, answer]), ...open]);
   return {
     name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
     core: out.some(story => story.worth === 'must') ? [] : corePoints(sheet.essence).filter(point => !sheet.missing.some(({ id }) => id === point.id)).map(({ what }) => what),
@@ -96,11 +92,11 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
     includes: made.surcharges.map(entry => entry.name),
     once: terms.once, monthly: terms.monthly, weeks: made.timeline?.weeks ?? null, sprints: made.timeline && terms.sprintWeeks ? { count: Math.ceil(made.timeline.weeks / terms.sprintWeeks), weeks: terms.sprintWeeks } : null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
     parts,
-    unseen: screenIds.size ? byPart(built.filter(story => !shows(story))) : [],
+    unseen: screenIds.size ? byPart(built.filter(story => !shows(story))).map(mend) : [],
     mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !shows(story))) > hoursOf(kept) / 2,
-    later: postponed.map(one => one.what), postponed, excludes: made.excludes, assumes: made.assumed,
+    later: postponed.map(one => one.what), postponed, excludes: made.excludes, assumes,
     open, systems: outsideSystems(kept),
-    ...namedIn(sheet, [...parts.flatMap(({ title, outcome, work }) => [title, outcome, ...work]), ...postponed.flatMap(({ what, instead = '' }) => [what, instead]), ...made.assumed.flatMap(({ ask, answer }) => [ask, answer]), ...open]),
+    ...(byName.length ? { named: byName } : {}),
   };
 }
 
