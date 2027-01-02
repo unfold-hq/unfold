@@ -218,8 +218,8 @@ description = "Run Unfold with the pinned Ploeg, a temporary PostgreSQL and a st
 [tasks.renovate-check]
 description = "Validate both Renovate configs against the cluster runner's pinned version"
 run = [
-  "npm exec --yes --ignore-scripts --package=renovate@44.176.2 -- renovate-config-validator --strict --no-global renovate.json",
-  "npm exec --yes --ignore-scripts --package=renovate@44.176.2 -- renovate-config-validator --strict .github/renovate-runner.json",
+  "npm exec --yes --ignore-scripts --package=renovate@44.264.1 -- renovate-config-validator --strict --no-global renovate.json",
+  "npm exec --yes --ignore-scripts --package=renovate@44.264.1 -- renovate-config-validator --strict .github/renovate-runner.json",
 ]
 
 [tasks.release-check-github]
