@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { isGrounded, blankStory, byNumber, excerpt, isRewrite, numberedSentences, putRight, Refiner, type RefinerSettings, withoutIds } from '../src/refinement/refiner.ts';
+import { isGrounded, blankStory, byNumber, excerpt, isRewrite, numberedSentences, pointsOfPart, putRight, Refiner, type RefinerSettings, withoutIds } from '../src/refinement/refiner.ts';
 import { isWrongAddress, pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { goesRound, loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
@@ -912,13 +912,21 @@ test('a written Story with too many checks is split, and every check stands in o
   assert.equal(failure, null);
   assert.deepEqual(stories.map(story => [story.id, story.epicId, story.title, story.dependsOn]), [['st-1', 'e-1', 'Visits: list', []], ['st-3', 'e-1', 'Visits: send to Maps', ['st-1']], ['st-2', 'e-2', 'Ledger: hours every night', []]]);
   assert.deepEqual(stories.slice(0, 2).map(({ acceptance }) => acceptance), [[1, 2, 3, 7, 8, 9, 10, 11, 12], [4, 5, 6]].map(numbers => numbers.map(number => checks[number - 1])), 'what got no part stays with the first');
-  assert.deepEqual(stories.slice(0, 2).map(({ covers, systems, assumes, written, version }) => [covers, systems, assumes, written, version]), [[['s-1', 'c-1'], ['Archive', 'Maps'], ['q-1'], true, 2], [[], ['Maps'], ['q-1'], true, 1]]);
+  assert.deepEqual(stories.slice(0, 2).map(({ covers, systems, assumes, written, version }) => [covers, systems, assumes, written, version]), [[['s-1', 'c-1'], ['Archive', 'Maps'], ['q-1'], true, 2], [['s-1'], ['Maps'], ['q-1'], true, 1]], 'a part without a point of its own works on the same screen');
   assert.doesNotMatch(stories[1].want, /st-2/);
   assert.doesNotMatch(model.asked.find(({ name }) => name === 'sizing')!.text.split('Split these Stories:')[1], /st-2/, 'a Story of the usual size is not offered');
 
   model.answers.sizing = () => ({ stories: [{ id: 'st-1', parts: [part('Everything', checks.map((_, index) => index + 1))] }] });
   await call('POST', `/${id}/write`, { again: true });
   assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
+});
+
+test('a part of a Story keeps the screens it works on, and never reads as an idea of the model', () => {
+  const whole = ['c-1', 's-1', 's-2', 'h-1'];
+  assert.deepEqual(pointsOfPart([], whole), ['s-1', 's-2'], 'it names nothing');
+  assert.deepEqual(pointsOfPart(['c-1'], whole), ['c-1', 's-1', 's-2'], 'it names only what has to work first');
+  assert.deepEqual([['s-2'], ['h-1'], ['c-1', 'h-1']].map(own => pointsOfPart(own, whole)), [['s-2'], ['h-1'], ['c-1', 'h-1']], 'hidden work is not on a screen because the rest of the Story is');
+  assert.deepEqual([[], ['c-1']].map(own => pointsOfPart(own, ['c-1', 'h-1'])), [['c-1', 'h-1'], ['c-1']], 'the whole has no screen');
 });
 
 test('a button or step of the prototype that no Story holds is added, and one without a place is shown', async t => {
@@ -1012,7 +1020,7 @@ test('a rewritten Story keeps the points and answers it held, unless a remark to
   const places = [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }];
 
   const split = await rewritten('stories/st-1/revise', [text('Visits: list'), text('Visits: filter', ['s-1'])], { remark: 'Make the filter a Story of its own' });
-  assert.deepEqual(holds(split), [['st-1', ['c-1'], ['q-1']], ['st-3', ['s-1'], []], ['st-2', ['h-1'], ['q-1']]], 'what no part names stays with the first');
+  assert.deepEqual(holds(split), [['st-1', ['c-1', 's-1'], ['q-1']], ['st-3', ['s-1'], []], ['st-2', ['h-1'], ['q-1']]], 'what no part names stays with the first, and both work on the screen');
   assert.deepEqual(split.stories.slice(0, 2).map(({ evidence }) => evidence), [places, places], 'a part without places of its own keeps those of the Story');
   assert.deepEqual(gaps(split), []);
 
