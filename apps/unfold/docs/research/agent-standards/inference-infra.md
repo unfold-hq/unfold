@@ -43,7 +43,7 @@ Not to be confused with: agent-substrate/substrate (ate.dev, Go module go.ate.de
 | --- | --- |
 | Steward | Agent Substrate project, CNCF Sandbox (cncf/sandbox#523, closed 2026-10-20); founded by Google, 16 of 19 maintainers Google and 3 Solo.io (foundation) |
 | Status | stable |
-| Latest | [v1.0.1 2026-11-20](https://github.com/agent-substrate/substrate/releases/tag/v1.0.1) |
+| Latest | [v1.1.0 2026-12-15](https://github.com/agent-substrate/substrate/releases/tag/v1.1.0) |
 | Radar | **assess**: Fit decided it, not maturity: 1.0, CNCF Sandbox and GKE GA since November, but its value is suspend and resume and no Run pauses yet; it installs on Talos only with patches, its root SYS_ADMIN workers sit outside system ADR-0045's RuntimeClass admission, and it replaces agent-sandbox rather than sitting under it. |
 | Moves when | Ploeg accepts paused or attended Runs (ADR-0101 or interactive-runs); or upstream ships Helm charts with #3326 and #2669 closed; or workers run non-root or under a user namespace; or Substrate starts workers through a RuntimeClass; or per-actor S3 snapshot credentials land (#4126). Any one moves it to trial; see watchlist T77. |
 | Competes with | [Kubernetes Agent Sandbox (Sandbox CRD)](inference-infra.md#k8s-agent-sandbox), [OpenSandbox](inference-infra.md#aaif-opensandbox) |
@@ -52,7 +52,7 @@ Not to be confused with: agent-substrate/substrate (ate.dev, Go module go.ate.de
 | Superseded by | — |
 | Decisions | [2026-12-14-agent-substrate-fit](../../../../../apps/unfold/docs/research/2026-12-14-agent-substrate-fit.md), [adr-0045-agent-code-runs-under-kata-or-gvisor-chosen-by-what-the-node-and-the-work-need](../../../../../docs/adr/adr-0045-agent-code-runs-under-kata-or-gvisor-chosen-by-what-the-node-and-the-work-need.md), [adr-0009-one-tenant-per-agency](../../../../../docs/adr/adr-0009-one-tenant-per-agency.md), [0023-unfold-submits-work-to-ploeg-and-never-executes-it](../../../../../apps/unfold/docs/adrs/0023-unfold-submits-work-to-ploeg-and-never-executes-it.md), [0032-keep-the-dispatch-plane-and-compete-on-authorized-spend](../../../../../apps/ploeg/docs/adrs/0032-keep-the-dispatch-plane-and-compete-on-authorized-spend.md), [0034-the-harness-gets-placeholders-the-worker-keeps-credentials](../../../../../apps/ploeg/docs/adrs/0034-the-harness-gets-placeholders-the-worker-keeps-credentials.md), [0101-a-paused-run-keeps-its-pod-and-session-for-a-bounded-time-and-is-never-retried-automatically](../../../../../apps/ploeg/docs/adrs/0101-a-paused-run-keeps-its-pod-and-session-for-a-bounded-time-and-is-never-retried-automatically.md), [0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses](../../../../../apps/ploeg/docs/adrs/0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses.md) |
 | Watchlist | T77 |
-| Reviewed | 2026-12-14 |
+| Reviewed | 2027-01-02 |
 
 | Use case | Where | How | Effort | Value |
 | --- | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Not to be confused with: agent-substrate/substrate (ate.dev, Go module go.ate.de
 
 **Open problems:** No upstream Helm chart; the only published chart is the kagent-dev fork: https://github.com/agent-substrate/substrate/issues/79; Talos users hit the service-account issuer bug and GKE host paths in atelet: https://github.com/agent-substrate/substrate/issues/3326, https://github.com/agent-substrate/substrate/issues/2669; Workers run as root with SYS_ADMIN and NET_ADMIN, unconfined seccomp, no user namespace, and no RuntimeClass: https://github.com/agent-substrate/substrate/blob/main/docs/security/security.md; S3 snapshot storage moves every actor's snapshots with one static key; per-actor tokens on GCS only: https://github.com/agent-substrate/substrate/issues/4126; No idle, TTL or budget on an actor; suspend is an explicit call by the orchestrator: https://github.com/agent-substrate/substrate/blob/main/api/ateapi/v1/ateapi.proto
 
-**Watched:** github-releases `agent-substrate/substrate` at v1.0.1
+**Watched:** github-releases `agent-substrate/substrate` at v1.1.0
 
 ## agentgateway { #agentgateway }
 

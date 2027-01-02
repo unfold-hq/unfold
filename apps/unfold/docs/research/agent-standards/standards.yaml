@@ -153,11 +153,11 @@ standards:
   governance: foundation
   status: stabilising
   latest:
-    version: v1.8.42 (service); API frozen at v0.1 since 2025-10-24, README said preview in November
-    date: '2026-12-24'
+    version: v1.8.69 (service); API frozen at v0.1 since 2025-10-24, README still says preview
+    date: '2027-01-01'
     url: https://github.com/modelcontextprotocol/registry/releases
   watch:
-  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.63"}
+  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.69"}
   adoption:
   - 'Public registry announced in preview 2025-09-08: https://blog.modelcontextprotocol.io/posts/2025-09-08-mcp-registry-preview/'
   relations:
@@ -215,7 +215,7 @@ standards:
   - apps/unfold/docs/research/2026-10-30-mcp-extensions-fit.md
   watchlist:
   - T33
-  reviewed: '2026-12-25'
+  reviewed: '2027-01-02'
 - id: mcp-server-card
   name: MCP Server Cards (SEP-2127, ext-server-card)
   disambiguation: Distinct from A2A Agent Card and AI Catalog entries
@@ -2058,11 +2058,11 @@ standards:
   governance: foundation
   status: stable
   latest:
-    version: goose v1.57.0; recipe version field defaults to '1.0.0'
-    date: '2026-10-28'
+    version: goose v1.64.0; recipe version field defaults to '1.0.0'
+    date: '2026-12-17'
     url: https://goose-docs.ai/docs/guides/recipes/recipe-reference
   watch:
-  - {kind: github-releases, ref: aaif-goose/goose, current: "v1.57.0"}
+  - {kind: github-releases, ref: aaif-goose/goose, current: "v1.64.0"}
   adoption:
   - goose CLI and Desktop; extensions stdio/builtin/platform/streamable_http; sub_recipes; response.json_schema; retry checks
     (https://goose-docs.ai/docs/guides/recipes/recipe-reference)
@@ -2111,7 +2111,7 @@ standards:
   - apps/ploeg/docs/adrs/0126-a-recurring-attack-drill-runs-every-harness-against-a-hostile-repository.md
   - apps/ploeg/docs/adrs/0110-a-team-is-ploegs-own-manifest-of-charter-crew-permissions-intake-and-skills.md
   watchlist: []
-  reviewed: '2026-11-04'
+  reviewed: '2027-01-02'
 - id: docker-agent
   name: Docker Agent (formerly cagent) agent YAML
   disambiguation: Compose 'models' element (separate record)
@@ -5309,11 +5309,11 @@ standards:
   governance: foundation
   status: stable
   latest:
-    version: v1.0.1
-    date: '2026-11-20'
-    url: https://github.com/agent-substrate/substrate/releases/tag/v1.0.1
+    version: v1.1.0
+    date: '2026-12-15'
+    url: https://github.com/agent-substrate/substrate/releases/tag/v1.1.0
   watch:
-  - {kind: github-releases, ref: agent-substrate/substrate, current: "v1.0.1"}
+  - {kind: github-releases, ref: agent-substrate/substrate, current: "v1.1.0"}
   adoption:
   - 'GKE: Agent Substrate GA for GKE Standard on 1.37 or later, 2026-11-09: https://docs.cloud.google.com/kubernetes-engine/docs/release-notes'
   - 'kagent 1.x runs every agent as a Substrate actor, built against the kagent-dev fork through a Go replace: https://github.com/kagent-dev/kagent/blob/v1.0.2/go/go.mod'
@@ -5384,7 +5384,7 @@ standards:
   - apps/ploeg/docs/adrs/0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses.md
   watchlist:
   - T77
-  reviewed: '2026-12-14'
+  reviewed: '2027-01-02'
 - id: k8s-agent-sandbox
   name: Kubernetes Agent Sandbox (Sandbox CRD)
   disambiguation: kubernetes-sigs/agent-sandbox; CRDs Sandbox (agents.x-k8s.io/v1beta1) and SandboxTemplate/SandboxClaim/SandboxWarmPool
@@ -9842,12 +9842,12 @@ standards:
     date: '2025-11-24'
     url: https://ffnews.com/newsarticle/paytech/mollie-ready-for-ai-payments-before-openai-launches-in-europe/
   watch:
-  - {kind: github-releases, ref: mollie/mollie-api-php, current: "v4.1.0"}
+  - {kind: github-releases, ref: mollie/mollie-api-php, current: "v4.3.0"}
   - {kind: changelog-page, ref: "https://www.mollie.com/news"}
   adoption:
   - ACP delegated payments API plus a hackathon demo paid with Apple Pay (https://ffnews.com/newsarticle/paytech/mollie-ready-for-ai-payments-before-openai-launches-in-europe/).
   - Mollie MCP server launched July 2025 (https://www.mollie.com/news/mollie-launches-ai-ready-mcp-server).
-  - mollie-api-php v4.0.0 (2026-09-23) (https://packagist.org/packages/mollie/mollie-api-php).
+  - 'mollie-api-php v4.3.0 (2026-12-09): opt-in request signing and new API families, nothing for agentic payments (https://github.com/mollie/mollie-api-php/blob/HEAD/CHANGELOG.md).'
   - 'ABSENT: no public Mollie developer documentation for agentic payments (docs.mollie.com/docs/agentic-commerce returns
     404). No UCP or AP2 support found. No statement on iDEAL | Wero in agent flows.'
   relations:
@@ -9897,7 +9897,7 @@ standards:
   - docs/adr/adr-0006-the-ticket-is-the-billing-unit.md
   - docs/research/2026-09-29-agency-pricing-strategy.md
   watchlist: []
-  reviewed: '2026-11-04'
+  reviewed: '2027-01-02'
 - id: adyen-agentic
   name: Adyen Agentic
   disambiguation: Adyen's Agentic Feed, Agentic Cart and Agentic Payments APIs. Adyen is Dutch, but the launch is US-only.
