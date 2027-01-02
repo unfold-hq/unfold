@@ -25,7 +25,8 @@ async function check(version, oldest) {
       for (const file of ['go.mod', 'go.sum']) await cp(join(checker, file), join(directory, file));
       await go(['get', `${module}@v${version}`], modfile);
     }
-    const contracts = join(await go(['list', '-m', '-f', '{{.Dir}}', module], modfile), 'docs/contracts');
+    const { Dir: downloaded } = JSON.parse(await go(['mod', 'download', '-json', module], modfile));
+    const contracts = join(downloaded, 'docs/contracts');
     const binary = join(directory, 'check');
     await go(['build', '-o', binary, '.'], modfile);
     const { stdout } = await run(binary, ['-expectations', join(source, 'ploeg-expectations.json'), '-features', join(source, 'ploeg-features.json'), '-contracts', contracts]);
