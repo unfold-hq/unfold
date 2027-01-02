@@ -56,7 +56,7 @@ For a missed deadline the page gives the ways to still make it: more hours a wee
 
 Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either. That range starts at what the agency expects, with the open work in it, and ends at the amount to agree to. A client remembers the lowest figure, so it is never below what the agency expects itself.
 
-What the client gets that no screen shows is read from the approved Stories, one line for each part of the product. What the prototype was found to hide is not used there, because an answer can have moved some of it to later.
+What the client gets that no screen shows is read from the approved Stories, one line for each part of the product. A Story that only does what the summary already tells is not named there, because it often does have a screen that Refine did not name. What the prototype was found to hide is not used there, because an answer can have moved some of it to later.
 
 ## How long it takes
 
