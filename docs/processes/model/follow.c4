@@ -188,6 +188,15 @@ model {
           source 'unfold:apps/unfold/public/core/project-update.js#updateText'
         }
       }
+
+      share = step 'Share selected text with the team' {
+        description 'The owner assigns people with project access. A participant can paste text into the team conversation, check who will see it and choose to share it. Agents never receive the message.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/project-room.ts#visit'
+          test 'unfold:apps/unfold/test/project-room.test.ts#"a project room only shares explicit messages with the assigned people who were shown"'
+        }
+      }
     }
   }
 
@@ -224,6 +233,8 @@ model {
   product-owner -[does]-> follow.tell.write
   follow.tell.write -[uses]-> product.unfold
   product-owner -[does]-> follow.tell.send
+  product-owner -[does]-> follow.tell.share
+  follow.tell.share -[uses]-> product.unfold
 }
 
 views {
@@ -283,6 +294,9 @@ views {
     }
     product-owner -> product-owner 'Read it and send it yourself' {
       notes '[[follow.tell.send]]'
+    }
+    product-owner -> product.unfold 'Optionally share text with the team' {
+      notes '[[follow.tell.share]]'
     }
   }
 

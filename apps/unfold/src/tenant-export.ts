@@ -151,6 +151,7 @@ export const tableEntities: readonly TableEntity[] = [
 export const excludedTables: readonly ExcludedTable[] = [
   { table: 'unfold_handoff', optional: true, reason: 'The write fence and transfer identifier belong to the source installation.' },
   { table: 'unfold_changes', optional: true, reason: 'The SQLite revision journal tracks an installation-wide migration.' },
+  { table: 'project_rooms', reason: 'People share these messages only with the named participants of one team conversation.' },
   { table: 'desktop_links', reason: 'Private Desktop transcripts and pending messages belong to the authenticated owner and stay in the separate chat store.' },
   { table: 'current_links', reason: 'The current Desktop revocation ledger contains wrapped per-link keys and must stay outside exports and restores.' },
   { table: 'desktop_sample', reason: 'Personal desktop measurements stay on the installation where the person granted consent.' },

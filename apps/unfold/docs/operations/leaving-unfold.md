@@ -120,6 +120,7 @@ No secret is exported: password hashes, sign-in and editor token hashes, the OID
 
 | Table | Why |
 | --- | --- |
+| `project_rooms` | Team conversation participants and messages stay with the people who shared them. |
 | `logins` | Hashes of browser sign-in tokens. People sign in again at the destination. |
 | `editor_credentials` | Hashes of editor credentials. Editors sign in again. |
 | `internal_state` | Kept sign-in tokens, encrypted, and what the old sessions left there. |

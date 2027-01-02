@@ -765,6 +765,9 @@ What people write once for the work they start: a [Client Project](../../../../d
 | `POST /api/client-projects/:id/references?name=` with the bytes | 201 `{project}`. A file with `onDemand: true` is available for download and excluded from automatic attachments. Both routes share limits. A name collision involving a reference returns 409 `project_file_exists`. |
 | `POST /api/client-projects/:id/files?name=` with the bytes | 201 `{project}`. The same name replaces the file. At most 10 files of 5 MiB each and 20 MiB together |
 | `GET`, `DELETE /api/client-projects/:id/files/:fileId` | The file as a download, or `{project}` without it |
+| `GET /api/client-projects/:id/room` | Browser only. Assigned readers receive `{project, manage, mayEdit, people, audience, messages}`. Each message has `{by, at, text}`. |
+| `PUT /api/client-projects/:id/room` with `{add}` or `{remove}` | The owner assigns or removes an existing account by name. Returns the current room. |
+| `POST /api/client-projects/:id/room` with `{text, audience}` | 201 with the current room. Requires edit rights and the audience last shown to the sender. A change returns 409. |
 | `GET /api/client-projects/:id/conversation` | `{turns, older, answering, mayTalk, demo}`: the person's own [conversation in the project](#the-conversation-of-a-project) |
 | `POST /api/client-projects/:id/conversation` with `{text}` | 202 with the same. Answers in the background: read it until `answering` is false |
 | `POST /api/client-projects/:id/conversation/stop` | The same. Stops the answer; what was offered stays |
@@ -799,6 +802,12 @@ Several agents can build one task ([ADR 0093](../adrs/0093-a-project-lets-severa
 * **Comparing.** `GET /api/ploeg/work-items/:id/versions`, with the id of any of them, has for each `{workItemId, agent, state, closeReason, kept, startedAt, workSeconds, rounds, runs, costUsd, settled, pullRequest, chosen, choosable}`. `kept` are the Roles that worked with another agent, `workSeconds` adds up what the Runs worked, and `costUsd` is null until Ploeg reports a cost. `pullRequest` has `{url, number, state, checks, files, additions, deletions}`; checks and size come from Ploeg's delivery facts and are null without them. `unread` counts the versions the person cannot open or Ploeg did not answer about.
 * **Going on with one.** `POST /api/ploeg/work-items/:id/choose` names the version ([ADR 0112](../adrs/0112-a-person-chooses-the-version-to-go-on-with-in-unfold.md), proposed; Ploeg ADR-0233). Until then the pull requests are drafts, and a Work Item has `awaitsChoice: true`. Ploeg marks the pull request of the chosen version as ready, lets the task go on with it, withdraws the others and closes their pull requests. `chosen` then has `{at, by}`, and another version stays `choosable` until one is merged. `pullRequest.ready` is false when the forge refused to take the draft mark off; the choice still stands. 409 `nothing_to_choose`, `version_without_pull_request`, `version_merged`, `version_taken_back`, `choice_replaced` or `command_conflict`; 502 `version_not_opened` when the forge keeps a closed pull request closed, and then nothing changed.
 * **Without a choice.** Merging one is a choice too: Ploeg withdraws the others and closes their pull requests. That is the only way with a Ploeg before ADR-0233, for which `canChoose` is null and the route answers 501 `ploeg_choice_unsupported`. Taking the task back stops every version and leaves the pull requests open.
+
+#### Team conversation
+
+Open **Team conversation** on a project. The creator can add an account by name under **Manage participants**. On older projects with only a display name for the creator, a tenant administrator establishes the room by adding the first participant. The owner is identified by account ID. Assignment only grants access to this conversation while the person has project access. Viewers can read. Use the existing work and tracker controls for tasks, results and assignments.
+
+Check the recipients, type or paste up to 4000 characters and choose **Share with these people**. The room keeps the last 100 messages. Each goes only to participants present at that point. Removing a person revokes their access to those messages even if added again. Deleting a project removes its room. Room contents stay out of tenant exports, project notes, private chats, agent context and work requests. No local folder is required.
 
 #### The conversation of a project
 

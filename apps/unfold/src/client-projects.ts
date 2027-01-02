@@ -351,7 +351,7 @@ export class ProjectDesk {
   /** Creates a project in the Tenant the input names, or the default one. */
   create(user: User, input: Record<string, unknown>): PublicProject {
     const { tenant, name, chosen } = this.admitNew(user, input);
-    return this.present(this.projects.create(tenant, name, chosen, user.name, this.now()));
+    return this.present(this.projects.create(tenant, name, chosen, user.name, this.now(), user.id));
   }
 
   /** Changes the fields the input names. `updatedAt`, when sent, must be the one the person read, so nobody overwrites a colleague unseen. */

@@ -4368,6 +4368,93 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/room:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readProjectRoom
+      summary: 'Read the messages shared with you'
+      description: 'Browser session only. Project access and assignment are checked on each request.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [] }
+      responses:
+        '200':
+          description: 'Project, rights, people, audience and messages visible to the caller.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Tasks]
+      operationId: manageProjectRoom
+      summary: 'Assign or remove a participant by account name'
+      description: 'Browser session only. Project access and assignment are checked on each request.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              oneOf:
+                - required: [add]
+                - required: [remove]
+              properties:
+                add: { type: string }
+                remove: { type: string }
+      responses:
+        '200':
+          description: 'Project, rights, people, audience and messages visible to the caller.'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Tasks]
+      operationId: writeProjectRoom
+      summary: 'Share text with the participants shown'
+      description: 'Browser session only. Project access and assignment are checked on each request.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, audience]
+              properties:
+                text: { type: string, maxLength: 4000 }
+                audience: { type: string }
+      responses:
+        '201':
+          description: 'Project, rights, people, audience and messages visible to the caller.'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/{clientProjectId}/coordination:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
