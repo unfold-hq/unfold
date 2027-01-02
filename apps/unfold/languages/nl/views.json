@@ -653,6 +653,7 @@
   "Remove the subscription on {host}": "Het abonnement op {host} verwijderen",
   "Remove the task sources that use it first.": "Verwijder eerst de taakbronnen die het gebruiken.",
   "Remove them": "Verwijderen",
+  "Remove this wish?": "Deze wens verwijderen?",
   "Remove {name} from Unfold": "{name} verwijderen uit Unfold",
   "Remove {name} from Unfold?": "{name} verwijderen uit Unfold?",
   "Remove {name} from the conversation?": "{name} uit het gesprek verwijderen?",
@@ -1326,5 +1327,6 @@
   "{waits}, {running}{done} done": "{waits}, {running}{done} klaar",
   "{where} Stored encrypted, for your account only.": "{where} Versleuteld bewaard, alleen voor jouw account.",
   "· resolved {resolvedAt}": "· opgelost {resolvedAt}",
-  "“{text}” is not an amount such as 450,00.": "“{text}” is geen bedrag zoals 450,00."
+  "“{text}” is not an amount such as 450,00.": "“{text}” is geen bedrag zoals 450,00.",
+  "“{wish}” goes, with what was worked out for it.": "“{wish}” gaat weg, met wat ervoor is uitgewerkt."
 }
