@@ -7,15 +7,46 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: pull-request-${{ github.event.pull_request.number || github.ref }}
+  group: pull-request-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  benchmark:
+    if: github.repository == 'unfold-hq/unfold' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    outputs:
+      duplicate: ${{ steps.active.outputs.duplicate }}
+    steps:
+      - name: Check for an active full run on this commit
+        id: active
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api --paginate "$api/workflows/on_pull_request.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | [.id, .event, .html_url] | @tsv')
+          while read -r id event url; do
+            if [[ -z "$id" || "$id" == "$GITHUB_RUN_ID" ]]; then continue; fi
+            if [[ "$event" == workflow_dispatch && "$id" -gt "$GITHUB_RUN_ID" ]]; then continue; fi
+            if [[ "$event" == pull_request ]]; then
+              skipped=$(gh api "$api/runs/$id/jobs?per_page=100" --jq 'any(.jobs[]; .name == "checks" and .conclusion == "skipped")')
+              if [[ "$skipped" == true ]]; then continue; fi
+            fi
+            echo "Full checks already requested for $GITHUB_SHA. Follow $url" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "duplicate=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          done <<< "$runs"
+          echo "duplicate=false" >> "$GITHUB_OUTPUT"
+
   checks:
-    if: github.repository == 'unfold-hq/unfold' && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false') && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
@@ -31,11 +62,17 @@ jobs:
           except: unfold
 
   checks-unfold:
-    if: github.repository == 'unfold-hq/unfold' && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false') && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
-      warnings: ${{ steps.verify.outputs.warnings }}
+      first: ${{ matrix.shard == 1 && steps.verify.outputs.warnings || '' }}
+      second: ${{ matrix.shard == 2 && steps.verify.outputs.warnings || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +83,7 @@ jobs:
         with:
           only: unfold
           setup: setup-unfold
+          shard: ${{ matrix.shard }}
 
   warnings:
     needs: [checks, checks-unfold]
@@ -56,7 +94,9 @@ jobs:
       - name: Fail when setup or verification printed a warning
         env:
           CHECKS: ${{ needs.checks.outputs.warnings }}
-          UNFOLD: ${{ needs.checks-unfold.outputs.warnings }}
+          UNFOLD: |
+            ${{ needs.checks-unfold.outputs.first }}
+            ${{ needs.checks-unfold.outputs.second }}
         run: |
           REPORT=$(printf '%s\n%s\n' "$CHECKS" "$UNFOLD" | sed '/^$/d')
           if [ -z "$REPORT" ]; then
@@ -68,7 +108,8 @@ jobs:
           exit 1
 
   agent-trace:
-    if: github.repository == 'unfold-hq/unfold'
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -93,7 +134,8 @@ jobs:
           cat agent-trace.md >> "$GITHUB_STEP_SUMMARY" || true
 
   agents-check:
-    if: github.repository == 'unfold-hq/unfold'
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -109,29 +151,16 @@ jobs:
           cache: false
       - name: Check the generated agent files against .apm
         run: mise run agents-check
-
-  typecheck:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      MISE_AUTO_INSTALL: 'false'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-          install_args: node
-          cache: false
-      - run: mise trust apps/unfold/mise.toml
-      - run: mise -C apps/unfold exec -- npm ci
-      - name: Typecheck Unfold
-        run: mise -C apps/unfold exec -- npm run typecheck
+      - name: Install the process map's packages from their lockfile
+        run: mise exec node -- npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund
+      - name: Test the rules of the process map
+        run: mise exec node -- npm --prefix scripts/process-map test
+      - name: Require every step on the process map to point at code, tests and guides that exist, and every way in to have a step
+        run: mise exec node -- npm --prefix scripts/process-map run check
 
   vscode-integration:
-    if: github.repository == 'unfold-hq/unfold'
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -158,7 +187,8 @@ jobs:
         uses: ./.github/actions/vscode-integration
 
   build-contexts:
-    if: github.repository == 'unfold-hq/unfold' && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false') && (github.event_name != 'pull_request' || github.base_ref != 'development' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -168,9 +198,10 @@ jobs:
       - uses: ./.github/actions/build-contexts
 
   ploeg-pin:
-    if: github.repository == 'unfold-hq/unfold'
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,101 +209,31 @@ jobs:
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: 2026.10.25
-          install_args: uv
+          install_args: uv node
           cache: false
       - name: Unpack the pinned Ploeg contract bundle, verifying its digest
         run: mise exec uv -- uv run --no-project python scripts/ploeg-contract.py fetch
       - name: Require the pin to be a published Ploeg release whose bundle and Go module agree
         run: mise exec uv -- uv run --no-project python scripts/ploeg-contract.py check --published
-
-  ploeg-docs:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-          install_args: uv
-          cache: false
-      - name: Unpack the pinned Ploeg contract bundle, verifying its digest
-        run: mise exec uv -- uv run --no-project python scripts/ploeg-contract.py fetch
       - name: Require the glossary to match the pinned Ploeg's domain model
         run: mise exec uv -- uv run --frozen python scripts/docs.py --domain-check
       - name: Require every documentation link into the pinned Ploeg to resolve
         run: mise exec uv -- uv run --frozen python scripts/docs.py --stage-only
-
-  process-map:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-          install_args: node
-          cache: false
-      - name: Install the process map's packages from their lockfile
-        run: mise exec node -- npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund
-      - name: Test the rules of the process map
-        run: mise exec node -- npm --prefix scripts/process-map test
-      - name: Require every step on the process map to point at code, tests and guides that exist, and every way in to have a step
-        run: mise exec node -- npm --prefix scripts/process-map run check
+      - name: Run fast checks for Unfold and scheduled workflows
+        if: github.event_name == 'pull_request' && github.base_ref == 'development' && !contains(github.event.pull_request.labels.*.name, 'full-ci')
+        run: |
+          mise trust apps/unfold/mise.toml
+          mise -C apps/unfold exec -- npm ci
+          mise -C apps/unfold exec -- node --test test/dutch.test.mjs
+          mise exec node -- node --test scripts/scheduled-ci.test.mjs
+          mise -C apps/unfold exec -- npm run design:check
+          mise -C apps/unfold exec -- npm run icons:check
+          mise -C apps/unfold exec -- npm run license:check
+          mise -C apps/unfold exec -- npm run typecheck
 
   release-policy:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-          install_args: node
-          cache: false
-      - name: Install the release toolchain from its lockfile
-        run: mise exec node -- npm ci --prefix scripts/release-config --omit=dev --ignore-scripts --no-audit --no-fund
-      - uses: ./.github/actions/release-policy
-      - name: Validate Renovate config changes against the cluster runner
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: |
-          changed="$(git diff --name-only "${BASE:-origin/development}" HEAD -- renovate.json .github/renovate-runner.json mise.toml .github/workflows/on_pull_request.yml)"
-          if [ -n "$changed" ]; then
-            mise run renovate-check
-          fi
-
-  release-notes:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-          install_args: node
-          cache: false
-      - name: Require a release note for a change people using Unfold will notice
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-        run: mise exec node -- node apps/unfold/scripts/changelog.ts require --base "${BASE:-origin/development}" --head "${HEAD_SHA:-HEAD}"
-
-  gitleaks:
-    if: github.repository == 'unfold-hq/unfold'
+    needs: [benchmark]
+    if: github.repository == 'unfold-hq/unfold' && !cancelled() && (github.event_name != 'workflow_dispatch' || needs.benchmark.outputs.duplicate == 'false')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -289,10 +250,31 @@ jobs:
           -v "$PWD:/repo:ro"
           ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git /repo --config /repo/.gitleaks.toml --log-opts="${BASE:-origin/development}..${HEAD_SHA:-HEAD}" --no-banner --redact
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false
+      - name: Install the release toolchain from its lockfile
+        run: mise exec node -- npm ci --prefix scripts/release-config --omit=dev --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/release-policy
+      - name: Validate Renovate config changes against the cluster runner
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          changed="$(git diff --name-only "${BASE:-origin/development}" HEAD -- renovate.json .github/renovate-runner.json mise.toml .github/workflows/on_pull_request.yml)"
+          if [ -n "$changed" ]; then
+            mise run renovate-check
+          fi
+      - name: Require a release note for a change people using Unfold will notice
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: mise exec node -- node apps/unfold/scripts/changelog.ts require --base "${BASE:-origin/development}" --head "${HEAD_SHA:-HEAD}"
 
   gate:
-    needs: [checks, checks-unfold, build-contexts, gitleaks, agents-check, typecheck, vscode-integration, ploeg-pin, ploeg-docs, process-map, release-policy, release-notes]
-    if: github.repository == 'unfold-hq/unfold' && always()
+    needs: [benchmark, checks, checks-unfold, build-contexts, agents-check, vscode-integration, ploeg-pin, release-policy]
+    if: github.repository == 'unfold-hq/unfold' && always() && needs.benchmark.outputs.duplicate != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -303,10 +285,10 @@ jobs:
         run: |
           printf '%s\n' "$NEEDS"
           if [ "$FULL" = true ]; then
-            optional='[]'
+            optional='["benchmark"]'
             echo "Full run: every job the gate waits for must succeed."
           else
-            optional='["checks", "checks-unfold", "build-contexts"]'
+            optional='["benchmark", "checks", "checks-unfold", "build-contexts"]'
             echo "Fast run: checks, checks-unfold and build-contexts run in the merge queue, or here with the full-ci label."
           fi
           failed=$(jq -r --argjson optional "$optional" 'if length == 0 then "no job" else [to_entries[] | select(.value.result != "success") | select((.value.result == "skipped" and (.key as $name | $optional | index($name))) | not) | .key] | join(" ") end' <<< "$NEEDS") || failed="unreadable results"

@@ -3,9 +3,30 @@ description: Build the Unfold image into the runner's image store and hold it to
 runs:
   using: composite
   steps:
+    - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      with:
+        version: 2026.10.25
+        install: false
+        cache: false
+    - name: Choose the daily scanner cache
+      id: scanner
+      shell: bash
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    - name: Restore Grype and its database
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/grype/db
+          ~/.local/share/mise/installs/aqua-anchore-grype
+        key: grype-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/cve-gate/action.yml') }}-${{ steps.scanner.outputs.day }}
     - name: Container build contexts
       shell: bash
-      run: docker build --progress=plain --file apps/unfold/Dockerfile --target app --tag unfold:context apps/unfold
+      run: |
+        set -euo pipefail
+        mise exec aqua:anchore/grype@0.121.0 -- grype db update &
+        update=$!
+        docker build --progress=plain --file apps/unfold/Dockerfile --target app --tag unfold:context apps/unfold
+        wait "$update" || echo "::warning::Grype will retry the database check during the required scan."
     - name: Container build contexts of the base commit
       if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
       shell: bash
@@ -18,13 +39,12 @@ runs:
           echo "::warning::Base commit ${BASE_SHA} could not be checked out; the image is held to the absolute CVE budget."
           exit 0
         fi
+        if git diff --quiet "$BASE_SHA" HEAD -- apps/unfold; then
+          docker tag unfold:context unfold:base
+          exit 0
+        fi
         docker build --progress=plain --file "$base/apps/unfold/Dockerfile" --target app --tag unfold:base "$base/apps/unfold" \
           || echo "::warning::The image of base commit ${BASE_SHA} did not build; it is held to the absolute CVE budget."
-    - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-      with:
-        version: 2026.10.25
-        install: false
-        cache: false
     - name: CVE budget of the image
       uses: ./.github/actions/cve-gate
       with:

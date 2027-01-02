@@ -64,6 +64,10 @@ jobs:
           except: unfold
 
   checks-unfold:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     needs: [pending]
     if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true' && needs.pending.outputs.checked != 'true'
     runs-on: ubuntu-24.04
@@ -79,6 +83,7 @@ jobs:
         with:
           only: unfold
           setup: setup-unfold
+          shard: ${{ matrix.shard }}
 
   build-contexts:
     needs: [pending]

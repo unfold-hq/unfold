@@ -50,7 +50,7 @@ model {
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/refinement/desk.ts#write'
-          test 'unfold:apps/unfold/test/refinement.test.ts#"an Epic that fails keeps the others"'
+          test 'unfold:apps/unfold/test/refinement-versions.test.ts#"an Epic that fails keeps the others"'
         }
       }
 
@@ -59,7 +59,7 @@ model {
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/refinement/desk.ts#changeStory'
-          test 'unfold:apps/unfold/test/refinement.test.ts#"a change makes a new version"'
+          test 'unfold:apps/unfold/test/refinement-versions.test.ts#"a change makes a new version"'
         }
       }
     }
@@ -98,7 +98,7 @@ model {
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/refinement/desk.ts#started'
-          test 'unfold:apps/unfold/test/refinement.test.ts#"a change makes a new version"'
+          test 'unfold:apps/unfold/test/refinement-versions.test.ts#"a change makes a new version"'
         }
       }
     }

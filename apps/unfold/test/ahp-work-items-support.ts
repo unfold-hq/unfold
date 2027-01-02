@@ -233,3 +233,6 @@ export async function commanding(t: TestContext, who: 'op-1' | 'viewer-2' = 'op-
   const replied = (chat: string, pattern: RegExp) => client.until(message => action(message, chat, 'chat/responsePart') && pattern.test(String(message.params.action.part?.content ?? '')));
   return { ...f, client, dispatch, answered, requested, replied };
 }
+
+export const settled = (...clients: Array<{ rpc(method: string, params: Json): Promise<Json> }>) => Promise.all(clients.map(client => client.rpc('ping', {})));
+export const workItemsOf = (items: Json[]) => items.filter(item => /^unfold:\/wi-/.test(item.resource));

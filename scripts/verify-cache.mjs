@@ -44,3 +44,23 @@ export function resultCache(directory, { reuse, retentionDays = 14 }) {
     record(key, label) { writeFileSync(marker(key), `${label}\n`); },
   };
 }
+
+export function affectedGroups(groups, files, shared) {
+  const covers = (paths, file) => paths?.some(path => file === path || file.startsWith(path + '/'));
+  const all = !files || files.some(file => covers(shared, file) || !groups.some(group => covers(group.inputs, file)));
+  return groups.filter(group => all || !group.inputs || files.some(file => covers(group.inputs, file))).map(group => group.name);
+}
+
+export function changedFiles(root, base) {
+  if (!base) return undefined;
+  try {
+    const diff = execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', base, 'HEAD', '--'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return diff.split('\0').filter(Boolean);
+  } catch { return undefined; }
+}
+
+export function groupKey(root, group, shared) {
+  if (!group.inputs) return undefined;
+  const commands = group.gates.map(({ scope, command, args, env, emptyStdout }) => [scope, command === process.execPath ? 'node' : command, args, env, emptyStdout]);
+  return gateKey(root, { scope: group.name, command: 'group-v1', args: commands, inputs: group.inputs }, shared);
+}
