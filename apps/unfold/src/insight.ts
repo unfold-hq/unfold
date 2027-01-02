@@ -1,3 +1,4 @@
+import { onLeadership } from './storage/database.ts';
 import { createHmac, randomBytes } from 'node:crypto';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 import type { ProductEventDaily, Store, StoredProductEvent } from './store.ts';
@@ -268,13 +269,15 @@ export class InsightService {
     this.config = config;
     this.version = version;
     this.now = now;
-    if (options.schedule !== false) {
-      const first = setTimeout(() => { void this.maintain(); }, firstMaintenanceMs);
-      const hourly = setInterval(() => { void this.maintain(); }, hourMs);
-      first.unref?.();
-      hourly.unref?.();
-      this.timers.push(first, hourly);
-    }
+    onLeadership(store.db, () => {
+      if (options.schedule !== false) {
+        const first = setTimeout(() => { void this.maintain(); }, firstMaintenanceMs);
+        const hourly = setInterval(() => { void this.maintain(); }, hourMs);
+        first.unref?.();
+        hourly.unref?.();
+        this.timers.push(first, hourly);
+      }
+    });
   }
 
   private sink(): Sink | undefined {

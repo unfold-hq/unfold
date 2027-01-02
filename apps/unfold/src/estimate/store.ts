@@ -1,12 +1,12 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { EstimateRules, KeptEstimate } from './desk.ts';
 
 type Row = { body: string };
 
 /** Unfold's record of how each Tenant estimates and what people decided about the amount of each Refinement. */
 export class EstimateStore {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private readonly db: Database;
+  constructor(db: Database) {
     this.db = db;
     db.exec(`
       CREATE TABLE IF NOT EXISTS estimate_rules (tenant TEXT PRIMARY KEY, body TEXT NOT NULL);

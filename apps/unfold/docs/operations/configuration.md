@@ -30,6 +30,16 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | Name | Type | Default | Overrides | Meaning |
 | --- | --- | --- | --- | --- |
 | `UNFOLD_CONFIG` | path |  |  | Configuration file to read; --config wins over it. Without either, Unfold starts from defaults. |
+| `UNFOLD_STORAGE` | sqlite \| postgres | `sqlite` |  | Use PostgreSQL only for a separately qualified replicated installation. |
+| `UNFOLD_METRICS` | true \| false |  |  | Serve PostgreSQL installation traffic metrics on internal port 9099. |
+| `UNFOLD_ROLLOUT_ROLE` | string |  |  | Flagger app label. When set, only a primary can run recurring work. |
+| `UNFOLD_POSTGRES_BOOTSTRAP` | empty |  |  | Opt in to a new empty PostgreSQL schema during initial provisioning only. |
+| `UNFOLD_POSTGRES_STANDBY` | string |  |  | Service covering all members of a three-node remote_apply cluster for read-only failover sessions. |
+| `PGDATABASE` | string |  |  | Dedicated PostgreSQL database. |
+| `PGHOST` | string |  |  | PostgreSQL primary service or local test socket directory. |
+| `PGUSER` | string |  |  | PostgreSQL application role. |
+| `PGPASSWORD` | secret |  |  | Password of the PostgreSQL application role. |
+| `PGSSLROOTCERT` | path |  |  | CA certificate for server verification on PostgreSQL network connections. |
 | `UNFOLD_MODE` | live \| demo | `live` | `mode` | Mode; --demo wins over it. |
 | `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database. |
 | `UNFOLD_HOST` | string | `127.0.0.1` | `host` | Address the HTTP server binds. |
@@ -48,6 +58,8 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_DESKTOP_CHAT_KEY` | secret |  |  | Independent 32-byte wrapping key for Desktop chats, as base64, base64url or 64 hex characters. |
 | `UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS` | secret |  |  | Previous Desktop key during a single rotation start. |
 | `UNFOLD_DESKTOP_CHAT_READ_ONLY` | 0 \| 1 | `0` |  | Set to 1 to cancel queued messages and disable uploads and dispatch while retaining access, reconciliation and erasure. |
+| `UNFOLD_PERSONAL_HOST_PILOT` | JSON object | `` |  | Development only. Enable personal transfers for one tenant and project using their exact tenant and project identifiers. Leave UNFOLD_PERSONAL_HOSTS unset for a scoped pilot. Requires separate Desktop chat storage. |
+| `UNFOLD_PERSONAL_HOSTS` | 0 \| 1 | `0` |  | Development only. Enable Personal Host discovery and transfer receipts for linked Desktop chats. Requires compatible companions and separate Desktop chat storage. |
 | `UNFOLD_FLAGS_FILE` | path |  | `flags.file` | flagd file that wins over the inline flag rules and is watched. |
 | `UNFOLD_AUDIT_RETENTION_DAYS` | integer | `400` | `audit.retentionDays` | Days audit records are kept, 1 to 3650. |
 | `UNFOLD_AUDIT_OTLP_URL` | URL |  | `audit.otlpUrl` | OTLP/HTTP logs endpoint the audit is sent to. |

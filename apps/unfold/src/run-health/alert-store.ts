@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import type { Store } from '../store.ts';
 
 /** What a person said about an alert: the agent was off course, or it was fine. */
@@ -22,7 +22,7 @@ const alertOf = (row: Row): CourseAlert => ({
 
 /** The alerts about Runs that went off course, in the workbench database (Unfold ADR 0081). An alert never carries what an agent wrote or ran. */
 export class CourseAlertStore {
-  private readonly db: DatabaseSync;
+  private readonly db: Database;
 
   constructor(store: Store) {
     this.db = store.db;

@@ -27,6 +27,8 @@ jobs:
     outputs:
       sha: ${{ steps.pending.outputs.sha }}
       unreleased: ${{ steps.pending.outputs.unreleased }}
+      unfold_pending: ${{ steps.pending.outputs.unfold_pending }}
+      site_pending: ${{ steps.pending.outputs.site_pending }}
       checked: ${{ steps.checked.outputs.checked }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,7 +118,7 @@ jobs:
         run: mise exec uv -- uv run --no-project python scripts/ploeg-contract.py check --published
 
   release:
-    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && needs.pending.outputs.unreleased == 'true' && !failure() && !cancelled()
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && needs.pending.outputs.unfold_pending == 'true' && !failure() && !cancelled()
     needs: [pending, checks, checks-unfold, build-contexts, ploeg-pin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -161,8 +163,8 @@ jobs:
         run: gh workflow run on_release_published.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"
 
   site-release:
-    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && needs.release.result == 'success' && !failure() && !cancelled()
-    needs: [pending, release]
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && needs.pending.outputs.site_pending == 'true' && !failure() && !cancelled()
+    needs: [pending, checks, checks-unfold, build-contexts, ploeg-pin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

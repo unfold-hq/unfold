@@ -95,6 +95,7 @@ nav:
       - What Unfold keeps about a person: unfold/operations/personal-data.md
       - Connect Unfold to Ploeg: workflows/managed-execution.md
       - What an upgrade asks of you: unfold/operations/upgrades.md
+      - Qualify a replicated installation: unfold/operations/high-availability.md
       - Release and live test: operations/first-cutover.md
   - Reference:
       - Glossary: reference/glossary.md

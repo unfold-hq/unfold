@@ -146,6 +146,7 @@ export class Notifications {
   private readonly jobs: JobWorker;
   private readonly watch: PlatformWatch;
   private timers: NodeJS.Timeout[] = [];
+  private readonly pending = new Set<Promise<unknown>>();
   private busy = { follow: false, platform: false, mornings: false, over: false };
   private readonly moved = new Set<string>();
   private readAll = false;
@@ -184,7 +185,12 @@ export class Notifications {
   start(): void {
     if (this.options.demo) return;
     const every = (ms: number, work: () => Promise<unknown>) => {
-      const run = () => { if (!this.stopped) void work().catch(error => this.log('notify.loop_failed', { message: String(error?.message ?? error).slice(0, 200) })); };
+      const run = () => {
+        if (this.stopped) return;
+        const task = work().catch(error => this.log('notify.loop_failed', { message: String(error?.message ?? error).slice(0, 200) }));
+        this.pending.add(task);
+        void task.finally(() => this.pending.delete(task));
+      };
       this.timers.push(setInterval(run, ms).unref());
     };
     if (!this.options.jobs) every(5_000, () => this.dispatch());
@@ -194,7 +200,13 @@ export class Notifications {
     every(3_600_000, async () => this.store.prune(new Date(this.clock() - retentionDays * 86_400_000).toISOString()));
   }
   /** Stops the loops. A send in flight finishes; a notice not yet settled is sent again after the next start. */
-  stop(): void { this.stopped = true; if (!this.options.jobs) this.jobs.stop(); for (const timer of this.timers) clearInterval(timer); this.timers = []; }
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (!this.options.jobs) this.jobs.stop();
+    for (const timer of this.timers) clearInterval(timer);
+    this.timers = [];
+    await Promise.allSettled(this.pending);
+  }
 
   /** One round of every source and then of delivery; public so a test can drive it. */
   async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.collectMornings(); await this.dispatch(); }

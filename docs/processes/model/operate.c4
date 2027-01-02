@@ -102,7 +102,7 @@ model {
       }
 
       move-chart = step 'Move the chart version' {
-        description 'Unfold is away for a few seconds. Agents that are working go on.'
+        description 'Replacing the single SQLite writer interrupts service. Test rolling updates separately on PostgreSQL. Agents already working continue.'
         metadata {
           certainty 'documented'
           source 'unfold:docs/how-to/self-host-the-whole-stack.md'

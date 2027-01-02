@@ -56,3 +56,11 @@ The tests include an extract of the Open Cybersecurity Schema Framework 1.9.0
 under the Apache License 2.0. scripts/vendor-ocsf.mjs reads it from the OCSF
 schema server. The OCSF schema includes the ICD Schema developed by Symantec, a
 division of Broadcom.
+
+The container image includes the PostgreSQL driver pg 8.23.1 and its runtime
+packages pg-cloudflare 1.4.1, pg-connection-string 2.14.1, pg-pool 3.14.0,
+pg-protocol 1.16.1, pg-types 2.2.0, pgpass 1.0.5, postgres-array 2.0.0,
+postgres-bytea 1.0.1, postgres-date 1.0.7, postgres-interval 1.2.0 and
+xtend 4.0.2 under the MIT License, and pg-int8 1.0.1 and split2 4.2.0
+under the ISC License. The copyright and licence texts travel in the
+packages under node_modules, in README.md for pg-types and pgpass.

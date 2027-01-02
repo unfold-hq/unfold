@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { User } from './types.ts';
 import { LinkedSessionError, type LinkedSession, type LinkedSessionStore } from './linked-sessions.ts';
 
@@ -39,8 +39,8 @@ export function quoted(value: unknown, max = 200): string {
 
 /** The inbox and notice snapshots of Linked Sessions, in the workbench database. */
 export class LinkedInboxStore {
-  private db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private db: Database;
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS linked_session_messages (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL, delivered_at TEXT, body TEXT NOT NULL);
@@ -95,7 +95,7 @@ export class LinkedInbox {
   private sessions: LinkedSessionStore;
   private ploeg: InboxPloeg;
   private clock: () => Date;
-  constructor(db: DatabaseSync, sessions: LinkedSessionStore, ploeg: InboxPloeg, options: { now?: () => Date } = {}) {
+  constructor(db: Database, sessions: LinkedSessionStore, ploeg: InboxPloeg, options: { now?: () => Date } = {}) {
     this.store = new LinkedInboxStore(db);
     this.sessions = sessions;
     this.ploeg = ploeg;

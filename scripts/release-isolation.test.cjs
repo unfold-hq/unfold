@@ -75,6 +75,9 @@ test('one Unfold release selects Unfold commits, and ignores a new Ploeg release
       ['both', 'fix: show the field the newly pinned Ploeg sends', ['apps/unfold/change.txt', 'apps/unfold/ploeg-release.json']],
       ['docs', 'fix: clarify shared documentation', ['docs/guide.md']],
       ['site', 'feat(site): add the landing page', ['apps/site/change.txt']],
+      ['site-deps', 'fix(deps): update a site dependency', ['apps/site/pnpm-lock.yaml']],
+      ['both-apps', 'fix(deps): update an application and site dependency', ['apps/unfold/package-lock.json', 'apps/site/pnpm-lock.yaml']],
+      ['unfold-unicode', 'fix: correct the Dutch guide', ['apps/unfold/bediening-één.md']],
       ['site-breaking', 'feat(site)!: move the site to a new domain', ['apps/site/change.txt']],
     ]) {
       for (const file of paths) fs.writeFileSync(path.join(directory, file), name);
@@ -82,6 +85,10 @@ test('one Unfold release selects Unfold commits, and ignores a new Ploeg release
       git(directory, 'commit', '-m', message);
       commits.push({ name, hash: git(directory, 'rev-parse', 'HEAD'), message });
     }
+    git(directory, 'mv', '--', 'apps/unfold/change.txt', 'apps/site/moved.txt');
+    const moveMessage = 'fix: move a file from Unfold to the site';
+    git(directory, 'commit', '-m', moveMessage);
+    commits.push({ name: 'moved', hash: git(directory, 'rev-parse', 'HEAD'), message: moveMessage });
     const moduleRoot = path.dirname(require.resolve('semantic-release'));
     const { default: getConfig } = await import(pathToFileURL(path.join(moduleRoot, 'lib/get-config.js')).href);
     const cwd = path.join(directory, 'apps');
@@ -89,7 +96,8 @@ test('one Unfold release selects Unfold commits, and ignores a new Ploeg release
     const input = { cwd, env: process.env, logger, stdout: process.stdout, stderr: process.stderr };
     const { options, plugins } = await getConfig(input, { repositoryUrl: 'https://example.invalid/unfold.git' });
     assert.equal(options.tagFormat, 'unfold-v${version}');
-    const expected = { unfold: 'patch', 'ploeg-bump': null, 'ploeg-breaking': null, 'ploeg-tooling': null, both: 'patch', docs: null, site: null, 'site-breaking': null };
+    const expected = { unfold: 'patch', 'ploeg-bump': null, 'ploeg-breaking': null, 'ploeg-tooling': null, both: 'patch', docs: null, site: null, 'site-deps': null, 'both-apps': 'patch', 'unfold-unicode': 'patch', moved: 'patch', 'site-breaking': null };
+    assert.equal(await plugins.analyzeCommits({ ...input, options, commits }), 'patch');
     for (const commit of commits) {
       const actual = await plugins.analyzeCommits({ ...input, options, commits: [commit] });
       assert.equal(actual ?? null, expected[commit.name], commit.name);
@@ -143,6 +151,9 @@ test('the site train selects only site commits and cuts unfold-site-v tags', asy
     const commits = [];
     for (const [name, message, paths] of [
       ['site', 'feat(site): add the landing page', ['apps/site/change.txt']],
+      ['site-deps', 'fix(deps): update a site dependency', ['apps/site/pnpm-lock.yaml']],
+      ['both-apps', 'fix(deps): update an application and site dependency', ['apps/unfold/package-lock.json', 'apps/site/pnpm-lock.yaml']],
+      ['unfold-unicode', 'fix: correct the Dutch guide', ['apps/unfold/bediening-één.md']],
       ['site-fix', 'fix(site): correct a link', ['apps/site/change.txt']],
       ['unfold', 'feat: extend interactive work', ['apps/unfold/change.txt']],
       ['ploeg', 'fix: correct managed work', ['apps/ploeg/change.txt']],
@@ -162,7 +173,7 @@ test('the site train selects only site commits and cuts unfold-site-v tags', asy
     assert.equal(options.tagFormat, 'unfold-site-v${version}');
     assert.equal(options.tagFormat, `${site.name}-v\${version}`, 'the site train is named after its package');
     assert.ok(!options.plugins.some(plugin => (Array.isArray(plugin) ? plugin[0] : plugin).includes('release-policy')), 'the Unfold zero-major policy is not the site policy');
-    const expected = { site: 'minor', 'site-fix': 'patch', unfold: null, ploeg: null, docs: null };
+    const expected = { site: 'minor', 'site-fix': 'patch', 'site-deps': 'patch', 'both-apps': 'patch', 'unfold-unicode': null, unfold: null, ploeg: null, docs: null };
     for (const commit of commits) {
       const actual = await plugins.analyzeCommits({ ...input, options, commits: [commit] });
       assert.equal(actual ?? null, expected[commit.name], commit.name);

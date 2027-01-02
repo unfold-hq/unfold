@@ -258,6 +258,14 @@ jobs:
       - name: Install the release toolchain from its lockfile
         run: mise exec node -- npm ci --prefix scripts/release-config --omit=dev --ignore-scripts --no-audit --no-fund
       - uses: ./.github/actions/release-policy
+      - name: Validate Renovate config changes against the cluster runner
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          changed="$(git diff --name-only "${BASE:-origin/development}" HEAD -- renovate.json .github/renovate-runner.json mise.toml .github/workflows/on_pull_request.yml)"
+          if [ -n "$changed" ]; then
+            mise run renovate-check
+          fi
       - name: Require a release note for a change people using Unfold will notice
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}

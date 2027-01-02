@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './storage/database.ts';
 import type { AppConfig } from './types.ts';
 import type { JobWorker } from './jobs/worker.ts';
 import type { Ownership } from './tenancy.ts';
@@ -74,8 +74,8 @@ export const markupPercent = (basisPoints: number): string => String(basisPoints
  * invoice outlives the metrics store's retention. Readings are cumulative and only kept when they add something.
  */
 export class LinkedUsageStore {
-  private db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private db: Database;
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS linked_session_usage (session_id TEXT NOT NULL, observed_at TEXT NOT NULL, cost_micros INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_creation INTEGER NOT NULL, source TEXT NOT NULL, PRIMARY KEY (session_id, observed_at));
@@ -145,8 +145,8 @@ const markupTable = "CREATE TABLE IF NOT EXISTS usage_markups (tenant TEXT NOT N
  * changes what an earlier day bills. None means 0. A markup stored before markups had a source applies to `all`.
  */
 export class UsageMarkupStore {
-  private db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private db: Database;
+  constructor(db: Database) {
     this.db = db;
     const columns = (this.db.prepare("SELECT name FROM pragma_table_info('usage_markups')").all() as { name: string }[]).map(row => row.name);
     if (columns.length && !columns.includes('source')) this.db.exec(`
@@ -262,7 +262,7 @@ export class LinkedUsage {
   private fetcher: typeof fetch;
   private clock: () => Date;
   private delayMs: number;
-  constructor(db: DatabaseSync, config: AppConfig, options: { jobs?: JobWorker; fetch?: typeof fetch; now?: () => Date; delayMs?: number } = {}) {
+  constructor(db: Database, config: AppConfig, options: { jobs?: JobWorker; fetch?: typeof fetch; now?: () => Date; delayMs?: number } = {}) {
     this.store = new LinkedUsageStore(db);
     this.markups = new UsageMarkupStore(db);
     this.config = config;

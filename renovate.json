@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Unfold's whole Renovate policy, with no shared preset. Third-party minor, patch, digest and pin updates share one branch that merges itself on green after a release-age soak; dependencies that never ship merge themselves in a branch of their own; security fixes merge themselves; majors, Go toolchain minors and the always-review list wait for a dashboard tick. platformAutomerge hands a green automerging pull request to the forge's own auto-merge.",
+  "description": "Review shipped updates by default. Allow stable sitemap and spell-check minor and patch updates, digests, CI actions, eligible development dependencies and security fixes to enter the GitHub merge queue after full CI. Majors, Go toolchain minors and sensitive runtime dependencies wait for dashboard approval.",
   "extends": [
     "config:recommended",
     "abandonments:recommended",
@@ -41,16 +41,18 @@
   "semanticCommitType": "chore",
   "semanticCommitScope": "deps",
   "automerge": false,
-  "platformAutomerge": true,
+  "platformAutomerge": false,
   "assigneesFromCodeOwners": true,
   "reviewersFromCodeOwners": true,
-  "dependencyDashboard": true,
-  "dependencyDashboardTitle": "Renovate Dependency Dashboard",
-  "dependencyDashboardAutoclose": true,
-  "dependencyDashboardOSVVulnerabilitySummary": "unresolved",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "Renovate Dependency Dashboard",
+    "autoclose": true,
+    "osvVulnerabilitySummary": "unresolved"
+  },
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "description": "Security fixes bypass the dashboard and open immediately. This block is the only thing that does so: \"vulnerability\" is not a valid matchUpdateTypes value, so a packageRule matching on it never fires. A consumer that wants these to merge themselves sets automerge here, not in packageRules, because this layer is applied on top of them. The fix strategy stays lowest on purpose: with automerge downstream, the smallest version that closes the CVE is the one you want, not the newest release.",
+    "description": "Propose the lowest version that fixes an alert immediately and run full CI before queueing it. Renovate applies this block after the ordinary package rules.",
     "enabled": true,
     "labels": [
       "security",
@@ -65,10 +67,7 @@
     "vulnerabilityFixStrategy": "lowest",
     "automerge": true,
     "automergeType": "pr",
-    "addLabels": [
-      "automerge"
-    ],
-    "rebaseWhen": "behind-base-branch"
+    "addLabels": ["full-ci"]
   },
   "lockFileMaintenance": {
     "enabled": true,
@@ -77,7 +76,7 @@
     ],
     "dependencyDashboardApproval": false,
     "automerge": true,
-    "rebaseWhen": "behind-base-branch"
+    "addLabels": ["full-ci"]
   },
   "prBodyColumns": [
     "Package",
@@ -387,23 +386,36 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "Non-major updates share one branch and merge themselves once its checks are green. One grouped branch per run instead of one per dependency: every open branch costs a full CI run each time it is rebased, and a small runner pool cannot absorb twenty of them per push. The branch rebases when it falls behind, at most once per Renovate run.",
+      "description": "Digest updates may merge after CI. Runtime library updates remain subject to review.",
       "matchUpdateTypes": [
-        "minor",
-        "patch",
         "digest",
-        "pin",
         "pinDigest"
       ],
-      "groupName": "all non-major dependencies",
-      "groupSlug": "all-non-major",
+      "groupName": "digests and CI actions",
+      "groupSlug": "digests-and-ci-actions",
       "dependencyDashboardApproval": false,
       "automerge": true,
       "automergeType": "pr",
-      "addLabels": [
-        "automerge"
+      "addLabels": ["full-ci"]
+    },
+    {
+      "description": "Group GitHub Actions updates with digests after CI.",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "pinDigest"
       ],
-      "rebaseWhen": "behind-base-branch"
+      "groupName": "digests and CI actions",
+      "groupSlug": "digests-and-ci-actions",
+      "dependencyDashboardApproval": false,
+      "automerge": true,
+      "automergeType": "pr",
+      "addLabels": ["full-ci"],
+      "matchManagers": [
+        "github-actions"
+      ]
     },
     {
       "description": "With minor and patch combined, Renovate offers only the highest non-major Go version, a minor that waits for approval, so the toolchain patch would never be proposed. Go keeps them apart.",
@@ -433,7 +445,7 @@
       "minimumReleaseAge": "0 days"
     },
     {
-      "description": "Go toolchain patches merge themselves in their own branch: kept apart from minors, they cannot share the non-major group's branch.",
+      "description": "Go toolchain patches have a separate reviewed branch so a minor awaiting approval cannot hide a patch.",
       "matchUpdateTypes": [
         "patch"
       ],
@@ -444,8 +456,7 @@
         "golang",
         "docker.io/golang",
         "**/golang"
-      ],
-      "rebaseWhen": "behind-base-branch"
+      ]
     },
     {
       "description": "Indirect Go modules share one branch. The golang overlay enables them; this rule only decides where they land.",
@@ -497,11 +508,10 @@
       "groupSlug": null,
       "dependencyDashboardApproval": true,
       "automerge": false,
-      "minimumReleaseAge": "0 days",
-      "rebaseWhen": "conflicted"
+      "minimumReleaseAge": "0 days"
     },
     {
-      "description": "Never ships: npm devDependencies and Composer require-dev, which is where linters, formatters, test runners and type packages live. They are not installed in what a repository deploys, so a green CI run is the whole question; their minor, patch and pin updates share a branch of their own that merges itself after the soak, apart from the branch a person merges. A database driver used only by tests is one of them: the always-review rule excludes these dependency types.",
+      "description": "Group ordinary development updates after the soak. Compiler, bundle and publishing tools get separate reviewed PRs because they can change artifacts.",
       "matchDepTypes": [
         "devDependencies",
         "require-dev"
@@ -516,10 +526,7 @@
       "dependencyDashboardApproval": false,
       "automerge": true,
       "automergeType": "pr",
-      "addLabels": [
-        "automerge"
-      ],
-      "rebaseWhen": "behind-base-branch"
+      "addLabels": ["full-ci"]
     },
     {
       "description": "Never ships: type packages carry no runtime code, whichever dependency list they sit in.",
@@ -536,10 +543,70 @@
       "dependencyDashboardApproval": false,
       "automerge": true,
       "automergeType": "pr",
-      "addLabels": [
-        "automerge"
-      ],
-      "rebaseWhen": "behind-base-branch"
+      "addLabels": ["full-ci"]
+    },
+    {
+      "description": "Review TypeScript separately because the pinned compiler regenerates the JavaScript the ACP agent ships.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["minor", "patch", "pin"],
+      "groupName": "TypeScript compiler",
+      "groupSlug": "typescript-compiler",
+      "automerge": false,
+      "prBodyNotes": ["For an Unfold compiler change run mise exec -- npm --prefix apps/unfold ci, then mise exec -- npm --prefix apps/unfold run shared:sync. Commit any generated changes before queuing the update."]
+    },
+    {
+      "description": "Review build and publication tool updates because they can change the bytes we package or how we publish them.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["vite", "html-to-image", "wrangler", "@vscode/vsce", "ovsx"],
+      "matchUpdateTypes": ["minor", "patch", "pin"],
+      "groupName": "build and publication tools",
+      "groupSlug": "build-and-publication-tools",
+      "automerge": false
+    },
+    {
+      "description": "Automerge an explicit set of stable content dependencies after three days and full CI. The Unfold NOTICE task still runs for shipped npm dependencies.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["apps/unfold/package.json", "apps/site/package.json"],
+      "matchDepTypes": ["dependencies"],
+      "matchPackageNames": ["dictionary-nl", "nspell", "@astrojs/sitemap"],
+      "matchCurrentVersion": "/^[1-9]\\d*\\.\\d+\\.\\d+$/",
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "reviewed runtime dependencies",
+      "groupSlug": "reviewed-runtime",
+      "minimumReleaseAge": "3 days",
+      "automerge": true,
+      "automergeType": "pr",
+      "addLabels": ["full-ci"]
+    },
+    {
+      "description": "Review pre-1.0 minor updates separately because the minor can introduce breaking changes.",
+      "matchCurrentVersion": "/^v?0\\./",
+      "matchUpdateTypes": ["minor"],
+      "groupName": null,
+      "groupSlug": null,
+      "automerge": false
+    },
+    {
+      "description": "Keep the commit analyzer, changelog preset, notes generator and release engine in one reviewed toolchain PR.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["scripts/release-config/package.json"],
+      "matchUpdateTypes": ["minor", "patch", "pin"],
+      "groupName": "semantic-release toolchain",
+      "groupSlug": "semantic-release-toolchain",
+      "semanticCommitType": "ci",
+      "semanticCommitScope": "release",
+      "addLabels": ["full-ci"]
+    },
+    {
+      "description": "Group the change film's action pins and the program version the action installs so the workflow's two representations move together.",
+      "matchPackageNames": ["webgrip/changeproof"],
+      "matchFileNames": [".github/workflows/on_change_film.yml"],
+      "groupName": "change film tool",
+      "groupSlug": "change-film-tool",
+      "semanticCommitType": "ci",
+      "semanticCommitScope": "actions",
+      "addLabels": ["full-ci"]
     },
     {
       "description": "The annotated-ARG manager owns the composed base image.",
@@ -622,13 +689,6 @@
       "allowedVersions": "<7"
     },
     {
-      "description": "uv runs every docs gate, and a 0.x minor may break: uv 0.13 made Python 3.15 the default (dependency intake of #351). A person reviews each 0.x minor before it merges.",
-      "matchDepNames": ["uv"],
-      "matchCurrentVersion": "<1.0.0",
-      "matchUpdateTypes": ["minor"],
-      "automerge": false
-    },
-    {
       "description": "pnpm 11 and later keep the pnpm that packageManager names in the lockfile's first document (packageManagerDependencies), and a frozen install refuses a lockfile whose record disagrees. The self-hosted Renovate image runs its own global pnpm, which switches to the packageManager version with package-manager management turned off, so that record keeps the old version (#593, fixed by hand in #596). Corepack runs exactly the pnpm packageManager names, as CI does, and that pnpm rewrites the record. The homelab's allowedCommands must list this command; docs/operations/ci-troubleshooting.md has the entry.",
       "matchManagers": ["npm"],
       "matchDepTypes": ["packageManager"],
@@ -701,9 +761,9 @@
   ],
   "customDatasources": {
     "ietf-draft": {
-      "defaultRegistryUrlTemplate": "https://datatracker.ietf.org/api/v1/doc/document/{{packageName}}/?format=json",
+      "defaultRegistryUrlTemplate": "https://datatracker.ietf.org/api/v1/doc/docevent/?doc__name={{packageName}}&type=new_revision&limit=0&format=json",
       "transformTemplates": [
-        "{\"releases\": [{\"version\": rev}], \"homepage\": \"https://datatracker.ietf.org/doc/\" & name & \"/\"}"
+        "{\"releases\": [objects[rev].{\"version\": rev}]}"
       ]
     }
   },

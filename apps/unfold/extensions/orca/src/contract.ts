@@ -173,6 +173,8 @@ export type Requests = {
   'ticket-make': { input: { source: string; title: string; text: string; picture?: string }; output: TicketRef & { url: string; problem?: string } };
   /** Adds words, in Markdown, to a ticket that is there already. No agent starts on it. */
   'ticket-add': { input: TicketRef & { text: string }; output: { said: string } };
+  'space-desktop-choice': { input: { server: string; user: string; change: Requests['desktop-choice']['input'] }; output: Requests['desktop-choice']['output'] };
+  'space-desktop-samples': { input: { server: string; user: string } & Requests['desktop-samples']['input']; output: Requests['desktop-samples']['output'] };
   'desktop-choice': { input: { revision: string; enabled: boolean } | null; output: { enabled: boolean; revision: string } };
   'desktop-samples': { input: { revision: string; samples: { action: string; outcome: string; ms: number }[] }; output: { accepted: number } };
   'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };

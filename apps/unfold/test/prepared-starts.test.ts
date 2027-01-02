@@ -26,7 +26,7 @@ const options: StartOptions = {
 const code = (expected: string) => (error: unknown) => { assert.equal((error as TaskError).code, expected, String(error)); return true; };
 const minute = 60_000;
 
-function desk(db = new DatabaseSync(':memory:'), clock = { now: Date.parse('2026-12-25T10:00:00Z') }) {
+function desk(db: import('../src/storage/database.ts').Database = new DatabaseSync(':memory:'), clock = { now: Date.parse('2026-12-25T10:00:00Z') }) {
   const starts = new PreparedStarts(db, () => clock.now);
   const service = new PreparedStartDesk({ starts, options: async () => options, clock: () => clock.now });
   const prepare = (fields: object = {}, user = robin) => actionContext.run({ via: 'mcp:claude-code 2.1.296', confirmation: null, scope: 'mcp' }, () => service.prepare(user, { ...words, ...fields }));

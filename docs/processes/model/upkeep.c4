@@ -13,13 +13,11 @@ model {
 
       find-update = step 'Look for new versions' {
         description '''
-          A bot opens a pull request for each new version.
-
-          **Watch out:** Every run fails in both repositories until an owner sets the key of the bot. That was still so on 30 December 2026.
+          Renovate groups updates for review. The cluster schedules scans independently of releases.
         '''
         metadata {
           certainty 'implemented'
-          source 'unfold:.github/workflows/on_renovate.yml#"Mint a token of the unfold-hq Renovate App"'
+          source 'unfold:renovate.json'
         }
       }
 

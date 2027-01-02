@@ -32,7 +32,7 @@ async function installation(t: test.TestContext) {
   return { server, store, call, own, data, projectId: project.body.project?.id ?? project.body.id };
 }
 
-function placesNaming(db: import('node:sqlite').DatabaseSync, needle: string): string[] {
+function placesNaming(db: import('../src/storage/database.ts').Database, needle: string): string[] {
   return databaseTables(db).filter(table => !table.startsWith('sqlite_')).flatMap(table => (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[])
     .filter(({ name }) => Number((db.prepare(`SELECT COUNT(*) AS n FROM "${table}" WHERE instr(CAST("${name}" AS TEXT), ?) > 0`).get(needle) as { n: number }).n) > 0).map(({ name }) => `${table}.${name}`));
 }

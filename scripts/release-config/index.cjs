@@ -52,8 +52,11 @@ function trainName(monorepo) {
   if (monorepo === null || typeof monorepo !== 'object' || typeof monorepo.name !== 'string' || monorepo.name === '') {
     throw configError('monorepo must be { name: "<train>" }; the train is named in the tag <name>-v${version}.');
   }
-  const unknown = Object.keys(monorepo).filter((key) => key !== 'name');
-  if (unknown.length > 0) throw configError(`monorepo only takes name, not ${unknown.join(', ')}.`);
+  const unknown = Object.keys(monorepo).filter((key) => key !== 'name' && key !== 'path');
+  if (unknown.length > 0) throw configError(`monorepo only takes name and path, not ${unknown.join(', ')}.`);
+  if (monorepo.path !== undefined && (typeof monorepo.path !== 'string' || monorepo.path === '')) {
+    throw configError('monorepo.path must name a directory relative to the repository root.');
+  }
   return monorepo.name;
 }
 
@@ -80,7 +83,7 @@ function makeConfig(opts = {}) {
   }
   const name = trainName(monorepo);
   const parserOpts = { noteKeywords: NOTE_KEYWORDS, breakingHeaderPattern: BREAKING_HEADER_PATTERN };
-  const train = { train: { path: undefined } };
+  const train = { train: { path: monorepo.path } };
   return {
     branches: DEFAULT_BRANCHES,
     tagFormat: `${name}-v\${version}`,

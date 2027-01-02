@@ -79,7 +79,7 @@ export class ProjectConversations {
     const turns = this.options.chats.turns(id, conversationLimits.shown + 1);
     return {
       turns: turns.slice(-conversationLimits.shown).map(turn => this.view(running?.turn.id === turn.id ? running.turn : turn, running)),
-      older: turns.length > conversationLimits.shown, answering: Boolean(running), mayTalk: this.mayTalk(user, project), demo: this.options.chat.demo,
+      older: turns.length > conversationLimits.shown, answering: Boolean(running) || turns.some(turn => turn.state === 'active'), mayTalk: this.mayTalk(user, project), demo: this.options.chat.demo,
     };
   }
 
@@ -88,19 +88,23 @@ export class ProjectConversations {
   }
 
   private recover(user: User, id: string): void {
-    for (const turn of this.options.chats.turns(id, conversationLimits.shown)) {
-      const lost = turn.state === 'active' && !this.running.has(id);
-      const parts = partsOf(turn);
-      const dropped = parts.some(part => part.kind === 'offer' && part.state === 'doing' && !this.acting.has(part.id));
-      if (!lost && !dropped) continue;
-      turn.responseParts = parts.map(part => part.kind === 'offer' && part.state === 'doing' && !this.acting.has(part.id) ? { ...part, state: 'failed', said: unsure } : part);
-      if (lost) {
-        turn.responseParts.push({ kind: 'problem', code: 'interrupted', text: interrupted } satisfies Part);
-        Object.assign(turn, { state: 'error', finishedAt: this.at() });
-        if (turn.admission) void this.options.authority?.finish(user, turn.admission.team, turn.admission.chatId).catch(() => undefined);
+    const unlock = this.options.chats.acquire(id);
+    if (!unlock) return;
+    try {
+      for (const turn of this.options.chats.turns(id, conversationLimits.shown)) {
+        const lost = turn.state === 'active' && !this.running.has(id);
+        const parts = partsOf(turn);
+        const dropped = parts.some(part => part.kind === 'offer' && part.state === 'doing' && !this.acting.has(part.id));
+        if (!lost && !dropped) continue;
+        turn.responseParts = parts.map(part => part.kind === 'offer' && part.state === 'doing' && !this.acting.has(part.id) ? { ...part, state: 'failed', said: unsure } : part);
+        if (lost) {
+          turn.responseParts.push({ kind: 'problem', code: 'interrupted', text: interrupted } satisfies Part);
+          Object.assign(turn, { state: 'error', finishedAt: this.at() });
+          if (turn.admission) void this.options.authority?.finish(user, turn.admission.team, turn.admission.chatId).catch(() => undefined);
+        }
+        this.options.chats.saveTurn(turn);
       }
-      this.options.chats.saveTurn(turn);
-    }
+    } finally { unlock(); }
   }
 
   private record(user: User, project: ClientProject): ChatRecord {
@@ -116,14 +120,17 @@ export class ProjectConversations {
     if (!text) throw new TaskError(400, 'conversation_empty', 'Write what you want first.');
     if (text.length > conversationLimits.message) throw new TaskError(400, 'conversation_long', `A message is at most ${conversationLimits.message.toLocaleString('en-US')} characters. Put a long text in a file on the project.`);
     const record = this.record(user, project);
-    if (this.running.has(record.id)) throw new TaskError(409, 'conversation_answering', 'Unfold is still answering your last message.');
-    const { chats } = this.options;
-    const turn: ChatTurn = { chatId: record.id, id: randomUUID(), seq: chats.nextSeq(record.id), startedAt: this.at(), finishedAt: null, text, responseParts: [], state: 'active', admission: null };
-    chats.save(record);
-    chats.saveTurn(turn);
-    const running: Running = { turn, abort: new AbortController(), doing: '' };
-    this.running.set(record.id, running);
-    void this.answer(user, project, record, running);
+    const unlock = this.running.has(record.id) ? undefined : this.options.chats.acquire(record.id);
+    if (!unlock) throw new TaskError(409, 'conversation_answering', 'Unfold is still answering your last message.');
+    try {
+      const { chats } = this.options;
+      const turn: ChatTurn = { chatId: record.id, id: randomUUID(), seq: chats.nextSeq(record.id), startedAt: this.at(), finishedAt: null, text, responseParts: [], state: 'active', admission: null };
+      chats.save(record);
+      chats.saveTurn(turn);
+      const running: Running = { turn, abort: new AbortController(), doing: '' };
+      this.running.set(record.id, running);
+      void this.answer(user, project, record, running).finally(unlock);
+    } catch (error) { unlock(); throw error; }
     return this.shown(user, projectId);
   }
 
@@ -215,17 +222,21 @@ export class ProjectConversations {
     this.speaker(user, projectId);
     if (typeof input.yes !== 'boolean') throw new TaskError(400, 'offer_decision', 'Say yes or no to the offer.');
     const id = conversationId(projectId, user.id);
-    this.recover(user, id);
-    const offer = this.turnWith(id, offerId)?.offer;
-    if (!offer) throw new TaskError(404, 'offer_not_found', 'This offer is no longer here.');
-    if (offer.state !== 'open') throw new TaskError(409, 'offer_settled', 'This was already dealt with.');
-    if (!input.yes) { this.change(id, offerId, { state: 'left' }); return this.shown(user, projectId); }
-    this.acting.add(offerId);
-    this.change(id, offerId, { state: 'doing' });
-    try { this.change(id, offerId, await this.carryOut(user, projectId, offer)); }
-    catch (error) { this.change(id, offerId, { state: 'failed', said: error instanceof Error ? error.message : 'Unfold could not do this.' }); }
-    finally { this.acting.delete(offerId); }
-    return this.shown(user, projectId);
+    const unlock = this.options.chats.acquire(id);
+    if (!unlock) throw new TaskError(409, 'offer_settled', 'This was already dealt with.');
+    try {
+      this.recover(user, id);
+      const offer = this.turnWith(id, offerId)?.offer;
+      if (!offer) throw new TaskError(404, 'offer_not_found', 'This offer is no longer here.');
+      if (offer.state !== 'open') throw new TaskError(409, 'offer_settled', 'This was already dealt with.');
+      if (!input.yes) { this.change(id, offerId, { state: 'left' }); return this.shown(user, projectId); }
+      this.acting.add(offerId);
+      this.change(id, offerId, { state: 'doing' });
+      try { this.change(id, offerId, await this.carryOut(user, projectId, offer)); }
+      catch (error) { this.change(id, offerId, { state: 'failed', said: error instanceof Error ? error.message : 'Unfold could not do this.' }); }
+      finally { this.acting.delete(offerId); }
+      return this.shown(user, projectId);
+    } finally { unlock(); }
   }
 
   private async carryOut(user: User, projectId: string, offer: Offer): Promise<Partial<Offer>> {

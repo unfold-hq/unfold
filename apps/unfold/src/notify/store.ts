@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import { readableNumbers } from '../../public/core/ploeg-numbers.js';
 import type { Store } from '../store.ts';
 import { followsHandedOff, followsReports, noPreferences, type Preferences } from './preferences.ts';
@@ -56,7 +56,7 @@ const target = (row: Row): Target => ({ id: String(row.id), userId: String(row.u
  * and the cursors of the sources. Preferences and targets are personal data; no key or token is stored here.
  */
 export class NotifyStore {
-  readonly db: DatabaseSync;
+  readonly db: Database;
   readonly store: Store;
   /** The durable job queue that holds every pending notice's next attempt. */
   readonly jobs: JobQueue;
@@ -165,7 +165,7 @@ export class NotifyStore {
   }
   /** The channels whose last tried notice arrived. */
   arriving(): string[] {
-    return (this.db.prepare("SELECT channel, state, MAX(updated_at) FROM notify_outbox WHERE attempts>0 GROUP BY channel").all() as Row[]).filter(row => row.state === 'delivered').map(row => String(row.channel));
+    return (this.db.prepare("SELECT channel, state FROM (SELECT channel, state, ROW_NUMBER() OVER (PARTITION BY channel ORDER BY updated_at DESC, id DESC) AS position FROM notify_outbox WHERE attempts>0) AS ranked WHERE position=1").all() as Row[]).filter(row => row.state === 'delivered').map(row => String(row.channel));
   }
   /** Makes a person's held notices due now, so a change of their quiet hours counts for what those hours held. */
   recheck(userId: string, at: string): void {

@@ -36,7 +36,7 @@ const runShell = (script, env) => {
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
 test('the repository runs CI only on GitHub Actions, through the eighteen entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_change_film.yml', 'on_desktop_alpha.yml', 'on_desktop_installers.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_change_film.yml', 'on_desktop_alpha.yml', 'on_desktop_installers.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_personal_transfer.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -46,6 +46,8 @@ test('every job runs only in unfold-hq/unfold, on a GitHub-hosted runner, so the
     if (file === 'on_release_published.yml' && name === 'unfold-release-build') {
       assert.equal(job['runs-on'], '${{ matrix.runner }}', name);
       assert.deepEqual(job.strategy.matrix.include.filter(entry => entry.runner).map(entry => [entry.arch, entry.runner]), [['amd64', 'ubuntu-24.04'], ['arm64', 'ubuntu-24.04-arm']], 'each platform builds natively on its own GitHub-hosted runner');
+    } else if (file === 'on_personal_transfer.yml' && name === 'pickup') {
+      assert.equal(job['runs-on'], 'windows-2025', 'the transfer must restore on Windows');
     } else if (file === 'on_desktop_installers.yml') {
       assert.equal(job['runs-on'], { linux: 'ubuntu-24.04', fedora: 'ubuntu-24.04', homebrew: 'macos-26', windows: 'windows-2025' }[name], `${name} starts the app on its own system`);
     } else {
@@ -125,7 +127,7 @@ test('the workflows read exactly the secrets the credentials page describes, the
     const secrets = secretsIn(job);
     if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy') || (file === 'on_site_refresh.yml' && name === 'refresh') || (file === 'on_change_film.yml' && name === 'page'), `${file}: ${name} holds the deploy token`);
     if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
-    if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
+    assert.ok(!secrets.some(secret => secret.startsWith('RENOVATE_APP_')), 'Renovate credentials stay outside Actions');
     if (secrets.some(secret => secret.startsWith('PLOEG_PIN_APP_'))) assert.ok(file === 'on_ploeg_pin.yml' && name === 'auto-merge', `${file}: ${name} holds the Ploeg pin App key`);
   }
 });
@@ -137,18 +139,33 @@ test('every secret on the credentials page says what it is for, what stops witho
   }
 });
 
-test('Renovate runs on a schedule in GitHub Actions, on this repository alone, with a token scoped to it and a digest-pinned image', () => {
-  const renovate = workflows['on_renovate.yml'];
-  assert.deepEqual(Object.keys(renovate.on).sort(), ['schedule', 'workflow_dispatch']);
-  assert.equal(renovate.concurrency['cancel-in-progress'], false, 'a run never cancels one that is pushing branches');
-  const steps = renovate.jobs.renovate.steps;
-  const mint = steps.find(step => step.uses?.startsWith('actions/create-github-app-token@'));
-  assert.equal(mint.with.repositories, 'unfold', 'the installation token reaches this repository only');
-  const run = steps.find(step => step.uses?.startsWith('renovatebot/github-action@'));
-  assert.equal(run.with.token, '${{ steps.app.outputs.token }}');
-  assert.match(`${run.with['renovate-image']}:${run.with['renovate-version']}`, /^ghcr\.io\/renovatebot\/renovate:[0-9.]+-full@sha256:[0-9a-f]{64}$/);
-  const runner = JSON.parse(text(run.with.configurationFile));
+test('Renovate runs outside delivery and the runner contract covers only this repository', () => {
+  assert.equal(workflows['on_renovate.yml'], undefined);
+  const runner = JSON.parse(text('.github/renovate-runner.json'));
+  const { packageRules } = JSON.parse(text('renovate.json'));
+  assert.ok(!packageRules.some(rule => rule.groupSlug === 'all-non-major' && rule.automerge));
   assert.deepEqual([runner.platform, runner.repositories, runner.autodiscover, runner.onboarding, runner.requireConfig], ['github', ['unfold-hq/unfold'], false, false, 'required']);
+});
+
+test('Renovate runs full pull request checks before automerge and limits ordinary runtime automerge to allowlisted non-majors', () => {
+  const renovate = JSON.parse(text('renovate.json'));
+  assert.equal(renovate.automerge, false);
+  assert.equal(renovate.platformAutomerge, false);
+  assert.equal(renovate.rebaseWhen, 'conflicted');
+  const automatic = [...renovate.packageRules, renovate.vulnerabilityAlerts, renovate.lockFileMaintenance]
+    .filter(rule => rule.automerge);
+  for (const rule of automatic) {
+    assert.ok(rule.addLabels.includes('full-ci'), rule.description);
+    assert.notEqual(rule.platformAutomerge, true);
+    assert.ok(!rule.matchUpdateTypes?.includes('major'), rule.description);
+  }
+  const runtime = automatic.find(rule => rule.groupSlug === 'reviewed-runtime');
+  assert.deepEqual(runtime.matchPackageNames, ['dictionary-nl', 'nspell', '@astrojs/sitemap']);
+  assert.deepEqual(runtime.matchDepTypes, ['dependencies']);
+  assert.deepEqual(runtime.matchUpdateTypes, ['minor', 'patch']);
+  assert.equal(runtime.minimumReleaseAge, '3 days');
+  assert.ok(renovate.packageRules.some(rule =>
+    rule.groupSlug === 'typescript-compiler' && rule.automerge === false && rule.matchPackageNames.includes('typescript')));
 });
 
 test('the Renovate runner allows every command a rule runs after an update, and a watched agent standard renders its pages', () => {
@@ -414,10 +431,10 @@ test('the pull request gate waits for every job except the advisory ones, and pa
 const repeatedByTheTrain = ['checks', 'checks-unfold', 'build-contexts', 'ploeg-pin'];
 
 test('the release train repeats the push\'s checks only when no push check passed on the head, and releases nothing after a failed one', () => {
-  const evaluated = (name, { unreleased = 'true', checked = 'false', release = 'success', failed = false, stopped = false } = {}) => evaluate(train.jobs[name].if, {
+  const evaluated = (name, { unreleased = 'true', checked = 'false', unfold_pending = 'true', site_pending = 'true', failed = false, stopped = false } = {}) => evaluate(train.jobs[name].if, {
     github: { ref_name: 'development' },
     vars: { UNFOLD_RELEASES_ENABLED: 'true' },
-    needs: { pending: { outputs: { unreleased, checked } }, release: { result: release } },
+    needs: { pending: { outputs: { unreleased, checked, unfold_pending, site_pending } } },
     failure: () => failed,
     cancelled: () => stopped,
   });
@@ -434,8 +451,10 @@ test('the release train repeats the push\'s checks only when no push check passe
     assert.equal(evaluated(name, { failed: true }), false, `${name} after a failed check`);
     assert.equal(evaluated(name, { stopped: true }), false, `${name} in a cancelled run`);
   }
-  assert.equal(evaluated('release', { unreleased: 'false' }), false, 'nothing to release');
-  assert.equal(evaluated('site-release', { release: 'skipped' }), false, 'the site follows the application');
+  assert.equal(evaluated('release', { unfold_pending: 'false' }), false, 'a site-only change skips Unfold');
+  assert.equal(evaluated('site-release', { unfold_pending: 'false' }), true, 'the site can release independently');
+  assert.equal(evaluated('site-release', { site_pending: 'false' }), false, 'an Unfold-only change skips the site');
+  assert.equal(evaluated('release', { site_pending: 'false' }), true, 'Unfold can release independently');
   assert.deepEqual(train.jobs.pending.permissions, { contents: 'read', actions: 'read' });
   assert.deepEqual(train.jobs.pending.outputs.checked, '${{ steps.checked.outputs.checked }}');
   const lookup = train.jobs.pending.steps.find(step => step.id === 'checked');
@@ -467,7 +486,7 @@ test('the release train versions Unfold and the site from a checked development 
   assert.deepEqual(Object.keys(train.jobs).sort(), ['build-contexts', 'checks', 'checks-unfold', 'pending', 'ploeg-pin', 'release', 'report', 'site-release']);
   for (const ref_name of ['development', 'main', 'topic']) {
     for (const gate of ['', 'false', 'true']) {
-      const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate }, needs: { pending: { outputs: { unreleased: 'true' } }, release: { result: 'success' } }, failure: () => false, cancelled: () => false };
+      const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate }, needs: { pending: { outputs: { unfold_pending: 'true', site_pending: 'true' } } }, failure: () => false, cancelled: () => false };
       for (const name of ['pending', 'release', 'site-release']) assert.equal(evaluate(train.jobs[name].if, context), ref_name === 'development' && gate === 'true', `${name} ${ref_name} ${gate}`);
     }
   }
@@ -480,7 +499,7 @@ test('the release train versions Unfold and the site from a checked development 
     assert.equal(train.jobs[name].steps[0].with.ref, '${{ needs.pending.outputs.sha }}', name);
   }
   assert.deepEqual(train.jobs.release.needs, ['pending', 'checks', 'checks-unfold', 'build-contexts', 'ploeg-pin']);
-  assert.deepEqual(train.jobs['site-release'].needs, ['pending', 'release']);
+  assert.deepEqual(train.jobs['site-release'].needs, train.jobs.release.needs);
   for (const [name, directory] of [['release', 'apps'], ['site-release', 'apps/site']]) {
     const job = train.jobs[name];
     assert.deepEqual(job.permissions, { contents: 'write', actions: 'write' }, name);
@@ -792,7 +811,7 @@ test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-m
 
 test('every scheduled workflow reports its scheduled run in one issue, and only that job and the weekly overview may write issues', () => {
   const scheduled = Object.entries(workflows).filter(([, workflow]) => workflow.on.schedule).map(([file]) => file).sort();
-  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_desktop_alpha.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_weekly_overview.yml']);
+  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_desktop_alpha.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_weekly_overview.yml']);
   const condition = `${guard} && github.event_name == 'schedule' && !cancelled()`;
   for (const file of scheduled) {
     const { report, ...others } = workflows[file].jobs;

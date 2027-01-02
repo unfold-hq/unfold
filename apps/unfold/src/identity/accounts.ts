@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../storage/database.ts';
 import { randomUUID } from 'node:crypto';
 
 /** Who turned an account off: the installation's SCIM token, one Tenant's SCIM token (`scim:<tenant>`), a Shared Signals event of an earlier release, or an administrator of this installation. */
@@ -49,17 +49,17 @@ const scoped = " ifnull(tenant, '')=?";
 const scopeValue = (scope: ScimScope) => scope ?? '';
 const tenantOf = (value: unknown): ScimScope => value === null || value === undefined ? null : String(value);
 
-const instances = new WeakMap<DatabaseSync, IdentityAccounts>();
+const instances = new WeakMap<Database, IdentityAccounts>();
 
 /** The one `IdentityAccounts` of a database, creating its tables on first use. */
-export function identityAccounts(db: DatabaseSync): IdentityAccounts {
+export function identityAccounts(db: Database): IdentityAccounts {
   let accounts = instances.get(db);
   if (!accounts) { accounts = new IdentityAccounts(db); instances.set(db, accounts); }
   return accounts;
 }
 
 /** Whether an administrator, or the identity provider through SCIM, turned the account `userId` off. Every sign-in path asks this. */
-export function accountDisabled(db: DatabaseSync, userId: string): boolean { return identityAccounts(db).disabled(userId) !== undefined; }
+export function accountDisabled(db: Database, userId: string): boolean { return identityAccounts(db).disabled(userId) !== undefined; }
 
 function userRow(row: Record<string, unknown>): ScimUserRecord {
   return { id: String(row.id), tenant: tenantOf(row.tenant), userId: row.user_id === null ? null : String(row.user_id), userName: String(row.user_name), externalId: row.external_id === null ? null : String(row.external_id), displayName: row.display_name === null ? null : String(row.display_name), emails: JSON.parse(String(row.emails)), active: Number(row.active) === 1, scimRole: row.scim_role === null ? null : String(row.scim_role), createdAt: String(row.created_at), updatedAt: String(row.updated_at), version: Number(row.version) };
@@ -71,8 +71,8 @@ function userRow(row: Record<string, unknown>): ScimUserRecord {
  * processed. It lives in the workbench's own database.
  */
 export class IdentityAccounts {
-  private readonly db: DatabaseSync;
-  constructor(db: DatabaseSync) {
+  private readonly db: Database;
+  constructor(db: Database) {
     this.db = db;
     this.db.exec(schema);
     for (const table of ['scim_users', 'scim_groups']) {

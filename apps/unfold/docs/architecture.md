@@ -70,7 +70,7 @@ Outside `src/`:
 | [`scripts/`](../scripts/) | Checks, smoke and browser checks, and the `qualify-*` scripts Ploeg's opt-in qualification runs |
 | [`ops/`](../ops/) | Helm chart, local Compose, the Grafana board, sandbox runtimes for a cluster and the image's vulnerability statements |
 
-Node 26 runs erasable TypeScript directly. The server has six npm runtime dependencies: `ws` for the agent host's WebSocket server ([ADR 0036](adrs/0036-the-agent-host-speaks-websocket-through-ws.md)), `yaml`, `unpdf` to read a PDF, `hyparquet-writer` for the cost export, and `nspell` with `dictionary-nl` to check Dutch words in Refine. Browser JavaScript has none and uses native modules. A checkout serves them without a build, so the demo path needs `npm ci` and nothing else ([ADR 0002](adrs/0002-native-node-and-single-writer-storage.md)). The release image serves them bundled and compressed by Vite, a development dependency that stays out of the image ([ADR 0113](adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md)).
+Node 26 runs erasable TypeScript directly. The server has seven npm runtime dependencies, including `pg` for [replicated storage](adrs/0121-postgresql-for-replicated-unfold.md), `ws` for the agent host's WebSocket server ([ADR 0036](adrs/0036-the-agent-host-speaks-websocket-through-ws.md)), `yaml`, `unpdf` to read a PDF, `hyparquet-writer` for the cost export, and `nspell` with `dictionary-nl` to check Dutch words in Refine. Browser JavaScript has none and uses native modules. A checkout serves them without a build, so the demo path needs `npm ci` and nothing else ([ADR 0002](adrs/0002-native-node-and-single-writer-storage.md)). The release image serves them bundled and compressed by Vite, a development dependency that stays out of the image ([ADR 0113](adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md)).
 
 ## Trust and spending
 
@@ -82,7 +82,7 @@ A spending limit on a Work Item is set and enforced by Ploeg. Unfold shows what 
 
 ## Operating envelope
 
-SQLite is a **single writer, single application replica** store in this release. Durable storage does not provide distributed leases, high availability or cross-replica scheduling. Keep one server and one persistent volume. Agents scale in Ploeg; do not scale the server Deployment for them.
+The default SQLite installation is a **single writer, single application replica** store. For isolated tests of a separate PostgreSQL deployment see [replicated installation](operations/high-availability.md). Durable storage does not provide distributed leases, high availability or cross-replica scheduling. Keep one server and one persistent volume. Agents scale in Ploeg; do not scale the server Deployment for them.
 
 The demo answers from illustrative records and makes no model calls. [Validation evidence](validation.md) is the source for what was actually exercised; [live operation](operations/live.md) describes deployment requirements. A rendered Helm chart or a test against a stand-in is not a live-cluster qualification.
 

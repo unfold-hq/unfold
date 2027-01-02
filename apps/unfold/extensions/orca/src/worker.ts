@@ -259,15 +259,29 @@ export class UnfoldPlugin {
     handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
     handle('ticket-make', ticket => makeTicket(this.#unfold, ticket));
     handle('ticket-add', words => addToTicket(this.#unfold, words));
-    handle('desktop-choice', async input => {
-      const result = input ? await this.#unfold.post('/api/insight/desktop', { revision: input.revision, enabled: input.enabled }) : await this.#unfold.get('/api/insight/desktop');
+    const measurements = (server: string, user: string) => {
+      const target = server === this.#connection.view.server ? this : this.#spaces.get(spaceKey(server));
+      if (!target || this.#changing) throw new Error('This Unfold server is disconnected.');
+      const login = target.#connection.view;
+      if (login.phase !== 'ready' || login.demo || login.server !== server || login.user !== user) throw new Error('The Unfold connection changed.');
+      return target.#unfold;
+    };
+    handle('space-desktop-choice', ({ server, user, change }) => {
+      const unfold = measurements(server, user);
+      return choiceFor(unfold, change);
+    });
+    handle('space-desktop-samples', ({ server, user, revision, samples }) => submitTo(measurements(server, user), { revision, samples }));
+    const choiceFor = async (unfold: Unfold, input: Requests['desktop-choice']['input']) => {
+      const result = input ? await unfold.post('/api/insight/desktop', { revision: input.revision, enabled: input.enabled }) : await unfold.get('/api/insight/desktop');
       if (!result || typeof result.revision !== 'string' || typeof result.enabled !== 'boolean') throw new Error('Desktop measurements are unavailable.');
       return { revision: result.revision, enabled: result.enabled };
-    });
-    handle('desktop-samples', async ({ revision, samples }) => {
-      const result = await this.#unfold.post('/api/insight/desktop', { revision, samples: samples.map(({ action, outcome, ms }) => ({ action, outcome, ms })) });
+    };
+    const submitTo = async (unfold: Unfold, { revision, samples }: Requests['desktop-samples']['input']) => {
+      const result = await unfold.post('/api/insight/desktop', { revision, samples: samples.map(({ action, outcome, ms }) => ({ action, outcome, ms })) });
       return { accepted: Number(result?.accepted ?? 0) };
-    });
+    };
+    handle('desktop-choice', input => choiceFor(this.#unfold, input));
+    handle('desktop-samples', input => submitTo(this.#unfold, input));
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
     handle('ticket-give', ({ project, team, revision, doneWhen, note, work, picture, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}), ...(picture ? { picture } : {}) }));
     handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));

@@ -33,7 +33,7 @@ export function recordDesktop(store: Store, actor: string, data: Record<string, 
   const samples = data.samples;
   if (Object.keys(data).length !== 2 || !Array.isArray(samples) || !samples.length || samples.length > 50 || !samples.every(valid)) return { status: 400, body: { accepted: 0 } };
   admit(samples.length);
-  const statement = store.db.prepare('INSERT INTO desktop_sample(day,actor,action,outcome,ms,n) VALUES (?,?,?,?,?,1) ON CONFLICT(day,actor,action,outcome,ms) DO UPDATE SET n=n+1');
+  const statement = store.db.prepare('INSERT INTO desktop_sample(day,actor,action,outcome,ms,n) VALUES (?,?,?,?,?,1) ON CONFLICT(day,actor,action,outcome,ms) DO UPDATE SET n=desktop_sample.n+1');
   store.db.exec('BEGIN IMMEDIATE');
   try {
     for (const sample of samples) {
@@ -53,13 +53,13 @@ export function desktopMetrics(store: Store, actor: string | null, now = Date.no
   const end = actor === null ? today : today + 1;
   const rows = store.db.prepare(`WITH buckets AS (
     SELECT action,outcome,ms,sum(n) AS hits FROM desktop_sample
-    WHERE day>=? AND day<? AND (? IS NULL OR actor=?)
+    WHERE day>=? AND day<? AND (CAST(? AS TEXT) IS NULL OR actor=?)
     GROUP BY action,outcome,ms
   ), ranked AS (
     SELECT *,sum(hits) OVER (PARTITION BY action,outcome ORDER BY ms) AS cumulative,
     sum(hits) OVER (PARTITION BY action,outcome) AS total FROM buckets
   ), visible AS (
-    SELECT action,outcome FROM desktop_sample WHERE day>=? AND day<? AND (? IS NULL OR actor=?)
+    SELECT action,outcome FROM desktop_sample WHERE day>=? AND day<? AND (CAST(? AS TEXT) IS NULL OR actor=?)
     GROUP BY action,outcome HAVING count(DISTINCT actor)>=?
   )
   SELECT action,outcome,max(total) AS count,min(CASE WHEN cumulative*100>=95*total THEN ms END) AS p95_ms

@@ -98,26 +98,6 @@ After a leak, revoke the old value first, and accept that its job fails until st
 - **Set it:** `gh secret set PLOEG_PIN_APP_PRIVATE_KEY --repo unfold-hq/unfold < key.pem`
 - **Check it:** Check the token step in the next On Ploeg Pin run.
 
-### `RENOVATE_APP_ID`
-
-- **For:** naming the GitHub App that `on_renovate.yml` signs in as. It is an identifier and gives no access.
-- **Without it:** Renovate fails, and no dependency update arrives.
-- **Issued by:** GitHub, on the settings page of the organisation's Renovate App.
-- **Who can replace it:** an owner of `unfold-hq`. One person today.
-- **Ends:** never
-- **Set it:** `gh secret set RENOVATE_APP_ID --repo unfold-hq/unfold`
-- **Check it:** `gh workflow run on_renovate.yml --repo unfold-hq/unfold --ref development`
-
-### `RENOVATE_APP_PRIVATE_KEY`
-
-- **For:** signing in as that App. `on_renovate.yml` trades it for a token that reaches this repository only and lives one hour.
-- **Without it:** Renovate fails, and no dependency update arrives.
-- **Issued by:** GitHub, under Private keys on the App's settings page. GitHub gives an App key no end date, so replace it every January with the yearly check in GOVERNANCE.md.
-- **Who can replace it:** an owner of `unfold-hq`. One person today.
-- **Ends:** never
-- **Set it:** `gh secret set RENOVATE_APP_PRIVATE_KEY --repo unfold-hq/unfold < key.pem`, with the file GitHub downloaded. Delete the file afterwards.
-- **Check it:** `gh workflow run on_renovate.yml --repo unfold-hq/unfold --ref development`
-
 ### `AGENT_STANDARDS_MODEL_KEY`
 
 - **For:** the optional model comparison in `on_agent_standards.yml`, which runs only while the variable `AGENT_STANDARDS_SURVEY_ENABLED` is on.

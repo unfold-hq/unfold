@@ -1,3 +1,4 @@
+import { inspect, transition, type Control, type PersonalHost } from './portable.ts';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
@@ -10,14 +11,16 @@ import type { PloegChatRecord } from '../ploeg.ts';
 
 type Fields = Record<string, unknown>;
 type Entry = { id: string; revision: number; at: number; kind: 'prompt' | 'reply'; text: string; partial: boolean };
-type Message = { id: string; text: string; at: number; revision: number; state: 'waiting' | 'accepted' | 'running' | 'complete' | 'failed' | 'cancelled' | 'expired' | 'uncertain' | 'blocked'; error?: string; admission?: string; input?: number | null; output?: number | null; reported?: string; usd?: number | null; costStatus?: string; started?: number; ended?: number };
+type Message = { mobile?: boolean; id: string; text: string; at: number; revision: number; state: 'waiting' | 'accepted' | 'running' | 'complete' | 'failed' | 'cancelled' | 'expired' | 'uncertain' | 'blocked'; error?: string; admission?: string; input?: number | null; output?: number | null; reported?: string; usd?: number | null; costStatus?: string; started?: number; ended?: number };
 type Observation = { id: string; at: number; revision: number; provider: string; model: string; duration: number | null; failed: boolean; input: number | null; output: number | null };
-type Chat = { requested?: number; alias?: string; handoff?: boolean; finished?: boolean; first: number; observations: Observation[]; reportTeam: string; removed: string[]; chat: string; session: string; agent: string; workItem?: string; team: string; model: string; sequence: number; digest: string; revision: number; synced: number; truncated: boolean; entries: Entry[]; messages: Message[]; analytics: boolean };
-type Link = { generation: string; owner: string; tenant: string; project: string; device: string; workspace: string; erased: string[]; chats: Chat[] };
+type Chat = { shareRevision?: number; access?: string; requested?: number; alias?: string; handoff?: boolean; finished?: boolean; first: number; observations: Observation[]; reportTeam: string; removed: string[]; chat: string; session: string; agent: string; workItem?: string; team: string; model: string; sequence: number; digest: string; revision: number; synced: number; truncated: boolean; entries: Entry[]; messages: Message[]; analytics: boolean };
+type Link = { personal?: PersonalHost; controls?: Record<string, Control>; generation: string; owner: string; tenant: string; project: string; device: string; workspace: string; erased: string[]; chats: Chat[] };
 type Options = {
   clock: () => number;
   guard: DatabaseSync;
   readOnly?: boolean;
+  portable?: boolean;
+  pilot?: { project: string; tenant: string };
   valid?: (link: Link) => boolean;
   projectTeam?: (project: string) => string | undefined;
   evidence?: (user: User, project: string, alias: string, workItem?: string) => { estimate?: number; handoff: boolean } | undefined;
@@ -51,9 +54,13 @@ function fingerprint(data: unknown): string { return createHash('sha256').update
 function waiting(chat: Chat) { return chat.messages.find(m => ['waiting', 'accepted', 'running', 'uncertain', 'blocked'].includes(m.state)); }
 function visible(chat: Chat) {
   const { digest, session, analytics, removed, reportTeam, requested, alias, ...view } = chat;
-  return { ...view, messages: chat.messages.map(({ admission, ...message }) => message) };
+  return { ...view, messages: chat.messages.map(({ admission, mobile, ...message }) => message) };
 }
 function expire(link: Link, now: number) {
+  for (const control of Object.values(link.controls ?? {})) {
+    if (control.command && !control.command.claimed && now >= control.command.expires) delete control.command;
+    if (control.expires && now >= control.expires) delete control.packet;
+  }
   for (const chat of link.chats) {
     const keep = now - 30 * day;
     if (chat.entries.some(e => e.at <= keep)) chat.truncated = true;
@@ -61,7 +68,7 @@ function expire(link: Link, now: number) {
     chat.entries = chat.entries.filter(e => e.at > keep);
     for (const m of chat.messages) {
       if (now >= m.at + day && m.state === 'accepted') m.state = 'uncertain';
-      if ((m.state === 'waiting' || m.state === 'blocked') && now >= m.at + day) { m.state = 'expired'; m.text = ''; }
+      if ((m.state === 'waiting' || m.state === 'blocked') && now >= m.at + (m.mobile ? 60_000 : day)) { m.state = 'expired'; m.text = ''; }
       if (now >= m.at + day && m.state === 'uncertain') m.text = '';
     }
     chat.messages = chat.messages.filter(m => m.at > keep);
@@ -147,11 +154,151 @@ export class DesktopChats {
   }
   close() { for (const control of this.running.values()) control.abort(); this.db.close(); this.options.guard.close(); }
 
+  private included(project: string, tenant: string) {
+    const pilot = this.options.pilot;
+    return !pilot || (project === pilot.project && tenant === pilot.tenant);
+  }
+
+  private directory(user: User) {
+    return this.links(user.id).flatMap(({ link }) =>
+      link.personal && this.included(link.project, link.tenant) && link.owner === user.id && this.options.tenant(user, link.project) === link.tenant
+        ? [{ project: link.project, kind: link.personal.kind, seen: link.personal.seen }] : []);
+  }
+
+  private portable(user: User, device: string, project: string, data: Fields) {
+    if (!this.options.portable) return missing();
+    if (data.protocol !== 1) fail(409, 'desktop_version');
+    if (data.action === 'directory') return { protocol: 1, hosts: this.directory(user) };
+    if (!device || !project) return missing();
+    const tenant = this.options.tenant(user, project);
+    if (!tenant || !this.included(project, tenant)) return missing();
+    const rows = this.links(user.id).filter(({ link }) => link.owner === user.id && link.project === project && link.tenant === tenant);
+    if (data.action === 'sessions') {
+      const hosts = new Map(rows.map(({ link }) => [link.generation, link.personal?.kind]));
+      return { protocol: 1, sessions: rows.flatMap(({ link }) => link.chats.flatMap((item): Fields[] => {
+        const { chat, team, agent, synced, access } = item;
+        const control = link.controls?.[chat];
+        if (access && !control && link.personal && !team) {
+          const pending = waiting(item);
+          const delivery = !pending ? 'idle' : pending.state === 'waiting' ? 'waiting' : pending.state === 'blocked' || pending.state === 'uncertain' ? 'blocked' : 'claimed';
+          return [{ chat, holder: link.generation, epoch: item.revision + 1, phase: 'active', agent, synced,
+            kind: link.personal.kind, delivery, access }];
+        }
+        const kind = control && hosts.get(control.holder);
+        if (team || !link.personal || !control || !kind) return [];
+        const { holder, epoch, phase } = control;
+        const delivery = !control.command ? 'idle' : control.command.claimed ? 'claimed' : 'waiting';
+        return [{ chat, holder, epoch, phase, agent, synced, kind, delivery }];
+      })) };
+    }
+    const actor = rows.find(({ link }) => link.generation === data.generation && link.device === device && link.workspace === data.workspace);
+    const steering = data.action === 'steer';
+    if (!actor && !steering && data.action !== 'history') return missing();
+    const now = this.options.clock();
+    if (actor && data.action === 'register') {
+      const kind = data.kind;
+      if ((kind !== 'local' && kind !== 'kubernetes') || data.confirmed !== true) fail();
+      if (actor.link.personal && actor.link.personal.kind !== kind) conflict();
+      actor.link.personal = { kind, seen: now };
+      this.save(actor.link, actor.secret);
+      return { protocol: 1, generation: actor.link.generation };
+    }
+    if (!steering && data.action !== 'history' && !actor?.link.personal) return missing();
+    const hosts = rows.map(row => row.link).filter(link => link.personal);
+    if (data.action === 'hosts') return { protocol: 1, hosts: hosts.map(link => ({ generation: link.generation, ...link.personal })) };
+    if (data.action === 'incoming' && actor) {
+      const target = actor.link.generation;
+      const transfers = hosts.flatMap(link => link.chats.flatMap(item => {
+        const control = link.controls?.[item.chat];
+        if (item.team || item.access || control?.phase !== 'restoring' || control.target !== target ||
+            !control.packet || !control.expires || control.expires <= now ||
+            !hosts.some(host => host.generation === control.holder)) return [];
+        const session = { source: control.holder, target, chat: item.chat, epoch: control.epoch, project };
+        return [{ session, expires: control.expires }];
+      }));
+      return { protocol: 1, transfers };
+    }
+    const origin = rows.find(({ link }) => link.chats.some(chat => chat.chat === data.chat && !chat.team));
+    if (!origin || !origin.link.personal) return missing();
+    const chat = origin.link.chats.find(item => item.chat === data.chat)!;
+    const current = origin.link.controls?.[chat.chat];
+    if (!current && (steering || data.action === 'history')) {
+      if (!chat.access || data.access !== chat.access || data.holder !== origin.link.generation) return missing();
+      if (data.action === 'history') {
+        return { entries: chat.entries.slice(-50), truncated: chat.truncated || chat.entries.length > 50,
+          messages: chat.messages.slice(-20).map(({ id, text, state }) => ({ id, text, state })) };
+      }
+      const id = token(data.operation);
+      const content = text(data.text, this.options.secrets ?? []);
+      const message = chat.messages.find(m => m.id === id);
+      if (message) {
+        if (!message.mobile || message.text !== content || message.revision + 1 !== data.epoch) conflict();
+      } else {
+        if (data.epoch !== chat.revision + 1 || waiting(chat) || chat.messages.length >= 1000) conflict();
+        chat.messages.push({ id, text: content, revision: chat.revision, state: 'waiting', at: now, mobile: true });
+        this.save(origin.link, origin.secret);
+      }
+      return { holder: origin.link.generation, epoch: chat.revision + 1, appliedEpoch: data.epoch, pending: !message || message.state === 'waiting' ? id : undefined };
+    }
+    if (data.action === 'history' || (steering && data.access !== undefined)) return missing();
+    if (!current && origin !== actor) return missing();
+    if (!current && (data.action === 'share' || data.action === 'unshare')) {
+      if (data.action === 'share') {
+        if (data.confirmed !== true || data.shareRevision !== (chat.shareRevision ?? 0)) conflict();
+        chat.access ??= randomUUID();
+      } else {
+        if (!chat.access || data.access !== chat.access) conflict();
+        delete chat.access;
+        chat.shareRevision = (chat.shareRevision ?? 0) + 1;
+        for (const message of chat.messages) {
+          if (message.mobile && (message.state === 'waiting' || message.state === 'blocked')) {
+            message.state = 'cancelled';
+            message.text = '';
+          }
+        }
+      }
+      this.save(origin.link, origin.secret);
+      return { shared: Boolean(chat.access) };
+    }
+    if (chat.access) conflict();
+    if (current && !hosts.some(host => host.generation === current.holder)) return missing();
+    if (data.action === 'download') {
+      if (!current?.packet || current.phase !== 'restoring' || current.target !== actor?.link.generation ||
+          !current.expires || current.expires <= now || current.epoch !== data.epoch) return missing();
+      return { packet: current.packet };
+    }
+    if (data.packet !== undefined && !current?.packet &&
+        Object.values(origin.link.controls ?? {}).filter(c => c.packet).length >= 4) conflict();
+    if (data.action === 'inspect') return current ? inspect(current) : missing();
+    if (!current && chat.messages.some(m => ['waiting','blocked','accepted','running','uncertain'].includes(m.state))) conflict();
+    const sender = steering ? { generation: 'editor-' + fingerprint(device) } : actor?.link;
+    if (!sender) return missing();
+    const fields = steering ? { ...data, text: text(data.text, this.options.secrets ?? []) } : data;
+    const { control, result } = transition(current, sender, hosts, fields, now);
+    if (!result.replayed) {
+      origin.link.controls ??= {};
+      origin.link.controls[chat.chat] = control;
+      this.save(origin.link, origin.secret);
+    }
+    return result;
+  }
+
   async request(user: User, device: string, data: Fields): Promise<Record<string, any>> {
     if (data.version !== 1) fail(409, 'desktop_version');
     const { op } = data;
     const project = data.id ? token(data.id) : '';
     if (this.options.readOnly && !['list','usage','status','read','pending','cancel','erase','unlink','receipt'].includes(String(op))) fail(409, 'desktop_read_only');
+    if (op === 'portable') {
+      this.options.guard.exec('BEGIN IMMEDIATE');
+      try {
+        const response = this.portable(user, device, project, data);
+        this.options.guard.exec('COMMIT');
+        return response;
+      } catch (error) {
+        this.options.guard.exec('ROLLBACK');
+        throw error;
+      }
+    }
     if (device && (op === 'list' || op === 'usage')) missing();
     const teamIds = ['status','managed','accept','usage','sync','pending','read'].includes(String(op)) ? await this.options.teams(user).catch(() => []) : [];
     const offers = teamIds.flatMap(team => Object.hasOwn(this.options.offers, team) ? this.options.offers[team]!.map(model => ({ team, model })) : []);
@@ -162,7 +309,7 @@ export class DesktopChats {
     const tenant = project ? this.options.tenant(user, project) : undefined;
     const all = this.links(op === 'usage' ? undefined : user.id, device && data.generation ? token(data.generation) : undefined);
     const mine = all.filter(({ link }) => link.owner === user.id && this.options.tenant(user, link.project) === link.tenant);
-    if (op === 'list') return { version: 1, chats: mine.flatMap(({ link }) => link.chats.map(c => ({ chat: c.chat, agent: c.agent, model: c.model, synced: c.synced, project: link.project, generation: link.generation }))) };
+    if (op === 'list') return { version: 1, ...(this.options.portable ? { hosts: this.directory(user) } : {}), chats: mine.flatMap(({ link }) => link.chats.map(c => ({ chat: c.chat, agent: c.agent, model: c.model, synced: c.synced, project: link.project, generation: link.generation }))) };
     if (op === 'usage') return this.usage(user, all.map(row => row.link), teamIds);
     const browser = device === '';
     const byChat = ['read','send','cancel','erase','open'].includes(String(op));
@@ -181,7 +328,13 @@ export class DesktopChats {
         for (const chat of found.link.chats) chat.analytics = false;
         this.save(found.link, found.secret);
       }
-      return { version: 1, generation: found?.link.generation, offers, chats: found?.link.chats.map(c => ({ session: c.session, chat: c.chat, agent: c.agent, model: c.model, team: c.team, sequence: c.sequence, revision: c.revision, requested: (c.requested ?? 0) > this.options.clock(), pending: waiting(c)?.state })) ?? [] };
+      const personal = this.options.portable && !this.options.readOnly && found && this.included(project, found.link.tenant) ? {
+        protocol: 1,
+        registered: !!found.link.personal,
+        mobileSharing: 1,
+        hosts: this.directory(user).filter(host => host.project === project),
+      } : undefined;
+      return { version: 1, ...(personal ? { personal } : {}), generation: found?.link.generation, offers, chats: found?.link.chats.map(c => ({ session: c.session, chat: c.chat, agent: c.agent, model: c.model, team: c.team, sequence: c.sequence, revision: c.revision, requested: (c.requested ?? 0) > this.options.clock(), pending: waiting(c)?.state })) ?? [] };
     }
     if (!found || (device && device !== found.link.device)) return missing();
     const { link, secret } = found;
@@ -193,6 +346,7 @@ export class DesktopChats {
     }
     const now = this.options.clock();
     let chat = link.chats.find(c => byChat ? c.chat === data.chat : c.session === data.session);
+    if (chat && link.controls?.[chat.chat] && !['read','pending','erase'].includes(String(op))) conflict();
     if (op === 'sync' || op === 'managed') {
       if (!chat) {
         if (link.erased.includes(fingerprint(token(data.session)))) missing();
@@ -234,6 +388,7 @@ export class DesktopChats {
       return { opened };
     }
     if (op === 'pending' || op === 'read') {
+      if (link.controls?.[c.chat]) return { ...visible(c), portable: true };
       if (c.alias && !c.team) {
         const estimate = this.options.evidence?.(user, link.project, c.alias, c.workItem)?.estimate;
         return { ...visible(c), estimate };
@@ -253,6 +408,7 @@ export class DesktopChats {
     if (op === 'erase') {
       this.running.get(c.chat)?.abort();
       link.chats = link.chats.filter(item => item !== c);
+      delete link.controls?.[c.chat];
       link.erased.push(fingerprint(c.session));
       this.save(link, secret);
       return { removed: true };
@@ -467,8 +623,11 @@ export function desktopStorage(options: Omit<Options, 'guard'>) {
   if (!isAbsolute(ledger) || resolve(ledger) === resolve(path)) throw new Error('UNFOLD_DESKTOP_CHAT_LEDGER requires a separate absolute path');
   if (!isAbsolute(path)) throw new Error('UNFOLD_DESKTOP_CHAT_DB requires an absolute path');
   if (existsSync(path) && !existsSync(ledger)) throw new Error('Desktop chat ledger unavailable.');
+  const raw = process.env.UNFOLD_PERSONAL_HOST_PILOT;
+  const scope = raw === undefined ? undefined : JSON.parse(raw);
+  const pilot = raw === undefined ? undefined : { project: token(scope?.project), tenant: token(scope?.tenant) };
   const db = new DatabaseSync(path);
-  const chats = new DesktopChats(db, key, parsedStoreKey('UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS', process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS), { ...options, guard: new DatabaseSync(ledger), readOnly: process.env.UNFOLD_DESKTOP_CHAT_READ_ONLY === '1' });
+  const chats = new DesktopChats(db, key, parsedStoreKey('UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS', process.env.UNFOLD_DESKTOP_CHAT_KEY_PREVIOUS), { ...options, guard: new DatabaseSync(ledger), pilot, portable: process.env.UNFOLD_PERSONAL_HOSTS === '1' || !!pilot, readOnly: process.env.UNFOLD_DESKTOP_CHAT_READ_ONLY === '1' });
   const timer = setInterval(() => chats.purge(), 60000);
   timer.unref();
   return { chats, close: () => { clearInterval(timer); chats.close(); } };

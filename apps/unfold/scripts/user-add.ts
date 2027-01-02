@@ -8,6 +8,8 @@ import { newPassword } from '../src/identity/administration.ts';
 import { AuditTrail } from '../src/audit/service.ts';
 import type { UserRole } from '../src/types.ts';
 
+if (process.env.UNFOLD_STORAGE === 'postgres') throw new Error('This command requires a SQLite installation');
+
 const dataDir = resolve(process.env.UNFOLD_DATA_DIR || '.unfold');
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 const read = createInterface({ input: process.stdin, output: process.stdout });

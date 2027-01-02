@@ -395,3 +395,45 @@ test('an update on a project is for whoever sees the project, over a period of a
   assert.equal((await op('POST', `/${id}/update`, {})).status, 405);
   assert.equal((await op('GET', '/cp-ffffffffffff/update')).status, 404);
 });
+
+test('only an administrator can pick up configured interactive Lists without assigning a Team', async t => {
+  const app = await application('live', config => {
+    config.repositories = ['editor', 'server', 'fixture', 'other'].map(id => ({
+      id, name: id, description: '', url: 'https://example.invalid/tools/code', baseBranch: 'main',
+    }));
+    config.taskSources = config.repositories.map(({ id }, index) => ({
+      id, repositoryId: id, project: String(index + 1), name: id + ' tasks', provider: 'clickup', baseUrl: 'https://api.clickup.com/api/v2',
+      executionOwner: id === 'fixture' ? 'ploeg' : 'interactive', ...(id === 'other' ? { connection: 'private' } : {}),
+    }));
+  });
+  t.after(() => app.close());
+  const admin = call(app, await person(app, 'admin-projects', 'admin'));
+  const viewer = call(app, await person(app, 'read-projects', 'viewer'));
+  const suggested = async (ask: ReturnType<typeof call>) => (await ask('GET', '')).body.tenants[0].suggested;
+  assert.equal(await suggested(viewer), undefined);
+  const choices = await suggested(admin);
+  assert.deepEqual(choices, [{ name: 'editor', targets: ['editor'], lists: ['editor tasks'] }, { name: 'server', targets: ['server'], lists: ['server tasks'] }]);
+  const { name, targets } = choices[0];
+  const made = await admin('POST', '', { name, targets });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.project.team, '');
+  assert.deepEqual(made.body.project.targets, ['editor']);
+  assert.deepEqual(await suggested(admin), [choices[1]]);
+  assert.equal((await admin('POST', '', { name, targets })).status, 409);
+});
+
+test('the configured project offer stays inside a Tenant even for an administrator of another Tenant', async t => {
+  const app = await application('live', config => {
+    config.tenancy = { enforce: true };
+    config.repositories = [{ id: 'editor', name: 'Editor', description: '', url: 'https://example.invalid/tools/editor', baseBranch: 'main', tenant: 'tools' }];
+    config.taskSources = [{ id: 'bugs', name: 'Issues', repositoryId: 'editor', project: '1', provider: 'clickup', baseUrl: 'https://api.clickup.com/api/v2', executionOwner: 'interactive', tenant: 'tools' }];
+  });
+  t.after(() => app.close());
+  const projects = async (id: string, tenant: string, role: 'viewer' | 'admin') => {
+    const ask = call(app, await person(app, id, 'admin', [{ kind: 'tenant', tenant, role }]));
+    return (await ask('GET', '')).body.tenants[0];
+  };
+  assert.equal((await projects('outsider', 'other', 'admin')).suggested, undefined);
+  assert.equal((await projects('reader', 'tools', 'viewer')).suggested, undefined);
+  assert.deepEqual((await projects('owner', 'tools', 'admin')).suggested, [{ name: 'Editor', targets: ['editor'], lists: ['Issues'] }]);
+});
