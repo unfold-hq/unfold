@@ -23,13 +23,15 @@ function resolveTrainPath(cwd, configuredPath) {
 function filesByCommit(cwd, hashes) {
   const log = git(
     cwd,
-    ['log', '--stdin', '--no-walk=unsorted', '--diff-merges=off', '--format=%x00%H', '--name-only'],
+    ['log', '--stdin', '--no-walk=unsorted', '--diff-merges=off', '--no-renames', '--format=%x00%H', '--name-only', '-z'],
     `${hashes.join('\n')}\n`
   );
   const files = new Map();
-  for (const entry of log.split(COMMIT_SEPARATOR).slice(1)) {
-    const [hash, ...paths] = entry.split('\n').filter(Boolean);
-    files.set(hash, paths);
+  for (const entry of log.slice(1).split(COMMIT_SEPARATOR.repeat(2))) {
+    const [hash, firstPath, ...paths] = entry.split(COMMIT_SEPARATOR);
+    if (!hash) continue;
+    if (firstPath) paths.unshift(firstPath.replace(/^\n/, ''));
+    files.set(hash, paths.filter(Boolean));
   }
   return files;
 }

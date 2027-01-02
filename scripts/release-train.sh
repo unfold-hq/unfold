@@ -17,10 +17,12 @@ emit() {
 }
 
 pending() {
-  application=$(unreleased_commits unfold-v apps ':(exclude)apps/site')
+  application=$(unreleased_commits unfold-v apps/unfold)
   site=$(unreleased_commits unfold-site-v apps/site)
   echo "Commits since the last release tag: $application for Unfold, $site for the site."
   emit sha "$(git rev-parse HEAD)"
+  if [ "$application" -gt 0 ]; then emit unfold_pending true; else emit unfold_pending false; fi
+  if [ "$site" -gt 0 ]; then emit site_pending true; else emit site_pending false; fi
   if [ "$application" -gt 0 ] || [ "$site" -gt 0 ]; then emit unreleased true; else emit unreleased false; fi
 }
 
