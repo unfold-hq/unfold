@@ -138,6 +138,13 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.core, ['Every order arrives']);
 });
 
+test('a Story that only does what the summary tells the client does not stand under what no screen shows', () => {
+  const asked = sheet([...shownWork, story('st-5', { title: 'Order form: client and goods', covers: ['c-1'] }), story('st-6', { title: 'Order log: what changed', covers: ['c-1', 'h-2'] }), story('st-7', { title: 'Export for the accountant' })], { essence });
+  const shown = (dropped: string[] = []) => offer(asked, estimate(asked, calibration, terms({ dropped })), terms({ dropped })), unseen = ['Books: send every invoice; fetch the payments', 'Order log: what changed', 'Export for the accountant'];
+  assert.deepEqual([shown().core, shown().unseen], [['Every order arrives'], unseen]);
+  assert.deepEqual([shown(['st-1']).core, shown(['st-1']).unseen], [[], [unseen[0], 'Order form: client and goods', ...unseen.slice(1)]], 'the list names it when the summary does not');
+});
+
 const people = [{ name: 'Planner', who: ['Anna Berg'], needs: '' }, { name: 'Driver', who: ['Kim', 'Bo'], needs: '' }, { name: 'Client', needs: '' }];
 
 test('an offer speaks of people by their part in the work, also where a Story, an answer or the client has their name', () => {
