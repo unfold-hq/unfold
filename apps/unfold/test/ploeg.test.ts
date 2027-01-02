@@ -357,7 +357,8 @@ test('a pull request that agents rebased waits once on a person, as its newest w
   const task = upstreamApi.details['105'].item;
   const rebase = structuredClone(upstreamApi.details['105']);
   Object.assign(rebase.item, { id: '905', title: `Rebase onto main: ${task.title}` });
-  Object.assign(rebase.item.latestShift!, { workItemId: '905', closedAt: '2027-01-02T10:00:00Z' });
+  const hourAfterTask = new Date(Date.parse(task.latestShift!.closedAt!) + 3_600_000).toISOString();
+  Object.assign(rebase.item.latestShift!, { workItemId: '905', closedAt: hourAfterTask });
   upstreamApi.details['905'] = rebase;
   const after = await client(upstreamApi.config).waitingOnPeople(admin);
   assert(before.some(item => item.id === '105'));
