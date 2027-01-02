@@ -63,7 +63,7 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('project-proof');
   assert.equal(await page.locator('#main img').count(), 0, 'text in a brief becomes markup');
 
-  await page.getByLabel('Add files').setInputFiles([{ name: 'terms.md', mimeType: 'text/markdown', buffer: Buffer.from('# Terms') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
+  await page.getByLabel('Attach to every start').setInputFiles([{ name: 'terms.md', mimeType: 'text/markdown', buffer: Buffer.from('# Terms') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
   await page.getByText('empty.md: The file is empty.').waitFor();
 
