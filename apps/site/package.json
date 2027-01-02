@@ -36,7 +36,7 @@
     "validate:film": "node scripts/film.ts --check"
   },
   "dependencies": {
-    "@astrojs/sitemap": "3.7.4",
+    "@astrojs/sitemap": "3.7.8",
     "astro": "7.4.7"
   },
   "devDependencies": {
