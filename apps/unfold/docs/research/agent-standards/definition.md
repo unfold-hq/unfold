@@ -229,7 +229,7 @@ Not to be confused with: Compose 'models' element (separate record)
 | --- | --- |
 | Steward | AAIF (goose project, repo aaif-goose/goose) (foundation) |
 | Status | stable |
-| Latest | [goose v1.57.0; recipe version field defaults to '1.0.0' 2026-10-28](https://goose-docs.ai/docs/guides/recipes/recipe-reference) |
+| Latest | [goose v1.64.0; recipe version field defaults to '1.0.0' 2026-12-17](https://goose-docs.ai/docs/guides/recipes/recipe-reference) |
 | Radar | **hold**: Fit decided it: a goose-only format with no cross-tool consumer, and Ploeg keeps its own Team manifest; Goose matters as a harness, not its recipe format. |
 | Moves when | A second agent tool reads goose recipes, or AAIF positions recipes as a cross-tool standard. |
 | Competes with | [Agent Skills (SKILL.md)](definition.md#agent-skills), [Docker Agent (formerly cagent) agent YAML](definition.md#docker-agent), [Microsoft Agent Framework declarative agents (kind: Prompt YAML)](definition.md#maf-declarative) |
@@ -238,7 +238,7 @@ Not to be confused with: Compose 'models' element (separate record)
 | Superseded by | — |
 | Decisions | [0118-the-unmaintained-openhands-cli-is-retired-as-a-harness](../../../../../apps/ploeg/docs/adrs/0118-the-unmaintained-openhands-cli-is-retired-as-a-harness.md), [0126-a-recurring-attack-drill-runs-every-harness-against-a-hostile-repository](../../../../../apps/ploeg/docs/adrs/0126-a-recurring-attack-drill-runs-every-harness-against-a-hostile-repository.md), [0110-a-team-is-ploegs-own-manifest-of-charter-crew-permissions-intake-and-skills](../../../../../apps/ploeg/docs/adrs/0110-a-team-is-ploegs-own-manifest-of-charter-crew-permissions-intake-and-skills.md) |
 | Watchlist | — |
-| Reviewed | 2026-11-04 |
+| Reviewed | 2027-01-02 |
 
 | Use case | Where | How | Effort | Value |
 | --- | --- | --- | --- | --- |
@@ -252,7 +252,7 @@ Not to be confused with: Compose 'models' element (separate record)
 
 **Open problems:** Not investigated; goose-only format with no cross-tool consumer found
 
-**Watched:** github-releases `aaif-goose/goose` at v1.57.0
+**Watched:** github-releases `aaif-goose/goose` at v1.64.0
 
 ## Microsoft Agent Framework declarative agents (kind: Prompt YAML) { #maf-declarative }
 

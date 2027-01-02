@@ -380,7 +380,7 @@ Not to be confused with: Mollie's ACP-compatible delegated payments API and its 
 | Superseded by | — |
 | Decisions | [adr-0006-the-ticket-is-the-billing-unit](../../../../../docs/adr/adr-0006-the-ticket-is-the-billing-unit.md), [2026-09-29-agency-pricing-strategy](../../../../../docs/research/2026-09-29-agency-pricing-strategy.md) |
 | Watchlist | — |
-| Reviewed | 2026-11-04 |
+| Reviewed | 2027-01-02 |
 
 | Use case | Where | How | Effort | Value |
 | --- | --- | --- | --- | --- |
@@ -390,11 +390,11 @@ Not to be confused with: Mollie's ACP-compatible delegated payments API and its 
 | Agent payments with Mollie, later | Agency's Client webshop | Proposed: connect a Client's checkout to Mollie's delegated payments once documented. | M | Would give Dutch Clients agent payments on their current PSP. |
 | Ask Mollie for its roadmap | Credits billing | Proposed: the owner asks Mollie whether agentic payments and iDEAL in agent flows are planned. | S | Decides whether Mollie stays the right choice for agent work. |
 
-**Shipped adoption:** ACP delegated payments API plus a hackathon demo paid with Apple Pay (https://ffnews.com/newsarticle/paytech/mollie-ready-for-ai-payments-before-openai-launches-in-europe/).; Mollie MCP server launched July 2025 (https://www.mollie.com/news/mollie-launches-ai-ready-mcp-server).; mollie-api-php v4.0.0 (2026-09-23) (https://packagist.org/packages/mollie/mollie-api-php).; ABSENT: no public Mollie developer documentation for agentic payments (docs.mollie.com/docs/agentic-commerce returns 404). No UCP or AP2 support found. No statement on iDEAL \| Wero in agent flows.
+**Shipped adoption:** ACP delegated payments API plus a hackathon demo paid with Apple Pay (https://ffnews.com/newsarticle/paytech/mollie-ready-for-ai-payments-before-openai-launches-in-europe/).; Mollie MCP server launched July 2025 (https://www.mollie.com/news/mollie-launches-ai-ready-mcp-server).; mollie-api-php v4.3.0 (2026-12-09): opt-in request signing and new API families, nothing for agentic payments (https://github.com/mollie/mollie-api-php/blob/HEAD/CHANGELOG.md).; ABSENT: no public Mollie developer documentation for agentic payments (docs.mollie.com/docs/agentic-commerce returns 404). No UCP or AP2 support found. No statement on iDEAL \| Wero in agent flows.
 
 **Open problems:** Bet on ACP, whose flagship checkout retreated in March 2026 [secondary]. No 2026 product update found.
 
-**Watched:** github-releases `mollie/mollie-api-php` at v4.1.0, changelog-page `https://www.mollie.com/news`
+**Watched:** github-releases `mollie/mollie-api-php` at v4.3.0, changelog-page `https://www.mollie.com/news`
 
 ## Official MCP PHP SDK (mcp/sdk) { #php-mcp-sdk }
 
