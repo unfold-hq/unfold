@@ -103,3 +103,11 @@ describe('wrangler.toml', () => {
     assert.match(wrangler, /^crons = \["\d+ \d+ \* \* \*"\]$/m);
   });
 });
+
+test('mobile privacy distinguishes local pairing from optional Android sign-in', () => {
+  for (const { desktopPrivacy } of [en, nl]) {
+    assert.match(desktopPrivacy.intro, /Android/);
+    const section = desktopPrivacy.sections.find(({ title }) => title.includes('Android'));
+    assert.match(section?.text?.join(' ') ?? '', /HTTPS/);
+  }
+});
