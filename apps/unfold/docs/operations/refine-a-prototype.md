@@ -138,7 +138,7 @@ Each point of the core also needs a Story. One without a Story is listed above t
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version. When the answer to a question asks for something that was set aside, Unfold puts it back when it divides the work and names that answer beside it. **Leave out** keeps it out after all.
 
-The page opens with a summary: what the product is for and what has to work first. The proposal for the client opens with it too, so read it as the client would. **Edit the summary** changes the words, or takes a line out. Read the material again and the model writes a new one.
+The page opens with a summary: what the product is for and what has to work first. It speaks of people by their part in the work, such as the planner. The proposal for the client opens with it too, so read it as the client would, and look for a name the model let through. **Edit the summary** changes the words, or takes a line out. Read the material again and the model writes a new one.
 
 Under the summary stands what the client said about the deadline, the budget and what it is worth to them, with their own words. Unfold shows only amounts the client named and computes none.
 
