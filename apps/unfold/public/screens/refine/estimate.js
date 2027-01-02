@@ -14,6 +14,8 @@ const months = ({ soonest, latest }) => soonest === latest ? plural(soonest, 'mo
 const range = ({ low, high }) => low === high ? amount(low) : `${amount(low)} to ${amount(high)}`;
 const sum = offer => offer.amountCents ? range(offer.amountCents) : offer.open.length ? 'Waits for an answer' : 'Nothing chosen';
 const endOf = ({ offer }) => offer.endsOn ? day(offer.endsOn) : offer.weeks ? plural(offer.weeks, 'week') : '';
+/** The time to agree to before the last change. Weeks that only got a start, or lost it, are still the same time. */
+const endBefore = (was, { offer }) => was && (Boolean(was.offer.endsOn) === Boolean(offer.endsOn) || was.offer.weeks !== offer.weeks) ? endOf(was) : '';
 
 function notYet({ missing, waiting, mayEdit }, refinement, admin) {
   if (missing === 'stories') return emptyState({ icon: 'coins', title: 'No amount yet', body: `<p>An amount needs approved stories.${waiting ? ` ${plural(waiting, 'story waits', 'stories wait')} for you.` : ''}</p>`, actions: button({ label: 'Go to the stories', href: `#refine/${refinement.id}/stories` }) });
@@ -58,7 +60,7 @@ function amountFigures({ amount: view, was }) {
   const time = timeline ? `${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}.` : '';
   return figures([
     { label: named ? 'The amount to agree to' : 'What it will probably cost', value: now, quiet: !offer.amountCents, meansHtml: `${wasNote(was && sum(was.offer), now)} ${money}` },
-    timeline ? { label: 'The time to agree to', value: timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week'), meansHtml: `${wasNote(was && endOf(was), end)} ${time}` } : null,
+    timeline ? { label: 'The time to agree to', value: timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week'), meansHtml: `${wasNote(endBefore(was, view), end)} ${time}` } : null,
   ], { label: 'What to agree to' });
 }
 const isOne = ({ amountCents }) => Boolean(amountCents) && amountCents.low === amountCents.high;
@@ -66,7 +68,7 @@ const badgesOf = (verdict, held) => [...verdict.map(({ tone, label }) => badge({
 
 /** The amount, the time and whether they hold, in one line that stays in view once the page is scrolled past them. */
 function amountLine({ amount: view, was, barShown }) {
-  const items = [[sum(view.offer), was && sum(was.offer)], [endOf(view), was && endOf(was)]].filter(([value]) => value).map(([value, before]) => ({ value, was: before === value ? '' : before }));
+  const items = [[sum(view.offer), was && sum(was.offer)], [endOf(view), endBefore(was, view)]].filter(([value]) => value).map(([value, before]) => ({ value, was: before === value ? '' : before }));
   return pinnedBar({ id: 'estimate-bar', items, end: badgesOf(verdicts(view.estimate), fits(view.estimate)), covered: !barShown });
 }
 

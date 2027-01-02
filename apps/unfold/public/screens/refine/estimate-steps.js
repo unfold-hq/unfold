@@ -19,7 +19,7 @@ export const useTheirs = (about, value) => { const { field: name, read } = heard
 export const inTheirWords = ({ evidence: [said] }, language) => said?.quote ? quotes([quotation({ text: said.quote, source: said.path, lang: language, action: 'refine-file', data: { path: said.path, quote: said.quote } })]) : '';
 
 /** Names a few Stories, and says how many more there are. */
-const namesOf = (ids, name) => listed([...ids.slice(0, namesShown).map(name), ...(ids.length > namesShown ? [`${ids.length - namesShown} more`] : [])]);
+export const namesOf = (ids, name) => listed([...ids.slice(0, namesShown).map(name), ...(ids.length > namesShown ? [`${ids.length - namesShown} more`] : [])]);
 
 function remarkText(entry, name) {
   const names = ids => namesOf(ids, name), one = entry.storyIds?.length === 1;
@@ -43,7 +43,7 @@ const startForm = deadlineOn => form({ name: 'estimate-start', compact: true, fi
 
 /** What the client wants, laid beside the time and the amount before those go out. */
 function wantedSteps(heard, choices, language) {
-  const steps = notCompared(heard, choices).map(({ about, says, value, entry }) => row({ ...toDo, title: `${says}${entry.firm ? '' : ', not settled yet'}`, time: 'Not compared yet', extra: [inTheirWords(entry, language), about === 'deadline' && !choices.startOn ? startForm(value) : useTheirs(about, value)] }));
+  const steps = notCompared(heard, choices).map(({ about, says, value, entry }) => row({ ...toDo, title: `${says}${entry.firm ? '' : ', not settled yet'}`, time: 'Not compared yet', extra: stack([inTheirWords(entry, language), about === 'deadline' && !choices.startOn ? startForm(value) : `<div>${useTheirs(about, value)}</div>`]) }));
   return choices.deadlineOn && !choices.startOn ? [row({ ...toDo, title: `It has to be done before ${day(choices.deadlineOn)}`, time: 'Not compared yet', extra: startForm(choices.deadlineOn) }), ...steps] : steps;
 }
 

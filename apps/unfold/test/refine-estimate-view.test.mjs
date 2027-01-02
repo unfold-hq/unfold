@@ -222,6 +222,21 @@ test('after a change the amount and the time show what they were, also in the ba
   assert.doesNotMatch(estimatePage(now), /was <s>/i);
 });
 
+test('a start that turns the weeks into a day changes no time, and fewer weeks do', () => {
+  const timeline = { weeks: 20, expectedWeeks: 15, roomWeeks: 5, hoursPerWeek: 14, paceBy: 'person', phases: [], startOn: '2027-01-18', endsOn: '2027-06-07', expectedOn: '2027-05-03', deadline: null };
+  const before = { ...model().amount, offer: { ...model().amount.offer, weeks: 20 } }, after = weeks => estimatePage({ ...model({ timeline: { ...timeline, weeks } }, { weeks, startOn: '2027-01-18', endsOn: '2027-06-07' }), was: before });
+  assert.match(after(20), /[^<>]*jun[^<>]*2027</i);
+  assert.doesNotMatch(after(20), /<s>/);
+  assert.match(after(18), /Was <s>20 weeks<\/s>\./);
+});
+
+test('a part that many stories need names three of them', () => {
+  const others = ['Visits', 'Invoices', 'Stock', 'Map', 'Mail'].map((title, at) => ({ id: `st-${at + 2}`, epicId: 'e-2', title, state: 'approved' }));
+  const shown = count => { const made = model({ epics: [{ epicId: 'e-1', amountCents: 100_000, share: 0.5, neededBy: others.slice(0, count).map(({ id }) => id) }] }); made.refinement.stories = [story, ...others]; return estimatePage(made); };
+  assert.match(shown(5), /Also needed by “Visits”, “Invoices”, “Stock” and 2 more</);
+  assert.match(shown(3), /Also needed by “Visits”, “Invoices” and “Stock”</);
+});
+
 test('screens that give the same share one line for the client', () => {
   const screens = ['Installaties', 'Installatie'].map(name => ({ name, gives: ['Alles van een pand'] }));
   const { offer } = model({}, { parts: [{ title: 'Panden', outcome: 'Op orde', from: 1, to: 2, screens }] }).amount;

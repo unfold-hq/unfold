@@ -144,6 +144,7 @@ test('the preview says what goes along, what stays behind and that hours are mis
   assert.match(page, /nobody is assigned/);
   assert.deepEqual(toMake(refinement, new Set()), ['st-2', 'st-1']);
   assert.match(ticketsPage({ refinement, mayEdit: true, tickets: { ...tickets, values: { f: 'o' }, off: new Set(), hours: { 'st-1': 4, 'st-2': 6 } }, open: new Set() }), /They go to [^<]*Backlog[^]*Make 2 tickets/);
+  assert.match(ticketsPage({ refinement, mayEdit: true, tickets: { ...tickets, off: new Set(), hours: { 'st-1': 5.5 } }, open: new Set() }), /5,5 hours/, 'in the numbers of the page');
   assert.match(ticketsPage({ refinement: { ...refinement, stories: [] }, mayEdit: true, tickets, open: new Set() }), /No approved stories yet/);
   assert.doesNotMatch(page, /stay in Unfold/);
   const known = { ...refinement, materials: [{ path: 'Client notes/Ledger.md', source: { name: 'Client notes' } }], stories: [story(1, 'Week view', { evidence: [{ path: 'Client notes/Ledger.md', quote: 'every night' }] }), story(2, 'Visits')] } as unknown as Refinement;
