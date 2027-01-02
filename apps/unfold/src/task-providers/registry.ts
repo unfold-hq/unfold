@@ -1,7 +1,7 @@
 import type { FiledIssue, IssueFile, IssueState, TaskAssignee, TaskPage, TaskSnapshot, TaskSourceConfig } from '../tasks.ts';
 
 /** What an adapter reads from one native task; `tasks.ts` adds the key, revision, link, details and redaction. */
-export type ParsedTask = { id: string; title: string; description: string; status: TaskSnapshot['status']; updatedAt?: string; nativeRevision?: string; project: string };
+export type ParsedTask = { id: string; title: string; description: string; status: TaskSnapshot['status']; boardReadiness?: TaskSnapshot['boardReadiness']; updatedAt?: string; nativeRevision?: string; project: string };
 /** The optional task facts an adapter reads for display. */
 export type TaskDetails = Pick<TaskSnapshot, 'labels' | 'assignees' | 'priority' | 'dueAt' | 'identifier'>;
 /** Readers that redact the source's token, handed to `details`. */

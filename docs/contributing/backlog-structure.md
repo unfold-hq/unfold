@@ -2,13 +2,13 @@
 type: reference
 audience: [owner, contributor, agent]
 owner: unfold
-last_verified: 2026-11-19
-verified_by: "Written from the owner's decision of 2026-11-19 on how the Unfold and Ploeg backlog is structured. Not checked against the tickets on the board: this page states the structure, not that every ticket already follows it."
+last_verified: 2027-01-01
+verified_by: "The owner's 2026-11-19 structure and 2027-01-01 simplification, checked against ClickUp task metadata and the queue tests. Individual tasks can still need refinement."
 ---
 
 # How the backlog is structured
 
-The owner decided on 2026-11-19 how tickets for Unfold and Ploeg are sorted. Every ticket sits in one **Domain** (the horizontal axis) and, when it moves an outcome forward, in one **outcome epic** (the vertical axis). Five more axes describe who it is for, what it trusts, how far along it is, and where it shows up. [The board](way-of-working.md#the-board) still decides *when* a ticket is worked on; this page decides *where it belongs*.
+The owner decided on 2026-11-19 how tickets for Unfold and Ploeg are sorted. Every ticket sits in one **Domain** (the horizontal axis) and, when it moves an outcome forward, in one **outcome epic** (the vertical axis). Assess the trust boundary before handoff. Add detail when it changes how someone finds, plans or reviews the work. [The board](way-of-working.md#the-board) still decides *when* a ticket is worked on; this page decides *where it belongs*.
 
 ## Domain
 
@@ -49,7 +49,16 @@ An outcome epic is a result someone can observe, not a component. A ticket belon
 | **V4** | Teams are named for what they do. |
 | **V5** | Merging is safe without anyone watching. |
 
-## Extra axes
+## What belongs on a task
+
+Use the tracker's priority to order the queue. Resolve open prerequisites with a waiting-on relation and keep the task out of Ready while they remain open. A high priority never clears a dependency.
+
+- At refinement estimate effort (S, M, L) and uncertainty (low, medium, high). Split large work and investigate high uncertainty before offering a task to agents. Omit separate time buckets and `do-next`.
+- Describe the expected impact on the outcome epic. Record maturity once on the capability. Avoid copying either to each implementation task.
+- Add an actor, lifecycle or surface when someone uses it to find a set of tasks. Leave them out when they repeat the List.
+- Record a trust boundary after checking the data and authority involved. A missing assessment is unknown. Use None only after ruling out the boundaries below.
+
+## Classification vocabulary
 
 | Axis | Values | Meaning |
 | --- | --- | --- |

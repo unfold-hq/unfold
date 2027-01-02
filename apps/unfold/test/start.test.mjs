@@ -40,6 +40,21 @@ test('readiness reads the task alone: a label, a brief and acceptance conditions
   assert.equal(vague.state, 'check');
 });
 
+test('native tracker readiness beats stale positive labels and still requires a brief without blockers', () => {
+  const ready = task(1, { provider: 'clickup', boardReadiness: 'ready' });
+  assert.equal(readiness(ready).state, 'ready');
+  assert.equal(readiness({ ...ready, description: '' }).state, 'blocked');
+  assert.equal(readiness({ ...ready, description: 'Fix totals.' }).state, 'check');
+  assert.equal(readiness({ ...ready, labels: [{ name: 'needs-refinement' }] }).state, 'blocked');
+  for (const name of ['ready', 'agent-ready', 'do-next']) {
+    const held = { ...ready, boardReadiness: 'hold', labels: [{ name }] };
+    assert.equal(readiness(held).state, 'blocked');
+    const [entry] = startQueue([{ sourceId: source.id, tasks: [held] }], new Map(), [], { sources: [source] });
+    assert.ok(entry.blocker);
+    assert.equal(readiness({ ...held, boardReadiness: undefined }).state, 'ready');
+  }
+});
+
 const connections = {
   supported: true,
   repositories: [{ key: 'unfold', label: 'unfold', repo: 'unfold', readiness: 'ready', reason: '' }, { key: 'ploeg', label: 'ploeg', repo: 'ploeg', readiness: 'ready', reason: '' }, { key: 'infra', label: 'infra', repo: 'infra', readiness: 'not_ready', reason: 'acme/infra has no AGENTS.md on branch "main".' }, { key: 'site', label: 'site', repo: 'site', readiness: 'ready', reason: '' }],

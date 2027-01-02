@@ -202,11 +202,13 @@ export const clickup: TaskProviderAdapter = {
     if (String(record(value.list).id) !== source.project) throw new TaskError(404, 'task_outside_source', 'This task is outside the configured home list.');
     const title = field(value.name, 500);
     const description = field(value.markdown_description ?? value.text_content ?? value.description, limit, true);
-    const type = record(value.status).type;
-    const status = value.archived === true || type === 'closed' || type === 'done' ? 'closed' : type === 'open' || type === 'custom' ? 'open' : 'unknown';
+    const { type, status: name } = record(value.status);
+    const status = value.archived === true || type === 'closed' || type === 'done' ? 'closed' : type === 'open' || type === 'custom' || type === 'unstarted' ? 'open' : 'unknown';
+    const column = status === 'open' && typeof name === 'string' ? name.trim().toLowerCase() : '';
+    const boardReadiness = column === 'ready' ? 'ready' : ['backlog', 'needs you', 'in progress', 'in review'].includes(column) ? 'hold' : undefined;
     const updatedAt = updated(value.date_updated, true);
     const nativeRevision = value.date_updated !== undefined && value.date_updated !== null ? field(String(value.date_updated), 128) : undefined;
-    return { id, title, description, status, updatedAt, nativeRevision, project: source.project };
+    return { id, title, description, status, boardReadiness, updatedAt, nativeRevision, project: source.project };
   },
   details(_source, value, read) {
     const priority = value.priority && typeof value.priority === 'object' ? Number((value.priority as Record<string, unknown>).id) : NaN;

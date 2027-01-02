@@ -26,6 +26,7 @@ test('a ticket is ready for agents once it says what must change and when it is 
   const task = (description: string, ...labels: string[]) => ({ description, labels: labels.map(name => ({ name })) });
   const ready = definitionOfReady(task('Round half cents.\n\nDone when:\n- The total rounds up.'));
   assert.deepEqual([ready.state, ready.conditions], ['ready', ['The total rounds up.']]);
+  assert.equal(definitionOfReady({ ...task('Done when it rounds.', 'ready'), boardReadiness: 'hold' }).state, 'missing');
   assert.deepEqual([definitionOfReady(task('Rond halve centen af.\n\n## Acceptatiecriteria\n\n- Het totaal klopt.')).state, definitionOfReady(task('Rond af.\n\nKlaar als het totaal klopt.')).conditions], ['ready', ['Het totaal klopt.']]);
   assert.deepEqual(definitionOfReady(task('Round half cents.')).facts.filter(({ ok }) => !ok).map(({ text }) => text), ['Does not say when it is done']);
   assert.deepEqual([definitionOfReady(task('')).state, definitionOfReady(task('Done when it rounds.', 'needs-info')).state, definitionOfReady({ titleOnly: true }).state], ['missing', 'missing', 'unread']);
