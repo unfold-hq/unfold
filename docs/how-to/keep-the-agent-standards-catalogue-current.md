@@ -55,6 +55,8 @@ The pull request carries one file, `apps/unfold/docs/research/agent-standards/su
 
 ## Add a standard by hand
 
+The IETF datasource reads the [Datatracker revision events](https://datatracker.ietf.org/api/v1/doc/docevent/?doc__name=draft-ietf-oauth-v2-1&type=new_revision&limit=0&format=json), so Renovate can find the pinned revision as well as newer revisions. It reads revision numbers such as `00` and `09` as strings.
+
 Copy an entry from the same layer. A `watch` entry stays on **one line**: `{kind: K, ref: R, current: "V"}` for `github-releases`, `github-tags` and `ietf-draft`, or `{kind: rss, ref: "URL"}` for a feed. Renovate's regex reads exactly that shape, and `scripts/agent-standards.py` counts the lines it can match. A reformatted or wrapped entry fails the check, not Renovate. Then run:
 
 ```sh

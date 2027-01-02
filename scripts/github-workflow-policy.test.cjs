@@ -147,6 +147,27 @@ test('Renovate runs outside delivery and the runner contract covers only this re
   assert.deepEqual([runner.platform, runner.repositories, runner.autodiscover, runner.onboarding, runner.requireConfig], ['github', ['unfold-hq/unfold'], false, false, 'required']);
 });
 
+test('Renovate runs full pull request checks before automerge and limits ordinary runtime automerge to allowlisted non-majors', () => {
+  const renovate = JSON.parse(text('renovate.json'));
+  assert.equal(renovate.automerge, false);
+  assert.equal(renovate.platformAutomerge, false);
+  assert.equal(renovate.rebaseWhen, 'conflicted');
+  const automatic = [...renovate.packageRules, renovate.vulnerabilityAlerts, renovate.lockFileMaintenance]
+    .filter(rule => rule.automerge);
+  for (const rule of automatic) {
+    assert.ok(rule.addLabels.includes('full-ci'), rule.description);
+    assert.notEqual(rule.platformAutomerge, true);
+    assert.ok(!rule.matchUpdateTypes?.includes('major'), rule.description);
+  }
+  const runtime = automatic.find(rule => rule.groupSlug === 'reviewed-runtime');
+  assert.deepEqual(runtime.matchPackageNames, ['dictionary-nl', 'nspell', '@astrojs/sitemap']);
+  assert.deepEqual(runtime.matchDepTypes, ['dependencies']);
+  assert.deepEqual(runtime.matchUpdateTypes, ['minor', 'patch']);
+  assert.equal(runtime.minimumReleaseAge, '3 days');
+  assert.ok(renovate.packageRules.some(rule =>
+    rule.groupSlug === 'typescript-compiler' && rule.automerge === false && rule.matchPackageNames.includes('typescript')));
+});
+
 test('the Renovate runner allows every command a rule runs after an update, and a watched agent standard renders its pages', () => {
   const { allowedCommands } = JSON.parse(text('.github/renovate-runner.json'));
   const { packageRules } = JSON.parse(text('renovate.json'));
@@ -357,10 +378,10 @@ test('the pull request gate waits for every job except the advisory ones, and pa
 const repeatedByTheTrain = ['checks', 'checks-unfold', 'build-contexts', 'ploeg-pin'];
 
 test('the release train repeats the push\'s checks only when no push check passed on the head, and releases nothing after a failed one', () => {
-  const evaluated = (name, { unreleased = 'true', checked = 'false', release = 'success', failed = false, stopped = false } = {}) => evaluate(train.jobs[name].if, {
+  const evaluated = (name, { unreleased = 'true', checked = 'false', unfold_pending = 'true', site_pending = 'true', failed = false, stopped = false } = {}) => evaluate(train.jobs[name].if, {
     github: { ref_name: 'development' },
     vars: { UNFOLD_RELEASES_ENABLED: 'true' },
-    needs: { pending: { outputs: { unreleased, checked } }, release: { result: release } },
+    needs: { pending: { outputs: { unreleased, checked, unfold_pending, site_pending } } },
     failure: () => failed,
     cancelled: () => stopped,
   });
@@ -377,8 +398,10 @@ test('the release train repeats the push\'s checks only when no push check passe
     assert.equal(evaluated(name, { failed: true }), false, `${name} after a failed check`);
     assert.equal(evaluated(name, { stopped: true }), false, `${name} in a cancelled run`);
   }
-  assert.equal(evaluated('release', { unreleased: 'false' }), false, 'nothing to release');
-  assert.equal(evaluated('site-release', { release: 'skipped' }), false, 'the site follows the application');
+  assert.equal(evaluated('release', { unfold_pending: 'false' }), false, 'a site-only change skips Unfold');
+  assert.equal(evaluated('site-release', { unfold_pending: 'false' }), true, 'the site can release independently');
+  assert.equal(evaluated('site-release', { site_pending: 'false' }), false, 'an Unfold-only change skips the site');
+  assert.equal(evaluated('release', { site_pending: 'false' }), true, 'Unfold can release independently');
   assert.deepEqual(train.jobs.pending.permissions, { contents: 'read', actions: 'read' });
   assert.deepEqual(train.jobs.pending.outputs.checked, '${{ steps.checked.outputs.checked }}');
   const lookup = train.jobs.pending.steps.find(step => step.id === 'checked');
@@ -410,7 +433,7 @@ test('the release train versions Unfold and the site from a checked development 
   assert.deepEqual(Object.keys(train.jobs).sort(), ['build-contexts', 'checks', 'checks-unfold', 'pending', 'ploeg-pin', 'release', 'report', 'site-release']);
   for (const ref_name of ['development', 'main', 'topic']) {
     for (const gate of ['', 'false', 'true']) {
-      const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate }, needs: { pending: { outputs: { unreleased: 'true' } }, release: { result: 'success' } }, failure: () => false, cancelled: () => false };
+      const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate }, needs: { pending: { outputs: { unfold_pending: 'true', site_pending: 'true' } } }, failure: () => false, cancelled: () => false };
       for (const name of ['pending', 'release', 'site-release']) assert.equal(evaluate(train.jobs[name].if, context), ref_name === 'development' && gate === 'true', `${name} ${ref_name} ${gate}`);
     }
   }
@@ -423,7 +446,7 @@ test('the release train versions Unfold and the site from a checked development 
     assert.equal(train.jobs[name].steps[0].with.ref, '${{ needs.pending.outputs.sha }}', name);
   }
   assert.deepEqual(train.jobs.release.needs, ['pending', 'checks', 'checks-unfold', 'build-contexts', 'ploeg-pin']);
-  assert.deepEqual(train.jobs['site-release'].needs, ['pending', 'release']);
+  assert.deepEqual(train.jobs['site-release'].needs, train.jobs.release.needs);
   for (const [name, directory] of [['release', 'apps'], ['site-release', 'apps/site']]) {
     const job = train.jobs[name];
     assert.deepEqual(job.permissions, { contents: 'write', actions: 'write' }, name);

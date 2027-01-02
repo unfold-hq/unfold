@@ -9,7 +9,7 @@ function releaseRulesThatReachTheVetoes(rules) {
   return [...breakingStopsAtMinor, ...scopesThatReleaseNothing];
 }
 
-const config = makeConfig({ monorepo: { name: 'unfold' }, draftRelease: true });
+const config = makeConfig({ monorepo: { name: 'unfold', path: 'apps/unfold' }, draftRelease: true });
 
 const analyzers = config.plugins.filter((plugin) => Array.isArray(plugin) && plugin[0] === COMMIT_ANALYZER_PLUGIN);
 if (analyzers.length !== 1 || !Array.isArray(analyzers[0][1]?.releaseRules)) {
