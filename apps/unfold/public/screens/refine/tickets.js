@@ -1,5 +1,5 @@
 import { escape, safeUrl } from '../../core/dom.js';
-import { listed, plural } from '../../core/format.js';
+import { decimal, listed, plural } from '../../core/format.js';
 import { markdown } from '../../core/markdown.js';
 import { directWaits, titled } from '../../core/refine-scope.js';
 import { restsOnKnowledge, ticketText, ticketTitle } from '../../core/refine-text.js';
@@ -43,7 +43,7 @@ function ticketRow(story, { order, waits, made, off, hours, epicInTitle, epics, 
   const ticket = made.get(story.id), along = waits.get(story.id) ?? [], url = safeUrl(ticket?.url);
   const behind = ticket || off.has(story.id) ? [] : order.filter(other => story.dependsOn.includes(other.id) && !made.has(other.id) && off.has(other.id));
   const title = `${order.indexOf(story) + 1}. ${ticket ? ticket.title : ticketTitle(story, epicInTitle ? epics.get(story.epicId) ?? '' : '')}`;
-  const meta = [hours[story.id] ? `${hours[story.id]} hours` : '', along.length ? `Waits on ${listed(along.map(id => `${order.findIndex(other => other.id === id) + 1}`))}` : '', behind.length ? `Waits on ${words(listed(behind.map(other => `“${other.title}”`)))}, which gets no ticket now` : '', ticket ? 'Has a ticket' : ''];
+  const meta = [hours[story.id] ? `${decimal(hours[story.id], 1)} hours` : '', along.length ? `Waits on ${listed(along.map(id => `${order.findIndex(other => other.id === id) + 1}`))}` : '', behind.length ? `Waits on ${words(listed(behind.map(other => `“${other.title}”`)))}, which gets no ticket now` : '', ticket ? 'Has a ticket' : ''];
   const changed = ticket && ticket.version !== story.version;
   return row({ title, titleHtml: words(title), meta, text: changed ? 'The story changed after its ticket was made.' : '', ...(ticket ? { icon: 'check-circle', tone: 'success', href: url, external: Boolean(url) } : { check: { id: `ticket-${story.id}`, checked: !off.has(story.id), disabled: Boolean(busy), data: { ticketsStory: story.id } } }) });
 }

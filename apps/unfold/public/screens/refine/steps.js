@@ -1,5 +1,5 @@
 import { escape } from '../../core/dom.js';
-import { button, callout, latestLines, pageTabs, shareBar, standing, statusLine } from '../../core/ui.js';
+import { button, callout, latestLines, pageTabs, shareBar, stack, standing, statusLine } from '../../core/ui.js';
 import { plural } from '../../core/format.js';
 import { elapsedTag } from '../../core/elapsed.js';
 import { busyNames, inScope, openQuestions, steps } from '../../core/refine.js';
@@ -40,7 +40,7 @@ export function workNote(model, now = Date.now()) {
   const restarted = work.restarts ? `Unfold restarted in between. The model goes on with what it had not ${work.kind === 'read' ? 'read' : 'written'} yet.` : '';
   const said = [waitText(refinement, now), restarted, telling.words && tookText(work.kind, readerFor(model)), telling.words].filter(Boolean).map(text => `<p>${text}</p>`).join('');
   const written = [...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()];
-  const extra = [work.of > 1 ? shareBar({ label: 'Done', value: work.done, max: work.of, text: `${work.done} of ${work.of}${unitOf[work.step] ? ` ${unitOf[work.step]}` : ''}`, tone: 'live' }) : '', latestLines(written, { lang: refinement.language, label: 'What the model wrote down last' })];
+  const extra = stack([work.of > 1 ? shareBar({ label: 'Done', value: work.done, max: work.of, text: `${work.done} of ${work.of}${unitOf[work.step] ? ` ${unitOf[work.step]}` : ''}`, tone: 'live' }) : '', latestLines(written, { lang: refinement.language, label: 'What the model wrote down last' })]);
   return `<div role="status">${standing({ live: true, tone: 'live', head: stepTexts[work.step] ?? 'Working', subHtml: `<p aria-hidden="true">${elapsedTag(work.startedAt)}</p>${said}`, actions: [telling.control, mayEdit ? button({ label: 'Stop', action: 'refine-stop', id: 'refine-stop' }) : ''], extra })}</div>`;
 }
 

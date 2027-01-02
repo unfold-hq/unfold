@@ -7,6 +7,8 @@ export const wishAbout = ({ wishes = [] }, asideId) => wishes.find(wish => wish.
 export const wishName = wish => wish.title || wish.ask;
 /** Whether the model works on this wish now. */
 export const wishInHand = ({ work }, wish) => work?.kind === 'wish' && work.storyId === wish.id;
+/** Why the model could not work this wish out the last time, or ''. */
+export const wishFailure = ({ failure, work }, wish) => !work && failure?.kind === 'wish' && failure.storyId === wish.id ? failure.message : '';
 /** The titles of the Stories with these ids. */
 export const titlesOf = ({ stories }, ids) => ids.flatMap(id => stories.find(story => story.id === id)?.title ?? []);
 

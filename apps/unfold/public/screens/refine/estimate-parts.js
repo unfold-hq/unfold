@@ -1,11 +1,11 @@
 import { escape } from '../../core/dom.js';
 import { button, columns, disclosure, dl, field, form, row, rows, section, spanList, stack, toggleInput } from '../../core/ui.js';
-import { decimal, listed, plural } from '../../core/format.js';
+import { decimal, plural } from '../../core/format.js';
 import { heardFields } from '../../core/refine-heard.js';
 import { amount, hoursText } from '../../core/refine-money.js';
 import { inAmount } from '../../core/refine-scope.js';
 import { day } from '../../core/refine-verdict.js';
-import { inTheirWords, useTheirs } from './estimate-steps.js';
+import { inTheirWords, namesOf, useTheirs } from './estimate-steps.js';
 import { wordsOf } from './evidence.js';
 
 const addDays = (date, days) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
@@ -36,7 +36,7 @@ function epicLine(epic, stories, model) {
   const old = on && stories.some(story => story.outdated), allWait = counted.every(story => made.open.some(entry => entry.storyId === story.id));
   const waits = on && allWait ? old ? 'Goes by an old answer' : 'Waits for an answer' : '';
   const needed = (choice?.neededBy ?? []).map(storyId => refinement.stories.find(story => story.id === storyId)?.title).filter(Boolean);
-  return row({ id, title: epic.title, titleHtml: words(epic.title), textHtml: words(epic.outcome), meta: [choice ? share(choice.share) : '', waits, needed.length ? `Also needed by ${words(listed(needed))}` : ''], time: choice ? `<strong>${amount(choice.amountCents)}</strong>` : on ? '' : 'Left out', controls: partSwitch({ id: epic.id, kind: 'estimateEpic', on, label: epic.title }), expand: { action: 'refine-unfold', data: { id }, label: `The stories of ${epic.title}` }, open: open.has(id), more: open.has(id) ? rows(stories.map(story => storyLine(story, model))) : '' });
+  return row({ id, title: epic.title, titleHtml: words(epic.title), textHtml: words(epic.outcome), meta: [choice ? share(choice.share) : '', waits, needed.length ? `Also needed by ${namesOf(needed, title => `“${words(title)}”`)}` : ''], time: choice ? `<strong>${amount(choice.amountCents)}</strong>` : on ? '' : 'Left out', controls: partSwitch({ id: epic.id, kind: 'estimateEpic', on, label: epic.title }), expand: { action: 'refine-unfold', data: { id }, label: `The stories of ${epic.title}` }, open: open.has(id), more: open.has(id) ? rows(stories.map(story => storyLine(story, model))) : '' });
 }
 
 /** The smallest version that works, or the way back to everything. */
