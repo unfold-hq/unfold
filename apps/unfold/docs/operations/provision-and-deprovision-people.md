@@ -2,8 +2,8 @@
 type: how-to
 audience: [owner, operator, integrator]
 owner: unfold
-last_verified: 2026-12-26
-verified_by: "SCIM per Tenant written with its implementation on branch feat/scim-per-tenant: src/identity/scim.ts, scim-admin.ts, accounts.ts, lifecycle.ts and public/views/scim.js; test/identity-scim-tenants.test.ts passed. Earlier written with the implementation on branch feat/scim-and-shared-signals: src/identity/ (settings.ts, accounts.ts, revocation.ts, scim.ts, lifecycle.ts), src/auth.ts, src/ahp/host.ts and src/http.ts; test/identity-scim.test.ts and test/identity-revocation.test.ts passed. The specifications were read at the URLs cited on 2026-10-30. The identity provider rows were read in each vendor's documentation on 2026-10-30; none was run against a real Authentik, Okta or Entra ID tenant, and the rows marked unverified were not confirmed at all."
+last_verified: 2027-01-02
+verified_by: "SCIM per Tenant written with its implementation on branch feat/scim-per-tenant: src/identity/scim.ts, scim-admin.ts, accounts.ts, lifecycle.ts and public/views/scim.js; test/identity-scim-tenants.test.ts passed. Earlier written with the implementation on branch feat/scim-and-shared-signals: src/identity/ (settings.ts, accounts.ts, revocation.ts, scim.ts, lifecycle.ts), src/auth.ts, src/ahp/host.ts and src/http.ts; test/identity-scim.test.ts and test/identity-revocation.test.ts passed. The specifications were read at the URLs cited on 2026-10-30. The identity provider rows were read in each vendor's documentation on 2026-10-30; none was run against a real Okta or Entra ID tenant, Authentik 2026.11.1 was on 2027-01-02, and the rows marked unverified were not confirmed at all."
 ---
 
 # Provision and deprovision people (SCIM)
@@ -71,7 +71,7 @@ The page lists every account with its role, where it is signed in and which noti
 | `POST /scim/v2/Users`, `/Groups` | 201 with `Location`; 409 `uniqueness` for a `userName` or `displayName` already held, without regard to case |
 | `GET`, `PUT`, `PATCH`, `DELETE /scim/v2/Users/{id}`, `/Groups/{id}` | `PATCH` takes `add`, `replace` and `remove` in any case, with or without a path; `remove` on `members[value eq "…"]` or on `members` with a list; booleans also as `"True"` and `"False"` |
 
-A User keeps `userName`, `externalId`, `displayName` (or `name.formatted`, or given and family name), `emails` and `active`, and shows its `groups`. Unfold ignores other attributes. Errors are SCIM Error responses (`urn:ietf:params:scim:api:messages:2.0:Error`) with a `scimType` where RFC 7644 defines one. Every request without the right `Authorization: Bearer <token>`, the installation token or a Tenant's, is 401.
+A User keeps `userName`, `externalId`, `displayName` (or `name.formatted`, or given and family name), `name`, `emails` with their `type`, and `active`, and shows its `groups`. It answers with the name and emails as they were sent, so an identity provider that compares them writes only what changed. Unfold ignores other attributes. Errors are SCIM Error responses (`urn:ietf:params:scim:api:messages:2.0:Error`) with a `scimType` where RFC 7644 defines one. Every request without the right `Authorization: Bearer <token>`, the installation token or a Tenant's, is 401.
 
 ### How a User becomes an Unfold account
 
@@ -117,11 +117,13 @@ Not built: Google Workspace pushes SCIM only through its beta [custom SCIM profi
 | URL | `https://unfold.example/scim/v2` | `https://unfold.example/scim/v2`, user name field `userName` | Tenant URL `https://unfold.example/scim/v2` |
 | Token | The token, as the provider's token | HTTP header authentication with the token | Secret Token: the token |
 | `linkBy` | `externalId`: Authentik sends `externalId` = the user's `uid`, which is its default OIDC `sub` (subject mode "hashed user ID") | `email`: the OIDC `sub` is the Okta user id, which Okta does not send in SCIM by default (unverified) | `email`: the ID token's `sub` is pairwise per application and is not a SCIM attribute; check the ID token carries `email` (unverified) |
-| Updates | `PUT` for Users, `PATCH` for membership, a full sync every hour | `PUT` for attributes, `PATCH` for `active` and membership | `PATCH` with capitalised `op` and string booleans, unless the `aadOptscim062020` flag is set; both forms work |
-| Deprovisioning | `DELETE /Users/{id}` | `active: false`; Okta never deletes Users | `active: false` on unassignment or soft delete, `DELETE` at hard delete |
+| Updates | `PUT` for Users, `PATCH` for membership, a full sync [every four hours](https://github.com/goauthentik/authentik/blob/version/2026.11.1/authentik/lib/sync/outgoing/models.py#L124) | `PUT` for attributes, `PATCH` for `active` and membership | `PATCH` with capitalised `op` and string booleans, unless the `aadOptscim062020` flag is set; both forms work |
+| Deprovisioning | Deactivated: `PUT` with `active: false`, at once. Deleted: `DELETE /Users/{id}`, at once. Only access to the application taken away: `DELETE` at the next full sync | `active: false`; Okta never deletes Users | `active: false` on unassignment or soft delete, `DELETE` at hard delete |
 | Groups | Every group bound to the application, by `displayName` | Only groups chosen under Push Groups | Assigned groups, by `displayName` |
 
-Each identity provider's behaviour above comes from its documentation and Authentik's source; none of it was run against a real tenant.
+The Authentik column was run on 2027-01-02 against Authentik 2026.11.1 with its own worker, provisioning a live workbench with the installation token. Okta's and Entra ID's come from their documentation and were not run against a real tenant.
+
+With Authentik, deactivate somebody who leaves. Taking away only their access to the application leaves them signed in until the next full sync, up to four hours later. Keep the sign-in provider's subject mode on "hashed user ID": with another mode `externalId` no longer names the account the person signs in to, and deactivating them does not reach it.
 
 ## Audit
 
