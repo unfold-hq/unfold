@@ -14,7 +14,7 @@ import { blankStory, Refiner, alreadyAsks, together, withPutBack, withSentence, 
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Clash, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryBefore, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Clash, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementFailure, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryBefore, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -121,7 +121,8 @@ function runOf(refinement: Refinement): RefinementRun {
 const hourMs = 3_600_000;
 const trailLength = 6;
 const trailOf = ({ latest, trail = [] }: RefinementWork, next?: string) => next === undefined || !latest || latest === next ? trail : [...trail.filter(entry => entry !== latest && entry !== next), latest].slice(-trailLength);
-const keptOf = ({ kind, done }: RefinementWork) => kind === 'read' && done ? { kept: done } : {};
+/** Why a piece of model work stopped: with the Story or the wish it was about, and how much of a reading is kept. */
+const failureOf = ({ kind, done, storyId }: RefinementWork, code: string, message: string, at: string): RefinementFailure => ({ kind, code, message, at, ...(storyId ? { storyId } : {}), ...(kind === 'read' && done ? { kept: done } : {}) });
 
 function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWork): string {
   const why = by === 'restart' ? 'Unfold restarted while the model was working.' : 'You stopped this.';
@@ -305,7 +306,7 @@ export class RefinementDesk {
         if (work.kind === 'read') this.reading(this.readerOf(idle), idle, run); else this.writing(this.readerOf(idle), idle, run, !left.stories.length);
       } catch {
         const at = this.now();
-        this.store.save({ ...idle, failure: { kind: work.kind, code: 'interrupted', message: stoppedText('restart', work), at, ...keptOf(work) } });
+        this.store.save({ ...idle, failure: failureOf(work, 'interrupted', stoppedText('restart', work), at) });
         this.store.ended(left.id, work.kind, at);
       }
     }
@@ -568,10 +569,13 @@ export class RefinementDesk {
       const stopped = stop.signal.aborted;
       if (error && !stopped && !(error instanceof ModelError)) console.error(JSON.stringify({ level: 'error', event: 'refinement.failed', refinement: id, message: String(error?.message ?? error).slice(0, 300) }));
       const cutOff = stopped && this.closing, at = this.now(), seconds = Math.max(0, Math.round((Date.parse(at) - Date.parse(started.work!.startedAt)) / 1000));
-      this.update(id, current => ({
-        ...current, work: cutOff ? current.work : null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + seconds },
-        failure: cutOff ? null : stopped ? { kind: work.kind, code: 'stopped', message: stoppedText('person', current.work ?? started.work!), at: this.now(), ...keptOf(current.work ?? started.work!) } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now(), ...keptOf(current.work ?? started.work!) } : null,
-      }));
+      this.update(id, current => {
+        const last = current.work ?? started.work!;
+        return {
+          ...current, work: cutOff ? current.work : null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + seconds },
+          failure: cutOff ? null : stopped ? failureOf(last, 'stopped', stoppedText('person', last), this.now()) : error ? failureOf(last, error instanceof ModelError ? error.code : 'internal_error', error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', this.now()) : null,
+        };
+      });
       if (cutOff) return;
       if (stopped) this.store.unfollow(id, work.kind); else this.store.ended(id, work.kind, at);
       if (timed && !error && !stopped) this.store.keepTime(id, { kind: timed, model: started.model, at, seconds, ...sizeOf(timed, started) });
@@ -1018,6 +1022,6 @@ export class RefinementDesk {
   removeWish(user: User, id: string, wishId: string): Refinement {
     const { refinement, wish } = this.wishAtRest(user, id, wishId);
     if (wish.state === 'taken') conflict('refinement_wish_taken', 'This wish is in the scope already. Take it out first.');
-    return this.saved({ ...refinement, wishes: refinement.wishes!.filter(entry => entry.id !== wishId) }, user.name);
+    return this.saved({ ...refinement, failure: refinement.failure?.storyId === wishId ? null : refinement.failure, wishes: refinement.wishes!.filter(entry => entry.id !== wishId) }, user.name);
   }
 }

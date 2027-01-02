@@ -2068,7 +2068,13 @@ test('a wish that fails keeps its words, and one the first version covers takes 
   model.answers.wish = () => ({ title: '', question: '', options: [], already: [], epic: 'new', epicTitle: '', epicOutcome: '', stories: [], changes: [] });
   await call('POST', `/${id}/wishes`, { ask: 'A list of today' });
   const failed = await rested(id);
-  assert.deepEqual([failed.failure?.kind, failed.wishes!.map(entry => entry.ask)], ['wish', ['A list of today']]);
+  assert.deepEqual([failed.failure?.kind, failed.failure?.storyId, failed.wishes!.map(entry => entry.ask)], ['wish', 'w-1', ['A list of today']]);
+  const shown = (refinement: Refinement) => storiesPage({ refinement, mayEdit: true, reads: true, filter: 'all', open: new Set() });
+  assert.match(shown(failed), /A list of today[^]*The model could not work this wish out[^]*data-action="refine-wish-again"/, 'the reason stands at the wish');
+  await call('POST', `/${id}/wishes`, { ask: 'A list of tomorrow' });
+  const twice = await rested(id);
+  assert.equal(shown(twice).match(/The model could not work this wish out/g)?.length, 1, 'only at the wish it is about');
+  assert.equal((await call('DELETE', `/${id}/wishes/w-2`)).body.refinement.failure, null, 'the reason goes with its wish');
   model.answers.wish = async asked => ({ ...await wish(asked) as object, stories: [], already: ['st-1', 'st-9'] });
   await call('POST', `/${id}/wishes/w-1/answer`, {});
   const covered = await rested(id);

@@ -2,7 +2,7 @@ import { escape } from '../../core/dom.js';
 import { badge, button, cluster, disclosure, field, form, openRow, pickList, row, rows, section, stack } from '../../core/ui.js';
 import { plural } from '../../core/format.js';
 import { elapsedTag } from '../../core/elapsed.js';
-import { titlesOf, wishAbout, wishInHand, wishName, wishPrice } from '../../core/refine-wishes.js';
+import { titlesOf, wishAbout, wishFailure, wishInHand, wishName, wishPrice } from '../../core/refine-wishes.js';
 import { wordsOf } from './evidence.js';
 import { titleList } from './story.js';
 
@@ -15,6 +15,8 @@ function standsAt(wish, refinement) {
   if (wish.state === 'taken') return { icon: 'check-circle', tone: 'success', meta: 'Taken in' };
   if (wish.question) return { icon: 'message', badge: badge({ tone: 'attention', label: 'Needs an answer' }) };
   if (wish.already.length) return { icon: 'check-circle', meta: 'Already in it' };
+  const failed = wishFailure(refinement, wish);
+  if (failed) return { icon: 'alert', tone: 'attention', text: failed };
   if (!wish.stories.length) return { icon: 'circle', meta: 'Not worked out yet' };
   return { icon: 'circle', meta: [wish.state === 'later' ? 'For later' : '', plural(wish.stories.length, 'new story', 'new stories')] };
 }

@@ -349,6 +349,10 @@ test('beside the amount a wish that needs an answer asks it there, and points th
   const page = estimatePage(shown);
   assert.match(page, /Live or once a day\?[\s\S]*data-action="refine-wish-choose"[\s\S]*1 point left out of the first version[\s\S]*Dark &lt;mode&gt;[\s\S]*What would it cost\?/);
   assert.doesNotMatch(page, /Kept/);
+  Object.assign(shown.refinement, { failure: { kind: 'wish', storyId: 'w-1', message: 'Say it <differently>.' }, wishes: [{ ...shown.refinement.wishes[0], question: '', options: [] }] });
+  assert.match(estimatePage(shown), /Maps[^]*Say it &lt;differently&gt;\.[^]*data-action="refine-wish-again"/);
+  shown.refinement.failure.storyId = 'w-2';
+  assert.match(estimatePage(shown), /Maps[^]*Not worked out yet/);
 });
 
 test('the client reads what a later wish costs only when it is given', () => {
