@@ -1505,16 +1505,17 @@ export class Refiner {
   /** The answer, or an empty one when the model could not give a usable one. */
   private orNothing(answer: Promise<Json>): Promise<Json> { return answer.catch(error => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; }); }
 
-  /** Rewrites one Story after a remark, or splits it unless it has to stay `one`. The first body belongs to the Story itself, the others are new. */
-  async revise(refinement: Refinement, story: Story, remark: string, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal, { one = false } = {}): Promise<StoryBody[]> {
-    const sources = new Sources(files);
+  /** Rewrites one Story after a remark, or splits it unless it has to stay `one`. The first body belongs to the Story itself, the others are new. A change that settles a `pair` of Stories goes by no answer that neither of them went by. */
+  async revise(refinement: Refinement, story: Story, remark: string, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal, { one = false, pair = '' } = {}): Promise<StoryBody[]> {
+    const sources = new Sources(files), to = known(refinement), both = refinement.clashes?.find(({ id }) => id === pair)?.stories.map(({ id }) => id);
+    const questions = both ? new Set(refinement.stories.filter(({ id }) => both.includes(id)).flatMap(({ assumes }) => assumes)) : to.questions;
     const shown = files.filter(file => file.kind === 'text' && story.evidence.some(place => place.path === file.path));
     const value = await this.ask({
-      name: 'revision', system: revisionPrompt(refinement.language, one), schema: revisionSchema([...known(refinement).covers], refinement.questions.map(question => question.id), refinement.language, one), signal,
+      name: 'revision', system: revisionPrompt(refinement.language, one), schema: revisionSchema([...to.covers], refinement.questions.map(question => question.id), refinement.language, one), signal,
       parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, heldText(refinement.stories), layOut(shown, 40_000, quotesIn(story.evidence)).text, `The Story ${story.id}:\n${storyText(story, refinement.language)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
-    const bodies = entries(one ? [value.story] : value.stories, 4).map((entry, index) => { const body = storyBody(entry, story.id, known(refinement), sources); return { ...body, title: body.title || (index ? '' : story.title) }; }).filter(body => body.title && body.want && body.acceptance.length);
+    const bodies = entries(one ? [value.story] : value.stories, 4).map((entry, index) => { const body = storyBody(entry, story.id, { ...to, questions }, sources); return { ...body, title: body.title || (index ? '' : story.title) }; }).filter(body => body.title && body.want && body.acceptance.length);
     if (!bodies.length) throw new ModelError('bad_reply', 'The model did not come back with a usable Story. Say it differently, or change the Story yourself.');
     return bodies;
   }

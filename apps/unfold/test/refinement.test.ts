@@ -1127,6 +1127,27 @@ test('every pair of Stories that does not go together can be changed with one pr
   assert.deepEqual([left.stories[1].title, left.clashes!.map(({ id }) => id)], [ledger.title, ['x-2']], 'somebody left both as they are meanwhile');
 });
 
+test('a change for a pair of Stories goes by no answer that neither of them went by, and a remark may', async t => {
+  const { app, operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const store = new RefinementStore(app.app.store.db), before = store.get(id)!, [list, ledger] = before.stories, proposal = 'Name the day';
+  model.answers.revision = () => ({ stories: [{ ...ledger, title: 'Ledger: hours', assumes: ['q-1', 'q-2'] }] });
+  const changed = async (ofList: string[], ofLedger: string[], clash?: string) => {
+    store.save({ ...before, stories: [{ ...list, assumes: ofList }, { ...ledger, assumes: ofLedger }], clashes: [{ id: 'x-1', kind: 'contradiction', stories: [{ id: 'st-1', version: 1, words: list.title }, { id: 'st-2', version: 1, words: ledger.title }], because: '', change: 'st-2', proposal }] });
+    await call('POST', `/${id}/stories/st-2/revise`, { remark: proposal, clash });
+    return (await rested(id)).stories[1].assumes;
+  };
+  assert.deepEqual(await changed([], [], 'x-1'), []);
+  assert.deepEqual(await changed([], ['q-1'], 'x-1'), ['q-1']);
+  assert.deepEqual(await changed(['q-2'], ['q-1'], 'x-1'), ['q-1', 'q-2'], 'the work moves, and the answer with it');
+  assert.deepEqual(await changed([], []), ['q-1', 'q-2']);
+});
+
 test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());
