@@ -861,7 +861,7 @@ export class RefinementDesk {
     const remark = typed || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const one = Boolean(settles) || (!typed && story.outdated), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: settles ? 'pair' : 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one }), user.name, { settles, asked: Boolean(typed) });
+      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one, pair: settles }), user.name, { settles, asked: Boolean(typed) });
     });
   }
 
@@ -901,7 +901,7 @@ export class RefinementDesk {
         for (const { id: settles, proposal } of pairs.filter(({ change }) => change === storyId)) {
           signal.throwIfAborted();
           const current = this.store.get(id)!, story = this.storyOf(current, storyId);
-          if (standingClashes(current).some(clash => clash.id === settles)) this.rewrite(id, story, await refiner.revise(current, story, proposal, files, project, progress, signal, { one: true }), user.name, { settles, asked: true });
+          if (standingClashes(current).some(clash => clash.id === settles)) this.rewrite(id, story, await refiner.revise(current, story, proposal, files, project, progress, signal, { one: true, pair: settles }), user.name, { settles, asked: true });
           progress({ done: done += 1 });
         }
       }));
