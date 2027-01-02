@@ -1,24 +1,24 @@
 {
-  "version": "0.1.0-alpha.5",
-  "date": "2026-12-31",
+  "version": "0.2.0-alpha.5",
+  "date": "2027-01-02",
   "files": [
     {
       "system": "mac",
-      "sha256": "50f1fdde9c245fe016e4ca0dda8d5393a6d872b6f0fe0dde2c5e76b1fa65b034",
-      "bytes": 271490219,
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/Unfold-Desktop-0.1.0-alpha.5-mac-arm64.zip"
+      "sha256": "a969481af7e7fe10a96122aca87c34d105252411c9864311f471e097ed8a9c7d",
+      "bytes": 276353731,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.2.0-alpha.5/Unfold-Desktop-0.2.0-alpha.5-mac-arm64.zip"
     },
     {
       "system": "windows",
-      "sha256": "64fa9bce155acc5ad211b1e2b6d4b3630056a7c8d2e8f707615c4c073f56c153",
-      "bytes": 178523684,
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/Unfold-Desktop-0.1.0-alpha.5-windows.exe"
+      "sha256": "34cfff58851f8b024dba40dcbd182f83bf4dfad0f35ff0a5e149a347246837f5",
+      "bytes": 182066577,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.2.0-alpha.5/Unfold-Desktop-0.2.0-alpha.5-windows.exe"
     },
     {
       "system": "linux",
-      "sha256": "7999dab935be7a95c6269ffb08a516e059ef1b7afa1d8dd25185703b6e35db32",
-      "bytes": 284082144,
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/Unfold-Desktop-0.1.0-alpha.5-linux.AppImage"
+      "sha256": "feb91afbf71aea7e41e98e7fc333c5cf4f0d7b4e3db33c024c617b52429be8e3",
+      "bytes": 289064132,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.2.0-alpha.5/Unfold-Desktop-0.2.0-alpha.5-linux.AppImage"
     }
   ],
   "channels": [
@@ -35,20 +35,20 @@
     {
       "name": "Debian / Ubuntu",
       "system": "linux",
-      "sha256": "23157834e20ef9888dab7a335e5caa085d0bd2da93ab62b777ff7e2615511740",
-      "bytes": 243440518,
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/Unfold-Desktop-0.1.0-alpha.5-linux.deb"
+      "sha256": "f5251565eb6ffd0869ae22ff5e4e3f8781e406a34b315331e47881fa3be96e75",
+      "bytes": 248616358,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.2.0-alpha.5/Unfold-Desktop-0.2.0-alpha.5-linux.deb"
     },
     {
       "name": "Fedora",
       "system": "linux",
-      "sha256": "5a0d4d10690122960a39b64ad6243f378b832dbc31517eb9361162c78dde8628",
-      "bytes": 229781428,
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/Unfold-Desktop-0.1.0-alpha.5-linux.rpm"
+      "sha256": "43254ba79bbc328b76dfc64c2501c4a308e785fa4b5f81800d126e590e80b768",
+      "bytes": 234413904,
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.2.0-alpha.5/Unfold-Desktop-0.2.0-alpha.5-linux.rpm"
     },
     {
       "name": "SHA256SUMS",
-      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.1.0-alpha.5/SHA256SUMS"
+      "url": "https://github.com/unfold-hq/unfold-client/releases/download/v0.2.0-alpha.5/SHA256SUMS"
     }
   ]
 }
