@@ -215,6 +215,13 @@ dir = "apps/unfold"
 run = "npm run demo:unified"
 description = "Run Unfold with the pinned Ploeg, a temporary PostgreSQL and a stand-in for the agents"
 
+[tasks.renovate-check]
+description = "Validate both Renovate configs against the cluster runner's pinned version"
+run = [
+  "npm exec --yes --ignore-scripts --package=renovate@44.176.2 -- renovate-config-validator --strict --no-global renovate.json",
+  "npm exec --yes --ignore-scripts --package=renovate@44.176.2 -- renovate-config-validator --strict .github/renovate-runner.json",
+]
+
 [tasks.release-check-github]
 run = [
   "npm ci --prefix scripts/release-config --omit=dev --ignore-scripts --no-audit --no-fund",
