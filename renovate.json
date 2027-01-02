@@ -44,10 +44,12 @@
   "platformAutomerge": false,
   "assigneesFromCodeOwners": true,
   "reviewersFromCodeOwners": true,
-  "dependencyDashboard": true,
-  "dependencyDashboardTitle": "Renovate Dependency Dashboard",
-  "dependencyDashboardAutoclose": true,
-  "dependencyDashboardOSVVulnerabilitySummary": "unresolved",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "Renovate Dependency Dashboard",
+    "autoclose": true,
+    "osvVulnerabilitySummary": "unresolved"
+  },
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
     "description": "Propose the lowest version that fixes an alert immediately and run full CI before queueing it. Renovate applies this block after the ordinary package rules.",
