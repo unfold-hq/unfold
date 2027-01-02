@@ -5,6 +5,7 @@ import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { unsettled } from './sheet.ts';
 import { inStepParts, partChars as stepChars, stepParts, type StepPart, type StepPiece } from './steps.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
+import { peopleByPart } from './people-by-part.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
@@ -436,6 +437,12 @@ function essenceOf(value: Json, sources: Sources): Essence {
     hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6 || sameWords(aside, entry))).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
     setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
   };
+}
+
+/** The summary the offer opens with, which speaks of people by their part in the work, also where the model wrote a name. */
+function withoutNames(essence: Essence, { client, language }: Pick<Refinement, 'client' | 'language'>): Essence {
+  const { purpose, core, people } = essence, { mend } = peopleByPart({ people, client, language, said: [purpose, ...core, ...people.map(({ needs }) => needs)] });
+  return { ...essence, purpose: mend(purpose), core: core.map(mend) };
 }
 
 /** Whether a question that came up later is already asked, also when one of the two says more. */
@@ -880,7 +887,7 @@ export class Refiner {
       if (!text && !facts.length && !instead) throw error;
       value = await this.ask(question(false, instead));
     }
-    const first = essenceOf(value, sources);
+    const first = withoutNames(essenceOf(value, sources), refinement);
     if (!first.purpose || !(first.screens.length + first.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
     const { essence, unplaced } = await this.paged(first, files.filter(file => ofPages.includes(file.path)), [about, factsText(facts)].filter(Boolean).join('\n\n'), refinement.language, sources, progress, signal);
     for (const path of unplaced) unread.push({ path, why: 'The model gave this page no place. Look at it yourself, and add what is missing.' });

@@ -1,4 +1,5 @@
 {
+  "(?i:de heer|dhr|mevr|mw|mr|mrs|ms|dr|meneer|mevrouw|herr|frau)\\.?\\s+": null,
   ", part {index} of {length}": null,
   ", piece {index} of {length}": null,
   "- none": null,
@@ -219,9 +220,11 @@
   "You stopped this.": "Jij stopte dit.",
   "all different, such as {common}": "allemaal verschillend, zoals {common}",
   "always empty": "altijd leeg",
+  "an": null,
   "are": null,
   "column {index}": "kolom {index}",
   "dat ik": null,
+  "een": null,
   "none": null,
   "stays stopped": "blijft gestopt",
   "that I": null,

@@ -1782,13 +1782,14 @@ test('what is set aside says what comes instead only when that rests on what sta
 test('the name of a person stands apart from their part in the work, and only when the material holds it', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   const people = [{ part: 'Planner (Anna)', who: ['Anna', 'Zoë'], needs: 'one list of today' }, { part: 'Bookkeeper', who: ['Ann'], needs: 'hours that are right' }, { part: 'Anna', who: ['Anna'], needs: 'less to type' }, { part: 'Technician', who: [], needs: 'a route' }];
-  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people });
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people, purpose: 'Anna sees every visit of today.', core: ['The list shows Anna what moved', 'Zoë moves a visit'] });
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
   await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
   await call('POST', `/${id}/read`);
   const refinement = await rested(id);
   assert.deepEqual(refinement.essence!.people, [{ name: 'Planner', who: ['Anna'], needs: 'one list of today' }, { name: 'Bookkeeper', needs: 'hours that are right' }, { name: 'Anna', needs: 'less to type' }, { name: 'Technician', needs: 'a route' }]);
+  assert.deepEqual([refinement.essence!.purpose, refinement.essence!.core], ['The planner sees every visit of today.', ['The list shows the planner what moved', 'Zoë moves a visit']], 'the summary goes to the client');
   assert.match(wordsOn(questionsPage({ refinement, mayEdit: true, mayStart: true, reads: true, open: new Set() })), /People 4 Planner one list of today Anna Bookkeeper/);
   await call('POST', `/${id}/write`, {});
   await rested(id);
